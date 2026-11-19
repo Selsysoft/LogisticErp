@@ -462,6 +462,7 @@ export function TransfersTab({
                 lengthMenu={LENGTHS}
                 ordering={false}
                 manualPagination
+                maxPageSize={TRANSFERS_MAX_SIZE}
                 recordsTotal={transfers.data?.totalElements ?? 0}
                 processing={transfers.isFetching}
                 onStateChange={setTable}

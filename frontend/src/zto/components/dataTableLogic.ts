@@ -415,16 +415,34 @@ export interface PageRequest {
   search: string;
 }
 
-/** Durumu Blackrose Page<T> uçlarının sorgusuna çevirir; -1 (tümü) maxSize olur. */
-export function toPageRequest(state: DataTableState, maxSize = 1000): PageRequest {
+/**
+ * Pageable uçlarının kabul ettiği en büyük sayfa boyutu (backend application.yml max-page-size).
+ * Kendi sınırı olan uç (ör. banka hareketleri 500) bunu maxSize ile geçersiz kılar.
+ */
+export const SERVER_MAX_PAGE_SIZE = 200;
+
+/**
+ * Durumu Blackrose Page<T> uçlarının sorgusuna çevirir; -1 (tümü) maxSize olur. Boyut ucun
+ * sınırını (maxSize, varsayılan 200) aşamaz; aşan istek sunucuda sessizce kesilirdi.
+ */
+export function toPageRequest(state: DataTableState, maxSize = SERVER_MAX_PAGE_SIZE): PageRequest {
   const all = state.length === -1;
-  const size = all ? maxSize : state.length;
+  const size = Math.min(all ? maxSize : state.length, maxSize);
   return {
     page: all ? 0 : Math.floor(state.start / state.length),
     size,
     sort: state.sorting.map((s) => `${s.id},${s.desc ? "desc" : "asc"}`),
     search: state.search.trim(),
   };
+}
+
+/** "Tümü" seçili ve toplam kayıt isteğin sınırını (limit) aşıyorsa yalnız ilk limit kayıt gelir. */
+export function isAllTruncated(
+  length: number,
+  total: number | undefined,
+  limit = SERVER_MAX_PAGE_SIZE,
+): boolean {
+  return length === -1 && total !== undefined && total > limit;
 }
 
 /** PageRequest'i URL sorgu metnine çevirir (boş arama ve sıralama eklenmez). */

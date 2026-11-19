@@ -27,6 +27,8 @@ import {
   splitLengthMenu,
   startAfterLengthChange,
   toPageRequest,
+  SERVER_MAX_PAGE_SIZE,
+  isAllTruncated,
   searchFold,
   searchTextOf,
   valueText,
@@ -340,13 +342,27 @@ describe("sunucu taraflı istek", () => {
   });
 
   it("tümü (-1) en büyük boyuta çevrilir", () => {
-    expect(toPageRequest({ start: 0, length: -1, search: "", sorting: [] }, 500)).toEqual({
+    expect(toPageRequest({ start: 0, length: -1, search: "", sorting: [] }, 100)).toEqual({
       page: 0,
-      size: 500,
+      size: 100,
       sort: [],
       search: "",
     });
-    expect(toPageRequest({ start: 0, length: -1, search: "", sorting: [] }).size).toBe(1000);
+    // Varsayılan sınır 200 (application.yml max-page-size); kendi sınırı olan uç maxSize verir.
+    expect(SERVER_MAX_PAGE_SIZE).toBe(200);
+    expect(toPageRequest({ start: 0, length: -1, search: "", sorting: [] }).size).toBe(200);
+    expect(toPageRequest({ start: 0, length: -1, search: "", sorting: [] }, 500).size).toBe(500);
+    expect(toPageRequest({ start: 0, length: 1000, search: "", sorting: [] }).size).toBe(200);
+    expect(toPageRequest({ start: 0, length: 1000, search: "", sorting: [] }, 500).size).toBe(500);
+  });
+
+  it("Tümü kesilme uyarısı yalnız tümü seçili ve toplam 200'ü aşınca", () => {
+    expect(isAllTruncated(-1, 201)).toBe(true);
+    expect(isAllTruncated(-1, 200)).toBe(false);
+    expect(isAllTruncated(-1, undefined)).toBe(false);
+    expect(isAllTruncated(100, 5000)).toBe(false);
+    expect(isAllTruncated(-1, 300, 500)).toBe(false);
+    expect(isAllTruncated(-1, 501, 500)).toBe(true);
   });
 });
 

@@ -7,6 +7,8 @@ export default {
   lengthMenuBefore: "Sayfada",
   lengthMenuAfter: "kayıt göster",
   lengthAll: "Tümü",
+  // Yalnız sunucu taraflı tabloda çıkar; orada dışa aktarım da yalnız yüklü sayfayı verir.
+  allTruncated: "İlk {{limit}} kayıt gösteriliyor; daha fazlası için süzgeçle daraltın",
   info: "{{total}} kayıttan {{start}} - {{end}} arasındaki kayıtlar gösteriliyor",
   infoEmpty: "Kayıt yok",
   infoFiltered: "({{max}} kayıt içerisinden bulunan)",

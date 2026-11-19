@@ -380,6 +380,7 @@ export function FundStatementTab({ kind, active, multiCompany, onCount }: Props)
                 ordering={false}
                 lengthChange={false}
                 manualPagination
+                maxPageSize={FUND_TRANSACTIONS_MAX_SIZE}
                 recordsTotal={transactions.data?.totalElements ?? 0}
                 processing={transactions.isFetching}
                 onStateChange={setTable}

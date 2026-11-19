@@ -784,6 +784,63 @@ describe("ZtoDataTable sunucu taraflı", () => {
   });
 });
 
+describe("ZtoDataTable Tümü kesilme uyarısı", () => {
+  const warning = "İlk 200 kayıt gösteriliyor; daha fazlası için süzgeçle daraltın";
+
+  it("Tümü seçili ve toplam 200'ü aşınca tablonun üstünde role=status uyarısı", () => {
+    render(
+      <ZtoDataTable
+        columns={columns}
+        data={makeRows(5)}
+        manualPagination
+        pageLength={-1}
+        recordsTotal={250}
+      />,
+    );
+    const note = screen.getByText(warning);
+    expect(note.getAttribute("role")).toBe("status");
+    // Tablonun üstünde: sarmalayıcının ilk çocuğu.
+    expect(note.parentElement?.firstElementChild).toBe(note);
+  });
+
+  it("sayı ucun maxPageSize sınırından gelir; dışa aktarma önerilmez", () => {
+    render(
+      <ZtoDataTable
+        columns={columns}
+        data={makeRows(5)}
+        manualPagination
+        pageLength={-1}
+        maxPageSize={500}
+        recordsTotal={750}
+        buttons={["excel"]}
+      />,
+    );
+    const note = screen.getByText(
+      "İlk 500 kayıt gösteriliyor; daha fazlası için süzgeçle daraltın",
+    );
+    expect(note.getAttribute("role")).toBe("status");
+    expect(note.textContent).not.toMatch(/dışa aktar/i);
+  });
+
+  it("toplam 200 ya da sayfalı görünümde uyarı yok", () => {
+    render(
+      <ZtoDataTable
+        columns={columns}
+        data={makeRows(5)}
+        manualPagination
+        pageLength={-1}
+        recordsTotal={200}
+      />,
+    );
+    expect(screen.queryByText(warning)).toBeNull();
+    cleanup();
+    render(
+      <ZtoDataTable columns={columns} data={makeRows(5)} manualPagination recordsTotal={5000} />,
+    );
+    expect(screen.queryByText(warning)).toBeNull();
+  });
+});
+
 describe("ZtoDataTable tanım listesi seçenekleri (12.1a)", () => {
   it("searchPlaceholder arama kutusunun placeholder ve aria-label'ı; lengthAriaLabel", () => {
     const { container } = render(

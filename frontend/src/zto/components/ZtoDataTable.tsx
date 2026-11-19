@@ -40,6 +40,7 @@ import {
   headerText,
   infoParts,
   interleaveDecorations,
+  isAllTruncated,
   languageInfoText,
   matchesSearch,
   pageButtonViews,
@@ -50,6 +51,7 @@ import {
   splitLengthMenu,
   startAfterLengthChange,
   searchTextOf,
+  SERVER_MAX_PAGE_SIZE,
   type ColumnDefLike,
   type DataTableLanguage,
   type DataTableState,
@@ -140,6 +142,8 @@ export type ZtoDataTableProps<T> = {
   recordsTotal?: number;
   /** Sunucu taraflı: arama sonrası kayıt (recordsFiltered); verilmezse recordsTotal. */
   recordsFiltered?: number;
+  /** Sunucu taraflı: "Tümü" isteğinin sınırı (toPageRequest maxSize); varsayılan 200. */
+  maxPageSize?: number;
   /** Durum her değiştiğinde (ilk çizimde de) çağrılır; toPageRequest ile Page<T> sorgusuna çevrilir. */
   onStateChange?: (state: DataTableState) => void;
   /** Arama gecikmesi (ms); varsayılan istemci 0, sunucu 400 (DataTables searchDelay). */
@@ -253,6 +257,7 @@ export function ZtoDataTable<T>({
   manualPagination = false,
   recordsTotal,
   recordsFiltered,
+  maxPageSize,
   onStateChange,
   searchDelay,
   searchPlaceholder,
@@ -791,6 +796,13 @@ export function ZtoDataTable<T>({
       id={`${tableId}_wrapper`}
       className={cx("dataTables_wrapper dt-bootstrap4", !hasFooter && "no-footer", className)}
     >
+      {/* Uyarı yalnız sunucu taraflı kipte; orada dışa aktarım da yalnız yüklü sayfayı verir, bu yüzden
+          metin "dışa aktarın" önermez, sınır ucun maxPageSize'ından gelir. */}
+      {manual && isAllTruncated(effectiveLength, total, maxPageSize) && (
+        <div className="alert alert-warning py-1 mb-2" role="status">
+          {t("table.allTruncated", { limit: maxPageSize ?? SERVER_MAX_PAGE_SIZE })}
+        </div>
+      )}
       {renderNodes(nodes, "n")}
       {overlay && (portal ? createPortal(overlay, portal) : overlay)}
     </div>
