@@ -1,17 +1,18 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import { Me, useAuthStore } from "../auth/authStore";
-import { AppShell } from "./AppShell";
+import { TOKENS } from "../theme";
+import { AppShell, RAIL_STORAGE_KEY } from "./AppShell";
 
 const me: Me = {
   id: "u1",
   email: "a@b.test",
   fullName: "Ayşe Yılmaz",
   tenant: "acme",
-  permissions: ["FINANCE_VIEW"],
+  permissions: ["FINANCE_VIEW", "FLEET_VIEW", "USER_VIEW"],
   roles: [],
   landingPath: "/",
   twoFactorEnabled: false,
@@ -44,25 +45,37 @@ function printValue(element: Element, property: string): string {
   return rule?.style.getPropertyValue(property) ?? "";
 }
 
-function renderShell() {
+/** Belgedeki bütün Emotion stil metni (boşluksuz). */
+function styleText(): string {
+  return Array.from(document.querySelectorAll("style"))
+    .map((style) => style.textContent ?? "")
+    .join("")
+    .replace(/\s+/g, "");
+}
+
+function emotionClass(element: Element): string {
+  return Array.from(element.classList).find((name) => name.startsWith("css-")) ?? "";
+}
+
+function renderShell(path = "/dashboard") {
   return render(
-    <MemoryRouter initialEntries={["/dashboard"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route element={<AppShell />}>
           <Route path="/dashboard" element={<div>pano içeriği</div>} />
+          <Route path="/fleet" element={<div>filo içeriği</div>} />
         </Route>
       </Routes>
     </MemoryRouter>,
   );
 }
 
-beforeEach(() => {
-  // Geniş ekran: kalıcı Drawer çizilir (useMediaQuery → matchMedia).
+function stubMatchMedia(matches: boolean) {
   vi.stubGlobal(
     "matchMedia",
     (query: string) =>
       ({
-        matches: true,
+        matches,
         media: query,
         onchange: null,
         addListener: () => undefined,
@@ -72,16 +85,23 @@ beforeEach(() => {
         dispatchEvent: () => false,
       }) as MediaQueryList,
   );
+}
+
+beforeEach(() => {
+  // Geniş ekran: kalıcı Drawer çizilir (useMediaQuery → matchMedia).
+  stubMatchMedia(true);
+  window.localStorage.clear();
   useAuthStore.setState({ status: "authenticated", me });
 });
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 describe("AppShell yazdırma (12.8 §5.3, OK-12.8-14)", () => {
-  it("AppBar, kalıcı Drawer ve main içindeki Toolbar boşluğu yazdırmada gizlenir; main dolgusuz", () => {
+  it("AppBar, kalıcı Drawer ve main içindeki üst boşluk yazdırmada gizlenir; main dolgusuz", () => {
     renderShell();
     expect(screen.getByText("pano içeriği")).toBeTruthy();
 
@@ -95,19 +115,17 @@ describe("AppShell yazdırma (12.8 §5.3, OK-12.8-14)", () => {
 
     const main = screen.getByRole("main");
     const spacer = main.firstElementChild as HTMLElement;
-    expect(spacer.classList.contains("MuiToolbar-root")).toBe(true);
     expect(printValue(spacer, "display")).toBe("none");
     expect(printValue(main, "padding")).toMatch(/^0(px)?$/);
-    // Yazdırma dolgusu duyarlı (md) dolgudan sonra gelir; eşit özgüllükte sonraki kazanır.
-    const mainClass = Array.from(main.classList).find((name) => name.startsWith("css-"));
-    const order = Array.from(document.querySelectorAll("style"))
-      .map((style) => style.textContent ?? "")
-      .join("")
-      .replace(/\s+/g, "");
-    const mdAt = order.indexOf(`@media(min-width:900px){.${mainClass}{padding:24px;}}`);
+    // İçerik dolgusu her genişlikte 16 px (DA-T T2, eskiden md'de 24 px); yazdırma dolgusu sonra gelir.
+    const mainClass = emotionClass(main);
+    const order = styleText();
+    const screenAt = order.indexOf(`.${mainClass}{`);
     const printAt = order.indexOf(`@mediaprint{.${mainClass}{padding:0px;}}`);
-    expect(mdAt).toBeGreaterThanOrEqual(0);
-    expect(printAt).toBeGreaterThan(mdAt);
+    expect(getComputedStyle(main).padding).toBe(`${TOKENS.content.padding}px`);
+    expect(order).not.toContain(`@media(min-width:900px){.${mainClass}{padding:24px;}}`);
+    expect(screenAt).toBeGreaterThanOrEqual(0);
+    expect(printAt).toBeGreaterThan(screenAt);
 
     const outer = main.parentElement as HTMLElement;
     expect(printValue(outer, "display")).toBe("block");
@@ -118,5 +136,121 @@ describe("AppShell yazdırma (12.8 §5.3, OK-12.8-14)", () => {
     expect(screen.getByRole("banner")).toBeTruthy();
     expect(screen.getAllByRole("navigation").length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: /Finans/ }).length).toBeGreaterThan(0);
+  });
+});
+
+describe("AppShell kabuk (DA-T T2)", () => {
+  it("üst çubuk 56 px; logo kutusu menü genişliğinde ve koyu mavi", () => {
+    renderShell();
+    const bar = screen.getByTestId("app-top-bar");
+    expect(getComputedStyle(bar).height).toBe(`${TOKENS.topBar.height}px`);
+    const logoBox = screen.getByTestId("app-logo-box");
+    expect(getComputedStyle(logoBox).width).toBe(`${TOKENS.sideMenu.width}px`);
+    expect(getComputedStyle(logoBox).backgroundColor).toBe("rgb(0, 98, 204)");
+  });
+
+  it("İçeriğe atla bağlantısı header'dan önce; tek main#icerik", () => {
+    renderShell();
+    const skip = screen.getByRole("link", { name: "İçeriğe atla" });
+    expect(skip.getAttribute("href")).toBe("#icerik");
+    const header = screen.getByRole("banner");
+    expect(skip.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByRole("main")).toHaveLength(1);
+    expect(screen.getByRole("main").id).toBe("icerik");
+  });
+
+  it("menü gruplu: bölüm başlıkları, menü adı ve etkin bağlantıda aria-current", () => {
+    renderShell("/fleet");
+    const nav = screen.getByRole("navigation", { name: "Ana menü" });
+    expect(within(nav).getByText("Genel")).toBeTruthy();
+    expect(within(nav).getByText("Mali işler")).toBeTruthy();
+    expect(within(nav).getByText("Lojistik")).toBeTruthy();
+    expect(within(nav).getByText("Yönetim")).toBeTruthy();
+    // Görünür öğesi olmayan grubun başlığı da çizilmez.
+    expect(within(nav).queryByText("Analiz ve entegrasyon")).toBeNull();
+
+    const fleet = within(nav).getByRole("link", { name: "Filo" });
+    expect(fleet.getAttribute("aria-current")).toBe("page");
+    expect(fleet.getAttribute("href")).toBe("/fleet");
+    expect(
+      within(nav).getByRole("link", { name: "Ana Sayfa" }).getAttribute("aria-current"),
+    ).toBeNull();
+    // Bağlantı metinleri ve hedefleri değişmez (e2e seçicileri).
+    expect(within(nav).getByRole("link", { name: "ZTO Finans" }).getAttribute("href")).toBe(
+      "/zto-finans",
+    );
+    expect(within(nav).getByRole("link", { name: "Kullanıcılar" }).getAttribute("href")).toBe(
+      "/users",
+    );
+  });
+
+  it("ikon rayına daralır: tercih saklanır, ray öğelerinde erişilebilir ad", () => {
+    renderShell();
+    const toggle = screen.getByRole("button", { name: "Menüyü küçült" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(toggle.getAttribute("aria-controls")).toBe("ana-menu");
+    fireEvent.click(toggle);
+
+    const expand = screen.getByRole("button", { name: "Menüyü genişlet" });
+    expect(expand.getAttribute("aria-expanded")).toBe("false");
+    expect(window.localStorage.getItem(RAIL_STORAGE_KEY)).toBe("1");
+
+    const nav = screen.getByRole("navigation", { name: "Ana menü" });
+    const finance = within(nav).getByRole("link", { name: "Finans" });
+    expect(finance.getAttribute("aria-label")).toBe("Finans");
+    // Görünür metin yok; ikon ekran okuyucudan gizli.
+    expect(finance.textContent).toBe("");
+    expect(finance.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    expect(getComputedStyle(screen.getByTestId("app-logo-box")).width).toBe(
+      `${TOKENS.sideMenu.railWidth}px`,
+    );
+
+    // Yeniden açılışta tercih okunur.
+    cleanup();
+    renderShell();
+    fireEvent.click(screen.getByRole("button", { name: "Menüyü genişlet" }));
+    expect(window.localStorage.getItem(RAIL_STORAGE_KEY)).toBe("0");
+    expect(
+      within(screen.getByRole("navigation", { name: "Ana menü" })).getByText("Ana Sayfa"),
+    ).toBeTruthy();
+  });
+
+  it("yerel depo erişilemezse kabuk geniş menüyle çalışır", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("engelli");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("engelli");
+    });
+    renderShell();
+    fireEvent.click(screen.getByRole("button", { name: "Menüyü küçült" }));
+    expect(screen.getByRole("button", { name: "Menüyü genişlet" })).toBeTruthy();
+  });
+
+  it("kullanıcı menüsü: Hesabım, sürüm bilgisi ve Çıkış", () => {
+    const logout = vi.fn(() => Promise.resolve());
+    useAuthStore.setState({ logout });
+    renderShell();
+    const button = screen.getByRole("button", { name: "Ayşe Yılmaz" });
+    expect(button.getAttribute("aria-haspopup")).toBe("true");
+    fireEvent.click(button);
+    const menu = screen.getByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: "Hesabım" }).getAttribute("href")).toBe(
+      "/account",
+    );
+    expect(within(menu).getByText(/^Sürüm /)).toBeTruthy();
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Çıkış" }));
+    expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("dar ekranda Menü düğmesi geçici çekmeceyi açar; ray düğmesi yok", () => {
+    stubMatchMedia(false);
+    renderShell();
+    expect(screen.queryByRole("button", { name: "Menüyü küçült" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Ana menü" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Menü" }));
+    const nav = screen.getByRole("navigation", { name: "Ana menü" });
+    expect(within(nav).getByRole("link", { name: "Finans" })).toBeTruthy();
+    expect(within(nav).getByText("Mali işler")).toBeTruthy();
   });
 });

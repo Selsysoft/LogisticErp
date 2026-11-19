@@ -1,10 +1,34 @@
 /// <reference types="vitest/config" />
 import react from "@vitejs/plugin-react";
+import { execSync } from "node:child_process";
 import { defineConfig } from "vite";
 import { ztoScopePlugin } from "./src/zto/styles/prefixTransform.ts";
 import { ztoLicensePlugin } from "./src/zto/styles/thirdPartyNotice.ts";
 
+/**
+ * Kullanıcı menüsündeki "Sürüm …" metni: kısa commit + derleme tarihi. Ortamda VITE_APP_VERSION
+ * verilmişse (Docker derlemesi build-arg ile; kapsayıcıda .git yok) o kullanılır; git yoksa commit
+ * yerine "bilinmiyor" yazılır.
+ */
+function appVersion(): string {
+  const given = process.env.VITE_APP_VERSION?.trim();
+  if (given) return given;
+  const date = new Date().toISOString().slice(0, 10);
+  let commit = "bilinmiyor";
+  try {
+    commit = execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] })
+      .toString()
+      .trim();
+  } catch {
+    // git kurulu değil ya da depo dışında derleniyor.
+  }
+  return `${commit || "bilinmiyor"} · ${date}`;
+}
+
 export default defineConfig({
+  define: {
+    "import.meta.env.VITE_APP_VERSION": JSON.stringify(appVersion()),
+  },
   // ztoLicensePlugin: küçültücü lisans yorumlarını sildiği için ZTO CSS paketine bildirim derleme sonunda eklenir.
   plugins: [react(), ztoLicensePlugin()],
   server: {

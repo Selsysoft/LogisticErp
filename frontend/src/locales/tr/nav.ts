@@ -17,4 +17,21 @@ export default {
   account: "Hesabım",
   subscription: "Abonelik",
   logout: "Çıkış",
+  // DA-T T2 kabuk: yan menü bölüm başlıkları ve kabuk denetimleri.
+  sections: {
+    general: "Genel",
+    finance: "Mali işler",
+    logistics: "Lojistik",
+    insight: "Analiz ve entegrasyon",
+    admin: "Yönetim",
+  },
+  mainMenu: "Ana menü",
+  menu: "Menü",
+  // "daralt" olmaz: e2e getByLabel("Ara") alt dizgiyle eşleşir ve sayfa aramasıyla çakışır.
+  collapse: "Menüyü küçült",
+  expand: "Menüyü genişlet",
+  skipToContent: "İçeriğe atla",
+  userMenu: "Kullanıcı menüsü",
+  version: "Sürüm {{version}}",
+  versionDev: "geliştirme",
 };

@@ -43,7 +43,11 @@ services:
       RATE_LIMIT_PASSWORD_RESET: "1000"
 
   web:
-    build: ./frontend
+    build:
+      context: ./frontend
+      # Sürüm metni (kullanıcı menüsü): APP_VERSION verilmezse vite.config.ts tarih yazar.
+      args:
+        VITE_APP_VERSION: ${APP_VERSION:-}
     depends_on: [backend]
     environment:
       BACKEND_URL: http://backend:8080

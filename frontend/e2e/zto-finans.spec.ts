@@ -164,7 +164,8 @@ test("CSS sırası ZTO ile aynı: Bootstrap layout.css'in modal kurallarını ez
 });
 
 for (const viewport of [
-  { width: 1280, height: 800, appBar: 64 },
+  // DA-T T2: üst çubuk her genişlikte 56 px (eskiden md üstünde 64 px).
+  { width: 1280, height: 800, appBar: 56 },
   { width: 390, height: 844, appBar: 56 },
 ]) {
   test(`yan menü akışa yükseklik katmaz; kısa sayfa kaymaz (${viewport.width}x${viewport.height})`, async ({

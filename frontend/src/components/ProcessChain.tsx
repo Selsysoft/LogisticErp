@@ -46,9 +46,7 @@ export function ProcessChain() {
                   height: { xs: 32, sm: 36 },
                   borderRadius: "10px",
                   color: selected ? "#fff" : BRAND.main,
-                  background: selected
-                    ? BRAND.gradient
-                    : `linear-gradient(145deg, #fff, ${BRAND.soft})`,
+                  background: selected ? BRAND.gradient : BRAND.soft,
                   border: `1px solid ${BRAND.softBorder}`,
                   boxShadow: "0 4px 10px rgba(58,110,209,.12)",
                   "@keyframes chainSway": {
@@ -75,7 +73,7 @@ export function ProcessChain() {
           borderRadius: "12px",
           textAlign: "center",
           color: BRAND.main,
-          background: `linear-gradient(135deg, ${BRAND.soft}, #e0ecff)`,
+          background: BRAND.soft,
           border: "1px solid #cfe0ff",
         }}
       >

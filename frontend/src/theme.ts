@@ -1,67 +1,320 @@
-import { createTheme } from "@mui/material";
+import { alpha, createTheme } from "@mui/material";
+import type { ChipProps } from "@mui/material";
 import { trTR } from "@mui/material/locale";
 
-export const BRAND = {
-  light: "#6689ff",
-  main: "#3a6ed1",
-  dark: "#254fa8",
-  ink: "#1e293b",
-  soft: "#eef4ff",
-  softBorder: "#dbe7ff",
-  gradient: "linear-gradient(135deg, #6689ff, #3a6ed1)",
-  /** Giriş ekranı zemini: yumuşak ışık lekeleri ve ana gradyan. */
-  backdrop: `radial-gradient(circle at 18% 22%, rgba(125,156,255,.55), transparent 42%),
-    radial-gradient(circle at 82% 78%, rgba(37,79,168,.55), transparent 45%),
-    linear-gradient(135deg, #6689ff, #3a6ed1 82%)`,
+/**
+ * Tasarım tokenları (DA-T, 05 §5). Renk ve ölçü yalnız burada tanımlanır; sayfalar
+ * `theme.palette.*` / `theme.spacing` ya da bu nesne üzerinden okur. Gradyan yok.
+ */
+export const TOKENS = {
+  primary: { main: "#007bff", hover: "#0069d9", dark: "#0062cc" },
+  success: "#218838",
+  warning: "#ffc107",
+  /** Uyarı zemini üzerindeki koyu yazı. */
+  warningText: "#1f2937",
+  /**
+   * Beyaz zeminde uyarı yazısı ve kenarı (çerçeveli/metin düğme, çerçeveli etiket): #ffc107
+   * beyazda ~1,6:1 kalır; bu ton ≥ 4,5:1 (05 §6).
+   */
+  warningDark: "#856404",
+  error: "#dc3545",
+  info: "#117a8b",
+  /** Üst çubuk: beyaz yazı yalnız 600 kalınlıkta (05 §6); odak halkası beyaz (#007bff'de ~4:1). */
+  topBar: {
+    background: "#007bff",
+    text: "#ffffff",
+    fontWeight: 600,
+    height: 56,
+    focusRing: "#ffffff",
+  },
+  logoBox: { background: "#0062cc" },
+  sideMenu: {
+    background: "#1e293b",
+    sectionBackground: "#0f172a",
+    sectionText: "#94a3b8",
+    link: "#cbd5e1",
+    activeText: "#ffffff",
+    activeStripe: "#007bff",
+    activeStripeWidth: 3,
+    width: 240,
+    railWidth: 56,
+  },
+  content: { background: "#ecf0f5", padding: 16 },
+  box: {
+    background: "#ffffff",
+    shadow: "0 1px 2px rgba(15,23,42,.12)",
+    topLineWidth: 3,
+    topLine: {
+      default: "#cbd5e1",
+      primary: "#007bff",
+      success: "#28a745",
+      warning: "#ffc107",
+      error: "#dc3545",
+      info: "#17a2b8",
+    },
+  },
+  divider: "#e2e8f0",
+  tableHead: { background: "#f8fafc", text: "#475569" },
+  text: { primary: "#1e293b", secondary: "#4b5563" },
+  /** Form denetimi kenarı: beyaz zeminde ≥ 3:1 (05 §6). */
+  inputBorder: "#767676",
+  focusRing: "#0062cc",
+  font: {
+    family: "'Open Sans', 'Segoe UI', Arial, sans-serif",
+    size: 14,
+    pageTitle: 20,
+    boxTitle: 16,
+    metricMin: 24,
+    metricMax: 28,
+  },
+  radius: 4,
+  controlHeight: 36,
+  /** Sürücü uygulaması (PWA) dokunma hedefi: 04 tablosu, 48–56 px korunur. */
+  touchTarget: 48,
+  rowHeight: 37,
+  rowHeightDense: 33,
+  chipHeight: 22,
+} as const;
+
+type StatusColor = "primary" | "secondary" | "success" | "warning" | "error" | "info";
+
+/** Durum etiketi: pastel zemin + koyu yazı (her zaman metinli; renk tek başına anlam taşımaz). */
+export const STATUS_CHIP: Record<StatusColor | "default", { background: string; color: string }> = {
+  default: { background: "#e2e8f0", color: "#334155" },
+  primary: { background: "#dbeafe", color: "#004a99" },
+  secondary: { background: "#ede9fe", color: "#5b21b6" },
+  success: { background: "#d4edda", color: "#155724" },
+  warning: { background: "#fff3cd", color: "#664d03" },
+  error: { background: "#f8d7da", color: "#842029" },
+  info: { background: "#d1ecf1", color: "#0c5460" },
 };
 
-const BODY_FONT = "'Plus Jakarta Sans', 'Segoe UI', sans-serif";
-const HEADING_FONT = "'Sora', 'Plus Jakarta Sans', sans-serif";
+/**
+ * Eski adlarla dışa aktarılan marka renkleri: sayfalar (T2/T3'e kadar) bunu okumaya devam eder.
+ * Değerler yeni tokenlara eşlenir; `gradient`/`backdrop` artık düz renk (gradyan yok).
+ */
+export const BRAND = {
+  light: "#3395ff",
+  main: TOKENS.primary.main,
+  dark: TOKENS.primary.dark,
+  ink: TOKENS.text.primary,
+  soft: "#e7f1ff",
+  softBorder: "#cfe2ff",
+  gradient: TOKENS.primary.main,
+  backdrop: TOKENS.primary.main,
+};
+
+const focusOutline = {
+  outline: `2px solid ${TOKENS.focusRing}`,
+  outlineOffset: 2,
+} as const;
 
 export const theme = createTheme(
   {
     palette: {
-      primary: { main: BRAND.main, light: BRAND.light, dark: BRAND.dark },
-      background: { default: "#f4f7fc" },
-      text: { primary: BRAND.ink, secondary: "#64748b" },
-      divider: "#e2e8f0",
+      primary: {
+        main: TOKENS.primary.main,
+        light: BRAND.light,
+        dark: TOKENS.primary.dark,
+        contrastText: "#ffffff",
+      },
+      success: { main: TOKENS.success, contrastText: "#ffffff" },
+      warning: {
+        main: TOKENS.warning,
+        dark: TOKENS.warningDark,
+        contrastText: TOKENS.warningText,
+      },
+      error: { main: TOKENS.error, contrastText: "#ffffff" },
+      info: { main: TOKENS.info, contrastText: "#ffffff" },
+      background: { default: TOKENS.content.background, paper: TOKENS.box.background },
+      text: { primary: TOKENS.text.primary, secondary: TOKENS.text.secondary },
+      divider: TOKENS.divider,
     },
-    shape: { borderRadius: 10 },
+    shape: { borderRadius: TOKENS.radius },
     typography: {
-      fontFamily: BODY_FONT,
-      h5: { fontFamily: HEADING_FONT, fontWeight: 700 },
-      h6: { fontFamily: HEADING_FONT, fontWeight: 600 },
-      button: { fontWeight: 600, textTransform: "none" },
+      fontFamily: TOKENS.font.family,
+      fontSize: TOKENS.font.size,
+      fontWeightRegular: 400,
+      fontWeightMedium: 600,
+      fontWeightBold: 600,
+      body1: { fontSize: TOKENS.font.size },
+      body2: { fontSize: 13 },
+      h4: { fontSize: TOKENS.font.pageTitle, fontWeight: 600 },
+      h5: { fontSize: TOKENS.font.pageTitle, fontWeight: 600 },
+      h6: { fontSize: TOKENS.font.boxTitle, fontWeight: 600 },
+      subtitle1: { fontSize: TOKENS.font.size, fontWeight: 600 },
+      button: { fontWeight: 600, textTransform: "none", fontSize: TOKENS.font.size },
     },
     components: {
-      MuiButton: {
+      MuiCssBaseline: {
         styleOverrides: {
-          contained: { boxShadow: "none" },
-          containedPrimary: {
-            background: BRAND.gradient,
-            "&:hover": { background: BRAND.gradient, filter: "brightness(1.05)" },
-            "&.Mui-disabled": { background: "#cbd5e1" },
+          body: { fontSize: TOKENS.font.size },
+          ":focus-visible": focusOutline,
+          // Forced-colors'da gölge kaybolur: kutu ayrımı kenarla korunur (05 §6).
+          "@media (forced-colors: active)": {
+            ".MuiPaper-root, .MuiCard-root": { border: "1px solid CanvasText" },
           },
         },
       },
+      MuiButtonBase: {
+        styleOverrides: { root: { "&.Mui-focusVisible": focusOutline } },
+      },
+      MuiButton: {
+        defaultProps: { disableElevation: true },
+        styleOverrides: {
+          root: {
+            minHeight: TOKENS.controlHeight,
+            borderRadius: TOKENS.radius,
+            fontWeight: 600,
+            textTransform: "none",
+            backgroundImage: "none",
+          },
+          sizeSmall: { minHeight: 30 },
+          contained: { boxShadow: "none", "&:hover": { boxShadow: "none" } },
+          containedPrimary: {
+            backgroundColor: TOKENS.primary.main,
+            "&:hover": { backgroundColor: TOKENS.primary.hover },
+            "&:active": { backgroundColor: TOKENS.primary.dark },
+          },
+          // #007bff beyazda ~4:1 (normal metin < 4,5:1): metin ve çerçeveli düğmede yazı koyu ton.
+          // Dolu düğme ve üst çubuk #007bff kalır (beyaz 600 yazı, kısa etiket; 05 §6).
+          textPrimary: { color: TOKENS.primary.dark },
+          outlinedPrimary: { color: TOKENS.primary.dark, borderColor: TOKENS.primary.dark },
+          // Beyaz zeminde #ffc107 yazı/kenar okunmaz: koyu uyarı tonu.
+          textWarning: { color: TOKENS.warningDark },
+          outlinedWarning: { color: TOKENS.warningDark, borderColor: TOKENS.warningDark },
+        },
+      },
+      MuiLink: {
+        styleOverrides: {
+          // Bağlantı yazısı da açık zeminde koyu birincil (≥ 4,5:1); color="inherit" vb. dokunulmaz.
+          root: ({ ownerState }: { ownerState: { color?: unknown } }) =>
+            ownerState.color === "primary"
+              ? {
+                  color: TOKENS.primary.dark,
+                  "--Link-underlineColor": alpha(TOKENS.primary.dark, 0.4),
+                }
+              : {},
+        },
+      },
+      MuiTypography: {
+        variants: [{ props: { color: "primary" }, style: { color: TOKENS.primary.dark } }],
+      },
+      MuiIconButton: {
+        styleOverrides: { root: { borderRadius: TOKENS.radius } },
+      },
       MuiAppBar: {
-        styleOverrides: { root: { background: BRAND.gradient, boxShadow: "none" } },
+        defaultProps: { elevation: 0 },
+        styleOverrides: {
+          root: { backgroundImage: "none", boxShadow: "none" },
+          colorPrimary: {
+            backgroundColor: TOKENS.topBar.background,
+            color: TOKENS.topBar.text,
+            // Genel odak halkası (#0062cc) mavi çubukta görünmez (~1,5:1): beyaz halka.
+            "& :focus-visible, & .Mui-focusVisible": {
+              outline: `2px solid ${TOKENS.topBar.focusRing}`,
+              outlineOffset: 2,
+            },
+          },
+        },
       },
-      MuiTab: { styleOverrides: { root: { textTransform: "none", fontWeight: 600 } } },
+      MuiPaper: {
+        styleOverrides: {
+          root: { backgroundImage: "none" },
+          rounded: { borderRadius: TOKENS.radius },
+          elevation1: { boxShadow: TOKENS.box.shadow },
+        },
+      },
+      MuiCard: {
+        styleOverrides: { root: { borderRadius: TOKENS.radius, boxShadow: TOKENS.box.shadow } },
+      },
       MuiTableCell: {
-        styleOverrides: { head: { fontWeight: 700, color: "#334155", background: "#f8fafc" } },
+        styleOverrides: {
+          root: { borderBottomColor: TOKENS.divider },
+          head: {
+            fontWeight: 600,
+            color: TOKENS.tableHead.text,
+            backgroundColor: TOKENS.tableHead.background,
+          },
+          body: { height: TOKENS.rowHeight, paddingTop: 6, paddingBottom: 6 },
+          sizeSmall: { height: TOKENS.rowHeightDense, paddingTop: 4, paddingBottom: 4 },
+        },
       },
-      MuiDialog: { styleOverrides: { paper: { borderRadius: 16 } } },
+      MuiTabs: {
+        styleOverrides: {
+          root: { minHeight: 40, borderBottom: `1px solid ${TOKENS.divider}` },
+          indicator: { height: 3, backgroundColor: TOKENS.primary.main },
+        },
+      },
+      MuiTab: {
+        styleOverrides: {
+          root: {
+            minHeight: 40,
+            textTransform: "none",
+            fontWeight: 600,
+            color: TOKENS.text.secondary,
+            "&.Mui-selected": { color: TOKENS.primary.dark },
+          },
+        },
+      },
+      MuiChip: {
+        styleOverrides: {
+          root: ({ ownerState }: { ownerState: ChipProps }) => {
+            const tone = STATUS_CHIP[(ownerState.color ?? "default") as keyof typeof STATUS_CHIP];
+            const base = {
+              height: TOKENS.chipHeight,
+              borderRadius: TOKENS.radius,
+              fontSize: 12,
+              fontWeight: 600,
+            };
+            if (!tone) return base;
+            if (ownerState.variant === "outlined") {
+              // Çerçeveli etikette yazı ve kenar palet ana rengi yerine koyu ton (warning ~1,6:1).
+              if (!ownerState.color || ownerState.color === "default") return base;
+              return { ...base, color: tone.color, borderColor: tone.color };
+            }
+            return { ...base, backgroundColor: tone.background, color: tone.color };
+          },
+          label: { paddingLeft: 8, paddingRight: 8 },
+        },
+      },
+      MuiAlert: {
+        styleOverrides: {
+          root: { borderRadius: TOKENS.radius, fontSize: TOKENS.font.size },
+          standardSuccess: { color: STATUS_CHIP.success.color },
+          standardWarning: { color: STATUS_CHIP.warning.color },
+          standardError: { color: STATUS_CHIP.error.color },
+          standardInfo: { color: STATUS_CHIP.info.color },
+        },
+      },
+      MuiDialog: {
+        styleOverrides: { paper: { borderRadius: TOKENS.radius, boxShadow: TOKENS.box.shadow } },
+      },
+      MuiDialogTitle: {
+        styleOverrides: { root: { fontSize: TOKENS.font.boxTitle, fontWeight: 600 } },
+      },
+      MuiTextField: { defaultProps: { size: "small" } },
+      MuiFormControl: { defaultProps: { size: "small" } },
+      MuiOutlinedInput: {
+        styleOverrides: {
+          root: {
+            borderRadius: TOKENS.radius,
+            "&:hover .MuiOutlinedInput-notchedOutline": { borderColor: TOKENS.text.primary },
+            "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
+              borderColor: TOKENS.primary.main,
+            },
+          },
+          notchedOutline: { borderColor: TOKENS.inputBorder },
+          inputSizeSmall: { paddingTop: 7, paddingBottom: 7 },
+        },
+      },
       MuiListItemButton: {
         styleOverrides: {
           root: {
-            borderRadius: 10,
-            margin: "2px 8px",
+            borderRadius: TOKENS.radius,
             "&.Mui-selected": {
-              background: BRAND.soft,
-              color: BRAND.main,
-              "& .MuiListItemIcon-root": { color: BRAND.main },
-              "&:hover": { background: BRAND.soft },
+              backgroundColor: alpha(TOKENS.primary.main, 0.08),
+              "&:hover": { backgroundColor: alpha(TOKENS.primary.main, 0.12) },
             },
           },
         },
@@ -70,3 +323,25 @@ export const theme = createTheme(
   },
   trTR,
 );
+
+/**
+ * Sürücü uygulaması (PWA) teması: ana temadan türetilir, yalnız ölçüler değişir. Ana temanın sıkı
+ * masaüstü ölçüleri (36 px düğme, `size="small"` alan) telefonda dokunma hedefini küçültürdü; burada
+ * alanlar `medium`, düğme/ikon düğmesi en az 48 px (04 tablosu: sürücü 48–56 px).
+ */
+export const driverTheme = createTheme(theme, {
+  components: {
+    MuiTextField: { defaultProps: { size: "medium" } },
+    MuiFormControl: { defaultProps: { size: "medium" } },
+    MuiButton: {
+      styleOverrides: {
+        root: { minHeight: TOKENS.touchTarget },
+        sizeSmall: { minHeight: TOKENS.touchTarget },
+      },
+    },
+    MuiIconButton: {
+      styleOverrides: { root: { minWidth: TOKENS.touchTarget, minHeight: TOKENS.touchTarget } },
+    },
+    MuiFormControlLabel: { styleOverrides: { root: { minHeight: TOKENS.touchTarget } } },
+  },
+});

@@ -56,3 +56,18 @@ body.definition-list-page .zto-finans-content > .container-fluid {
 body.definition-list-page .zto-finans-content > .container-fluid > br {
   display: none;
 }
+
+/*
+ * DA-T T2 kabuk ölçüsü: AppShell üst çubuğu her genişlikte 56px, main dolgusu her genişlikte 16px.
+ * zt-sidebar.css "Blackrose eki"ndeki 64px / -24px (eski AppBar ve md dolgusu) burada geçersiz kılınır;
+ * zto-overrides.css en sonda yüklendiği için eşit özgüllükte bu kurallar kazanır.
+ */
+.zto-finans-layout > .zt-sidebar {
+  top: 56px;
+  margin-top: -16px;
+}
+
+.zto-finans-layout > .zt-sidebar .zt-sidebar-arrow,
+.zto-finans-layout > .zt-sidebar .zt-sidebar-panel {
+  height: calc(100vh - 56px);
+}

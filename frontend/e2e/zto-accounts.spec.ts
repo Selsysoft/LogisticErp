@@ -119,6 +119,8 @@ test("Cari Kartlar: yeni cari, düzenle, banka hesapları, IBAN tekilliği, sil 
   const companySelect = root.locator("#CompanyID");
   const branchBox = root.locator("#WorkPlaceID ~ .select2-container .select2-selection");
   await expect(nameInput).toBeFocused();
+  // İş yeri ağacı yüklenene dek select2 pasiftir (tabindex=-1) ve Shift+Tab onu atlar.
+  await expect(branchBox).toHaveAttribute("aria-disabled", "false");
   const multiCompany = (await companySelect.count()) > 0;
   await page.keyboard.press("Shift+Tab");
   if (multiCompany) {

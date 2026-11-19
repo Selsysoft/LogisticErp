@@ -1,4 +1,4 @@
-import { expect, Page, test as base } from "@playwright/test";
+import { expect, Page, Request, test as base } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -197,13 +197,33 @@ const PROPS = [
 
 type Snapshot = Record<string, Record<string, string> | null>;
 
+/** Sayfanın süren /api/ istekleri. SPA gezinmesinde waitForLoadState("networkidle") hemen döner. */
+type ApiTracker = { idle: () => boolean };
+
+function trackApi(page: Page): ApiTracker {
+  const pending = new Set<Request>();
+  let lastChange = Date.now();
+  const settle = (request: Request) => {
+    if (pending.delete(request)) lastChange = Date.now();
+  };
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/")) {
+      pending.add(request);
+      lastChange = Date.now();
+    }
+  });
+  page.on("requestfinished", settle);
+  page.on("requestfailed", settle);
+  return { idle: () => pending.size === 0 && Date.now() - lastChange >= 500 };
+}
+
 /**
- * Ekran verisi yüklenip yerleşim durulduktan sonraki ölçüm: ağ boşalır, ardışık iki ölçüm aynı olana
- * dek beklenir (veri gelince öğe eklenmesi sızma sanılmasın).
+ * Ekran verisi yüklenip yerleşim durulduktan sonraki ölçüm: API istekleri biter (500 ms sessizlik),
+ * ardışık iki ölçüm aynı olana dek beklenir (veri gelince öğe eklenmesi sızma sanılmasın).
  */
-async function snapshot(page: Page): Promise<Snapshot> {
+async function snapshot(page: Page, api: ApiTracker): Promise<Snapshot> {
   await expect(page.getByRole("progressbar")).toHaveCount(0);
-  await page.waitForLoadState("networkidle");
+  await expect.poll(api.idle, { timeout: 30_000 }).toBe(true);
   let previous = await measure(page);
   for (let i = 0; i < 10; i++) {
     await page.waitForTimeout(300);
@@ -247,8 +267,12 @@ function measure(page: Page): Promise<Snapshot> {
 
 /** Drawer menüsünden SPA içinde gezinir (sayfa yeniden yüklenmez, yüklü CSS parçaları kalır). */
 export async function openModule(page: Page, name: string, url: RegExp) {
-  await page.getByRole("navigation").getByRole("link", { name, exact: true }).click();
+  const link = page.getByRole("navigation").getByRole("link", { name, exact: true });
+  await link.click();
   await expect(page).toHaveURL(url);
+  // React Router 7 gezinmeyi geçiş (startTransition) olarak işler: sayfa parçası yüklenene dek adres
+  // yeni, ekran eskidir ve ilerleme çubuğu çıkmaz. Menüdeki etkin bağlantı yeni ekranla birlikte işlenir.
+  await expect(link).toHaveAttribute("aria-current", "page");
 }
 
 /** ZTO CSS parçası belgede mi (kapsamlı .zto-finans kuralı içeren bir stil sayfası). */
@@ -275,6 +299,13 @@ export const MODULES = [
 ];
 
 /**
+ * Sızma denetiminin taban test süresi. Sekiz ekran ölçümünün her biri API sessizliği (500 ms) ve
+ * durulma bekler: denetim tek işçide ~14 sn, 4 işçili yükte 24–46 sn sürer ve varsayılan 30 sn'ye
+ * sığmaz. Çağıran daha uzun süre vermişse ona dokunulmaz.
+ */
+const LEAK_CHECK_TIMEOUT = 120_000;
+
+/**
  * ZTO CSS sızma denetimi (12.2 §6.5; zto-finans.spec.ts'ten taşındı): (a) ZTO hiç açılmadan her MUI
  * modülü ölçülür ve ZTO CSS parçası yüklü olmamalıdır; (b) `visitZto` ZTO ekranlarını SPA içinde
  * (drawer ve iç bağlantılarla, `page.goto` olmadan) açar ve yüklenen CSS parçaları belgede kalır;
@@ -282,11 +313,13 @@ export const MODULES = [
  * `.zto-finans` kökü yok olmalıdır.
  */
 export async function assertNoZtoCssLeak(page: Page, visitZto: (page: Page) => Promise<void>) {
+  if (test.info().timeout < LEAK_CHECK_TIMEOUT) test.setTimeout(LEAK_CHECK_TIMEOUT);
+  const api = trackApi(page);
   const before: Record<string, Snapshot> = {};
   for (const module of MODULES) {
     await openModule(page, module.name, module.url);
     expect(await ztoCssLoaded(page)).toBe(false);
-    before[module.name] = await snapshot(page);
+    before[module.name] = await snapshot(page, api);
   }
 
   await visitZto(page);
@@ -296,7 +329,7 @@ export async function assertNoZtoCssLeak(page: Page, visitZto: (page: Page) => P
     await openModule(page, module.name, module.url);
     expect(await ztoCssLoaded(page)).toBe(true);
     await expect(page.locator(".zto-finans")).toHaveCount(0);
-    const after = await snapshot(page);
+    const after = await snapshot(page, api);
     expect(after, `${module.name} ekranı`).toEqual(before[module.name]);
   }
 }

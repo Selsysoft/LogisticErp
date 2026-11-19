@@ -70,20 +70,22 @@ Sıralamanın gerekçeleri:
 
 ## DA-0 — Canlı ortam güvencesi
 
+> **Uygulama Notu (koşu Paket 1, 2026-11-19):** 0.9 kilit açma uçları (kiracı kullanıcısı 2FA sıfırlama, SaaS yöneticisi ekleme/şifre/2FA sıfırlama, kendi şifresini değiştirme, son kullanma tarihli kurtarma değişkeni, `retry-provisioning`, açılışta yarım kurulum süpürmesi; oturum iptali `tokenVersion` ile) — talimat `yurutme/KILIT_ACMA.md`. 0.10 test görüntüsü `-Dit.postgres.image` ile seçilir, `.github/workflows/pg15.yml`; seçili IT'ler PG15'te yeşil, tam koşu bekliyor (🟦). 0.2–0.3 `ops/backup/` PowerShell betikleri + `yurutme/YEDEK_GERI_YUKLEME.md`; yerel PG15 provası yapıldı, sunucuda kurulum ve dış kopya hedefi bekliyor (🟦). 0.12 kurulum belgesindeki yapıştırılmış metin ve parolalar kaldırıldı, kök boş IT dosyaları silindi, `.gitattributes`. Migration: admin V9 (`saas_admin.token_version`), V10 (kiracı kurulum planı). Ayrıntı ve sapmalar: `yurutme/GUNLUK.md`.
+
 | # | İş | Tür |
 |---|---|---|
 | 0.1 | Müşteriye uygun plan tanımla ve ata. Araç sayacı dorseleri de sayar (75–80 çekici + dorseler ≈ 160 kayıt); sürücü hesapları kullanıcı sınırına sayılır (80 sürücü + ofis); aylık sefer sınırı en az 300 (günde ~10 çıkış), artış payıyla 400. | Yapılandırma |
-| 0.2 | Günlük veritabanı yedeği, yüklenen dosyaların yedeği, sunucu dışı kopya. | İşletme |
-| 0.3 | Geri yükleme prosedürü; bir kez prova. | İşletme |
+| 🟦 0.2 | Günlük veritabanı yedeği, yüklenen dosyaların yedeği, sunucu dışı kopya. | İşletme |
+| 🟦 0.3 | Geri yükleme prosedürü; bir kez prova. | İşletme |
 | 0.4 | `TOTP_ENCRYPTION_KEY` ve sırların ayrı yerde yedeği. | İşletme |
 | 0.5 | Giden e-posta engelini çöz; davet ve şifre sıfırlamayı uçtan uca dene. | İşletme |
 | 0.6 | Ters vekil başlıkları (`X-Forwarded-For`, `FORWARD_HEADERS_STRATEGY`). | İşletme |
 | 0.7 | İzleme ve alarm: dış erişim denetimi, disk, yedek başarısızlığı. | İşletme |
 | 0.8 | Güncelleme prosedürü: yedek → göç → `FAILED` kiracı denetimi. | İşletme |
-| 0.9 | Kilit açma uçları: kullanıcı 2FA sıfırlama, SaaS yöneticisi şifre/2FA sıfırlama, ikinci SaaS yöneticisi, takılan kiracı kurulumu. | Geliştirme |
-| 0.10 | Testleri PostgreSQL 15 üzerinde koş. | Geliştirme |
+| ✅ 0.9 | Kilit açma uçları: kullanıcı 2FA sıfırlama, SaaS yöneticisi şifre/2FA sıfırlama, ikinci SaaS yöneticisi, takılan kiracı kurulumu. | Geliştirme |
+| 🟦 0.10 | Testleri PostgreSQL 15 üzerinde koş. | Geliştirme |
 | 0.11 | Dosya taraması kararı (ClamAV ya da yazılı kabul). | Karar |
-| 0.12 | Depo temizliği: `docs/URETIM_KURULUM.md` içindeki yapıştırılmış bölüm, kökteki iki test dosyası, `.gitattributes`; kurulum belgesini gerçek ortama göre yeniden yaz. | Geliştirme |
+| ✅ 0.12 | Depo temizliği: `docs/URETIM_KURULUM.md` içindeki yapıştırılmış bölüm, kökteki iki test dosyası, `.gitattributes`; kurulum belgesini gerçek ortama göre yeniden yaz. | Geliştirme |
 | 0.13 | HTTPS ve içerik güvenlik başlıklarının denetimi. (PWA'ya özel sunucu ayarları DA-10.15'e taşındı.) | İşletme |
 | 0.14 | Metrik toplama: Prometheus ucu yalnız iç ağdan ya da yetkili kazıyıcıyla okunur; JVM belleği, veritabanı havuzu ve 5xx oranı için alarm (0.7 eki). | Kapsam: FAZ_01 Açık konular |
 | 0.15 | Zamanlanmış işler: havuz 4 iş parçacığı, dış HTTP/SOAP çağrılarına ayrı sınırlı yürütücü, iş başına süre ölçümü ve kiracı başına zaman aşımı; ShedLock (JDBC, admin şeması) ile çift çalışma önlenir. | Kapsam: MX9 D.2 m1-3, D-S1, D-S2; 03_BACKLOG I1; FAZ_12 12.10; 04 §8 |
@@ -133,7 +135,7 @@ Sunumda anlatılan akışın eksik halkaları ve günlük operasyonun kaldırama
 | 1.27 | Kârlılık raporuna tonaj kolonu ve yükleme/teslim noktası kırılımı. | Rakip F53 |
 | 1.28 | Sefer belgelerinde küçük resimli galeri; sevk fişi PDF'ini süreli bağlantıyla WhatsApp'tan şoföre ya da müşteriye gönderme düğmesi. | Rakip F10 |
 | 1.29 | Müşteri kartında fiyat çarpanı (%): genel tarife fiyatına otomatik uygulanır; yük türü seçilince tarife satırından fiyat önerilir. | Rakip F06 |
-| 1.30 | Hata: ZTO tablolarında "Tümü" 1000 satır istiyor, sunucunun sayfa sınırı 200 (`application.yml` `max-page-size`, `dataTableLogic.ts` `toPageRequest`); 200'den fazla kayıt sessizce kesiliyor olabilir. Tarayıcıda doğrula, düzelt; kesilme varsa kullanıcıya uyarı göster. | Rapor denetimi |
+| ✅ 1.30 | Hata: ZTO tablolarında "Tümü" 1000 satır istiyor, sunucunun sayfa sınırı 200 (`application.yml` `max-page-size`, `dataTableLogic.ts` `toPageRequest`); 200'den fazla kayıt sessizce kesiliyor olabilir. Tarayıcıda doğrula, düzelt; kesilme varsa kullanıcıya uyarı göster. | Rapor denetimi |
 | 1.31 | Kapanmış seferde düzeltme: sefer yeniden açılmadan ek gider/gelir ve sonradan gelen sürücü masrafı onaylanıp ters kayıt düzeniyle cariye yazılır, kârlılığa yansır; navlun faturasında taslak ve önizleme. | Kapsam: FAZ_04 Sapmalar; FAZ_10 Kararlar (kapanmış sefere masraf) |
 | 1.32 | Dövizli sefer giderinde finans kaydı ve kârlılık aynı kuru kullanır (giriş günü ya da 1.21'deki elle kur); fark kalırsa kârlılıkta işaretlenir. | Kapsam: FAZ_04 Sapmalar (kapanış/giriş kuru) |
 | 1.33 | Teslimde eksik/hasarlı işareti, eksik adet, hasar notu ve fotoğrafı, teslim edilen miktar ve teslim kantar tonajı durak bazında; R.14 OTIF in-full, R.79 fire ve R.23 karnesine girdi. | Kapsam: FAZ_09 Kabul eksikleri; 03_BACKLOG J2; 02 R.14, R.79 |
@@ -637,6 +639,8 @@ Açık soru kalmadı. Müşteri yalnız nakliye yapıyor, müşteri malı depola
 ## DA-T — Tasarım yenileme
 
 Ayrıntı: [04_TASARIM_PLANI.md](04_TASARIM_PLANI.md). Yön: AdminLTE klasik düzeni, ZTO finans paletiyle. Adımlar: T0 hazırlık, T1 tema, T2 kabuk (ikisi E1'den önce), T3 ortak katman ve beş ekranlık pilot onayı, T4 sayfalara yayılım. T2 sonrası yazılan her yeni ekran bu dille yazılır.
+
+> **Uygulama Notu (koşu Paket 1, 2026-11-19):** ✅ T0 taban görüntüleri (`yurutme/gorseller/once` ve `sonra`, 9 ekran × geniş/dar; `e2e/visual-baseline.spec.ts`, yalnız `VISUAL_SNAPSHOT_DIR` ile koşar). ✅ T1 tema (`theme.ts`: ZTO paleti, Open Sans 14 px, köşe 4, gradyan yok, açık zeminde birincil metin `#0062cc`, sürücü uygulamasına yerel tema ile 48 px dokunma hedefi). ✅ T2 kabuk (56 px üst çubuk, logo kutusu, 5 bölümlü koyu yan menü, 56 px ikon rayı, "İçeriğe atla", kullanıcı menüsünde sürüm). T3/T4 sonraki koşu.
 
 ## Faz 0–12'den kalan işlerin yeri
 

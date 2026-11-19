@@ -3,6 +3,10 @@ WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# Kapsayıcıda .git yok: sürüm (kısa commit) dışarıdan verilir, ör.
+#   docker build --build-arg VITE_APP_VERSION="$(git rev-parse --short HEAD) · $(date +%F)" frontend
+# Verilmezse vite.config.ts "bilinmiyor · <derleme tarihi>" yazar.
+ARG VITE_APP_VERSION=""
 RUN npm run build
 
 # Uygulama dosyalarını sunar ve /api isteklerini backend'e iletir; böylece frontend ile API

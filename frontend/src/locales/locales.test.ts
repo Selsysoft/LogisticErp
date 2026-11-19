@@ -237,6 +237,7 @@ describe("ztoFinans ad alanı", () => {
     const expected: Record<string, string[]> = {
       "table.info": ["end", "start", "total"],
       "table.infoFiltered": ["max"],
+      "table.allTruncated": ["limit"],
       "table.buttons.copySuccess": ["count"],
       "table.rcp.pageLabel": ["page"],
       "select.inputTooLong": ["count"],

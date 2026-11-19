@@ -16,7 +16,9 @@ test("giriş, sayfa yenilemede oturumun sürmesi ve çıkış", async ({ page, c
   await page.reload();
   await expect(page.getByText("Hoş geldiniz", { exact: false })).toBeVisible();
 
-  await page.getByRole("button", { name: "Çıkış" }).click();
+  // DA-T T2: Çıkış üst çubuktaki kullanıcı menüsünde.
+  await page.locator("#user-menu-button").click();
+  await page.getByRole("menuitem", { name: "Çıkış" }).click();
   await expect(page).toHaveURL(/\/login/);
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/login/);

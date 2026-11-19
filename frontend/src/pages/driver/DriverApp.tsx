@@ -8,6 +8,7 @@ import {
   FormControlLabel,
   Stack,
   Switch,
+  ThemeProvider,
   Typography,
 } from "@mui/material";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,7 +19,7 @@ import { SuspenseOutlet } from "../../components/lazyPage";
 import { apiGet, apiRequest } from "../../api/client";
 import { useAuthStore } from "../../auth/authStore";
 import { ErrorState } from "../../components/ErrorState";
-import { BRAND } from "../../theme";
+import { BRAND, driverTheme } from "../../theme";
 import { formatAmount, formatDate, QueryState } from "../finance/common";
 import { formatDateTime } from "../operations/common";
 import {
@@ -138,97 +139,100 @@ export function DriverLayout() {
     navigate("/login");
   };
 
+  // Sürücü kökü: ana temanın sıkı ölçüleri yerine telefon ölçüleri (medium alan, ≥ 48 px düğme).
   return (
-    <Box sx={{ minHeight: "100vh", pb: 4 }}>
-      <Stack
-        direction="row"
-        sx={{
-          px: 2,
-          py: 1.5,
-          color: "#fff",
-          background: BRAND.gradient,
-          justifyContent: "space-between",
-          alignItems: "center",
-        }}
-      >
-        {/* Ad, Hesabım'a gider: şifre, 2FA ve e-posta tercihleri orada. */}
-        <Button
-          color="inherit"
-          component={RouterLink}
-          to="/account"
-          sx={{ typography: "h6", textTransform: "none", px: 0 }}
+    <ThemeProvider theme={driverTheme}>
+      <Box sx={{ minHeight: "100vh", pb: 4 }}>
+        <Stack
+          direction="row"
+          sx={{
+            px: 2,
+            py: 1.5,
+            color: "#fff",
+            background: BRAND.gradient,
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
         >
-          {me?.fullName}
-        </Button>
-        <Button color="inherit" onClick={() => void signOut()}>
-          {t("nav.logout")}
-        </Button>
-      </Stack>
-      <Stack spacing={2} sx={{ p: 2, maxWidth: 640, mx: "auto" }}>
-        <Stack direction="row" spacing={1}>
-          <Button component={RouterLink} to="/driver" sx={ACTIVE_TOUCH}>
-            {t("driver.nav.trips")}
+          {/* Ad, Hesabım'a gider: şifre, 2FA ve e-posta tercihleri orada. */}
+          <Button
+            color="inherit"
+            component={RouterLink}
+            to="/account"
+            sx={{ typography: "h6", textTransform: "none", px: 0 }}
+          >
+            {me?.fullName}
           </Button>
-          <Button component={RouterLink} to="/driver/expenses" sx={ACTIVE_TOUCH}>
-            {t("driver.nav.expenses")}
+          <Button color="inherit" onClick={() => void signOut()}>
+            {t("nav.logout")}
           </Button>
         </Stack>
-        {trips.data?.stale && <Alert severity="warning">{t("driver.offline")}</Alert>}
-        {newTrip && (
-          <Alert severity="info" onClose={() => setNewTrip(false)}>
-            {t("driver.newTrip")}
-          </Alert>
-        )}
-        {pending.length > 0 && (
-          <Alert
-            severity="info"
-            action={
-              <Button color="inherit" size="small" disabled={syncing} onClick={() => void sync()}>
-                {t("driver.action.sendNow")}
-              </Button>
-            }
-          >
-            {t("driver.pending", { count: pending.length })}
-          </Alert>
-        )}
-        {failed.map((op) => (
-          <Alert
-            key={op.clientId}
-            severity="error"
-            action={
-              <Stack direction="row">
-                <Button color="inherit" size="small" onClick={() => void retry(op.clientId)}>
-                  {t("driver.action.retry")}
+        <Stack spacing={2} sx={{ p: 2, maxWidth: 640, mx: "auto" }}>
+          <Stack direction="row" spacing={1}>
+            <Button component={RouterLink} to="/driver" sx={ACTIVE_TOUCH}>
+              {t("driver.nav.trips")}
+            </Button>
+            <Button component={RouterLink} to="/driver/expenses" sx={ACTIVE_TOUCH}>
+              {t("driver.nav.expenses")}
+            </Button>
+          </Stack>
+          {trips.data?.stale && <Alert severity="warning">{t("driver.offline")}</Alert>}
+          {newTrip && (
+            <Alert severity="info" onClose={() => setNewTrip(false)}>
+              {t("driver.newTrip")}
+            </Alert>
+          )}
+          {pending.length > 0 && (
+            <Alert
+              severity="info"
+              action={
+                <Button color="inherit" size="small" disabled={syncing} onClick={() => void sync()}>
+                  {t("driver.action.sendNow")}
                 </Button>
-                <Button color="inherit" size="small" onClick={() => void discard(op.clientId)}>
-                  {t("driver.action.discard")}
-                </Button>
-              </Stack>
-            }
-          >
-            {op.label}: {op.failure}
-          </Alert>
-        ))}
-        <SuspenseOutlet />
-        <Card variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
-          <FormControlLabel
-            label={t("driver.location.toggle")}
-            control={
-              <Switch
-                checked={sharing}
-                onChange={(event) => {
-                  setLocationEnabled(event.target.checked);
-                  setSharing(event.target.checked);
-                }}
-              />
-            }
-          />
-          <Typography variant="body2" color="text.secondary">
-            {t("driver.location.note")}
-          </Typography>
-        </Card>
-      </Stack>
-    </Box>
+              }
+            >
+              {t("driver.pending", { count: pending.length })}
+            </Alert>
+          )}
+          {failed.map((op) => (
+            <Alert
+              key={op.clientId}
+              severity="error"
+              action={
+                <Stack direction="row">
+                  <Button color="inherit" size="small" onClick={() => void retry(op.clientId)}>
+                    {t("driver.action.retry")}
+                  </Button>
+                  <Button color="inherit" size="small" onClick={() => void discard(op.clientId)}>
+                    {t("driver.action.discard")}
+                  </Button>
+                </Stack>
+              }
+            >
+              {op.label}: {op.failure}
+            </Alert>
+          ))}
+          <SuspenseOutlet />
+          <Card variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+            <FormControlLabel
+              label={t("driver.location.toggle")}
+              control={
+                <Switch
+                  checked={sharing}
+                  onChange={(event) => {
+                    setLocationEnabled(event.target.checked);
+                    setSharing(event.target.checked);
+                  }}
+                />
+              }
+            />
+            <Typography variant="body2" color="text.secondary">
+              {t("driver.location.note")}
+            </Typography>
+          </Card>
+        </Stack>
+      </Box>
+    </ThemeProvider>
   );
 }
 

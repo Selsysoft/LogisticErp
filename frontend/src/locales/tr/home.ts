@@ -8,6 +8,7 @@ export default {
   upcoming: "Yakında",
   modules: {
     finance: "Cari, banka ve kasa, çek ve senet, ödeme planı.",
+    "zto-finans": "ZTO görünümünde cari, banka ve kasa, ödeme, çek ve finans raporları.",
     operations: "Sefer, atama, CMR, teslim, navlun faturası ve kârlılık.",
     crm: "Müşteri, fırsat, teklif, sözleşme ve tarife.",
     fleet: "Araç, sürücü, belge hatırlatma, bakım ve yakıt.",
