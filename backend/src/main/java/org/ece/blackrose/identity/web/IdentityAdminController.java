@@ -11,6 +11,7 @@ import org.ece.blackrose.identity.domain.Permission;
 import org.ece.blackrose.identity.repository.IdentityRepositories.AuditLogRepository;
 import org.ece.blackrose.identity.service.RoleService;
 import org.ece.blackrose.identity.service.UserBranchScopeService;
+import org.ece.blackrose.identity.service.UserSecurityAdminService;
 import org.ece.blackrose.identity.service.UserService;
 import org.ece.blackrose.identity.web.IdentityDtos.AuditLogResponse;
 import org.ece.blackrose.identity.web.IdentityDtos.BranchScopeRequest;
@@ -49,6 +50,7 @@ public class IdentityAdminController {
   private final IdentityMapper mapper;
   private final MailEventService mailEvents;
   private final UserBranchScopeService branchScopes;
+  private final UserSecurityAdminService userSecurity;
 
   public IdentityAdminController(
       UserService users,
@@ -56,7 +58,9 @@ public class IdentityAdminController {
       AuditLogRepository auditLogs,
       IdentityMapper mapper,
       MailEventService mailEvents,
-      UserBranchScopeService branchScopes) {
+      UserBranchScopeService branchScopes,
+      UserSecurityAdminService userSecurity) {
+    this.userSecurity = userSecurity;
     this.branchScopes = branchScopes;
     this.users = users;
     this.roles = roles;
@@ -130,6 +134,14 @@ public class IdentityAdminController {
   @PreAuthorize("hasAuthority('USER_MANAGE')")
   void resendInvite(@PathVariable UUID id) {
     users.resendInvite(id);
+  }
+
+  /** DA 0.9: 2FA'sını kaybeden kullanıcının kilidini açar; kendi hesabına uygulanmaz. */
+  @PostMapping("/users/{id}/two-factor/reset")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  @PreAuthorize("hasAuthority('USER_MANAGE')")
+  void resetTwoFactor(@PathVariable UUID id) {
+    userSecurity.resetTwoFactor(id);
   }
 
   @GetMapping("/users/{id}/branch-scope")

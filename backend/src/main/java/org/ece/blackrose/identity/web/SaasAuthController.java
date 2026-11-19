@@ -3,11 +3,13 @@ package org.ece.blackrose.identity.web;
 import jakarta.validation.Valid;
 import org.ece.blackrose.identity.service.SaasAuthService;
 import org.ece.blackrose.identity.web.IdentityDtos.LoginRequest;
+import org.ece.blackrose.identity.web.IdentityDtos.SaasChangePasswordRequest;
 import org.ece.blackrose.identity.web.IdentityDtos.SaasTwoFactorEnableRequest;
 import org.ece.blackrose.identity.web.IdentityDtos.SaasTwoFactorSetupRequest;
 import org.ece.blackrose.identity.web.IdentityDtos.TokenResponse;
 import org.ece.blackrose.identity.web.IdentityDtos.TwoFactorSetupResponse;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -27,6 +29,18 @@ public class SaasAuthController {
   @ResponseStatus(HttpStatus.NO_CONTENT)
   void logout() {
     auth.logout();
+  }
+
+  /**
+   * Oturumdaki yöneticinin kendi şifresi. SAAS_ADMIN token'ı gerekir (/api/v1/admin/**); istek
+   * sınırı AuthRateLimitFilter'ın {@code /api/v1/admin/auth/} (login) grubundadır. Başarıda tüm
+   * oturumlar kapanır; yeniden giriş gerekir.
+   */
+  @PostMapping("/api/v1/admin/auth/change-password")
+  @PreAuthorize("hasAuthority('SAAS_ADMIN')")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void changePassword(@Valid @RequestBody SaasChangePasswordRequest request) {
+    auth.changeOwnPassword(request.currentPassword(), request.newPassword(), request.totpCode());
   }
 
   @PostMapping("/api/v1/admin/auth/login")

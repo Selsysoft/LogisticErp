@@ -74,6 +74,7 @@ public class JwtPrincipalConverter implements Converter<Jwt, AbstractAuthenticat
         admins
             .findById(UUID.fromString(jwt.getSubject()))
             .filter(SaasAdmin::isActive)
+            .filter(candidate -> candidate.getTokenVersion() == tokenVersion(jwt))
             .orElseThrow(JwtPrincipalConverter::invalid);
     return authentication(
         new AuthenticatedUser(

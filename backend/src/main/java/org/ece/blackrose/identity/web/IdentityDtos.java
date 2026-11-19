@@ -45,6 +45,10 @@ public final class IdentityDtos {
 
   public record TwoFactorCodeRequest(@NotBlank String code) {}
 
+  /** SaaS yöneticisinin kendi şifresi; 2FA açıksa {@code totpCode} zorunludur (serviste). */
+  public record SaasChangePasswordRequest(
+      @NotBlank String currentPassword, @NotBlank String newPassword, String totpCode) {}
+
   public record MeResponse(
       UUID id,
       String email,

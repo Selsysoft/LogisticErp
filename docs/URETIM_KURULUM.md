@@ -181,33 +181,27 @@ S3 taklidi kimlik bilgisi denetlemez. Gerçek AWS'de yetki ve bölge ayarları, 
 - Ana sayfa her açılışta bütün cari hareketleri topluyor ve kapasiteyi yarıdan fazla düşürüyordu. Firma ve yetki bazında 30 saniyelik önbellek eklendi (`DASHBOARD_CACHE_TTL`). Ana sayfa rakamları bu kadar eski olabilir; rapor ekranları önbellek kullanmaz.
 
 **Bilinen sınırlar:** Önbellek örnek başınadır. Uzun dönemli raporlar veri büyüdükçe yavaşlar; özet tablo yok. Yaşlandırma ve dışa aktarımlar arka plan işi değildir, istek süresince çalışır. Ters vekilde zaman aşımı firma veri dışa aktarımına göre ayarlanmalıdır.
-Tümünü uygulamanın gerçek ayarlarına bakarak yazdım (application*.yml, .env.example, docs/URETIM_KURULUM.md). Kuruluma başlamadan önce okumanız gereken üç önemli nokta var:
 
-Şifreleme anahtarı: TC kimlik no ve IBAN gibi kişisel veriler TOTP_ENCRYPTION_KEY anahtarıyla şifreleniyor. Sunucuda yeni bir anahtar kullanılacağı için bilgisayarınızdaki demo verisini sunucuya taşımayın. Sunucuda temiz kurulum yapıp firmayı orada açın.
-Anahtarın yedeği: Bu anahtar kaybolur ya da değiştirilirse şifreli veriler bir daha açılamaz. Kasada ya da şifre yöneticisinde yedekleyin.
-Kodun durumu: 12.3, 12.7 ve 12.8 henüz commit edilmedi; 12.8'in takip incelemesi de sürüyor. Yayın paketini inceleme bitip kod commit edildikten sonra üretin.
-1. Tüm kullanıcı adları ve şifreler (yalnız bu bilgisayardaki geliştirme ortamı)
-Ne	Adres	Kullanıcı	Şifre
-Firma girişi (demo veri)	http://localhost:5173	Firma kodu kara, e-posta karaali@gmail.com	kara123456*
-SaaS yönetici konsolu	http://localhost:5173/saas/login	admin@blackrose.local	Dev-Admin-12345 (iki adımlı doğrulama kapalı)
-Firma acme	—	patron@acme.test	Şifresi yok; davet kabul edilmemiş
-PostgreSQL (Docker)	localhost:5432, veritabanı blackrose	blackrose	blackrose
-Şoförlerin uygulamaya giriş hesabı yok; yalnız şoför ve personel kaydı var.
-Bilgisayarınızdaki ayrı PostgreSQL 15 servisi (durdurulmuş) bu projeye ait değil; şifresini bilmiyorum.
-Bu şifrelerin hiçbirini sunucuda kullanmayın. Sunucudaki şifreleri aşağıda siz belirleyeceksiniz.
-2. Windows Server 2022 PostgreSQL kurulumu
-Lojistik başlığı: pgAdmin'de bu yalnız görsel bir klasördür (Server Group). pgAdmin'de Servers üzerinde sağ tıklayıp Register → Server Group… ile Lojistik adlı grubu açın, sunucunuzu bu grubun altına ekleyin.
+## Windows Server kurulumu (IIS + Java + PostgreSQL 15)
 
-Tablolar: Uygulama tabloları kendisi kurar; elle tablo açmayın. İlk açılışta Flyway admin şemasını, her firma açıldığında da tenant_<kod> şemasını kendiliğinden oluşturur. Sizin hazırlamanız gereken yalnız veritabanı ve kullanıcısı.
+Bu bölümdeki bütün parola ve anahtarlar `<...>` yer tutucudur; gerçek değerler yalnız sunucuda ve parola yöneticisinde tutulur, depoya yazılmaz. Geliştirme ortamının hesapları (`docs/YEREL_CALISTIRMA.md`) sunucuda kullanılmaz.
 
-Önerilen PostgreSQL sürümü 16; testler bu sürümle yapıldı. Aşağıdaki sorguları postgres süper kullanıcısıyla, pgAdmin → Query Tool'da, postgres veritabanına bağlıyken çalıştırın:
+**Kurulum öncesi:**
+- `TOTP_ENCRYPTION_KEY` TC kimlik no, IBAN gibi kişisel verileri şifreler. Sunucu kendi anahtarını kullanır; geliştirme veritabanı sunucuya taşınmaz, firma sunucuda temiz kurulumla açılır.
+- Bu anahtar kaybolur ya da değişirse şifreli veriler açılamaz; kasada ya da parola yöneticisinde yedeklenir.
 
+### 1. PostgreSQL 15
 
--- 1) Uygulama kullanıcısı (şifreyi değiştirin; en az 20 karakter önerilir)
-CREATE ROLE blackrose_app WITH LOGIN PASSWORD 'BURAYA-GUCLU-BIR-SIFRE'
+Tabloları uygulama kurar (Flyway: açılışta `admin`, her firma açılışında `tenant_<kod>` şeması); elle tablo açılmaz. pgAdmin'de isteğe bağlı olarak "Lojistik" adlı bir Server Group açılıp sunucu altına eklenebilir (yalnız görsel klasör).
+
+`postgres` süper kullanıcısıyla, `postgres` veritabanına bağlıyken:
+
+```sql
+-- Uygulama kullanıcısı (en az 20 karakter parola)
+CREATE ROLE blackrose_app WITH LOGIN PASSWORD '<veritabani-parolasi>'
   NOSUPERUSER NOCREATEDB NOCREATEROLE;
 
--- 2) Veritabanı (sahibi uygulama kullanıcısı: şemaları kendisi açabilsin)
+-- Veritabanı (sahibi uygulama kullanıcısı: şemaları kendisi açabilsin)
 CREATE DATABASE blackrose
   WITH OWNER = blackrose_app
        ENCODING = 'UTF8'
@@ -216,78 +210,70 @@ CREATE DATABASE blackrose
        ICU_LOCALE = 'en-US'
        LC_COLLATE = 'C'
        LC_CTYPE = 'C';
--- Not: Bu satır hata verirse LOCALE_PROVIDER, ICU_LOCALE, LC_COLLATE ve LC_CTYPE
--- satırlarını silip yalnız ENCODING ve TEMPLATE ile tekrar çalıştırın.
--- (Geliştirme ortamı en_US.utf8 ile test edildi; ICU en-US buna en yakın seçenek.)
+-- Hata verirse LOCALE_PROVIDER/ICU_LOCALE/LC_COLLATE/LC_CTYPE satırlarını silip
+-- yalnız ENCODING ve TEMPLATE ile tekrar çalıştırın.
 
--- 3) Başka kullanıcıların bu veritabanına bağlanmasını kapat
 REVOKE ALL ON DATABASE blackrose FROM PUBLIC;
 GRANT CONNECT, TEMPORARY ON DATABASE blackrose TO blackrose_app;
-Ardından blackrose veritabanına bağlanıp şunu çalıştırın:
+```
 
+Ardından `blackrose` veritabanına bağlanıp:
 
--- 4) public şemasını kilitle (uygulama public kullanmaz)
+```sql
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 ALTER SCHEMA public OWNER TO blackrose_app;
-İlk açılıştan sonra kontrol sorgusu:
+```
 
+İlk açılıştan sonra kontrol:
 
+```sql
 SELECT schema_name FROM information_schema.schemata
 WHERE schema_name = 'admin' OR schema_name LIKE 'tenant_%';
 
 SELECT version, description, success
 FROM admin.flyway_schema_history
 ORDER BY installed_rank DESC LIMIT 3;
-Ayarlar:
+```
 
-Backend aynı sunucuda çalışacak. postgresql.conf içindeki listen_addresses = 'localhost' ayarı kalabilir.
-5432 portunu dışarıya açmayın.
-pg_hba.conf dosyasındaki varsayılan 127.0.0.1/32 scram-sha-256 satırı yeterli.
-Günlük yedek için Görev Zamanlayıcı'da her gece şu komutu çalıştırın:
+Ayarlar: backend aynı sunucuda olduğundan `listen_addresses = 'localhost'` kalır, 5432 dışarı açılmaz, `pg_hba.conf` içindeki `127.0.0.1/32 scram-sha-256` satırı yeterlidir.
 
+Günlük yedek (Görev Zamanlayıcı, her gece; parola `%APPDATA%\postgresql\pgpass.conf` içinde):
 
-"C:\Program Files\PostgreSQL\16\bin\pg_dump.exe" -h localhost -U blackrose_app -d blackrose -Fc -f "D:\Yedek\blackrose_%DATE:~-4%%DATE:~3,2%%DATE:~0,2%.dump"
-Şifreyi %APPDATA%\postgresql\pgpass.conf dosyasına yazın. Ayrıca D:\Blackrose\files klasörünü de (yüklenen belgeler) yedekleyin.
+```
+"C:\Program Files\PostgreSQL\15\bin\pg_dump.exe" -h localhost -U blackrose_app -d blackrose -Fc -f "D:\Yedek\blackrose_%DATE:~-4%%DATE:~3,2%%DATE:~0,2%.dump"
+```
 
-3. Standart Plesk ile yayın (uygulama desteği olmadan)
-Mantık: Plesk Java çalıştıramaz, buna gerek de yok. İş üçe bölünüyor:
+`D:\Blackrose\files` (yüklenen belgeler) de yedeklenir.
 
-Backend: Java uygulaması Windows servisi olarak çalışır ve yalnız 127.0.0.1:8080 adresini dinler.
-Ön yüz: Plesk'teki site yalnız derlenmiş dosyaları (dist) sunar.
-Yönlendirme: IIS, /api/... isteklerini arka plandaki backend'e iletir (ters vekil). Uygulama, site ile API'nin aynı alan adında ve HTTPS üzerinde olmasını zorunlu tutuyor (oturum çerezi bu yüzden).
-Varsayım: Plesk bu Windows Server 2022 üzerinde ve sunucuya Uzak Masaüstü (RDP) ile yönetici olarak girebiliyorsunuz. Yalnız paylaşımlı Plesk hesabınız varsa (RDP yok) Java çalıştırılamaz; o durumda VPS gerekir.
+### 2. Yayın düzeni
 
-Adım 1: Paketleri kendi bilgisayarınızda hazırlayın
+- Backend Windows servisi olarak yalnız `127.0.0.1:8080` dinler.
+- Ön yüz: IIS sitesi derlenmiş `dist` dosyalarını sunar.
+- IIS `/api/...` isteklerini backend'e ters vekille iletir. Site ve API aynı alan adında ve HTTPS üzerinde olmalıdır (oturum çerezi).
+- Plesk yalnız DNS/posta için kullanılır; site ve servis sunucuya RDP ile yönetici olarak kurulur.
 
-cd "f:\visual studio zto\LogisticErp\backend"
-mvn -B -DskipTests package
-# Çıktı: backend\target\blackrose-backend-1.0-SNAPSHOT.jar
+### 3. Paketler (geliştirme makinesinde)
 
-cd "f:\visual studio zto\LogisticErp\frontend"
-npm ci
-npm run build
-# Çıktı: frontend\dist\ klasörü
-Adım 2: Sunucuda Java 21
-Eclipse Temurin JDK 21 (Windows x64 MSI) kurun; kurulumda "Set JAVA_HOME" seçeneğini işaretleyin.
-Kontrol: java -version komutu 21 göstermeli.
-Adım 3: Klasörler ve gizli anahtarlar
-Klasörler:
+```
+cd backend;  mvn -B -DskipTests package   # backend\target\blackrose-backend-1.0-SNAPSHOT.jar
+cd frontend; npm ci; npm run build        # frontend\dist\
+```
 
-D:\Blackrose\app: jar ve servis dosyaları buraya.
-D:\Blackrose\files: yüklenen belgeler.
-D:\Blackrose\logs: günlükler.
-Gizli anahtarlar: iki ayrı değer üretin; PowerShell'de aşağıdaki komutu iki kez çalıştırın:
+### 4. Java 21, klasörler, anahtarlar
 
+- Eclipse Temurin JDK 21 (Windows x64 MSI), "Set JAVA_HOME" işaretli; `java -version` 21 göstermeli.
+- Klasörler: `D:\Blackrose\app` (jar, servis), `D:\Blackrose\files` (belgeler), `D:\Blackrose\logs`.
+- PowerShell'de iki kez çalıştırılan komutla iki anahtar üretilir; birincisi `JWT_SECRET`, ikincisi `TOTP_ENCRYPTION_KEY`:
 
+```powershell
 $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
-Birincisi JWT_SECRET, ikincisi TOTP_ENCRYPTION_KEY olacak.
-TOTP_ENCRYPTION_KEY'i mutlaka yedekleyin. Kişisel veriler bu anahtarla şifreleniyor; kaybolursa bu veriler açılamaz.
-Adım 4: Backend'i Windows servisi yapın (WinSW)
-GitHub'dan WinSW v2.12.0 WinSW-x64.exe dosyasını indirin.
-Dosyayı D:\Blackrose\app\blackrose-backend.exe olarak kaydedin.
-Jar'ı D:\Blackrose\app\blackrose-backend.jar adıyla kopyalayın.
-Aynı klasöre aşağıdaki blackrose-backend.xml dosyasını koyun:
+```
 
+### 5. Backend servisi (WinSW)
+
+WinSW v2.12.0 `WinSW-x64.exe` → `D:\Blackrose\app\blackrose-backend.exe`; jar → `D:\Blackrose\app\blackrose-backend.jar`; yanına `blackrose-backend.xml`:
+
+```xml
 <service>
   <id>BlackroseBackend</id>
   <name>Blackrose Backend</name>
@@ -297,7 +283,7 @@ Aynı klasöre aşağıdaki blackrose-backend.xml dosyasını koyun:
   <workingdirectory>D:\Blackrose\app</workingdirectory>
   <startmode>Automatic</startmode>
   <delayedAutoStart>true</delayedAutoStart>
-  <depend>postgresql-x64-16</depend>
+  <depend>postgresql-x64-15</depend>
   <onfailure action="restart" delay="10 sec"/>
   <logpath>D:\Blackrose\logs</logpath>
   <log mode="roll-by-size"><sizeThreshold>10240</sizeThreshold><keepFiles>10</keepFiles></log>
@@ -305,9 +291,9 @@ Aynı klasöre aşağıdaki blackrose-backend.xml dosyasını koyun:
   <env name="SPRING_PROFILES_ACTIVE" value="prod"/>
   <env name="DB_URL" value="jdbc:postgresql://localhost:5432/blackrose"/>
   <env name="DB_USERNAME" value="blackrose_app"/>
-  <env name="DB_PASSWORD" value="BURAYA-VERITABANI-SIFRESI"/>
-  <env name="JWT_SECRET" value="BURAYA-1.-URETILEN-ANAHTAR"/>
-  <env name="TOTP_ENCRYPTION_KEY" value="BURAYA-2.-URETILEN-ANAHTAR"/>
+  <env name="DB_PASSWORD" value="<veritabani-parolasi>"/>
+  <env name="JWT_SECRET" value="<jwt-secret>"/>
+  <env name="TOTP_ENCRYPTION_KEY" value="<totp-encryption-key>"/>
 
   <env name="FRONTEND_BASE_URL" value="https://erp.firmaniz.com"/>
   <env name="TENANCY_BASE_DOMAIN" value="erp.firmaniz.com"/>
@@ -315,54 +301,55 @@ Aynı klasöre aşağıdaki blackrose-backend.xml dosyasını koyun:
   <env name="REFRESH_COOKIE_SECURE" value="true"/>
 
   <env name="ADMIN_BOOTSTRAP_EMAIL" value="yonetici@firmaniz.com"/>
-  <env name="ADMIN_BOOTSTRAP_PASSWORD" value="BURAYA-YONETICI-SIFRESI"/>
+  <env name="ADMIN_BOOTSTRAP_PASSWORD" value="<yonetici-parolasi>"/>
 
   <env name="SPRING_MAIL_HOST" value="mail.firmaniz.com"/>
   <env name="SPRING_MAIL_PORT" value="587"/>
   <env name="SPRING_MAIL_USERNAME" value="noreply@firmaniz.com"/>
-  <env name="SPRING_MAIL_PASSWORD" value="BURAYA-EPOSTA-SIFRESI"/>
+  <env name="SPRING_MAIL_PASSWORD" value="<eposta-parolasi>"/>
   <env name="MAIL_FROM" value="Blackrose &lt;noreply@firmaniz.com&gt;"/>
 
   <env name="FILE_STORAGE" value="local"/>
   <env name="FILES_ROOT" value="D:\Blackrose\files"/>
   <env name="FILE_SCAN_MODE" value="none"/>
 </service>
-Ayarlarla ilgili notlar:
+```
 
---server.address=127.0.0.1: 8080 portu dışarıya kapalı kalır; güvenlik duvarında açmayın.
-TENANCY_BASE_DOMAIN'e sitenin tam adını yazın (ör. erp.firmaniz.com). Yalnız firmaniz.com yazarsanız uygulama erp'yi firma kodu sanar ve "Firma bulunamadı" hatası verir.
-E-posta zorunlu: e-posta ayarı yoksa uygulama açılmaz. Plesk'te oluşturacağınız noreply@ kutusunun SMTP bilgilerini kullanabilirsiniz.
-Virüs taraması: FILE_SCAN_MODE=none yüklenen dosyaları taramaz. ClamAV kurulumunu ertelediğimiz güvenlik maddelerine ekledim. Bu satırı yazmazsanız üretim profili ClamAV ister ve dosya yükleme çalışmaz.
-Servis adı: <depend> satırındaki ad, PostgreSQL servisinizin adı olmalı (services.msc'den bakın).
-Dosya izni: XML dosyası şifre içerdiği için klasörü yalnız Administrators ve servis hesabı okuyabilmeli.
-Kurulum ve kontrol (yönetici olarak açılmış PowerShell'de):
+Notlar:
+- `--server.address=127.0.0.1`: 8080 güvenlik duvarında açılmaz.
+- `TENANCY_BASE_DOMAIN` sitenin tam adıdır (ör. `erp.firmaniz.com`); yalnız `firmaniz.com` yazılırsa `erp` firma kodu sanılır.
+- E-posta ayarı zorunludur; yoksa uygulama açılmaz.
+- `FILE_SCAN_MODE=none` dosya taramaz (ClamAV ertelendi); satır yazılmazsa üretim profili ClamAV ister.
+- `<depend>` PostgreSQL servisinin gerçek adıdır (`services.msc`).
+- XML parola içerir: klasörü yalnız Administrators ve servis hesabı okuyabilir.
 
+Yönetici PowerShell'de:
 
+```powershell
 cd D:\Blackrose\app
 .\blackrose-backend.exe install
 .\blackrose-backend.exe start
 Invoke-RestMethod http://127.0.0.1:8080/api/v1/ping   # açılış bitince {"status":"ok"}
-İlk açılışta migration'lar çalıştığı için yanıt bir süre 503 döner; bu normal. Hata olursa D:\Blackrose\logs klasörüne bakın.
+```
 
-Adım 5: IIS'e ters vekil desteği (bir kez, RDP ile)
-Plesk standart kurulumunda URL Rewrite modülü genelde vardır, ancak ARR (Application Request Routing 3.0) ayrıca kurulmalı.
+İlk açılışta migration süresince 503 normaldir; hata için `D:\Blackrose\logs`.
 
-Microsoft IIS sitesinden ARR 3.0 (x64) kurulum dosyasını indirip kurun.
-IIS Manager'da sunucu düğümüne gelin → Application Request Routing Cache → sağdaki Server Proxy Settings ekranında:
-Enable proxy seçeneğini işaretleyin.
-Time-out değerini 300 saniye yapın; firma verisi dışa aktarımı uzun sürebiliyor.
-Preserve client IP in the following header: X-Forwarded-For seçeneğini işaretleyin ve kaydedin.
-Yönetici olarak açılmış komut isteminde (cmd) şunları çalıştırın:
+### 6. IIS ters vekil (bir kez)
 
+- URL Rewrite ve ARR 3.0 (x64) kurulur.
+- IIS Manager → sunucu → Application Request Routing Cache → Server Proxy Settings: Enable proxy; Time-out 300 sn (firma veri dışa aktarımı); "Preserve client IP" → `X-Forwarded-For`.
+- Yönetici cmd:
+
+```
 %windir%\system32\inetsrv\appcmd.exe set config -section:system.webServer/proxy /preserveHostHeader:"True" /commit:apphost
 %windir%\system32\inetsrv\appcmd.exe set config -section:system.webServer/rewrite/allowedServerVariables /+"[name='HTTP_X_FORWARDED_PROTO']" /commit:apphost
-Adım 6: Plesk'te site
-Plesk'te alan adını ya da alt alan adını ekleyin (ör. erp.firmaniz.com); barındırma türü "Web sitesi".
-SSL/TLS → Let's Encrypt sertifikası alın.
-Barındırma Ayarları'nda "HTTP'den HTTPS'ye kalıcı 301 yönlendirme" seçeneğini açın.
-Dosya Yöneticisi ya da FTP ile frontend\dist klasörünün içindekileri httpdocs klasörüne yükleyin: index.html, assets\, sw.js, manifest.webmanifest ve diğerleri.
-Aynı httpdocs klasörüne aşağıdaki web.config dosyasını koyun:
+```
 
+### 7. Site
+
+Site (ör. `erp.firmaniz.com`) için TLS sertifikası ve HTTP→HTTPS 301 yönlendirmesi açılır; `frontend\dist` içeriği site köküne kopyalanır, yanına şu `web.config`:
+
+```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration>
   <system.webServer>
@@ -428,20 +415,17 @@ Aynı httpdocs klasörüne aşağıdaki web.config dosyasını koyun:
     <system.webServer><staticContent><clientCache cacheControlMode="DisableCache" /></staticContent></system.webServer>
   </location>
 </configuration>
-Tarayıcıda https://erp.firmaniz.com/api/v1/ping adresini açın; {"status":"ok"} görmelisiniz.
-Adım 7: İlk kullanım
-https://erp.firmaniz.com/saas/login adresinden ADMIN_BOOTSTRAP_EMAIL ve şifresiyle girin.
-Üretimde iki adımlı doğrulama zorunlu: ekrandaki anahtarı Google/Microsoft Authenticator'a ekleyip kodla kurulumu tamamlayın.
-Konsoldan firmayı oluşturun: firma kodu (ör. kara), adı ve sahip e-postası.
-Sahibe davet e-postası gider. Bağlantıdan şifresini belirledikten sonra ana sayfadan firma kodu, e-posta ve şifreyle giriş yapılır.
-Konsoldaki Sistem sağlığı → Dış bağlantılar tablosunda e-posta ve dosya deposunun yeşil olduğunu kontrol edin.
-Güncelleme yaparken
-Backend:
-.\blackrose-backend.exe stop
-Jar'ı değiştirin.
-.\blackrose-backend.exe start
-Yeni migration'lar kendiliğinden uygulanır; güncellemeden önce veritabanı yedeği alın.
-Ön yüz: httpdocs içindekileri yeni dist ile değiştirin; web.config dosyasını silmeyin.
-Plesk'iniz Windows değil de Linux üzerindeyse 5. ve 6. adımlar farklıdır (IIS yerine nginx "ek yönergeleri"); söylerseniz onu da yazarım.
+```
 
-İsterseniz bu rehberi docs/URETIM_KURULUM_WINDOWS_PLESK.md olarak projeye ekleyebilirim. 12.8 takip incelemesi arka planda sürüyor; bitince sonucunu yazacağım.
+`https://erp.firmaniz.com/api/v1/ping` → `{"status":"ok"}`.
+
+### 8. İlk kullanım
+
+1. `https://erp.firmaniz.com/saas/login` adresinden `ADMIN_BOOTSTRAP_EMAIL` ve parolasıyla girilir; üretimde iki adımlı doğrulama zorunludur (Authenticator uygulaması).
+2. Konsoldan firma açılır (kod, ad, sahip e-postası); sahibe davet e-postası gider.
+3. Sistem sağlığı → Dış bağlantılar: e-posta ve dosya deposu yeşil olmalı.
+
+### 9. Güncelleme
+
+- Önce veritabanı yedeği; sonra `.\blackrose-backend.exe stop`, jar değişir, `.\blackrose-backend.exe start`. Yeni migration'lar kendiliğinden uygulanır.
+- Ön yüz: site kökü yeni `dist` ile değişir; `web.config` silinmez.

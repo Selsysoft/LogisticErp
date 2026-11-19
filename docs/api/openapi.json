@@ -3653,6 +3653,23 @@
         "required" : [ "accountId", "branchId", "dueDate", "invoiceDate", "net", "number", "vat" ],
         "type" : "object"
       },
+      "CreateSaasAdminRequest" : {
+        "properties" : {
+          "email" : {
+            "format" : "email",
+            "maxLength" : 254,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "password" : {
+            "maxLength" : 72,
+            "minLength" : 10,
+            "type" : "string"
+          }
+        },
+        "required" : [ "email", "password" ],
+        "type" : "object"
+      },
       "CreateShipmentRequest" : {
         "properties" : {
           "accountId" : {
@@ -10981,6 +10998,33 @@
         },
         "type" : "object"
       },
+      "ResetSaasAdminPasswordRequest" : {
+        "properties" : {
+          "newPassword" : {
+            "maxLength" : 72,
+            "minLength" : 10,
+            "type" : "string"
+          }
+        },
+        "required" : [ "newPassword" ],
+        "type" : "object"
+      },
+      "RetryProvisioningRequest" : {
+        "properties" : {
+          "ownerEmail" : {
+            "format" : "email",
+            "maxLength" : 254,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "ownerFullName" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ReverseCostRequest" : {
         "properties" : {
           "date" : {
@@ -11165,6 +11209,48 @@
             "type" : "integer"
           }
         },
+        "type" : "object"
+      },
+      "SaasAdminResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "locked" : {
+            "type" : "boolean"
+          },
+          "twoFactorEnabled" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "SaasChangePasswordRequest" : {
+        "properties" : {
+          "currentPassword" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "newPassword" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "totpCode" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "currentPassword", "newPassword" ],
         "type" : "object"
       },
       "SaasInvoiceResponse" : {
@@ -16190,6 +16276,27 @@
         "tags" : [ "saas-auth-controller" ]
       }
     },
+    "/api/v1/admin/auth/change-password" : {
+      "post" : {
+        "operationId" : "changePassword_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaasChangePasswordRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "saas-auth-controller" ]
+      }
+    },
     "/api/v1/admin/auth/login" : {
       "post" : {
         "operationId" : "login_1",
@@ -16464,6 +16571,103 @@
         "tags" : [ "admin-saas-controller" ]
       }
     },
+    "/api/v1/admin/saas-admins" : {
+      "get" : {
+        "operationId" : "list_8",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SaasAdminResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-saas-admins-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_10",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateSaasAdminRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SaasAdminResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "admin-saas-admins-controller" ]
+      }
+    },
+    "/api/v1/admin/saas-admins/{id}/password-reset" : {
+      "post" : {
+        "operationId" : "resetPassword",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResetSaasAdminPasswordRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "admin-saas-admins-controller" ]
+      }
+    },
+    "/api/v1/admin/saas-admins/{id}/two-factor/reset" : {
+      "post" : {
+        "operationId" : "resetTwoFactor_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "admin-saas-admins-controller" ]
+      }
+    },
     "/api/v1/admin/tenants" : {
       "get" : {
         "operationId" : "tenants",
@@ -16506,6 +16710,41 @@
               }
             },
             "description" : "Created"
+          }
+        },
+        "tags" : [ "admin-tenant-controller" ]
+      }
+    },
+    "/api/v1/admin/tenants/{code}/retry-provisioning" : {
+      "post" : {
+        "operationId" : "retryProvisioning",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetryProvisioningRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TenantResponse"
+                }
+              }
+            },
+            "description" : "OK"
           }
         },
         "tags" : [ "admin-tenant-controller" ]
@@ -27006,6 +27245,26 @@
         "responses" : {
           "202" : {
             "description" : "Accepted"
+          }
+        },
+        "tags" : [ "identity-admin-controller" ]
+      }
+    },
+    "/api/v1/identity/users/{id}/two-factor/reset" : {
+      "post" : {
+        "operationId" : "resetTwoFactor",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
           }
         },
         "tags" : [ "identity-admin-controller" ]

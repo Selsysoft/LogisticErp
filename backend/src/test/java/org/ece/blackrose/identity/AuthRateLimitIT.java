@@ -57,6 +57,23 @@ class AuthRateLimitIT extends AbstractIntegrationTest {
   }
 
   @Test
+  void saasSifreDegistirmeDeSinirlanir() throws Exception {
+    for (int i = 0; i < 4; i++) {
+      var result =
+          mvc.perform(
+              post("/api/v1/admin/auth/change-password")
+                  .with(
+                      request -> {
+                        request.setRemoteAddr("10.0.0.9");
+                        return request;
+                      })
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"currentPassword\":\"x\",\"newPassword\":\"y\"}"));
+      result.andExpect(i < 3 ? status().isUnauthorized() : status().isTooManyRequests());
+    }
+  }
+
+  @Test
   void takipAnahtariTaramasiDaSinirlanir() throws Exception {
     for (int i = 0; i < 3; i++) {
       tracking("10.0.0.4").andExpect(status().is4xxClientError());

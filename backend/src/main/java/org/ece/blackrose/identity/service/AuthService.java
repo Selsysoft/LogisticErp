@@ -76,8 +76,11 @@ public class AuthService {
   }
 
   /**
-   * Hatalı deneme sayacı işlem hata verse de kalıcı olmalıdır, bu yüzden tek transaction yoktur.
+   * Hatalı deneme sayacı işlem hata verse de kalıcı olmalıdır: iş kuralı hatası işlemi geri almaz.
+   * Kayıt işlem içinde yönetilir; {@code @DynamicUpdate} ile yalnız kilit ve son TOTP adımı
+   * yazılır, eşzamanlı sıfırlamanın {@code token_version} artışı ezilmez.
    */
+  @Transactional(noRollbackFor = BusinessException.class)
   public TokenResponse login(LoginRequest request) {
     String email = normalize(request.email());
     Optional<UserAccount> found = users.findByEmail(email);
@@ -166,6 +169,7 @@ public class AuthService {
             .orElseThrow(AuthService::invalidLink);
     token.markUsed(now);
     user.setPassword(passwordEncoder.encode(newPassword), now);
+    users.incrementTokenVersion(user.getId());
     refreshTokens.revokeAllForUser(user.getId(), now);
     audit.record(AuditEvent.PASSWORD_SET, user.getId(), user.getEmail(), null, null);
   }
@@ -180,6 +184,7 @@ public class AuthService {
     PasswordPolicy.check(newPassword);
     Instant now = Instant.now();
     user.setPassword(passwordEncoder.encode(newPassword), now);
+    users.incrementTokenVersion(user.getId());
     refreshTokens.revokeAllForUser(user.getId(), now);
     audit.record(AuditEvent.PASSWORD_CHANGED, null, null);
   }

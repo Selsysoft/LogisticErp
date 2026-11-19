@@ -37,6 +37,8 @@ Uygulama: http://localhost:5173. `-Djava.version=17` yalnız JDK 21 kurulu deği
 
 `mvn -f backend/pom.xml verify` birim ve entegrasyon testlerinin kapsamını JaCoCo ile ölçer; rapor `backend/target/site/jacoco/index.html`'dedir. Alt sınır (satır %93, dal %76) yalnız `-Pcoverage` ile uygulanır; CI bu profille çalışır. Yerelde yalnız bazı testler çalıştırıldığında (`-Dit.test=...`) kapsam doğal olarak düşük çıkar, bu yüzden varsayılan derlemede uygulanmaz. Yeni kod eklerken sınırı korumak için tam takımı `-Pcoverage` ile çalıştırın.
 
+Entegrasyon testleri varsayılan olarak `postgres:16-alpine` ile koşar. Üretim sunucusu PostgreSQL 15 kullandığından aynı testler 15 ile de koşulabilir: `mvn -f backend/pom.xml verify -Dit.postgres.image=postgres:15-alpine` (gerekirse `-Dit.test=AuthenticationIT,ShipmentIT,AccountLedgerQueryIT,FundTransferIT` ile daraltın). GitHub Actions'taki "PostgreSQL 15 uyumu" işi (`.github/workflows/pg15.yml`) tam takımı haftada bir ve elle tetiklendiğinde 15 ile koşar.
+
 Frontend'de `npm run test:coverage` birim testlerinin kapsamını ölçer; rapor `frontend/coverage/index.html`'dedir. Ekranlar (`.tsx`) uçtan uca testlerle sınandığı için yalnız ekrandan bağımsız mantık dosyaları (`.ts`: API istemcisi, oturum, çevrimdışı sürücü kuyruğu, durum kuralları) ölçülür. Alt sınır satır %75, dal %85'tir (`vite.config.ts`); CI bu komutla çalışır.
 
 ## API sözleşmesi

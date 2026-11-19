@@ -42,7 +42,10 @@ public class TokenService {
 
   public String issueSaasToken(SaasAdmin admin) {
     return encode(
-        claims(admin.getId(), properties.saasTokenTtl()).claim(CLAIM_TYPE, TYPE_SAAS).build());
+        claims(admin.getId(), properties.saasTokenTtl())
+            .claim(CLAIM_TYPE, TYPE_SAAS)
+            .claim(CLAIM_TOKEN_VERSION, admin.getTokenVersion())
+            .build());
   }
 
   public long accessTokenTtlSeconds() {

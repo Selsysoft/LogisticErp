@@ -28,6 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -37,8 +38,15 @@ public abstract class AbstractIntegrationTest {
 
   protected static final String PASSWORD = "Test-Sifre-12345";
 
+  /**
+   * Testlerin koştuğu PostgreSQL görüntüsü. Geliştirme 16 ile yapılır; üretim sunucusu 15
+   * kullandığı için {@code -Dit.postgres.image=postgres:15-alpine} ile aynı testler 15'te koşar.
+   */
   @ServiceConnection
-  static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+  static final PostgreSQLContainer<?> POSTGRES =
+      new PostgreSQLContainer<>(
+          DockerImageName.parse(System.getProperty("it.postgres.image", "postgres:16-alpine"))
+              .asCompatibleSubstituteFor("postgres"));
 
   /** E-posta adresine giden son bağlantının token'ı. */
   protected static final Map<String, String> SENT_TOKENS = new ConcurrentHashMap<>();

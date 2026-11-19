@@ -113,6 +113,12 @@ public class UserService {
     accountTokens.sendInvite(users.save(new UserAccount(email, fullName, List.of(owner))));
   }
 
+  /** Kiracıda giriş yapabilecek ya da daveti bekleyen bir patron var mı (DA 0.9 kurtarma). */
+  @Transactional(readOnly = true)
+  public boolean hasOwner() {
+    return users.countUsableOwners() > 0;
+  }
+
   @Transactional
   public UserAccount update(UUID id, UpdateUserRequest request) {
     UserAccount user = find(id);
@@ -133,6 +139,7 @@ public class UserService {
       user.enable();
     } else if (!request.enabled() && user.getStatus() != UserStatus.DISABLED) {
       user.disable();
+      users.incrementTokenVersion(user.getId());
       refreshTokens.revokeAllForUser(user.getId(), Instant.now());
     }
     audit.record(AuditEvent.USER_UPDATED, user.getEmail(), roleCodes(assigned));
@@ -146,6 +153,7 @@ public class UserService {
     guard.requireManageable(user);
     ensureAnotherOwnerRemains(user, false);
     user.disable();
+    users.incrementTokenVersion(user.getId());
     user.markDeleted();
     refreshTokens.revokeAllForUser(user.getId(), Instant.now());
     audit.record(AuditEvent.USER_DELETED, user.getEmail(), null);

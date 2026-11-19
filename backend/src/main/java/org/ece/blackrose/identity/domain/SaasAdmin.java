@@ -6,9 +6,16 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.util.UUID;
 import org.ece.blackrose.common.audit.AuditableEntity;
+import org.hibernate.annotations.DynamicUpdate;
 
-/** Tenant kullanıcılarından ayrı, admin şemasındaki platform yöneticisi. */
+/**
+ * Tenant kullanıcılarından ayrı, admin şemasındaki platform yöneticisi. {@code @DynamicUpdate}:
+ * giriş yolu yalnız değiştirdiği kolonları (kilit, son TOTP adımı) yazar; sıfırlama ve şifre
+ * değişikliği hedefli UPDATE ile yapılır (repository), böylece eşzamanlı giriş kaydı {@code
+ * token_version} artışını ezmez.
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "saas_admin", schema = "admin")
 public class SaasAdmin extends AuditableEntity {
 
@@ -20,6 +27,7 @@ public class SaasAdmin extends AuditableEntity {
   private String totpSecret;
   private boolean totpEnabled;
   private Long totpLastStep;
+  private int tokenVersion;
 
   protected SaasAdmin() {}
 
@@ -62,6 +70,10 @@ public class SaasAdmin extends AuditableEntity {
 
   public void consumeTotpStep(long step) {
     totpLastStep = step;
+  }
+
+  public int getTokenVersion() {
+    return tokenVersion;
   }
 
   public String getTotpSecret() {

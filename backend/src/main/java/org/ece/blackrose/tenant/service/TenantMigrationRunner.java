@@ -22,8 +22,14 @@ public class TenantMigrationRunner implements ApplicationRunner {
   private final TenantMigrator migrator;
   private final AccountTaxNumberBackfill taxNumbers;
 
+  private final TenantService provisioning;
+
   public TenantMigrationRunner(
-      TenantRepository tenants, TenantMigrator migrator, AccountTaxNumberBackfill taxNumbers) {
+      TenantRepository tenants,
+      TenantMigrator migrator,
+      AccountTaxNumberBackfill taxNumbers,
+      TenantService provisioning) {
+    this.provisioning = provisioning;
     this.tenants = tenants;
     this.migrator = migrator;
     this.taxNumbers = taxNumbers;
@@ -31,6 +37,8 @@ public class TenantMigrationRunner implements ApplicationRunner {
 
   @Override
   public void run(ApplicationArguments args) {
+    // Tek örnek: açılışta süren kurulum olamaz; yarım kalan kurulum FAILED'a çekilir (DA 0.9).
+    provisioning.failInterruptedProvisioning();
     migrate(TenantStatus.ACTIVE);
     // Askıdaki firma açıldığında şeması güncel olmalıdır.
     migrate(TenantStatus.SUSPENDED);

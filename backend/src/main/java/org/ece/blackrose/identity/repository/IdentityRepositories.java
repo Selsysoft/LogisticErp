@@ -33,6 +33,28 @@ public final class IdentityRepositories {
 
     Optional<UserAccount> findByEmail(String email);
 
+    /**
+     * Yönetici 2FA sıfırlaması: TOTP kapanır, kilit açılır, açık oturumlar geçersizleşir. Hedefli
+     * UPDATE: girişte okunmuş bayat kayıt {@code token_version} artışını ezemez (@DynamicUpdate).
+     */
+    @Modifying(flushAutomatically = true)
+    @Transactional
+    @Query(
+        """
+        update UserAccount u
+           set u.totpSecret = null, u.totpEnabled = false, u.totpLastStep = null,
+               u.loginLock.failedLoginCount = 0, u.loginLock.lockedUntil = null,
+               u.tokenVersion = u.tokenVersion + 1, u.updatedAt = :now
+         where u.id = :id
+        """)
+    int resetTwoFactor(@Param("id") UUID id, @Param("now") Instant now);
+
+    /** Açık erişim token'larını geçersiz kılar; artış veritabanında yapılır, ezilmez. */
+    @Modifying(flushAutomatically = true)
+    @Transactional
+    @Query("update UserAccount u set u.tokenVersion = u.tokenVersion + 1 where u.id = :id")
+    int incrementTokenVersion(@Param("id") UUID id);
+
     List<UserAccount> findByStatus(UserStatus status);
 
     @Query(
@@ -42,6 +64,15 @@ public final class IdentityRepositories {
           and u.status = org.ece.blackrose.identity.domain.UserStatus.ACTIVE
         """)
     long countActiveOwners();
+
+    /** Kapatılmamış patron sayısı; davet edilmiş (henüz şifre belirlememiş) patron da sayılır. */
+    @Query(
+        """
+        select count(distinct u) from UserAccount u join u.roles r
+        where r.code = 'PATRON'
+          and u.status <> org.ece.blackrose.identity.domain.UserStatus.DISABLED
+        """)
+    long countUsableOwners();
 
     @Query("select count(u) from UserAccount u join u.roles r where r.id = :roleId")
     long countByRole(@Param("roleId") UUID roleId);
@@ -84,6 +115,37 @@ public final class IdentityRepositories {
   public interface SaasAdminRepository extends JpaRepository<SaasAdmin, UUID> {
 
     Optional<SaasAdmin> findByEmail(String email);
+
+    List<SaasAdmin> findByActiveTrue();
+
+    /**
+     * 2FA'yı kapatır, kilidi açar, açık oturumları geçersiz kılar. Hedefli UPDATE: aynı anda
+     * girişte okunmuş bayat kayıt {@code token_version} artışını ezemez (@DynamicUpdate).
+     */
+    @Modifying(flushAutomatically = true)
+    @Transactional
+    @Query(
+        """
+        update SaasAdmin a
+           set a.totpSecret = null, a.totpEnabled = false, a.totpLastStep = null,
+               a.loginLock.failedLoginCount = 0, a.loginLock.lockedUntil = null,
+               a.tokenVersion = a.tokenVersion + 1, a.updatedAt = :now
+         where a.id = :id
+        """)
+    int resetTwoFactor(@Param("id") UUID id, @Param("now") Instant now);
+
+    /** Şifreyi değiştirir, kilidi açar, açık oturumları geçersiz kılar (hedefli UPDATE). */
+    @Modifying(flushAutomatically = true)
+    @Transactional
+    @Query(
+        """
+        update SaasAdmin a
+           set a.passwordHash = :hash,
+               a.loginLock.failedLoginCount = 0, a.loginLock.lockedUntil = null,
+               a.tokenVersion = a.tokenVersion + 1, a.updatedAt = :now
+         where a.id = :id
+        """)
+    int changePassword(@Param("id") UUID id, @Param("hash") String hash, @Param("now") Instant now);
   }
 
   public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID> {

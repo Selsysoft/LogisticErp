@@ -34,6 +34,9 @@
              kendi PostgreSQL konteynerini kurar; testler durum paylaşmaz. Her JVM en çok 1 GB heap
              kullandığı için yerelde 1, CI'da -Dit.forkCount=2 ile çalışır. -->
         <it.forkCount>1</it.forkCount>
+        <!-- Entegrasyon testlerinin PostgreSQL görüntüsü. Üretim 15 kullanır; uyum için
+             -Dit.postgres.image=postgres:15-alpine ile aynı testler 15'te koşulur. -->
+        <it.postgres.image>postgres:16-alpine</it.postgres.image>
         <jacoco.version>0.8.13</jacoco.version>
     </properties>
 
@@ -189,6 +192,9 @@
                 <configuration>
                     <forkCount>${it.forkCount}</forkCount>
                     <reuseForks>true</reuseForks>
+                    <systemPropertyVariables>
+                        <it.postgres.image>${it.postgres.image}</it.postgres.image>
+                    </systemPropertyVariables>
                 </configuration>
                 <executions>
                     <execution>

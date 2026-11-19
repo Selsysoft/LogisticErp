@@ -18,9 +18,17 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 import org.ece.blackrose.common.audit.AuditableEntity;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.SQLRestriction;
 
+/**
+ * Kiracı kullanıcısı. {@code @DynamicUpdate}: giriş yolu yalnız değiştirdiği kolonları (kilit, son
+ * TOTP adımı) yazar. {@code token_version} yalnız hedefli UPDATE ile artar ({@code
+ * UserAccountRepository.incrementTokenVersion}, {@code resetTwoFactor}); eşzamanlı giriş kaydı
+ * artışı ezmez.
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "app_user")
 @SQLRestriction("deleted = false")
 public class UserAccount extends AuditableEntity {
@@ -81,7 +89,10 @@ public class UserAccount extends AuditableEntity {
     return status == UserStatus.ACTIVE && roles.stream().anyMatch(Role::isOwner);
   }
 
-  /** Şifreyi belirler, hesabı etkinleştirir ve mevcut tüm erişim token'larını geçersiz kılar. */
+  /**
+   * Şifreyi belirler ve hesabı etkinleştirir. Açık erişim token'larını geçersiz kılmak çağıranın
+   * işidir ({@code UserAccountRepository.incrementTokenVersion}).
+   */
   public void setPassword(String hash, Instant now) {
     passwordHash = hash;
     status = UserStatus.ACTIVE;
@@ -89,7 +100,6 @@ public class UserAccount extends AuditableEntity {
       emailVerifiedAt = now;
     }
     loginLock.reset();
-    tokenVersion++;
   }
 
   public void updateProfile(String fullName, Collection<Role> roles) {
@@ -97,9 +107,9 @@ public class UserAccount extends AuditableEntity {
     this.roles = new HashSet<>(roles);
   }
 
+  /** Token'ları geçersiz kılmak çağıranın işidir ({@code incrementTokenVersion}). */
   public void disable() {
     status = UserStatus.DISABLED;
-    tokenVersion++;
   }
 
   public void enable() {

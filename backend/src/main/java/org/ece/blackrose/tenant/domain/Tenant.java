@@ -29,6 +29,9 @@ public class Tenant extends AuditableEntity {
   @Enumerated(EnumType.STRING)
   private RoundingMode roundingMode;
 
+  private String provisioningPlanCode;
+  private Integer provisioningTrialDays;
+
   protected Tenant() {}
 
   public Tenant(String code, String name, String defaultCurrency, String timeZone) {
@@ -45,6 +48,20 @@ public class Tenant extends AuditableEntity {
 
   public void restartProvisioning() {
     status = TenantStatus.PROVISIONING;
+  }
+
+  /** Oluşturmada seçilen plan; kurulum yeniden denenirse deneme aboneliği bununla açılır. */
+  public void rememberProvisioningPlan(String planCode, Integer trialDays) {
+    provisioningPlanCode = planCode;
+    provisioningTrialDays = trialDays;
+  }
+
+  public String getProvisioningPlanCode() {
+    return provisioningPlanCode;
+  }
+
+  public Integer getProvisioningTrialDays() {
+    return provisioningTrialDays;
   }
 
   public void activate() {
