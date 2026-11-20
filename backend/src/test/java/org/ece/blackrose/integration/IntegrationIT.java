@@ -790,7 +790,15 @@ class IntegrationIT extends AbstractIntegrationTest {
             post(
                 t,
                 "/api/v1/fleet/drivers",
-                Map.of("code", code, "fullName", "Sürücü " + code, "status", "ACTIVE")));
+                Map.of(
+                    "code",
+                    code,
+                    "fullName",
+                    "Sürücü " + code,
+                    "status",
+                    "ACTIVE",
+                    "branchId",
+                    anyBranch(t))));
     document(t, "DRIVER", id, "LICENSE");
     document(t, "DRIVER", id, "SRC");
     document(t, "DRIVER", id, "PSYCHOTECHNIC");

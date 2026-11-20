@@ -121,9 +121,10 @@ public class ShipmentService {
   }
 
   @Transactional(readOnly = true)
-  public Page<Shipment> list(ShipmentStatus status, String search, Pageable pageable) {
+  public Page<Shipment> list(
+      ShipmentStatus status, String search, UUID vehicleId, UUID driverId, Pageable pageable) {
     String term = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
-    return shipments.search(status, term, scope.filter(null, null), pageable);
+    return shipments.search(status, term, scope.filter(null, null), vehicleId, driverId, pageable);
   }
 
   /** Seferi kimlikle yükler; kullanıcının kapsamı dışındaki sefer 403 verir. */

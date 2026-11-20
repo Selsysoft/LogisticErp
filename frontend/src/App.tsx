@@ -83,6 +83,10 @@ const AvailabilityPage = lazyPage(
 );
 const DriverDetailPage = lazyPage(() => import("./pages/fleet/DriversPage"), "DriverDetailPage");
 const DriversPage = lazyPage(() => import("./pages/fleet/DriversPage"), "DriversPage");
+const DocumentTypesPage = lazyPage(
+  () => import("./pages/fleet/DocumentTypesPage"),
+  "DocumentTypesPage",
+);
 const ExpensesPage = lazyPage(() => import("./pages/fleet/ExpensesPage"), "ExpensesPage");
 const FleetDashboardPage = lazyPage(
   () => import("./pages/fleet/FleetDashboardPage"),
@@ -92,8 +96,12 @@ const FleetReportsPage = lazyPage(
   () => import("./pages/fleet/FleetReportsPage"),
   "FleetReportsPage",
 );
-const VehicleDetailPage = lazyPage(() => import("./pages/fleet/VehiclesPage"), "VehicleDetailPage");
+const VehicleDetailPage = lazyPage(
+  () => import("./pages/fleet/VehicleDetailPage"),
+  "VehicleDetailPage",
+);
 const VehiclesPage = lazyPage(() => import("./pages/fleet/VehiclesPage"), "VehiclesPage");
+const FleetImportPage = lazyPage(() => import("./pages/fleet/FleetImportPage"), "FleetImportPage");
 const DriverExpensesPage = lazyPage(() => import("./pages/driver/DriverApp"), "DriverExpensesPage");
 const DriverLayout = lazyPage(() => import("./pages/driver/DriverApp"), "DriverLayout");
 const DriverTripsPage = lazyPage(() => import("./pages/driver/DriverApp"), "DriverTripsPage");
@@ -833,9 +841,18 @@ export function App() {
             >
               <Route index element={<FleetDashboardPage />} />
               <Route path="vehicles" element={<VehiclesPage />} />
+              <Route
+                path="vehicles/import"
+                element={
+                  <RequirePermission permission="FLEET_EDIT">
+                    <FleetImportPage />
+                  </RequirePermission>
+                }
+              />
               <Route path="vehicles/:id" element={<VehicleDetailPage />} />
               <Route path="drivers" element={<DriversPage />} />
               <Route path="drivers/:id" element={<DriverDetailPage />} />
+              <Route path="document-types" element={<DocumentTypesPage />} />
               <Route path="expenses" element={<ExpensesPage />} />
               <Route path="availability" element={<AvailabilityPage />} />
               <Route path="reports" element={<FleetReportsPage />} />

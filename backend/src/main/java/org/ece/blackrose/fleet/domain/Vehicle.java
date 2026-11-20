@@ -1,5 +1,6 @@
 package org.ece.blackrose.fleet.domain;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -7,8 +8,10 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.ece.blackrose.common.audit.AuditableEntity;
+import org.ece.blackrose.fleet.domain.FleetTypes.BodyType;
 import org.ece.blackrose.fleet.domain.FleetTypes.Ownership;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleKind;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleStatus;
@@ -47,6 +50,41 @@ public class Vehicle extends AuditableEntity {
   private UUID branchId;
   private BigDecimal odometerKm;
 
+  private UUID trackingProviderId;
+  private String trackingDeviceSerial;
+  private String chassisNo;
+  private String engineNo;
+  private String registrationSerial;
+  private LocalDate registrationDate;
+
+  @Enumerated(EnumType.STRING)
+  private BodyType bodyType;
+
+  private boolean refrigerated;
+  private String description;
+  private UUID carrierAccountId;
+  private String marketDriverName;
+  private String marketDriverPhone;
+
+  /**
+   * DA-2 araç kartı ayrıntıları: takip cihazı (2.3), şasi/motor/ruhsat (2.4), kasa tipi ve soğutma
+   * (2.5), açıklama ve piyasa aracının nakliye firması carisi ile şoförü (2.8).
+   */
+  @Schema(name = "VehicleDetails")
+  public record Details(
+      UUID trackingProviderId,
+      String trackingDeviceSerial,
+      String chassisNo,
+      String engineNo,
+      String registrationSerial,
+      LocalDate registrationDate,
+      BodyType bodyType,
+      boolean refrigerated,
+      String description,
+      UUID carrierAccountId,
+      String marketDriverName,
+      String marketDriverPhone) {}
+
   protected Vehicle() {}
 
   public Vehicle(String plate, SaveVehicleRequest request) {
@@ -70,11 +108,31 @@ public class Vehicle extends AuditableEntity {
     this.branchId = request.branchId();
   }
 
+  public void updateDetails(Details details) {
+    this.trackingProviderId = details.trackingProviderId();
+    this.trackingDeviceSerial = details.trackingDeviceSerial();
+    this.chassisNo = details.chassisNo();
+    this.engineNo = details.engineNo();
+    this.registrationSerial = details.registrationSerial();
+    this.registrationDate = details.registrationDate();
+    this.bodyType = details.bodyType();
+    this.refrigerated = details.refrigerated();
+    this.description = details.description();
+    this.carrierAccountId = details.carrierAccountId();
+    this.marketDriverName = details.marketDriverName();
+    this.marketDriverPhone = details.marketDriverPhone();
+  }
+
   /** Geriye dönük girilen kayıt sayacı düşürmez. */
   public void recordOdometer(BigDecimal km) {
     if (km != null && (odometerKm == null || km.compareTo(odometerKm) > 0)) {
       odometerKm = km;
     }
+  }
+
+  /** Hatalı km kaydı iptal ya da düzeltilince sayaç kalan kayıtlardan yeniden kurulur. */
+  public void resetOdometer(BigDecimal km) {
+    odometerKm = km;
   }
 
   public UUID getId() {
@@ -131,5 +189,53 @@ public class Vehicle extends AuditableEntity {
 
   public BigDecimal getOdometerKm() {
     return odometerKm;
+  }
+
+  public UUID getTrackingProviderId() {
+    return trackingProviderId;
+  }
+
+  public String getTrackingDeviceSerial() {
+    return trackingDeviceSerial;
+  }
+
+  public String getChassisNo() {
+    return chassisNo;
+  }
+
+  public String getEngineNo() {
+    return engineNo;
+  }
+
+  public String getRegistrationSerial() {
+    return registrationSerial;
+  }
+
+  public LocalDate getRegistrationDate() {
+    return registrationDate;
+  }
+
+  public BodyType getBodyType() {
+    return bodyType;
+  }
+
+  public boolean isRefrigerated() {
+    return refrigerated;
+  }
+
+  public String getDescription() {
+    return description;
+  }
+
+  public UUID getCarrierAccountId() {
+    return carrierAccountId;
+  }
+
+  public String getMarketDriverName() {
+    return marketDriverName;
+  }
+
+  public String getMarketDriverPhone() {
+    return marketDriverPhone;
   }
 }

@@ -362,7 +362,15 @@ class DriverAppIT extends AbstractIntegrationTest {
             ownerRaw(
                 t,
                 post("/api/v1/fleet/drivers"),
-                Map.of("code", code, "fullName", "Sürücü " + code, "status", "ACTIVE")));
+                Map.of(
+                    "code",
+                    code,
+                    "fullName",
+                    "Sürücü " + code,
+                    "status",
+                    "ACTIVE",
+                    "branchId",
+                    anyBranch(t))));
     for (String type : List.of("LICENSE", "SRC", "PSYCHOTECHNIC")) {
       ownerRaw(
               t,

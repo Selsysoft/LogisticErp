@@ -61,6 +61,14 @@ export interface ShipmentSummary {
   total: Money;
 }
 
+/** Sefer listesi satırı (`ShipmentSummary` şeması); sefer detayında bu alanlar yoktur. */
+export interface ShipmentListRow extends ShipmentSummary {
+  /** DA-2 2.7: etaplardaki araç, dorse plakaları ve sürücü adları (etap sırasıyla, tekrarsız). */
+  vehiclePlates: string[];
+  trailerPlates: string[];
+  driverNames: string[];
+}
+
 export interface Shipment extends ShipmentSummary {
   branchId: string;
   shipperName: string | null;

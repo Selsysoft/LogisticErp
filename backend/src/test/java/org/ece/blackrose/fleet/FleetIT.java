@@ -60,7 +60,7 @@ class FleetIT extends AbstractIntegrationTest {
     assertThat(account.get("type").asText()).isEqualTo("EMPLOYEE");
     assertThat(account.get("code").asText()).isEqualTo("SRC-S1");
 
-    post(t, "/api/v1/fleet/drivers", driverBody("S1", "Başka")).andExpect(status().isConflict());
+    post(t, "/api/v1/fleet/drivers", driverBody(t, "S1", "Başka")).andExpect(status().isConflict());
   }
 
   @Test
@@ -198,7 +198,7 @@ class FleetIT extends AbstractIntegrationTest {
     assertThat(rows).containsOnlyKeys(bigId);
 
     String active = driverNode(t, "S1", "Çalışan").get("id").asText();
-    Map<String, Object> left = driverBody("S2", "Ayrılan");
+    Map<String, Object> left = driverBody(t, "S2", "Ayrılan");
     left.put("status", "LEFT");
     created(post(t, "/api/v1/fleet/drivers", left));
     assertThat(availability(t, "DRIVER", null)).containsOnlyKeys(active);
@@ -434,7 +434,8 @@ class FleetIT extends AbstractIntegrationTest {
                     "fullName", "Ali Veli Yılmaz",
                     "phone", "05550000000",
                     "licenseClass", "CE",
-                    "status", "ON_LEAVE")))
+                    "status", "ON_LEAVE",
+                    "branchId", anyBranch(t))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.fullName").value("Ali Veli Yılmaz"))
         .andExpect(jsonPath("$.status").value("ON_LEAVE"))
@@ -443,13 +444,13 @@ class FleetIT extends AbstractIntegrationTest {
             t,
             put(
                 "/api/v1/fleet/drivers/" + java.util.UUID.randomUUID(),
-                Map.of("fullName", "Yok", "status", "ACTIVE")))
+                Map.of("fullName", "Yok", "status", "ACTIVE", "branchId", anyBranch(t))))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("DRIVER_NOT_FOUND"));
 
     // Sürücü carisi kodu önceden alınmışsa sürücü açılmaz.
     account(t, "SRC-S3", "EMPLOYEE");
-    post(t, "/api/v1/fleet/drivers", driverBody("S3", "Çakışan"))
+    post(t, "/api/v1/fleet/drivers", driverBody(t, "S3", "Çakışan"))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("ACCOUNT_CODE_TAKEN"));
     assertThat(body(send(t, get("/api/v1/fleet/drivers"))).get("totalElements").asInt())
@@ -644,8 +645,9 @@ class FleetIT extends AbstractIntegrationTest {
     return created(post(t, "/api/v1/fleet/vehicles", vehicleBody(plate, kind, status)));
   }
 
-  private static Map<String, Object> driverBody(String code, String name) {
+  private Map<String, Object> driverBody(String t, String code, String name) throws Exception {
     Map<String, Object> body = new HashMap<>();
+    body.put("branchId", anyBranch(t));
     body.put("code", code);
     body.put("fullName", name);
     body.put("status", "ACTIVE");
@@ -654,7 +656,8 @@ class FleetIT extends AbstractIntegrationTest {
 
   private JsonNode driverNode(String t, String code, String name) throws Exception {
     return body(
-        post(t, "/api/v1/fleet/drivers", driverBody(code, name)).andExpect(status().isCreated()));
+        post(t, "/api/v1/fleet/drivers", driverBody(t, code, name))
+            .andExpect(status().isCreated()));
   }
 
   private void document(String t, String subject, String id, String type, LocalDate expires)

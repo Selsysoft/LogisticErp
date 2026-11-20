@@ -15,6 +15,66 @@ export interface Vehicle {
   status: string;
   branchId: string | null;
   odometerKm: number | null;
+  /** DA-2 2.3: takip cihazı (sağlayıcı yalnız etkin olanlardan seçilir). */
+  trackingProviderId: string | null;
+  trackingDeviceSerial: string | null;
+  /** DA-2 2.4: şasi/motor/ruhsat. */
+  chassisNo: string | null;
+  engineNo: string | null;
+  registrationSerial: string | null;
+  registrationDate: string | null;
+  /** DA-2 2.5: kasa tipi ve frigorifik. */
+  bodyType: string | null;
+  refrigerated: boolean;
+  description: string | null;
+  /** DA-2 2.8: yalnız taşeron (SUBCONTRACTED) araçta nakliye firması carisi ve piyasa şoförü. */
+  carrierAccountId: string | null;
+  marketDriverName: string | null;
+  marketDriverPhone: string | null;
+}
+
+/** DA-2 2.3: etkin takip sağlayıcısı (bağlantı ayarları DA-5). */
+export interface TrackingProvider {
+  id: string;
+  name: string;
+}
+
+/**
+ * DA-2 2.1: araç–sürücü eşlemesi; `validTo` boş = güncel. Kullanıcının iş yeri kapsamı dışındaki
+ * araç/sürücünün kimliği ve adı boş gelir.
+ */
+export interface DriverAssignment {
+  id: string;
+  vehicleId: string | null;
+  vehiclePlate: string | null;
+  driverId: string | null;
+  driverName: string | null;
+  validFrom: string;
+  validTo: string | null;
+  note: string | null;
+}
+
+/** DA-2 2.1: çekici–dorse eşlemesi; `validTo` boş = güncel. */
+export interface TrailerAssignment {
+  id: string;
+  tractorId: string | null;
+  tractorPlate: string | null;
+  trailerId: string | null;
+  trailerPlate: string | null;
+  validFrom: string;
+  validTo: string | null;
+  note: string | null;
+}
+
+/** DA-2 2.2: km kaydı. */
+export interface OdometerReading {
+  id: string;
+  vehicleId: string;
+  readingDate: string;
+  odometerKm: number;
+  source: string;
+  shipmentLegId: string | null;
+  note: string | null;
 }
 
 export interface Driver {
@@ -26,6 +86,13 @@ export interface Driver {
   status: string;
   accountId: string;
   branchId: string | null;
+  /** DA-2 2.4/2.10: işe giriş, uyruk (ISO-2), maskeli T.C. no, adres var mı. */
+  hireDate: string | null;
+  nationality: string | null;
+  nationalIdMasked: string | null;
+  hasAddress: boolean;
+  /** DA-2 2.9: zorunlu ve etkin tiplerden bugün geçerli belgesi olmayanların kodları. */
+  missingDocumentTypes: string[];
 }
 
 export interface ComplianceDocument {

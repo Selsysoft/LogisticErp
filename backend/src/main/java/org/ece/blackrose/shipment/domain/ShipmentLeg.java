@@ -6,6 +6,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 import org.ece.blackrose.common.audit.AuditableEntity;
@@ -36,6 +37,15 @@ public class ShipmentLeg extends AuditableEntity {
   @Enumerated(EnumType.STRING)
   private TransportMode transportMode = TransportMode.ROAD;
 
+  private BigDecimal startOdometer;
+  private BigDecimal endOdometer;
+  private BigDecimal actualKm;
+
+  private String carrierPlate;
+  private String carrierTrailerPlate;
+  private String carrierDriverName;
+  private String carrierDriverPhone;
+
   protected ShipmentLeg() {}
 
   public ShipmentLeg(
@@ -59,6 +69,7 @@ public class ShipmentLeg extends AuditableEntity {
     this.trailerId = trailerId;
     this.driverId = driverId;
     this.carrierAccountId = null;
+    describeCarrierVehicle(null, null, null, null);
   }
 
   public void assignCarrier(UUID carrierAccountId) {
@@ -66,6 +77,23 @@ public class ShipmentLeg extends AuditableEntity {
     this.trailerId = null;
     this.driverId = null;
     this.carrierAccountId = carrierAccountId;
+  }
+
+  /** Taşeron aracının plaka, dorse ve şoför bilgisi (2.12); taşeron atamasında korunur. */
+  public void describeCarrierVehicle(
+      String plate, String trailerPlate, String driverName, String driverPhone) {
+    this.carrierPlate = plate;
+    this.carrierTrailerPlate = trailerPlate;
+    this.carrierDriverName = driverName;
+    this.carrierDriverPhone = driverPhone;
+  }
+
+  /** Etap başı/sonu sayaç ve gerçekleşen km (2.2); kurallar serviste. */
+  public void recordOdometer(
+      BigDecimal startOdometer, BigDecimal endOdometer, BigDecimal actualKm) {
+    this.startOdometer = startOdometer;
+    this.endOdometer = endOdometer;
+    this.actualKm = actualKm;
   }
 
   public void changeTransportMode(TransportMode transportMode) {
@@ -122,5 +150,33 @@ public class ShipmentLeg extends AuditableEntity {
 
   public TransportMode getTransportMode() {
     return transportMode;
+  }
+
+  public BigDecimal getStartOdometer() {
+    return startOdometer;
+  }
+
+  public BigDecimal getEndOdometer() {
+    return endOdometer;
+  }
+
+  public BigDecimal getActualKm() {
+    return actualKm;
+  }
+
+  public String getCarrierPlate() {
+    return carrierPlate;
+  }
+
+  public String getCarrierTrailerPlate() {
+    return carrierTrailerPlate;
+  }
+
+  public String getCarrierDriverName() {
+    return carrierDriverName;
+  }
+
+  public String getCarrierDriverPhone() {
+    return carrierDriverPhone;
   }
 }

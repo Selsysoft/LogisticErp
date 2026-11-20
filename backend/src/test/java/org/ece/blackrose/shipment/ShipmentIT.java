@@ -188,6 +188,61 @@ class ShipmentIT extends AbstractIntegrationTest {
         .andExpect(status().isOk());
   }
 
+  /** DA-2 2.7: sefer listesinde araç/sürücü kolonu ve süzgeci. */
+  @Test
+  void shipmentListShowsAndFiltersByVehicleAndDriver() throws Exception {
+    Setup s = setup("flt");
+    String truck = compliantVehicle(s.tenant(), "34FL01", "TRUCK");
+    String trailer = compliantVehicle(s.tenant(), "34FL02", "TRAILER");
+    String driver = compliantDriver(s.tenant(), "S1");
+    String otherTruck = compliantVehicle(s.tenant(), "34FL03", "TRUCK");
+    String otherDriver = compliantDriver(s.tenant(), "S2");
+
+    JsonNode first = create(s.tenant(), shipmentBody(s, "100"));
+    assign(
+            s.tenant(),
+            legOf(first),
+            Map.of("vehicleId", truck, "driverId", driver, "trailerId", trailer))
+        .andExpect(status().isOk());
+    JsonNode second = create(s.tenant(), shipmentBody(s, "100"));
+    assign(s.tenant(), legOf(second), Map.of("vehicleId", otherTruck, "driverId", otherDriver))
+        .andExpect(status().isOk());
+    create(s.tenant(), shipmentBody(s, "100"));
+
+    String firstId = first.get("id").asText();
+    JsonNode byTruck =
+        body(send(s.tenant(), get("/api/v1/shipment/shipments").param("vehicleId", truck)));
+    assertThat(byTruck.get("totalElements").asInt()).isEqualTo(1);
+    JsonNode row = byTruck.get("content").get(0);
+    assertThat(row.get("id").asText()).isEqualTo(firstId);
+    assertThat(row.get("vehiclePlates").get(0).asText()).isEqualTo("34FL01");
+    assertThat(row.get("trailerPlates").get(0).asText()).isEqualTo("34FL02");
+    assertThat(row.get("driverNames").size()).isEqualTo(1);
+
+    JsonNode byTrailer =
+        body(send(s.tenant(), get("/api/v1/shipment/shipments").param("vehicleId", trailer)));
+    assertThat(byTrailer.get("content").get(0).get("id").asText()).isEqualTo(firstId);
+    assertThat(byTrailer.get("totalElements").asInt()).isEqualTo(1);
+
+    JsonNode byDriver =
+        body(send(s.tenant(), get("/api/v1/shipment/shipments").param("driverId", otherDriver)));
+    assertThat(byDriver.get("totalElements").asInt()).isEqualTo(1);
+    assertThat(byDriver.get("content").get(0).get("id").asText())
+        .isEqualTo(second.get("id").asText());
+
+    JsonNode both =
+        body(
+            send(
+                s.tenant(),
+                get("/api/v1/shipment/shipments")
+                    .param("vehicleId", truck)
+                    .param("driverId", otherDriver)));
+    assertThat(both.get("totalElements").asInt()).isZero();
+
+    JsonNode all = body(send(s.tenant(), get("/api/v1/shipment/shipments")));
+    assertThat(all.get("totalElements").asInt()).isEqualTo(3);
+  }
+
   @Test
   void invalidDocumentsBlockOrWarnByPolicyAndTrailerRulesApply() throws Exception {
     Setup s = setup("doc");
@@ -1139,7 +1194,15 @@ class ShipmentIT extends AbstractIntegrationTest {
             post(
                 t,
                 "/api/v1/fleet/drivers",
-                Map.of("code", code, "fullName", "Sürücü " + code, "status", "ACTIVE")));
+                Map.of(
+                    "code",
+                    code,
+                    "fullName",
+                    "Sürücü " + code,
+                    "status",
+                    "ACTIVE",
+                    "branchId",
+                    anyBranch(t))));
     document(t, "DRIVER", id, "LICENSE", FAR);
     document(t, "DRIVER", id, "SRC", FAR);
     document(t, "DRIVER", id, "PSYCHOTECHNIC", FAR);

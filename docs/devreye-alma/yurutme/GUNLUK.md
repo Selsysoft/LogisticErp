@@ -25,6 +25,12 @@ Koşu: `06_YURUTME_PROMPTU.md` — Paket 0–3 (E1 kod tarafı). Başlangıç: 2
 - **Playwright:** ilk koşu 66/73. Gerçek kök neden: kabuktaki "Menüyü d**ara**lt" düğmesi `getByLabel('Ara')` alt dizgi eşleşmesine takılıyordu → "Menüyü küçült". ZTO stil sızıntısı testi gerçek sızıntı değil, SPA geçişi bitmeden ölçüm yarışıydı (önceden var) → `e2e/support.ts` geçiş ve istek bekleme. Diğerleri yük kaynaklı (paralel mvn) ya da ilk TCMB çekimi.
 - **Playwright (son, Fable incelemesi):** 4 işçide 67–71/73 arası değişken kırmızılar HEAD'de de üretildi (soğuk ZTO açılışı 10 sn'yi aşıyor, iş yeri select2 yükleme yarışı, `#cdConfirmModal` takılması). Paket 1 kaynaklı tek etki `support.ts` beklemelerinin `zto-bills:149` süresini tüketmesiydi → sızma kontrolüne 120 sn taban. Yerel `workers: 2` + `zto-accounts` select2 etkinlik beklemesi. Sonuç: 2 işçide **71 geçti / 2 atlandı / 0 düştü**.
 
+### Paket 2 — DA-2 filo temel verisi (2026-11-20)
+
+- Kartlar P2-M, P2-A, P2-B, P2-UI1, P2-UI2, P2-I bitti, takılan kart yok. Migration tenant V42–V47 (PG16 ve PG15'te göç IT'leri yeşil).
+- İnceleme: kod (medium) + güvenlik + Fable danışman → tek düzeltme ajanı. Kabul edilen bulgular: etap km tarihi, km yeniden hesabı, km/eşleme iptal uçları, içe aktarma önizleme uyarısı, taşeron değişiminde eski araç bilgisinin temizlenmesi, `useFleetDefaults=false`, kapsam dışı kaydın plaka/adının iletide ve geçmişte gizlenmesi.
+- 02 işaretleri: ✅ 2.1, 2.3, 2.4, 2.5, 2.7, 2.8, 2.9; 🟦 2.2, 2.6, 2.10, 2.11, 2.12 (nedenler 02 Uygulama Notu'nda).
+
 ## Otonom kararlar
 
 - **O-1 (P0):** Kullanıcının "hata/öneri/gelişme olursa /advisor fable" isteği: `/advisor` bir CLI komutudur, oturum içinden çağrılamaz. Karşılığı olarak takılan kart, kırmızı doğrulama ya da önemli tasarım/öneri anında `model: 'fable'` ile tek danışman ajanı çağrılır; sonucu buraya yazılır.
@@ -50,6 +56,14 @@ Koşu: `06_YURUTME_PROMPTU.md` — Paket 0–3 (E1 kod tarafı). Başlangıç: 2
 
 - **O-16 (P1):** 1.30 için `FundStatementTab`/`TransfersTab` dosyalarına yalnız `maxPageSize` prop'u geçildi (sunucu sayfa sınırı 200). Görünüm ve akış değişmedi; "ZTO ekran içeriği değişmez" kuralının ihlali sayılmadı.
 
+- **O-17 (P2):** V46: iş yerisiz sürücüler en eski etkin iş yerine (yoksa en eski pasif, hiç yoksa yeni "Merkez" iş yeri) atanır, sonra `branch_id` NOT NULL. **LIMITED etkisi:** önceden iş yerisiz sürücüler herkese görünüyordu; artık yalnız atandıkları iş yerine kapsamı olan LIMITED ve ALL kullanıcılar görür. Yanlış iş yerine düşen sürücü ALL kullanıcı tarafından düzeltilir.
+- **O-18 (P2):** Eşleme kuralları: değişimde önceki kayıt yeni başlangıçtan bir gün önce kapanır; aynı gün değişim önceki kaydı siler (`FLEET_ASSIGNMENT_REPLACED` denetimi); kesişen aralık 422 `ASSIGNMENT_OVERLAP`; `validFrom` en çok 31 gün ileri; km geriye gitme tarih sırasına göre.
+- **O-19 (P2):** Düz T.C. no/adres yalnız `/fleet/drivers/{id}/personal-data` ucunda (`FLEET_EDIT`, her okuma denetime yazılır); listede maskeli. Kimlik no 11 haneli T.C./YKN algoritmasıyla; yabancı pasaport no desteklenmiyor.
+- **O-20 (P2):** İçe aktarma yalnız yeni kayıt açar (mevcut plaka/kod satır hatası); dosya saklanmaz, yalnız .xlsx, 5 MB, ClamAV taraması, sayfa başına 2000 satır; mevcut poi-ooxml. LIMITED kullanıcıda araç satırında iş yeri zorunlu.
+- **O-21 (P2):** Kapsam dışı kayda erişimde mevcut 403 `BRANCH_OUT_OF_SCOPE` korundu (05 §1.6 404 öneriyor; standarda not).
+
+- **O-22 (kullanıcı isteği, 2026-11-20):** Liste ekranları ZtoFabrikaHAL `SalesProductLogistic/Index` kalıbına benzer: durum çipleri sayaç+süzgeç, her listede dinamik süzgeç kartı (çok değerde kart içi arama, ör. plaka), işler az ekranda (tek çekmece, sekmeler). Paket 3'e P3-L (sunucu süzgeç + `facets`) kartı eklendi, P3-UI bu kalıpla yazılır; diğer listelere yayılması ve araç kartının tek ekranda toplanması Paket 4'e.
+
 ## Kullanıcıya sorulacaklar
 
 - **S-1 (güvenlik, acil):** `docs/URETIM_KURULUM.md` satır 184 sonrasında düz metin parolalar var (`kara123456*`, `Dev-Admin-12345`, `blackrose/blackrose`). Bu metin `ef9041b` ile **origin'e push edilmiş** durumda. P1-R1 dosyadan kaldırır, ama git geçmişinde kalır. Bu parolalar geliştirme dışında (üretim, kişisel hesap) kullanılıyorsa değiştirilmeli; depo herkese açıksa geçmiş temizliği (filter-repo + force push) sizin kararınız — bu koşu yapmaz.
@@ -70,3 +84,8 @@ Koşu: `06_YURUTME_PROMPTU.md` — Paket 0–3 (E1 kod tarafı). Başlangıç: 2
 - **D-4:** Docker ile derlemede `--build-arg VITE_APP_VERSION=…` notu `docs/URETIM_KURULUM.md`'ye.
 - **D-8:** ZTO finans CSS paketi 1,2 MB; 4 işçili e2e'de tarayıcıda 6–7 sn ayrıştırma → soğuk açılış 10 sn'yi aşıyor. Yerelde `workers: 2` ile çözüldü; kalıcı çözüm CSS'i bölmek/küçültmek (performans işi).
 - **D-9:** `#cdConfirmModal` takılması kök nedeni (Fable, kod okumasından): `TransactionDialogs.tsx` `settle()` aynı çizimde modalı kapatıp düğme sınıfını değiştiriyor; kabarcıklanan `transitionend` react-bootstrap'ın yedek zamanlayıcısını iptal ediyor. Öneri: kapanırken içerik `onExited`'a kadar korunmalı ya da `ZtoModal` çocuk `transitionend`'lerini durdurmalı. `src/zto/**` → kullanıcı kararı.
+- **D-10 (P2):** Etap km girişi, taşeron plaka/şoför girişi ve `useFleetDefaults=false` seçeneği için ekran yok (`LegsSection`) → P3-UI. `LegResponse` km alanlarını taşımıyor.
+- **D-11 (P2):** Gider km'si `vehicle_odometer_reading`'e EXPENSE kaynağıyla yazılmıyor (yeniden hesap gider km'sini zaten sayar); aynı gün iki etabın km sırası çözülmedi.
+- **D-12 (P2):** İçe aktarma önizlemesinde plan sınırı yalnız uyarı; kayıtta 409. Müşteri kiracısının planı 75 aracın (+dorseler) üzerinde olmalı (0.1). Sürücü belge tipleri ve takip cihazı içe aktarmada yok.
+- **D-13 (P2):** Canlıya çıkmadan (DA-0/DA-14): kiracı başına iş yerisiz sürücü ve LIMITED kullanıcı sayımı; T.C. no araması URL'de gidiyor → IIS günlüğünde maskeleme ya da POST ucu.
+- **D-14 (P2):** `VehicleResponse` listede de piyasa şoförü telefonunu taşıyor (liste DTO'su ayrılmalı). Araç/sürücü süzgeci 200 kayıtla sınırlı (sunucu araması P3-UI). 2.10 Z39 paylaşım izni, 2.11 avans/maaş şirket türetmesi yapılmadı.

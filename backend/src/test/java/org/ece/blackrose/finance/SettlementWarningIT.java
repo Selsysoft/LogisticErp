@@ -312,7 +312,15 @@ class SettlementWarningIT extends AccountTestSupport {
                 w.t(),
                 null,
                 post("/api/v1/fleet/drivers"),
-                Map.of("code", "D1", "fullName", "Sürücü Bir", "status", "ACTIVE")));
+                Map.of(
+                    "code",
+                    "D1",
+                    "fullName",
+                    "Sürücü Bir",
+                    "status",
+                    "ACTIVE",
+                    "branchId",
+                    w.a1())));
     sendJson(
             w.t(),
             null,

@@ -3,9 +3,11 @@ package org.ece.blackrose.shipment.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -94,6 +96,33 @@ public class ShipmentViews {
   public List<ShipmentSummary> summaries(List<Shipment> shipments) {
     Map<UUID, String> names =
         accountNames(shipments.stream().map(Shipment::getAccountId).collect(Collectors.toSet()));
+    // DA-2 2.7: liste satırında etaplardaki araç, dorse ve sürücü (etap sırasıyla, tekrarsız).
+    Map<UUID, List<ShipmentLeg>> legsByShipment =
+        shipments.isEmpty()
+            ? Map.of()
+            : legs.findByShipmentIdIn(shipments.stream().map(Shipment::getId).toList()).stream()
+                .sorted(Comparator.comparingInt(ShipmentLeg::getSequenceNo))
+                .collect(Collectors.groupingBy(ShipmentLeg::getShipmentId));
+    Set<UUID> vehicleIds = new HashSet<>();
+    Set<UUID> driverIds = new HashSet<>();
+    legsByShipment.values().stream()
+        .flatMap(List::stream)
+        .forEach(
+            leg -> {
+              addIfPresent(vehicleIds, leg.getVehicleId());
+              addIfPresent(vehicleIds, leg.getTrailerId());
+              addIfPresent(driverIds, leg.getDriverId());
+            });
+    Map<UUID, String> plates =
+        vehicleIds.isEmpty()
+            ? Map.of()
+            : vehicles.findAllById(vehicleIds).stream()
+                .collect(Collectors.toMap(Vehicle::getId, Vehicle::getPlate));
+    Map<UUID, String> driverNames =
+        driverIds.isEmpty()
+            ? Map.of()
+            : drivers.findAllById(driverIds).stream()
+                .collect(Collectors.toMap(Driver::getId, Driver::getFullName));
     return shipments.stream()
         .map(
             shipment ->
@@ -108,7 +137,29 @@ public class ShipmentViews {
                     shipment.getPlannedPickup(),
                     shipment.getPlannedDelivery(),
                     shipment.getNet(),
-                    shipment.getTotal()))
+                    shipment.getTotal(),
+                    distinct(
+                        legsByShipment.get(shipment.getId()), ShipmentLeg::getVehicleId, plates),
+                    distinct(
+                        legsByShipment.get(shipment.getId()), ShipmentLeg::getTrailerId, plates),
+                    distinct(
+                        legsByShipment.get(shipment.getId()),
+                        ShipmentLeg::getDriverId,
+                        driverNames)))
+        .toList();
+  }
+
+  private static List<String> distinct(
+      List<ShipmentLeg> list, Function<ShipmentLeg, UUID> key, Map<UUID, String> labels) {
+    if (list == null) {
+      return List.of();
+    }
+    return list.stream()
+        .map(key)
+        .filter(Objects::nonNull)
+        .map(labels::get)
+        .filter(Objects::nonNull)
+        .distinct()
         .toList();
   }
 
@@ -147,7 +198,11 @@ public class ShipmentViews {
                     driverNames.get(leg.getDriverId()),
                     leg.getCarrierAccountId(),
                     carriers.get(leg.getCarrierAccountId()),
-                    leg.getTransportMode()))
+                    leg.getTransportMode(),
+                    leg.getCarrierPlate(),
+                    leg.getCarrierTrailerPlate(),
+                    leg.getCarrierDriverName(),
+                    leg.getCarrierDriverPhone()))
         .toList();
   }
 

@@ -3,7 +3,10 @@ package org.ece.blackrose.fleet.service;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
+import org.ece.blackrose.common.TaxNumbers;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.finance.domain.Account;
 import org.ece.blackrose.finance.domain.FinanceTypes.AccountType;
@@ -11,21 +14,31 @@ import org.ece.blackrose.finance.repository.FinanceRepositories.AccountRepositor
 import org.ece.blackrose.fleet.domain.ComplianceDocument;
 import org.ece.blackrose.fleet.domain.Driver;
 import org.ece.blackrose.fleet.domain.FleetSettings;
+import org.ece.blackrose.fleet.domain.FleetTypes.Ownership;
 import org.ece.blackrose.fleet.domain.FleetTypes.SubjectType;
+import org.ece.blackrose.fleet.domain.FleetTypes.VehicleKind;
+import org.ece.blackrose.fleet.domain.FleetTypes.VehicleStatus;
 import org.ece.blackrose.fleet.domain.ResourceBlock;
+import org.ece.blackrose.fleet.domain.TrackingProvider;
 import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.repository.FleetRepositories.ComplianceDocumentRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.FleetSettingsRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.ResourceBlockRepository;
+import org.ece.blackrose.fleet.repository.FleetRepositories.TrackingProviderRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
 import org.ece.blackrose.fleet.web.FleetDtos.CreateDriverRequest;
+import org.ece.blackrose.fleet.web.FleetDtos.DriverPersonalDataResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.SaveBlockRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.SaveDocumentRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.SaveVehicleRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.UpdateDriverRequest;
+import org.ece.blackrose.identity.domain.AuditEvent;
+import org.ece.blackrose.identity.security.PersonalDataProtector;
+import org.ece.blackrose.identity.service.AuditService;
 import org.ece.blackrose.organization.BranchScopeService;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -36,6 +49,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class FleetRegistryService {
 
   private static final String DRIVER_ACCOUNT_PREFIX = "SRC-";
+  private static final Pattern NATIONAL_ID_SEARCH = Pattern.compile("^[0-9]{11}$");
+  private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
   private final VehicleRepository vehicles;
   private final DriverRepository drivers;
@@ -45,7 +60,11 @@ public class FleetRegistryService {
   private final AccountRepository accounts;
   private final org.ece.blackrose.saas.service.PlanLimitService planLimits;
   private final BranchScopeService scope;
+  private final TrackingProviderRepository trackingProviders;
+  private final PersonalDataProtector protector;
+  private final AuditService audit;
 
+  @SuppressWarnings("java:S107")
   public FleetRegistryService(
       VehicleRepository vehicles,
       DriverRepository drivers,
@@ -54,8 +73,14 @@ public class FleetRegistryService {
       FleetSettingsRepository settings,
       AccountRepository accounts,
       org.ece.blackrose.saas.service.PlanLimitService planLimits,
-      BranchScopeService scope) {
+      BranchScopeService scope,
+      TrackingProviderRepository trackingProviders,
+      PersonalDataProtector protector,
+      AuditService audit) {
     this.scope = scope;
+    this.trackingProviders = trackingProviders;
+    this.protector = protector;
+    this.audit = audit;
     this.planLimits = planLimits;
     this.vehicles = vehicles;
     this.drivers = drivers;
@@ -66,8 +91,10 @@ public class FleetRegistryService {
   }
 
   @Transactional(readOnly = true)
-  public Page<Vehicle> listVehicles(String search, Pageable pageable) {
-    return vehicles.search(normalizeSearch(search), scope.filter(null, null), pageable);
+  public Page<Vehicle> listVehicles(
+      String search, VehicleKind kind, VehicleStatus status, Pageable pageable) {
+    return vehicles.search(
+        normalizeSearch(search), kind, status, scope.filter(null, null), pageable);
   }
 
   @Transactional(readOnly = true)
@@ -84,7 +111,10 @@ public class FleetRegistryService {
     if (vehicles.findByPlate(plate).isPresent()) {
       throw new BusinessException(HttpStatus.CONFLICT, "PLATE_TAKEN", "Bu plaka zaten kayıtlı.");
     }
-    return vehicles.save(new Vehicle(plate, request));
+    Vehicle.Details details = details(request, null, null);
+    Vehicle vehicle = new Vehicle(plate, request);
+    vehicle.updateDetails(details);
+    return vehicles.save(vehicle);
   }
 
   @Transactional
@@ -101,13 +131,127 @@ public class FleetRegistryService {
               throw new BusinessException(
                   HttpStatus.CONFLICT, "PLATE_TAKEN", "Bu plaka zaten kayıtlı.");
             });
+    Vehicle.Details details = details(request, id, vehicle.getTrackingProviderId());
     vehicle.update(plate, request);
+    vehicle.updateDetails(details);
     return vehicle;
   }
 
+  /** Etkin takip sağlayıcıları (araç kartındaki seçim; yönetim ekranı DA-5). */
+  @Transactional(readOnly = true)
+  public List<TrackingProvider> trackingProviders() {
+    return trackingProviders.findByEnabledTrueOrderByNameAsc();
+  }
+
+  /**
+   * Araç kartı ayrıntıları (2.3–2.5, 2.8): cihaz seri no sağlayıcı ister ve sağlayıcıda tekildir;
+   * nakliye firması carisi ve piyasa şoförü yalnız SUBCONTRACTED araçta. Sağlayıcının etkinliği
+   * yalnız seçim değiştiğinde aranır: sonradan pasife alınan sağlayıcıdaki araç kaydedilebilir.
+   */
+  private Vehicle.Details details(
+      SaveVehicleRequest request, UUID vehicleId, UUID currentProviderId) {
+    String serial = blankToNull(request.trackingDeviceSerial());
+    UUID providerId = request.trackingProviderId();
+    if (providerId != null
+        && !providerId.equals(currentProviderId)
+        && trackingProviders.findById(providerId).filter(TrackingProvider::isEnabled).isEmpty()) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "TRACKING_PROVIDER_INVALID",
+          "Takip sağlayıcısı bulunamadı ya da etkin değil.");
+    }
+    if (serial != null && providerId == null) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "TRACKING_PROVIDER_REQUIRED",
+          "Cihaz seri numarası için takip sağlayıcısı seçilmelidir.");
+    }
+    if (serial != null) {
+      vehicles
+          .findFirstByTrackingProviderIdAndTrackingDeviceSerial(providerId, serial)
+          .filter(other -> !other.getId().equals(vehicleId))
+          .ifPresent(
+              other -> {
+                // Kapsam dışı aracın plakası gösterilmez (iş yeri kapsamı sızıntısı).
+                Set<UUID> allowed = scope.allowedOrNull();
+                boolean visible =
+                    other.getBranchId() == null
+                        || allowed == null
+                        || allowed.contains(other.getBranchId());
+                throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "TRACKING_DEVICE_TAKEN",
+                    visible
+                        ? "Bu takip cihazı başka bir araçta kayıtlı: " + other.getPlate()
+                        : "Bu takip cihazı başka bir araçta kayıtlı.");
+              });
+    }
+    String marketDriverName = blankToNull(request.marketDriverName());
+    String marketDriverPhone = blankToNull(request.marketDriverPhone());
+    boolean market =
+        request.carrierAccountId() != null || marketDriverName != null || marketDriverPhone != null;
+    if (market && request.ownership() != Ownership.SUBCONTRACTED) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "MARKET_VEHICLE_FIELDS_INVALID",
+          "Nakliye firması ve piyasa şoförü yalnız piyasa (taşeron) aracında girilir.");
+    }
+    if (request.carrierAccountId() != null
+        && accounts
+            .findById(request.carrierAccountId())
+            .filter(
+                account ->
+                    account.getType() == AccountType.CARRIER
+                        || account.getType() == AccountType.SUPPLIER)
+            .isEmpty()) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "CARRIER_INVALID",
+          "Seçilen cari nakliye firması değil.");
+    }
+    return new Vehicle.Details(
+        providerId,
+        serial,
+        blankToNull(request.chassisNo()),
+        blankToNull(request.engineNo()),
+        blankToNull(request.registrationSerial()),
+        request.registrationDate(),
+        request.bodyType(),
+        Boolean.TRUE.equals(request.refrigerated()),
+        blankToNull(request.description()),
+        request.carrierAccountId(),
+        marketDriverName,
+        marketDriverPhone);
+  }
+
+  /** 11 haneli arama metni kimlik no sayılır ve hash ile aranır (2.10). */
   @Transactional(readOnly = true)
   public Page<Driver> listDrivers(String search, Pageable pageable) {
-    return drivers.search(normalizeSearch(search), scope.filter(null, null), pageable);
+    String normalized = normalizeSearch(search);
+    if (NATIONAL_ID_SEARCH.matcher(normalized).matches()) {
+      Set<UUID> allowed = scope.allowedOrNull();
+      List<Driver> found =
+          drivers
+              .findByNationalIdHash(protector.hash(normalized))
+              .filter(driver -> allowed == null || allowed.contains(driver.getBranchId()))
+              .map(List::of)
+              .orElse(List.of());
+      // Tek sonuç ilk sayfadadır; sonraki sayfalar boş döner.
+      List<Driver> content = pageable.isPaged() && pageable.getPageNumber() > 0 ? List.of() : found;
+      return new PageImpl<>(content, pageable, found.size());
+    }
+    return drivers.search(normalized, scope.filter(null, null), pageable);
+  }
+
+  /** Düz kimlik no ve adres; her okuma denetim olayı yazar (ayrıntıda düz değer yok). */
+  @Transactional(readOnly = true)
+  public DriverPersonalDataResponse personalData(UUID id) {
+    Driver driver = getDriver(id);
+    audit.record(AuditEvent.DRIVER_PERSONAL_DATA_VIEWED, "DRIVER:" + id, driver.getCode());
+    return new DriverPersonalDataResponse(
+        id,
+        protector.decrypt(driver.getNationalIdEnc()),
+        protector.decrypt(driver.getAddressEnc()));
   }
 
   @Transactional(readOnly = true)
@@ -129,11 +273,13 @@ public class FleetRegistryService {
       throw new BusinessException(
           HttpStatus.CONFLICT, "ACCOUNT_CODE_TAKEN", "Bu sürücü için cari kodu kullanımda.");
     }
+    String nationalId = normalizeNationalId(request.nationalId());
+    requireNationalIdFree(nationalId, null);
     Account account =
         accounts.save(
             new Account(
                 accountCode, request.fullName(), AccountType.EMPLOYEE, null, request.branchId()));
-    return drivers.save(
+    Driver driver =
         new Driver(
             request.code(),
             request.fullName(),
@@ -141,7 +287,11 @@ public class FleetRegistryService {
             request.licenseClass(),
             request.status(),
             account.getId(),
-            request.branchId()));
+            request.branchId());
+    driver.updatePersonalInfo(request.hireDate(), request.nationality());
+    applyNationalId(driver, nationalId);
+    driver.changeAddress(protector.encrypt(blankToNull(request.address())));
+    return drivers.save(driver);
   }
 
   @Transactional
@@ -155,7 +305,56 @@ public class FleetRegistryService {
         request.licenseClass(),
         request.status(),
         request.branchId());
+    driver.updatePersonalInfo(request.hireDate(), request.nationality());
+    if (request.nationalId() != null) {
+      String nationalId = normalizeNationalId(request.nationalId());
+      requireNationalIdFree(nationalId, id);
+      applyNationalId(driver, nationalId);
+    }
+    if (request.address() != null) {
+      driver.changeAddress(protector.encrypt(blankToNull(request.address())));
+    }
     return driver;
+  }
+
+  /** Boş metin → null; dolu değer T.C./YKN algoritmasıyla denetlenir. */
+  private static String normalizeNationalId(String raw) {
+    if (raw == null || raw.isBlank()) {
+      return null;
+    }
+    String value = WHITESPACE.matcher(raw).replaceAll("");
+    if (!TaxNumbers.isValidTckn(value)) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY, "NATIONAL_ID_INVALID", "T.C. kimlik numarası geçersiz.");
+    }
+    return value;
+  }
+
+  private void requireNationalIdFree(String nationalId, UUID driverId) {
+    if (nationalId == null) {
+      return;
+    }
+    drivers
+        .findByNationalIdHash(protector.hash(nationalId))
+        .filter(other -> !other.getId().equals(driverId))
+        .ifPresent(
+            other -> {
+              throw new BusinessException(
+                  HttpStatus.CONFLICT,
+                  "NATIONAL_ID_TAKEN",
+                  "Bu T.C. kimlik numarası başka bir sürücüde kayıtlı.");
+            });
+  }
+
+  private void applyNationalId(Driver driver, String nationalId) {
+    if (nationalId == null) {
+      driver.changeNationalId(null, null, null);
+    } else {
+      driver.changeNationalId(
+          protector.encrypt(nationalId),
+          protector.hash(nationalId),
+          PersonalDataProtector.maskTaxNumber(nationalId));
+    }
   }
 
   @Transactional(readOnly = true)
@@ -277,8 +476,16 @@ public class FleetRegistryService {
                     HttpStatus.NOT_FOUND, "DRIVER_NOT_FOUND", "Sürücü bulunamadı."));
   }
 
-  static String normalizePlate(String plate) {
+  /**
+   * Araç kütüğünün plaka biçimi (boşluksuz, Türkçe büyük harf); etap taşeron plakası da bunu
+   * kullanır.
+   */
+  public static String normalizePlate(String plate) {
     return plate.replaceAll("\\s+", "").toUpperCase(Locale.forLanguageTag("tr"));
+  }
+
+  private static String blankToNull(String value) {
+    return value == null || value.isBlank() ? null : value.trim();
   }
 
   private static String normalizeSearch(String search) {

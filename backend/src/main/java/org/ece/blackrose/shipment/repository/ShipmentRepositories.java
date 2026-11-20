@@ -55,17 +55,36 @@ public final class ShipmentRepositories {
                or lower(s.origin) like concat('%', :search, '%')
                or lower(s.destination) like concat('%', :search, '%'))
           and (:allBranches = true or s.branchId in :branchIds)
+          and (:vehicleId is null or exists (select 1 from ShipmentLeg l
+               where l.shipmentId = s.id
+                 and (l.vehicleId = :vehicleId or l.trailerId = :vehicleId)))
+          and (:driverId is null or exists (select 1 from ShipmentLeg d
+               where d.shipmentId = s.id and d.driverId = :driverId))
         """)
     Page<Shipment> search(
         @Param("status") ShipmentStatus status,
         @Param("search") String search,
         @Param("allBranches") boolean allBranches,
         @Param("branchIds") Collection<UUID> branchIds,
+        @Param("vehicleId") UUID vehicleId,
+        @Param("driverId") UUID driverId,
         Pageable pageable);
 
     default Page<Shipment> search(
         ShipmentStatus status, String search, BranchFilter filter, Pageable pageable) {
-      return search(status, search, filter.allBranches(), filter.branchIds(), pageable);
+      return search(status, search, filter, null, null, pageable);
+    }
+
+    /** DA-2 2.7: araç (çekici ya da dorse) ve sürücü süzgeci; null = süzgeç yok. */
+    default Page<Shipment> search(
+        ShipmentStatus status,
+        String search,
+        BranchFilter filter,
+        UUID vehicleId,
+        UUID driverId,
+        Pageable pageable) {
+      return search(
+          status, search, filter.allBranches(), filter.branchIds(), vehicleId, driverId, pageable);
     }
 
     List<Shipment> findByPlannedPickupBetweenOrderByPlannedPickup(Instant from, Instant to);
@@ -244,6 +263,9 @@ public final class ShipmentRepositories {
                    co.short_name as "companyName", l.planned_start as "plannedStart",
                    l.transport_mode as "transportMode", l.id as "legId",
                    l.sequence_no as "legSequenceNo", l.carrier_account_id as "carrierAccountId",
+                   l.carrier_plate as "carrierPlate",
+                   l.carrier_trailer_plate as "carrierTrailerPlate",
+                   l.carrier_driver_name as "carrierDriverName",
                    a.name as "carrierName", a.code as "carrierCode", a.phone as "carrierPhone",
                    a.city as "carrierCity", a.district as "carrierDistrict",
                    c.id as "costId", c.status as "costStatus", c.amount as "amount",
@@ -358,6 +380,13 @@ public final class ShipmentRepositories {
     int getLegSequenceNo();
 
     UUID getCarrierAccountId();
+
+    /** Taşeron etabının araç bilgisi (DA-2 2.12). */
+    String getCarrierPlate();
+
+    String getCarrierTrailerPlate();
+
+    String getCarrierDriverName();
 
     String getCarrierName();
 

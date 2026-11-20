@@ -563,6 +563,8 @@ export function localizeFinanceError(
 }
 
 export interface Column<T> {
+  /** Kararlı kolon kimliği (DA 05 §5; ileride ızgara ayarı için). Başlıkta `data-column-id` olur. */
+  id?: string;
   header: string;
   align?: "left" | "right";
   render: (row: T) => ReactNode;
@@ -595,7 +597,7 @@ export function DataTable<T>({
         <TableHead>
           <TableRow>
             {columns.map((column, index) => (
-              <TableCell key={index} align={column.align}>
+              <TableCell key={column.id ?? index} align={column.align} data-column-id={column.id}>
                 {column.header}
               </TableCell>
             ))}
@@ -605,7 +607,7 @@ export function DataTable<T>({
           {rows.map((row) => (
             <TableRow key={rowKey(row)} hover>
               {columns.map((column, index) => (
-                <TableCell key={index} align={column.align}>
+                <TableCell key={column.id ?? index} align={column.align}>
                   {column.render(row)}
                 </TableCell>
               ))}

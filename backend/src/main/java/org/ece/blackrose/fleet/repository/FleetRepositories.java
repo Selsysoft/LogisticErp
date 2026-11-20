@@ -8,12 +8,20 @@ import java.util.Optional;
 import java.util.UUID;
 import org.ece.blackrose.fleet.domain.ComplianceDocument;
 import org.ece.blackrose.fleet.domain.Driver;
+import org.ece.blackrose.fleet.domain.DriverDocument;
 import org.ece.blackrose.fleet.domain.FleetSettings;
 import org.ece.blackrose.fleet.domain.FleetTypes.ExpenseKind;
 import org.ece.blackrose.fleet.domain.FleetTypes.SubjectType;
+import org.ece.blackrose.fleet.domain.FleetTypes.VehicleKind;
+import org.ece.blackrose.fleet.domain.FleetTypes.VehicleStatus;
+import org.ece.blackrose.fleet.domain.PersonnelDocumentType;
 import org.ece.blackrose.fleet.domain.ResourceBlock;
+import org.ece.blackrose.fleet.domain.TrackingProvider;
+import org.ece.blackrose.fleet.domain.TractorTrailerAssignment;
 import org.ece.blackrose.fleet.domain.Vehicle;
+import org.ece.blackrose.fleet.domain.VehicleDriverAssignment;
 import org.ece.blackrose.fleet.domain.VehicleExpense;
+import org.ece.blackrose.fleet.domain.VehicleOdometerReading;
 import org.ece.blackrose.organization.BranchFilter;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -24,11 +32,18 @@ import org.springframework.data.repository.query.Param;
 
 public final class FleetRepositories {
 
+  /** Açık uçlu (bitişsiz) aralığın sorgudaki üst sınırı. */
+  public static final LocalDate OPEN_END = LocalDate.of(9999, 12, 31);
+
   private FleetRepositories() {}
 
   public interface VehicleRepository extends JpaRepository<Vehicle, UUID> {
 
     Optional<Vehicle> findByPlate(String plate);
+
+    /** Aynı sağlayıcıda cihaz seri numarası tekildir (V44 {@code vehicle_tracking_device_uq}). */
+    Optional<Vehicle> findFirstByTrackingProviderIdAndTrackingDeviceSerial(
+        UUID trackingProviderId, String trackingDeviceSerial);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select v from Vehicle v where v.id = :id")
@@ -39,17 +54,26 @@ public final class FleetRepositories {
         select v from Vehicle v
         where (:search = '' or lower(v.plate) like concat('%', :search, '%')
                or lower(coalesce(v.brand, '')) like concat('%', :search, '%'))
+          and (:kind is null or v.kind = :kind)
+          and (:status is null or v.status = :status)
           and (:allBranches = true or v.branchId is null or v.branchId in :branchIds)
         """)
     Page<Vehicle> search(
         @Param("search") String search,
+        @Param("kind") VehicleKind kind,
+        @Param("status") VehicleStatus status,
         @Param("allBranches") boolean allBranches,
         @Param("branchIds") Collection<UUID> branchIds,
         Pageable pageable);
 
-    /** Şubesiz araç her kullanıcıya görünür. */
-    default Page<Vehicle> search(String search, BranchFilter filter, Pageable pageable) {
-      return search(search, filter.allBranches(), filter.branchIds(), pageable);
+    /** Şubesiz araç her kullanıcıya görünür. Tür/durum boşsa süzülmez (2.7). */
+    default Page<Vehicle> search(
+        String search,
+        VehicleKind kind,
+        VehicleStatus status,
+        BranchFilter filter,
+        Pageable pageable) {
+      return search(search, kind, status, filter.allBranches(), filter.branchIds(), pageable);
     }
   }
 
@@ -58,6 +82,9 @@ public final class FleetRepositories {
     Optional<Driver> findByCode(String code);
 
     Optional<Driver> findByUserId(UUID userId);
+
+    /** Kimlik no hash'i (PersonalDataProtector) tekildir; aramada da kullanılır. */
+    Optional<Driver> findByNationalIdHash(String nationalIdHash);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select d from Driver d where d.id = :id")
@@ -68,7 +95,7 @@ public final class FleetRepositories {
         select d from Driver d
         where (:search = '' or lower(d.fullName) like concat('%', :search, '%')
                or lower(d.code) like concat('%', :search, '%'))
-          and (:allBranches = true or d.branchId is null or d.branchId in :branchIds)
+          and (:allBranches = true or d.branchId in :branchIds)
         """)
     Page<Driver> search(
         @Param("search") String search,
@@ -76,10 +103,167 @@ public final class FleetRepositories {
         @Param("branchIds") Collection<UUID> branchIds,
         Pageable pageable);
 
-    /** Şubesiz sürücü her kullanıcıya görünür. */
+    /**
+     * V46'dan beri her sürücünün iş yeri vardır; LIMITED kullanıcı yalnız kendi iş yerlerini görür.
+     */
     default Page<Driver> search(String search, BranchFilter filter, Pageable pageable) {
       return search(search, filter.allBranches(), filter.branchIds(), pageable);
     }
+  }
+
+  /** Araç–sürücü eşlemesi; {@code validTo} boş = güncel. Aralıklar gün dahil kapalıdır. */
+  public interface VehicleDriverAssignmentRepository
+      extends JpaRepository<VehicleDriverAssignment, UUID> {
+
+    Optional<VehicleDriverAssignment> findFirstByVehicleIdAndValidToIsNull(UUID vehicleId);
+
+    Optional<VehicleDriverAssignment> findFirstByDriverIdAndValidToIsNull(UUID driverId);
+
+    List<VehicleDriverAssignment> findByVehicleIdOrderByValidFromDesc(UUID vehicleId);
+
+    List<VehicleDriverAssignment> findByDriverIdOrderByValidFromDesc(UUID driverId);
+
+    List<VehicleDriverAssignment> findByVehicleIdInAndValidToIsNull(Collection<UUID> vehicleIds);
+
+    @Query(
+        """
+        select a from VehicleDriverAssignment a
+        where a.vehicleId = :vehicleId
+          and a.validFrom <= :to
+          and (a.validTo is null or a.validTo >= :from)
+        """)
+    List<VehicleDriverAssignment> overlappingByVehicleUntil(
+        @Param("vehicleId") UUID vehicleId,
+        @Param("from") LocalDate from,
+        @Param("to") LocalDate to);
+
+    /** [from, to] (gün dahil) ile kesişen eşlemeler; {@code to} boş = açık uç. */
+    default List<VehicleDriverAssignment> overlappingByVehicle(
+        UUID vehicleId, LocalDate from, LocalDate to) {
+      return overlappingByVehicleUntil(vehicleId, from, to == null ? OPEN_END : to);
+    }
+
+    @Query(
+        """
+        select a from VehicleDriverAssignment a
+        where a.driverId = :driverId
+          and a.validFrom <= :to
+          and (a.validTo is null or a.validTo >= :from)
+        """)
+    List<VehicleDriverAssignment> overlappingByDriverUntil(
+        @Param("driverId") UUID driverId, @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    /** [from, to] (gün dahil) ile kesişen eşlemeler; {@code to} boş = açık uç. */
+    default List<VehicleDriverAssignment> overlappingByDriver(
+        UUID driverId, LocalDate from, LocalDate to) {
+      return overlappingByDriverUntil(driverId, from, to == null ? OPEN_END : to);
+    }
+  }
+
+  /** Çekici–dorse eşlemesi; {@code validTo} boş = güncel. */
+  public interface TractorTrailerAssignmentRepository
+      extends JpaRepository<TractorTrailerAssignment, UUID> {
+
+    Optional<TractorTrailerAssignment> findFirstByTractorIdAndValidToIsNull(UUID tractorId);
+
+    Optional<TractorTrailerAssignment> findFirstByTrailerIdAndValidToIsNull(UUID trailerId);
+
+    List<TractorTrailerAssignment> findByTractorIdOrderByValidFromDesc(UUID tractorId);
+
+    List<TractorTrailerAssignment> findByTrailerIdOrderByValidFromDesc(UUID trailerId);
+
+    List<TractorTrailerAssignment> findByTractorIdInAndValidToIsNull(Collection<UUID> tractorIds);
+
+    @Query(
+        """
+        select a from TractorTrailerAssignment a
+        where a.tractorId = :tractorId
+          and a.validFrom <= :to
+          and (a.validTo is null or a.validTo >= :from)
+        """)
+    List<TractorTrailerAssignment> overlappingByTractorUntil(
+        @Param("tractorId") UUID tractorId,
+        @Param("from") LocalDate from,
+        @Param("to") LocalDate to);
+
+    /** [from, to] (gün dahil) ile kesişen eşlemeler; {@code to} boş = açık uç. */
+    default List<TractorTrailerAssignment> overlappingByTractor(
+        UUID tractorId, LocalDate from, LocalDate to) {
+      return overlappingByTractorUntil(tractorId, from, to == null ? OPEN_END : to);
+    }
+
+    @Query(
+        """
+        select a from TractorTrailerAssignment a
+        where a.trailerId = :trailerId
+          and a.validFrom <= :to
+          and (a.validTo is null or a.validTo >= :from)
+        """)
+    List<TractorTrailerAssignment> overlappingByTrailerUntil(
+        @Param("trailerId") UUID trailerId,
+        @Param("from") LocalDate from,
+        @Param("to") LocalDate to);
+
+    /** [from, to] (gün dahil) ile kesişen eşlemeler; {@code to} boş = açık uç. */
+    default List<TractorTrailerAssignment> overlappingByTrailer(
+        UUID trailerId, LocalDate from, LocalDate to) {
+      return overlappingByTrailerUntil(trailerId, from, to == null ? OPEN_END : to);
+    }
+  }
+
+  public interface VehicleOdometerReadingRepository
+      extends JpaRepository<VehicleOdometerReading, UUID> {
+
+    Page<VehicleOdometerReading> findByVehicleIdOrderByReadingDateDescCreatedAtDesc(
+        UUID vehicleId, Pageable pageable);
+
+    /** En yüksek sayaç değeri (km geriye gidemez denetimi). */
+    Optional<VehicleOdometerReading> findFirstByVehicleIdOrderByOdometerKmDesc(UUID vehicleId);
+
+    /** Verilen gün ve öncesindeki en yüksek sayaç (geriye gitme denetimi, P2-A). */
+    Optional<VehicleOdometerReading>
+        findFirstByVehicleIdAndReadingDateLessThanEqualOrderByOdometerKmDesc(
+            UUID vehicleId, LocalDate date);
+
+    /** Verilen günden sonraki en düşük sayaç (geriye dönük kaydın üst sınırı, P2-A). */
+    Optional<VehicleOdometerReading> findFirstByVehicleIdAndReadingDateAfterOrderByOdometerKmAsc(
+        UUID vehicleId, LocalDate date);
+
+    List<VehicleOdometerReading> findByShipmentLegId(UUID shipmentLegId);
+
+    Optional<VehicleOdometerReading> findByIdAndVehicleId(UUID id, UUID vehicleId);
+  }
+
+  public interface TrackingProviderRepository extends JpaRepository<TrackingProvider, UUID> {
+
+    List<TrackingProvider> findAllByOrderByNameAsc();
+
+    List<TrackingProvider> findByEnabledTrueOrderByNameAsc();
+
+    boolean existsByNameIgnoreCase(String name);
+  }
+
+  public interface PersonnelDocumentTypeRepository
+      extends JpaRepository<PersonnelDocumentType, UUID> {
+
+    List<PersonnelDocumentType> findAllByOrderByNameAsc();
+
+    List<PersonnelDocumentType> findByActiveTrueOrderByNameAsc();
+
+    Optional<PersonnelDocumentType> findByCode(String code);
+
+    boolean existsByNameIgnoreCase(String name);
+
+    boolean existsByNameIgnoreCaseAndIdNot(String name, UUID id);
+  }
+
+  public interface DriverDocumentRepository extends JpaRepository<DriverDocument, UUID> {
+
+    List<DriverDocument> findByDriverIdOrderByCreatedAtDesc(UUID driverId);
+
+    List<DriverDocument> findByDriverIdIn(Collection<UUID> driverIds);
+
+    boolean existsByDocumentTypeId(UUID documentTypeId);
   }
 
   public interface ComplianceDocumentRepository extends JpaRepository<ComplianceDocument, UUID> {
@@ -108,6 +292,10 @@ public final class FleetRepositories {
   }
 
   public interface VehicleExpenseRepository extends JpaRepository<VehicleExpense, UUID> {
+
+    /** Aracın giderlerde girilen en yüksek km'si (güncel sayacın yeniden hesabı). */
+    Optional<VehicleExpense> findFirstByVehicleIdAndOdometerKmNotNullOrderByOdometerKmDesc(
+        UUID vehicleId);
 
     @Query(
         """

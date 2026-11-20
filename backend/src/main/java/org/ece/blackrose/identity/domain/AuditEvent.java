@@ -35,6 +35,7 @@ public enum AuditEvent {
   TRACKING_LINK_REVOKED,
   OPENING_BALANCES_IMPORTED,
   OPENING_STOCK_IMPORTED,
+  FLEET_IMPORTED,
   OPENING_INVOICES_IMPORTED,
   COMPANY_CREATED,
   COMPANY_UPDATED,
@@ -105,5 +106,16 @@ public enum AuditEvent {
   TENANT_PROVISIONING_RETRIED,
   TENANT_PROVISIONING_INTERRUPTED,
   SAAS_ADMIN_PASSWORD_CHANGED,
-  SAAS_ADMIN_BOOTSTRAPPED
+  SAAS_ADMIN_BOOTSTRAPPED,
+  /** Aynı gün yapılan eşleme değişikliği önceki kaydın yerine geçti (DA-2 2.1). */
+  FLEET_ASSIGNMENT_REPLACED,
+  /** Sürücünün düz T.C. kimlik no / adresi okundu (DA-2 2.10). */
+  DRIVER_PERSONAL_DATA_VIEWED,
+  PERSONNEL_DOCUMENT_TYPE_SAVED,
+  PERSONNEL_DOCUMENT_TYPE_DELETED,
+  DRIVER_DOCUMENT_DELETED,
+  /** Hatalı elle/içe aktarma km kaydı iptal edildi (DA-2 2.2). */
+  ODOMETER_READING_CANCELLED,
+  /** Güncel araç–sürücü / çekici–dorse eşlemesi iptal edildi (DA-2 2.1). */
+  FLEET_ASSIGNMENT_CANCELLED
 }

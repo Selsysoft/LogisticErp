@@ -1,36 +1,93 @@
-import { Alert, Box, Button, Chip, Link, Stack, TextField } from "@mui/material";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { Button, Chip, Link, MenuItem, Paper, Stack, TextField } from "@mui/material";
+import { useQueryClient } from "@tanstack/react-query";
+import { ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, useParams } from "react-router-dom";
-import { apiGet, apiRequest } from "../../api/client";
+import { Link as RouterLink } from "react-router-dom";
+import { apiRequest } from "../../api/client";
+import { TOKENS } from "../../theme";
 import { orNull } from "../crm/common";
-import { FilesSection } from "../crm/FilesSection";
 import {
   DataTable,
   FieldDef,
   FormDialog,
   formatAmount,
-  formatDate,
   QueryState,
   SectionHeader,
   useBranchOptions,
   useCan,
   usePaging,
 } from "../finance/common";
-import { Page } from "../finance/types";
-import { EXPENSE_KINDS, ExpenseDialog } from "./ExpenseDialog";
-import { BlocksSection, DocumentsSection } from "./ResourceSections";
-import { FuelConsumption, Vehicle } from "./types";
+import { Vehicle } from "./types";
+import {
+  BODY_TYPES,
+  useCarrierOptions,
+  useTrackingProviders,
+  useVehicleList,
+  VEHICLE_KINDS,
+  VEHICLE_OWNERSHIPS,
+  VEHICLE_STATUS_COLORS,
+  VEHICLE_STATUSES,
+} from "./vehicleApi";
 
-const KINDS = ["TRACTOR", "TRUCK", "VAN", "TRAILER"];
-const OWNERSHIPS = ["OWNED", "LEASED", "SUBCONTRACTED"];
-const STATUSES = ["ACTIVE", "MAINTENANCE", "OUT_OF_SERVICE"];
+/** Kutu (05 §5): beyaz zemin, gölge, renkli üst çizgi. */
+export function FleetBox({
+  tone = "default",
+  children,
+}: {
+  tone?: keyof typeof TOKENS.box.topLine;
+  children: ReactNode;
+}) {
+  return (
+    <Paper
+      sx={{
+        p: 2,
+        borderTop: `${TOKENS.box.topLineWidth}px solid ${TOKENS.box.topLine[tone]}`,
+      }}
+    >
+      {children}
+    </Paper>
+  );
+}
 
-function useVehicleFields(vehicle?: Vehicle): FieldDef[] {
+export function VehicleStatusChip({ status }: { status: string }) {
+  const { t } = useTranslation();
+  return (
+    <Chip
+      size="small"
+      color={VEHICLE_STATUS_COLORS[status] ?? "default"}
+      label={t(`fleet.vehicleStatus.${status}`)}
+    />
+  );
+}
+
+/**
+ * Araç formu alanları. Takip sağlayıcısı listesi boşsa cihaz alanları hiç gösterilmez (2.3).
+ * Piyasa aracı alanları (2.8) her zaman görünür; taşeron olmayan araçta gönderilmez.
+ */
+export function useVehicleFields(vehicle?: Vehicle): { fields: FieldDef[]; ready: boolean } {
   const { t } = useTranslation();
   const { optionsFor } = useBranchOptions();
-  return [
+  const providerQuery = useTrackingProviders();
+  const carrierQuery = useCarrierOptions();
+  // Form alanları açılışta sabitlenir (react-hook-form varsayılanları): seçenekler gelmeden açılmaz.
+  const ready = !providerQuery.isPending && !carrierQuery.isPending;
+  const providers = providerQuery.data ?? [];
+  const carriers = carrierQuery.data ?? [];
+  const providerId =
+    vehicle?.trackingProviderId && providers.some((p) => p.id === vehicle.trackingProviderId)
+      ? vehicle.trackingProviderId
+      : "";
+  const carrierOptions = carriers.map((c) => ({ value: c.id, label: c.label }));
+  if (vehicle?.carrierAccountId && !carriers.some((c) => c.id === vehicle.carrierAccountId)) {
+    carrierOptions.push({ value: vehicle.carrierAccountId, label: "—" });
+  }
+  const field = (name: string, value: string | null | undefined, helperText?: string) => ({
+    name,
+    label: t(`fleet.vehicleField.${name}`),
+    defaultValue: value ?? "",
+    helperText,
+  });
+  const fields: FieldDef[] = [
     {
       name: "plate",
       label: t("fleet.field.plate"),
@@ -43,7 +100,7 @@ function useVehicleFields(vehicle?: Vehicle): FieldDef[] {
       type: "select",
       required: true,
       defaultValue: vehicle?.kind ?? "TRACTOR",
-      options: KINDS.map((value) => ({ value, label: t(`fleet.vehicleKind.${value}`) })),
+      options: VEHICLE_KINDS.map((value) => ({ value, label: t(`fleet.vehicleKind.${value}`) })),
     },
     { name: "brand", label: t("fleet.field.brand"), defaultValue: vehicle?.brand ?? "" },
     { name: "model", label: t("fleet.field.model"), defaultValue: vehicle?.model ?? "" },
@@ -71,12 +128,28 @@ function useVehicleFields(vehicle?: Vehicle): FieldDef[] {
     },
     { name: "fuelType", label: t("fleet.field.fuelType"), defaultValue: vehicle?.fuelType ?? "" },
     {
+      name: "bodyType",
+      label: t("fleet.vehicleField.bodyType"),
+      type: "select",
+      defaultValue: vehicle?.bodyType ?? "",
+      options: BODY_TYPES.map((value) => ({ value, label: t(`fleet.bodyType.${value}`) })),
+    },
+    {
+      name: "refrigerated",
+      label: t("fleet.vehicleField.refrigerated"),
+      type: "checkbox",
+      defaultValue: vehicle?.refrigerated ?? false,
+    },
+    {
       name: "ownership",
       label: t("fleet.field.ownership"),
       type: "select",
       required: true,
       defaultValue: vehicle?.ownership ?? "OWNED",
-      options: OWNERSHIPS.map((value) => ({ value, label: t(`fleet.ownership.${value}`) })),
+      options: VEHICLE_OWNERSHIPS.map((value) => ({
+        value,
+        label: t(`fleet.ownership.${value}`),
+      })),
     },
     {
       name: "status",
@@ -84,7 +157,10 @@ function useVehicleFields(vehicle?: Vehicle): FieldDef[] {
       type: "select",
       required: true,
       defaultValue: vehicle?.status ?? "ACTIVE",
-      options: STATUSES.map((value) => ({ value, label: t(`fleet.vehicleStatus.${value}`) })),
+      options: VEHICLE_STATUSES.map((value) => ({
+        value,
+        label: t(`fleet.vehicleStatus.${value}`),
+      })),
     },
     {
       name: "branchId",
@@ -93,10 +169,48 @@ function useVehicleFields(vehicle?: Vehicle): FieldDef[] {
       defaultValue: vehicle?.branchId ?? "",
       options: optionsFor(vehicle?.branchId),
     },
+    ...(providers.length > 0
+      ? [
+          {
+            name: "trackingProviderId",
+            label: t("fleet.vehicleField.trackingProvider"),
+            type: "select" as const,
+            defaultValue: providerId,
+            options: providers.map((p) => ({ value: p.id, label: p.name })),
+          },
+          field(
+            "trackingDeviceSerial",
+            providerId ? vehicle?.trackingDeviceSerial : "",
+            t("fleet.vehicleCard.serialHint"),
+          ),
+        ]
+      : []),
+    field("chassisNo", vehicle?.chassisNo),
+    field("engineNo", vehicle?.engineNo),
+    field("registrationSerial", vehicle?.registrationSerial),
+    { ...field("registrationDate", vehicle?.registrationDate), type: "date" },
+    field("description", vehicle?.description),
+    {
+      name: "carrierAccountId",
+      label: t("fleet.vehicleField.carrierAccount"),
+      type: "select",
+      defaultValue: vehicle?.carrierAccountId ?? "",
+      options: carrierOptions,
+      helperText: t("fleet.vehicleCard.marketHint"),
+    },
+    field("marketDriverName", vehicle?.marketDriverName, t("fleet.vehicleCard.marketHint")),
+    field("marketDriverPhone", vehicle?.marketDriverPhone, t("fleet.vehicleCard.marketHint")),
   ];
+  return { fields, ready };
 }
 
-function vehiclePayload(values: Record<string, string>) {
+/**
+ * PUT tam değiştirmedir: kart alanları her kayıtta gönderilir (2.3–2.5, 2.8). Taşeron olmayan araçta
+ * piyasa alanları boş gider (sunucu 422 MARKET_VEHICLE_FIELDS_INVALID vermesin).
+ */
+export function vehiclePayload(values: Record<string, string>, flags: Record<string, boolean>) {
+  const market = values.ownership === "SUBCONTRACTED";
+  const providerId = orNull(values.trackingProviderId);
   return {
     plate: values.plate,
     kind: values.kind,
@@ -110,6 +224,18 @@ function vehiclePayload(values: Record<string, string>) {
     ownership: values.ownership,
     status: values.status,
     branchId: orNull(values.branchId),
+    trackingProviderId: providerId,
+    trackingDeviceSerial: orNull(values.trackingDeviceSerial),
+    chassisNo: orNull(values.chassisNo),
+    engineNo: orNull(values.engineNo),
+    registrationSerial: orNull(values.registrationSerial),
+    registrationDate: orNull(values.registrationDate),
+    bodyType: orNull(values.bodyType),
+    refrigerated: flags.refrigerated === true,
+    description: orNull(values.description),
+    carrierAccountId: market ? orNull(values.carrierAccountId) : null,
+    marketDriverName: market ? orNull(values.marketDriverName) : null,
+    marketDriverPhone: market ? orNull(values.marketDriverPhone) : null,
   };
 }
 
@@ -119,202 +245,151 @@ export function VehiclesPage() {
   const canEdit = useCan("FLEET_EDIT");
   const paging = usePaging();
   const [search, setSearch] = useState("");
+  const [kind, setKind] = useState("");
+  const [status, setStatus] = useState("");
   const [adding, setAdding] = useState(false);
-  const fields = useVehicleFields();
+  const { fields, ready } = useVehicleFields();
 
-  const vehicles = useQuery({
-    queryKey: ["fleet", "vehicles", search, paging.page, paging.size],
-    queryFn: () =>
-      apiGet<Page<Vehicle>>(
-        `/fleet/vehicles?page=${paging.page}&size=${paging.size}&sort=plate&search=${encodeURIComponent(search)}`,
-      ),
-    placeholderData: keepPreviousData,
+  const vehicles = useVehicleList({
+    search,
+    kind,
+    status,
+    page: paging.page,
+    size: paging.size,
   });
+  const filterSelect = (
+    id: string,
+    label: string,
+    value: string,
+    onChange: (value: string) => void,
+    options: { value: string; label: string }[],
+  ) => (
+    <TextField
+      id={id}
+      select
+      size="small"
+      label={label}
+      value={value}
+      sx={{ minWidth: 160 }}
+      onChange={(event) => {
+        onChange(event.target.value);
+        paging.setPage(0);
+      }}
+    >
+      <MenuItem value="">{t("fleet.vehicleCard.all")}</MenuItem>
+      {options.map((option) => (
+        <MenuItem key={option.value} value={option.value}>
+          {option.label}
+        </MenuItem>
+      ))}
+    </TextField>
+  );
 
   return (
-    <>
+    <Stack spacing={2}>
       <SectionHeader title={t("fleet.tabs.vehicles")}>
-        <TextField
-          size="small"
-          label={t("finance.field.search")}
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            paging.setPage(0);
-          }}
-        />
         {canEdit && (
-          <Button variant="contained" onClick={() => setAdding(true)}>
+          <Button component={RouterLink} to="/fleet/vehicles/import" variant="outlined">
+            {t("fleet.bulkImport.link")}
+          </Button>
+        )}
+        {canEdit && (
+          <Button variant="contained" disabled={!ready} onClick={() => setAdding(true)}>
             {t("fleet.action.newVehicle")}
           </Button>
         )}
       </SectionHeader>
-      <QueryState isPending={vehicles.isPending} error={vehicles.error} />
-      {vehicles.data && (
-        <DataTable
-          rows={vehicles.data.content}
-          rowKey={(row) => row.id}
-          columns={[
-            {
-              header: t("fleet.field.plate"),
-              render: (r) => (
-                <Link component={RouterLink} to={`/fleet/vehicles/${r.id}`}>
-                  {r.plate}
-                </Link>
-              ),
-            },
-            { header: t("fleet.field.kind"), render: (r) => t(`fleet.vehicleKind.${r.kind}`) },
-            {
-              header: t("fleet.field.brand"),
-              render: (r) => [r.brand, r.model].filter(Boolean).join(" "),
-            },
-            {
-              header: t("fleet.field.ownership"),
-              render: (r) => t(`fleet.ownership.${r.ownership}`),
-            },
-            {
-              header: t("finance.field.status"),
-              render: (r) => t(`fleet.vehicleStatus.${r.status}`),
-            },
-            {
-              header: t("fleet.field.capacityTon"),
-              align: "right",
-              render: (r) => (r.capacityTon ? formatAmount(r.capacityTon) : ""),
-            },
-            {
-              header: t("fleet.field.odometerKm"),
-              align: "right",
-              render: (r) => (r.odometerKm ? formatAmount(r.odometerKm) : ""),
-            },
-          ]}
-          pagination={{
-            count: vehicles.data.totalElements,
-            page: paging.page,
-            size: paging.size,
-            onPage: paging.setPage,
-            onSize: paging.setSize,
-          }}
-        />
-      )}
+      <FleetBox>
+        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+          <TextField
+            id="vehicle-search"
+            size="small"
+            label={t("finance.field.search")}
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              paging.setPage(0);
+            }}
+          />
+          {filterSelect(
+            "vehicle-kind-filter",
+            t("fleet.vehicleCard.filterKind"),
+            kind,
+            setKind,
+            VEHICLE_KINDS.map((value) => ({ value, label: t(`fleet.vehicleKind.${value}`) })),
+          )}
+          {filterSelect(
+            "vehicle-status-filter",
+            t("fleet.vehicleCard.filterStatus"),
+            status,
+            setStatus,
+            VEHICLE_STATUSES.map((value) => ({
+              value,
+              label: t(`fleet.vehicleStatus.${value}`),
+            })),
+          )}
+        </Stack>
+      </FleetBox>
+      <FleetBox tone="primary">
+        <QueryState isPending={vehicles.isPending} error={vehicles.error} />
+        {vehicles.data && (
+          <DataTable
+            rows={vehicles.data.content}
+            rowKey={(row) => row.id}
+            columns={[
+              {
+                header: t("fleet.field.plate"),
+                render: (r) => (
+                  <Link component={RouterLink} to={`/fleet/vehicles/${r.id}`}>
+                    {r.plate}
+                  </Link>
+                ),
+              },
+              { header: t("fleet.field.kind"), render: (r) => t(`fleet.vehicleKind.${r.kind}`) },
+              {
+                header: t("fleet.field.brand"),
+                render: (r) => [r.brand, r.model].filter(Boolean).join(" "),
+              },
+              {
+                header: t("fleet.field.ownership"),
+                render: (r) => t(`fleet.ownership.${r.ownership}`),
+              },
+              {
+                header: t("finance.field.status"),
+                render: (r) => <VehicleStatusChip status={r.status} />,
+              },
+              {
+                header: t("fleet.field.capacityTon"),
+                align: "right",
+                render: (r) => (r.capacityTon ? formatAmount(r.capacityTon) : ""),
+              },
+              {
+                header: t("fleet.field.odometerKm"),
+                align: "right",
+                render: (r) => (r.odometerKm ? formatAmount(r.odometerKm) : ""),
+              },
+            ]}
+            pagination={{
+              count: vehicles.data.totalElements,
+              page: paging.page,
+              size: paging.size,
+              onPage: paging.setPage,
+              onSize: paging.setSize,
+            }}
+          />
+        )}
+      </FleetBox>
       {adding && (
         <FormDialog
           title={t("fleet.action.newVehicle")}
           fields={fields}
           onClose={() => setAdding(false)}
-          onSubmit={(values) => apiRequest("POST", "/fleet/vehicles", vehiclePayload(values))}
+          onSubmit={(values, flags) =>
+            apiRequest("POST", "/fleet/vehicles", vehiclePayload(values, flags))
+          }
           onSaved={() => {
             setAdding(false);
             void client.invalidateQueries({ queryKey: ["fleet"] });
-          }}
-        />
-      )}
-    </>
-  );
-}
-
-export function VehicleDetailPage() {
-  const { t } = useTranslation();
-  const { id = "" } = useParams();
-  const client = useQueryClient();
-  const canEdit = useCan("FLEET_EDIT");
-  const [editing, setEditing] = useState(false);
-  const [expenseKind, setExpenseKind] = useState<string | null>(null);
-
-  const vehicle = useQuery({
-    queryKey: ["fleet", "vehicles", "detail", id],
-    queryFn: () => apiGet<Vehicle>(`/fleet/vehicles/${id}`),
-  });
-  const fuel = useQuery({
-    queryKey: ["fleet", "fuel", id],
-    queryFn: () => apiGet<FuelConsumption>(`/fleet/vehicles/${id}/fuel-consumption`),
-  });
-  const fields = useVehicleFields(vehicle.data);
-  const refresh = () => client.invalidateQueries({ queryKey: ["fleet"] });
-
-  return (
-    <Stack spacing={4}>
-      <QueryState isPending={vehicle.isPending} error={vehicle.error} />
-      {vehicle.data && (
-        <SectionHeader
-          title={`${vehicle.data.plate} · ${t(`fleet.vehicleKind.${vehicle.data.kind}`)} · ${t(`fleet.vehicleStatus.${vehicle.data.status}`)}`}
-        >
-          {canEdit && (
-            <>
-              <Button variant="outlined" onClick={() => setEditing(true)}>
-                {t("common.edit")}
-              </Button>
-              {EXPENSE_KINDS.map((kind) => (
-                <Button key={kind} variant="outlined" onClick={() => setExpenseKind(kind)}>
-                  {t(`fleet.expenseKind.${kind}`)}
-                </Button>
-              ))}
-            </>
-          )}
-        </SectionHeader>
-      )}
-      <DocumentsSection subject="VEHICLE" id={id} />
-      <BlocksSection subject="VEHICLE" id={id} />
-      <Box>
-        <SectionHeader title={t("fleet.sections.fuel")} />
-        <QueryState isPending={fuel.isPending} error={fuel.error} />
-        {fuel.data?.averageLitersPer100Km && (
-          <Alert severity="info" icon={false} sx={{ mb: 1 }}>
-            {t("fleet.field.average")}: {formatAmount(fuel.data.averageLitersPer100Km)} L/100 km
-          </Alert>
-        )}
-        {fuel.data && (
-          <DataTable
-            rows={fuel.data.rows}
-            rowKey={(row) => row.expenseId}
-            columns={[
-              { header: t("finance.field.date"), render: (r) => formatDate(r.date) },
-              {
-                header: t("fleet.field.odometerKm"),
-                align: "right",
-                render: (r) => formatAmount(r.odometerKm),
-              },
-              {
-                header: t("fleet.field.liters"),
-                align: "right",
-                render: (r) => formatAmount(r.liters),
-              },
-              {
-                header: "L/100 km",
-                align: "right",
-                render: (r) => (r.litersPer100Km ? formatAmount(r.litersPer100Km) : ""),
-              },
-              {
-                header: t("finance.field.status"),
-                render: (r) =>
-                  r.anomaly && (
-                    <Chip size="small" color="warning" label={t("fleet.status.anomaly")} />
-                  ),
-              },
-            ]}
-          />
-        )}
-      </Box>
-      {id && <FilesSection ownerType="VEHICLE" ownerId={id} editPermission="FLEET_EDIT" />}
-      {editing && vehicle.data && (
-        <FormDialog
-          title={t("common.edit")}
-          fields={fields}
-          onClose={() => setEditing(false)}
-          onSubmit={(values) => apiRequest("PUT", `/fleet/vehicles/${id}`, vehiclePayload(values))}
-          onSaved={() => {
-            setEditing(false);
-            void refresh();
-          }}
-        />
-      )}
-      {expenseKind && vehicle.data && (
-        <ExpenseDialog
-          kind={expenseKind}
-          vehicles={[vehicle.data]}
-          onClose={() => setExpenseKind(null)}
-          onSaved={() => {
-            setExpenseKind(null);
-            void refresh();
           }}
         />
       )}

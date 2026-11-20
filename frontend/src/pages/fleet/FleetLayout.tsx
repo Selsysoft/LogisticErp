@@ -7,6 +7,7 @@ const TABS = [
   { path: "/fleet", label: "fleet.tabs.dashboard" },
   { path: "/fleet/vehicles", label: "fleet.tabs.vehicles" },
   { path: "/fleet/drivers", label: "fleet.tabs.drivers" },
+  { path: "/fleet/document-types", label: "fleet.personnel.tabs.documentTypes" },
   { path: "/fleet/expenses", label: "fleet.tabs.expenses" },
   { path: "/fleet/availability", label: "fleet.tabs.availability" },
   { path: "/fleet/reports", label: "fleet.tabs.reports" },

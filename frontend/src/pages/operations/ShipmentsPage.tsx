@@ -1,4 +1,4 @@
-import { Button, Chip, Link, MenuItem, TextField } from "@mui/material";
+import { Autocomplete, Button, Chip, Link, MenuItem, TextField } from "@mui/material";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -27,7 +27,8 @@ import {
   toInstant,
   useShipmentOptions,
 } from "./common";
-import { Shipment, ShipmentSummary } from "./types";
+import { Driver, Vehicle } from "../fleet/types";
+import { Shipment, ShipmentListRow } from "./types";
 
 function NewShipmentDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
@@ -186,16 +187,81 @@ function NewShipmentDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+interface FilterOption {
+  id: string;
+  label: string;
+}
+
+/**
+ * Sefer listesi araç ve sürücü süzgeci seçenekleri (DA-2 2.7). Filo listesi FLEET_VIEW ister; yetkisi
+ * olmayan kullanıcıda süzgeç gösterilmez. Araç süzgeci çekici/kamyon ve dorseyi birlikte arar.
+ */
+function useResourceOptions(enabled: boolean) {
+  const vehicles = useQuery({
+    queryKey: ["fleet", "vehicles", "filter-options"],
+    queryFn: () => apiGet<Page<Vehicle>>("/fleet/vehicles?page=0&size=200&sort=plate"),
+    select: (page): FilterOption[] => page.content.map((v) => ({ id: v.id, label: v.plate })),
+    enabled,
+  });
+  const drivers = useQuery({
+    queryKey: ["fleet", "drivers", "filter-options"],
+    queryFn: () => apiGet<Page<Driver>>("/fleet/drivers?page=0&size=200&sort=fullName"),
+    select: (page): FilterOption[] =>
+      page.content.map((d) => ({ id: d.id, label: `${d.fullName} (${d.code})` })),
+    enabled,
+  });
+  return { vehicles: vehicles.data ?? [], drivers: drivers.data ?? [] };
+}
+
+function ResourceFilter({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: FilterOption[];
+  value: FilterOption | null;
+  onChange: (value: FilterOption | null) => void;
+}) {
+  return (
+    <Autocomplete
+      size="small"
+      options={options}
+      value={value}
+      onChange={(_, next) => onChange(next)}
+      isOptionEqualToValue={(option, selected) => option.id === selected.id}
+      getOptionLabel={(option) => option.label}
+      renderInput={(params) => <TextField {...params} label={label} />}
+      sx={{ minWidth: 200 }}
+    />
+  );
+}
+
 export function ShipmentsPage() {
   const { t } = useTranslation();
   const canDispatch = useCan("SHIPMENT_DISPATCH");
   const paging = usePaging();
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
+  const [vehicle, setVehicle] = useState<FilterOption | null>(null);
+  const [driver, setDriver] = useState<FilterOption | null>(null);
   const [adding, setAdding] = useState(false);
+  const canSeeFleet = useCan("FLEET_VIEW");
+  const resources = useResourceOptions(canSeeFleet);
+  const field = (name: string) => t(`fleet.personnel.field.${name}`);
 
   const shipments = useQuery({
-    queryKey: ["shipment", "list", status, search, paging.page, paging.size],
+    queryKey: [
+      "shipment",
+      "list",
+      status,
+      search,
+      vehicle?.id ?? "",
+      driver?.id ?? "",
+      paging.page,
+      paging.size,
+    ],
     queryFn: () => {
       const params = new URLSearchParams({
         page: String(paging.page),
@@ -208,7 +274,13 @@ export function ShipmentsPage() {
       if (search) {
         params.set("search", search);
       }
-      return apiGet<Page<ShipmentSummary>>(`/shipment/shipments?${params}`);
+      if (vehicle) {
+        params.set("vehicleId", vehicle.id);
+      }
+      if (driver) {
+        params.set("driverId", driver.id);
+      }
+      return apiGet<Page<ShipmentListRow>>(`/shipment/shipments?${params}`);
     },
     placeholderData: keepPreviousData,
   });
@@ -243,6 +315,28 @@ export function ShipmentsPage() {
             </MenuItem>
           ))}
         </TextField>
+        {canSeeFleet && (
+          <ResourceFilter
+            label={field("vehicle")}
+            options={resources.vehicles}
+            value={vehicle}
+            onChange={(next) => {
+              setVehicle(next);
+              paging.setPage(0);
+            }}
+          />
+        )}
+        {canSeeFleet && (
+          <ResourceFilter
+            label={field("driver")}
+            options={resources.drivers}
+            value={driver}
+            onChange={(next) => {
+              setDriver(next);
+              paging.setPage(0);
+            }}
+          />
+        )}
         {canDispatch && (
           <Button variant="contained" onClick={() => setAdding(true)}>
             {t("operations.action.newShipment")}
@@ -256,6 +350,7 @@ export function ShipmentsPage() {
           rowKey={(row) => row.id}
           columns={[
             {
+              id: "number",
               header: t("operations.field.number"),
               render: (r) => (
                 <Link component={RouterLink} to={`/operations/shipments/${r.id}`}>
@@ -263,16 +358,34 @@ export function ShipmentsPage() {
                 </Link>
               ),
             },
-            { header: t("operations.field.customer"), render: (r) => r.accountName },
             {
+              id: "customer",
+              header: t("operations.field.customer"),
+              render: (r) => r.accountName,
+            },
+            {
+              id: "route",
               header: t("operations.field.origin"),
               render: (r) => `${r.origin} → ${r.destination}`,
             },
             {
+              id: "plannedPickup",
               header: t("operations.field.plannedPickup"),
               render: (r) => formatDateTime(r.plannedPickup),
             },
             {
+              id: "vehicle",
+              header: field("vehicle"),
+              render: (r) =>
+                [...(r.vehiclePlates ?? []), ...(r.trailerPlates ?? [])].join(" / ") || "—",
+            },
+            {
+              id: "driver",
+              header: field("driver"),
+              render: (r) => (r.driverNames ?? []).join(", ") || "—",
+            },
+            {
+              id: "status",
               header: t("finance.field.status"),
               render: (r) => (
                 <Chip
@@ -283,6 +396,7 @@ export function ShipmentsPage() {
               ),
             },
             {
+              id: "total",
               header: t("crm.field.total"),
               align: "right",
               render: (r) => formatMoney(r.total),

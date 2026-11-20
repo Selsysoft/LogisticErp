@@ -103,9 +103,11 @@ class BranchScopeModulesIT extends AbstractIntegrationTest {
 
     String dA1 = driver(w, "S1", w.a1());
     String dA2 = driver(w, "S2", w.a2());
-    String dNone = driver(w, "S3", null);
+    // DA-2 2.11: iş yerisiz sürücü kaydedilemez; LIMITED yalnız kendi iş yerini görür.
+    owner(w, post(FLEET + "/drivers"), Map.of("code", "S3", "fullName", "X", "status", "ACTIVE"))
+        .andExpect(status().isBadRequest());
     assertThat(ids(asManager(w, get(FLEET + "/drivers")).get("content")))
-        .containsExactlyInAnyOrder(dA1, dNone);
+        .containsExactlyInAnyOrder(dA1);
     expect(manager(w, get(FLEET + "/drivers/" + dA2)), 403, "BRANCH_OUT_OF_SCOPE");
     expect(
         managerSave(

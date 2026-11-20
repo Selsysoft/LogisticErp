@@ -261,7 +261,15 @@ class MultiCompanyIT extends AbstractIntegrationTest {
             save(
                     w,
                     post("/api/v1/fleet/drivers"),
-                    Map.of("code", "D1", "fullName", "Sürücü Bir", "status", "ACTIVE"))
+                    Map.of(
+                        "code",
+                        "D1",
+                        "fullName",
+                        "Sürücü Bir",
+                        "status",
+                        "ACTIVE",
+                        "branchId",
+                        w.branchA()))
                 .andExpect(status().isCreated()));
     expect(
         save(

@@ -25,6 +25,29 @@ public final class FleetTypes {
     OUT_OF_SERVICE
   }
 
+  /** Kasa tipi; araç uygunluk süzgecinde kullanılır (V44 {@code vehicle_body_type_ck}). */
+  public enum BodyType {
+    TARPAULIN,
+    BOX,
+    REFRIGERATED,
+    FLATBED,
+    LOWBED,
+    TANKER,
+    TIPPER,
+    CONTAINER,
+    OTHER
+  }
+
+  /** Km kaydının kaynağı (V43 {@code vehicle_odometer_reading_source_ck}). */
+  public enum OdometerSource {
+    MANUAL,
+    LEG_START,
+    LEG_END,
+    EXPENSE,
+    IMPORT,
+    PROVIDER
+  }
+
   public enum DriverStatus {
     ACTIVE,
     ON_LEAVE,

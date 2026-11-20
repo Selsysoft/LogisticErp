@@ -1,5 +1,6 @@
 package org.ece.blackrose;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -205,6 +206,22 @@ public abstract class AbstractIntegrationTest {
 
   protected JsonNode body(ResultActions actions) throws Exception {
     return json.readTree(actions.andReturn().getResponse().getContentAsString());
+  }
+
+  /**
+   * Kiracının ilk iş yeri; yoksa "Merkez" açılır. Sürücü iş yerisiz kaydedilemediğinden (DA-2 2.11)
+   * iş yeriyle ilgilenmeyen testlerde kullanılır.
+   */
+  protected String anyBranch(String tenantCode) throws Exception {
+    JsonNode page =
+        body(
+            mvc.perform(
+                get("/api/v1/organization/branches").with(asOwner(tenantCode)).param("size", "1")));
+    if (page.get("content").size() > 0) {
+      return page.get("content").get(0).get("id").asText();
+    }
+    createBranch(tenantCode, "IY-T" + Math.abs(System.nanoTime() % 100000));
+    return anyBranch(tenantCode);
   }
 
   protected void createBranch(String tenantCode, String branchCode) throws Exception {

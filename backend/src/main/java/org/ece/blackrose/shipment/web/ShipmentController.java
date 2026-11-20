@@ -145,8 +145,10 @@ public class ShipmentController {
   PageResponse<ShipmentSummary> list(
       @RequestParam(required = false) ShipmentStatus status,
       @RequestParam(required = false) String search,
+      @RequestParam(required = false) UUID vehicleId,
+      @RequestParam(required = false) UUID driverId,
       Pageable pageable) {
-    Page<Shipment> page = shipments.list(status, search, pageable);
+    Page<Shipment> page = shipments.list(status, search, vehicleId, driverId, pageable);
     return PageResponse.from(
         new PageImpl<>(views.summaries(page.getContent()), pageable, page.getTotalElements()),
         summary -> summary);

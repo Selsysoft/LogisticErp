@@ -154,20 +154,22 @@ Sunumda anlatılan akışın eksik halkaları ve günlük operasyonun kaldırama
 
 Sonraki fazların dayandığı veri modeli.
 
+> **Uygulama Notu (koşu Paket 2, 2026-11-20):** Migration tenant V42 (araç–sürücü, çekici–dorse eşlemesi, geçerlilik tarihli), V43 (km geçmişi; etapta başlangıç/bitiş/gerçek km), V44 (araç ayrıntıları, `tracking_provider` asgari tablo), V45 (personel belge tipi + `driver_document`), V46 (sürücü işe giriş, uyruk, T.C. no/adres şifreli+hash+maskeli; `branch_id` en eski etkin iş yerine atanıp NOT NULL — iş yeri hiç yoksa varsayılan iş yeri açılır), V47 (taşeron etabı plaka/dorse/şoför). Uçlar: eşleme ata/değiştir/iptal + geçmiş, km gir/iptal, belge tipi CRUD, araç/sürücü kart alanları, `/fleet/import` (.xlsx şablon, önizleme, ya-hep-ya-hiç). Ekranlar: araç detay (eşleme geçmişi, km, cihaz/belgeler), sürücü formu, belge tipleri, araç tür/durum süzgeci, sefer listesinde araç/sürücü kolonu ve süzgeci. Kısmi (🟦): 2.2 etap km girişi ve gider km'sinin geçmişe yazılması ekranı yok (P3-UI); 2.6 sürücü belgeleri ve takip cihazı içe aktarmada yok, plan sınırı yalnız kayıtta denetlenir; 2.10 ortak/UBL paylaşım izni (Z39) yok; 2.11 avans/maaş şirket türetmesine dokunulmadı; 2.12 taşeron plaka/şoför giriş ekranı yok (P3-UI). Sürücü ücreti yazılmadı (DA-9). Ayrıntı: `yurutme/GUNLUK.md`.
+
 | # | İş | Kaynak |
 |---|---|---|
-| 2.1 | Kalıcı araç–sürücü eşlemesi (geçerlilik tarihli, geçmişi saklı) ve çekici–dorse eşlemesi; atamada varsayılan gelir. | 1.13, 2.13, 10.19 |
-| 2.2 | Km kaydı: araç kartından km girişi, km geçmişi, etapta başlangıç/bitiş sayaç değeri ve gerçekleşen km. | 1.6, 2.4 |
-| 2.3 | Araç kartında takip sağlayıcısı seçimi ve cihaz seri numarası. | 10.18 |
-| 2.4 | Araç kartına şasi/motor no, ruhsat bilgisi; sürücü kartına T.C. no, işe giriş, adres (ücret DA-9 personel kartında). | Faz 5 |
-| 2.5 | Araç tipi ve donanım alanları (kasa tipi, soğutma, kapasite) — uygunluk süzgeci için. | 10.4 |
-| 2.6 | Araç, dorse, sürücü, belge bitiş tarihleri ve güncel km için toplu içe aktarma (şablon + önizleme). | — |
-| 2.7 | Araç listesinde tür ve durum süzgeci; sefer listesinde araç ve sürücü kolonu ile süzgeci. | 1.3, 2.3 |
-| 2.8 | Araç kartına açıklama; piyasa (kiralık) aracında nakliye firması carisi ve şoför adı/telefonu, atamada bu bilgilerle gelmesi. | Rakip F58 |
-| 2.9 | Personel belge tipi tanımı (süreli/süresiz, uyarı günü, zorunlu, yalnız sürücü): takograf kartı, adli sicil, iş sözleşmesi, SGK girişi; listede eksik belge rozeti. | Rakip F64 |
-| 2.10 | Sürücü T.C. kimlik no ve adresi PersonalDataProtector ile şifreli, hash'li ve maskeli; uyruk alanı; ortağa ve e-İrsaliye UBL'ine yalnız paylaşım izni açıkken gider (2.4 eki, Z39). | Kapsam: KVKK Teknik önlemler; MX9 A.3, A.11 V2xS5; 04 Z39 |
-| 2.11 | driver.branch_id zorunlu: boş sürücüler içe aktarımda iş yerine atanır; sürücünün şirketi iş yerinden türetilir, avans ve maaş doğru şirkete yazılır (MX5 D15). | Kapsam: MX5 §3.2 D15; 12.1a §1.2; V6__create_fleet.sql |
-| 2.12 | Taşeron etabında plaka, dorse, şoför adı ve telefonu saklanır (assignCarrier boşaltmaz); Sevk Nakliye Masrafları detay sütunları dolar. | Kapsam: 12.7 §0.3 |
+| ✅ 2.1 | Kalıcı araç–sürücü eşlemesi (geçerlilik tarihli, geçmişi saklı) ve çekici–dorse eşlemesi; atamada varsayılan gelir. | 1.13, 2.13, 10.19 |
+| 🟦 2.2 | Km kaydı: araç kartından km girişi, km geçmişi, etapta başlangıç/bitiş sayaç değeri ve gerçekleşen km. | 1.6, 2.4 |
+| ✅ 2.3 | Araç kartında takip sağlayıcısı seçimi ve cihaz seri numarası. | 10.18 |
+| ✅ 2.4 | Araç kartına şasi/motor no, ruhsat bilgisi; sürücü kartına T.C. no, işe giriş, adres (ücret DA-9 personel kartında). | Faz 5 |
+| ✅ 2.5 | Araç tipi ve donanım alanları (kasa tipi, soğutma, kapasite) — uygunluk süzgeci için. | 10.4 |
+| 🟦 2.6 | Araç, dorse, sürücü, belge bitiş tarihleri ve güncel km için toplu içe aktarma (şablon + önizleme). | — |
+| ✅ 2.7 | Araç listesinde tür ve durum süzgeci; sefer listesinde araç ve sürücü kolonu ile süzgeci. | 1.3, 2.3 |
+| ✅ 2.8 | Araç kartına açıklama; piyasa (kiralık) aracında nakliye firması carisi ve şoför adı/telefonu, atamada bu bilgilerle gelmesi. | Rakip F58 |
+| ✅ 2.9 | Personel belge tipi tanımı (süreli/süresiz, uyarı günü, zorunlu, yalnız sürücü): takograf kartı, adli sicil, iş sözleşmesi, SGK girişi; listede eksik belge rozeti. | Rakip F64 |
+| 🟦 2.10 | Sürücü T.C. kimlik no ve adresi PersonalDataProtector ile şifreli, hash'li ve maskeli; uyruk alanı; ortağa ve e-İrsaliye UBL'ine yalnız paylaşım izni açıkken gider (2.4 eki, Z39). | Kapsam: KVKK Teknik önlemler; MX9 A.3, A.11 V2xS5; 04 Z39 |
+| 🟦 2.11 | driver.branch_id zorunlu: boş sürücüler içe aktarımda iş yerine atanır; sürücünün şirketi iş yerinden türetilir, avans ve maaş doğru şirkete yazılır (MX5 D15). | Kapsam: MX5 §3.2 D15; 12.1a §1.2; V6__create_fleet.sql |
+| 🟦 2.12 | Taşeron etabında plaka, dorse, şoför adı ve telefonu saklanır (assignCarrier boşaltmaz); Sevk Nakliye Masrafları detay sütunları dolar. | Kapsam: 12.7 §0.3 |
 
 **Kabul:** her aracın sorumlu sürücüsü ve dorsesi tanımlı, sürücü değişimi geçmişte görünüyor; 75 araç ve sürücü Excel'den içe alındı; sefer listesi araca ve sürücüye göre süzülüyor.
 

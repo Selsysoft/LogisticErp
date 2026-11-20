@@ -93,7 +93,11 @@ public final class ShipmentDtos {
       String driverName,
       UUID carrierAccountId,
       String carrierName,
-      TransportMode transportMode) {}
+      TransportMode transportMode,
+      String carrierPlate,
+      String carrierTrailerPlate,
+      String carrierDriverName,
+      String carrierDriverPhone) {}
 
   public record ShipmentSummary(
       UUID id,
@@ -106,7 +110,10 @@ public final class ShipmentDtos {
       Instant plannedPickup,
       Instant plannedDelivery,
       Money net,
-      Money total) {}
+      Money total,
+      List<String> vehiclePlates,
+      List<String> trailerPlates,
+      List<String> driverNames) {}
 
   public record ShipmentResponse(
       UUID id,
@@ -174,13 +181,22 @@ public final class ShipmentDtos {
    * Ya araç + sürücü (dorse isteğe bağlı) ya da taşeron + maliyet verilir. {@code transportMode}
    * isteğe bağlıdır; yalnız taşeron atamasında etaba yazılır (12.7 §3.3.3).
    */
+  /**
+   * Taşeron atamasında {@code carrier*} araç bilgisi (2.12): dördü de boşsa etaptaki bilgi korunur;
+   * plaka bir piyasa aracının kartıyla eşleşirse boş şoför adı/telefonu karttan gelir (2.8).
+   */
   public record AssignLegRequest(
       UUID vehicleId,
       UUID trailerId,
       UUID driverId,
       UUID carrierAccountId,
       @Valid Money carrierCost,
-      TransportMode transportMode) {}
+      TransportMode transportMode,
+      @Size(max = 20) String carrierPlate,
+      @Size(max = 20) String carrierTrailerPlate,
+      @Size(max = 200) String carrierDriverName,
+      @Size(max = 30) String carrierDriverPhone,
+      Boolean useFleetDefaults) {}
 
   public record AssignmentResponse(LegResponse leg, List<String> warnings) {}
 

@@ -2,9 +2,12 @@ package org.ece.blackrose.fleet.web;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
@@ -15,9 +18,11 @@ import java.util.UUID;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.finance.domain.FinanceTypes.FundKind;
 import org.ece.blackrose.fleet.domain.FleetTypes.Availability;
+import org.ece.blackrose.fleet.domain.FleetTypes.BodyType;
 import org.ece.blackrose.fleet.domain.FleetTypes.DocumentType;
 import org.ece.blackrose.fleet.domain.FleetTypes.DriverStatus;
 import org.ece.blackrose.fleet.domain.FleetTypes.ExpenseKind;
+import org.ece.blackrose.fleet.domain.FleetTypes.OdometerSource;
 import org.ece.blackrose.fleet.domain.FleetTypes.Ownership;
 import org.ece.blackrose.fleet.domain.FleetTypes.ReminderType;
 import org.ece.blackrose.fleet.domain.FleetTypes.SubjectType;
@@ -40,7 +45,21 @@ public final class FleetDtos {
       @Size(max = 20) String fuelType,
       @NotNull Ownership ownership,
       @NotNull VehicleStatus status,
-      UUID branchId) {}
+      UUID branchId,
+      UUID trackingProviderId,
+      @Size(max = 60) String trackingDeviceSerial,
+      @Size(max = 30) String chassisNo,
+      @Size(max = 30) String engineNo,
+      @Size(max = 30) String registrationSerial,
+      LocalDate registrationDate,
+      BodyType bodyType,
+      /** Boşsa {@code false}. */
+      Boolean refrigerated,
+      @Size(max = 1000) String description,
+      /** Yalnız piyasa (SUBCONTRACTED) aracında: nakliye firması carisi ve şoförü (2.8). */
+      UUID carrierAccountId,
+      @Size(max = 200) String marketDriverName,
+      @Size(max = 30) String marketDriverPhone) {}
 
   public record VehicleResponse(
       UUID id,
@@ -56,23 +75,58 @@ public final class FleetDtos {
       Ownership ownership,
       VehicleStatus status,
       UUID branchId,
-      BigDecimal odometerKm) {}
+      BigDecimal odometerKm,
+      UUID trackingProviderId,
+      String trackingDeviceSerial,
+      String chassisNo,
+      String engineNo,
+      String registrationSerial,
+      LocalDate registrationDate,
+      BodyType bodyType,
+      boolean refrigerated,
+      String description,
+      UUID carrierAccountId,
+      String marketDriverName,
+      String marketDriverPhone) {}
 
+  /** Araç kartında seçilebilen (etkin) takip sağlayıcısı; bağlantı ayarları DA-5'te. */
+  public record TrackingProviderResponse(UUID id, String name) {}
+
+  /**
+   * Sürücü kaydı. İş yeri zorunludur (2.11). {@code nationalId} (T.C./YKN, 11 hane, algoritma
+   * denetimli) ve {@code address} şifreli saklanır (2.10).
+   */
   public record CreateDriverRequest(
       @NotBlank @Size(max = 50) String code,
       @NotBlank @Size(max = 200) String fullName,
       @Size(max = 30) String phone,
       @Size(max = 20) String licenseClass,
       @NotNull DriverStatus status,
-      UUID branchId) {}
+      @NotNull UUID branchId,
+      LocalDate hireDate,
+      @Pattern(regexp = "^[A-Z]{2}$") String nationality,
+      @Size(max = 20) String nationalId,
+      @Size(max = 500) String address) {}
 
+  /**
+   * Güncellemede {@code nationalId}/{@code address} boş (null) gelirse kayıtlı değer korunur (yanıt
+   * yalnız maskeli değer taşıdığından); boş metin değeri siler.
+   */
   public record UpdateDriverRequest(
       @NotBlank @Size(max = 200) String fullName,
       @Size(max = 30) String phone,
       @Size(max = 20) String licenseClass,
       @NotNull DriverStatus status,
-      UUID branchId) {}
+      @NotNull UUID branchId,
+      LocalDate hireDate,
+      @Pattern(regexp = "^[A-Z]{2}$") String nationality,
+      @Size(max = 20) String nationalId,
+      @Size(max = 500) String address) {}
 
+  /**
+   * Kimlik no yalnız maskeli, adres yalnız "var" bayrağıyla döner. {@code missingDocumentTypes}:
+   * zorunlu, etkin personel belge tiplerinden geçerli belgesi olmayanların kodları (eksik rozeti).
+   */
   public record DriverResponse(
       UUID id,
       String code,
@@ -81,7 +135,63 @@ public final class FleetDtos {
       String licenseClass,
       DriverStatus status,
       UUID accountId,
-      UUID branchId) {}
+      UUID branchId,
+      LocalDate hireDate,
+      String nationality,
+      String nationalIdMasked,
+      boolean hasAddress,
+      List<String> missingDocumentTypes) {}
+
+  /** Düz kişisel veri; yalnız FLEET_EDIT ile ve denetim olayıyla okunur. */
+  public record DriverPersonalDataResponse(UUID driverId, String nationalId, String address) {}
+
+  // --- Personel belge tipi ve sürücü belgesi (2.9)
+
+  public record CreatePersonnelDocumentTypeRequest(
+      @NotBlank @Pattern(regexp = "^[A-Z0-9_]{1,30}$") String code,
+      @NotBlank @Size(max = 100) String name,
+      @NotNull Boolean hasExpiry,
+      @NotNull @Min(0) @Max(365) Integer warningDays,
+      @NotNull Boolean required,
+      @NotNull Boolean driverOnly) {}
+
+  /** Kod değişmez. */
+  public record UpdatePersonnelDocumentTypeRequest(
+      @NotBlank @Size(max = 100) String name,
+      @NotNull Boolean hasExpiry,
+      @NotNull @Min(0) @Max(365) Integer warningDays,
+      @NotNull Boolean required,
+      @NotNull Boolean driverOnly,
+      @NotNull Boolean active) {}
+
+  public record PersonnelDocumentTypeResponse(
+      UUID id,
+      String code,
+      String name,
+      boolean hasExpiry,
+      int warningDays,
+      boolean required,
+      boolean driverOnly,
+      boolean active) {}
+
+  /** Süreli tipte {@code expiresOn} zorunlu, süresiz tipte boş olmalı. */
+  public record SaveDriverDocumentRequest(
+      @NotNull UUID documentTypeId,
+      @Size(max = 100) String number,
+      LocalDate issuedOn,
+      LocalDate expiresOn,
+      @Size(max = 500) String note) {}
+
+  public record DriverDocumentResponse(
+      UUID id,
+      UUID driverId,
+      UUID documentTypeId,
+      String documentTypeCode,
+      String documentTypeName,
+      String number,
+      LocalDate issuedOn,
+      LocalDate expiresOn,
+      String note) {}
 
   public record SaveDocumentRequest(
       @NotNull DocumentType docType,
@@ -219,4 +329,72 @@ public final class FleetDtos {
 
   /** Filo kullanıcısının finans izni olmadan seçim yapabilmesi için yalnız ad ve kimlik döner. */
   public record FleetOptionsResponse(List<Option> suppliers, List<FundOption> funds) {}
+
+  // --- Eşleme ve km (DA-2 2.1, 2.2)
+
+  public record AssignDriverRequest(
+      @NotNull UUID driverId, @NotNull LocalDate validFrom, @Size(max = 300) String note) {}
+
+  public record AssignTrailerRequest(
+      @NotNull UUID trailerId, @NotNull LocalDate validFrom, @Size(max = 300) String note) {}
+
+  /** Güncel eşlemeyi verilen günle (dahil) kapatır. */
+  public record CloseAssignmentRequest(@NotNull LocalDate validTo) {}
+
+  /** Araç–sürücü eşlemesi; {@code validTo} boş = güncel. */
+  public record DriverAssignmentResponse(
+      UUID id,
+      UUID vehicleId,
+      String vehiclePlate,
+      UUID driverId,
+      String driverName,
+      LocalDate validFrom,
+      LocalDate validTo,
+      String note) {}
+
+  /** Çekici–dorse eşlemesi; {@code validTo} boş = güncel. */
+  public record TrailerAssignmentResponse(
+      UUID id,
+      UUID tractorId,
+      String tractorPlate,
+      UUID trailerId,
+      String trailerPlate,
+      LocalDate validFrom,
+      LocalDate validTo,
+      String note) {}
+
+  /** Verilen gün geçerli sürücü ve dorse (etap atamasında varsayılan); yoksa alanlar boş. */
+  public record CurrentAssignmentResponse(
+      UUID vehicleId,
+      LocalDate date,
+      UUID driverId,
+      String driverName,
+      UUID trailerId,
+      String trailerPlate) {}
+
+  public record OdometerReadingRequest(
+      @NotNull LocalDate readingDate,
+      @NotNull @PositiveOrZero @Digits(integer = 11, fraction = 1) BigDecimal odometerKm,
+      @Size(max = 300) String note) {}
+
+  public record OdometerReadingResponse(
+      UUID id,
+      UUID vehicleId,
+      LocalDate readingDate,
+      BigDecimal odometerKm,
+      OdometerSource source,
+      UUID shipmentLegId,
+      String note) {}
+
+  /** Etap başı/sonu sayaç; ikisi de boşsa etabın km kaydı silinir. */
+  public record LegOdometerRequest(
+      @PositiveOrZero @Digits(integer = 11, fraction = 1) BigDecimal startOdometer,
+      @PositiveOrZero @Digits(integer = 11, fraction = 1) BigDecimal endOdometer) {}
+
+  public record LegOdometerResponse(
+      UUID legId,
+      UUID vehicleId,
+      BigDecimal startOdometer,
+      BigDecimal endOdometer,
+      BigDecimal actualKm) {}
 }

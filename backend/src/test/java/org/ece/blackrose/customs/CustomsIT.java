@@ -583,7 +583,15 @@ class CustomsIT extends AbstractIntegrationTest {
             post(
                 t,
                 "/api/v1/fleet/drivers",
-                Map.of("code", code, "fullName", "Sürücü " + code, "status", "ACTIVE")));
+                Map.of(
+                    "code",
+                    code,
+                    "fullName",
+                    "Sürücü " + code,
+                    "status",
+                    "ACTIVE",
+                    "branchId",
+                    anyBranch(t))));
     document(t, "DRIVER", id, "LICENSE", FAR);
     document(t, "DRIVER", id, "SRC", FAR);
     document(t, "DRIVER", id, "PSYCHOTECHNIC", FAR);

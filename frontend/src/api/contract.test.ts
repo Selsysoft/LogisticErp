@@ -32,6 +32,8 @@ const SCHEMA_OF: Record<string, string> = {
   "integrations/StatementImportResult": "StatementImportResponse",
   "integrations/RouteDistance": "DistanceResponse",
   "operations/ShipmentEvent": "EventResponse",
+  // DA-2 2.7: liste satırı (araç/sürücü kolonları) yalnız liste şemasında; `Shipment` detayı değil.
+  "operations/ShipmentListRow": "ShipmentSummary",
   "operations/ShipmentDocument": "ShipmentDocumentResponse",
   "operations/FreightInvoice": "FreightInvoiceResponse",
   "operations/TripCost": "CostResponse",
