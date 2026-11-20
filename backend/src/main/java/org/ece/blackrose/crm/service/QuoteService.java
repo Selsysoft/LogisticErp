@@ -8,22 +8,28 @@ import java.util.UUID;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.crm.domain.Contract;
 import org.ece.blackrose.crm.domain.CrmTypes.OpportunityStage;
+import org.ece.blackrose.crm.domain.CrmTypes.QuoteDeliveryStatus;
 import org.ece.blackrose.crm.domain.CrmTypes.QuoteStatus;
 import org.ece.blackrose.crm.domain.Quote;
+import org.ece.blackrose.crm.domain.QuoteDelivery;
 import org.ece.blackrose.crm.domain.QuoteLine;
 import org.ece.blackrose.crm.repository.CrmRepositories.OpportunityRepository;
+import org.ece.blackrose.crm.repository.CrmRepositories.QuoteDeliveryRepository;
 import org.ece.blackrose.crm.repository.CrmRepositories.QuoteLineRepository;
 import org.ece.blackrose.crm.repository.CrmRepositories.QuoteRepository;
 import org.ece.blackrose.crm.web.CrmDtos.AcceptQuoteRequest;
 import org.ece.blackrose.crm.web.CrmDtos.AddQuoteLineRequest;
+import org.ece.blackrose.crm.web.CrmDtos.EmailQuoteRequest;
 import org.ece.blackrose.crm.web.CrmDtos.PriceBreakdown;
 import org.ece.blackrose.crm.web.CrmDtos.PriceRequest;
+import org.ece.blackrose.crm.web.CrmDtos.QuoteDeliveryResponse;
 import org.ece.blackrose.crm.web.CrmDtos.QuoteLineResponse;
 import org.ece.blackrose.crm.web.CrmDtos.QuoteResponse;
 import org.ece.blackrose.crm.web.CrmDtos.SaveQuoteRequest;
 import org.ece.blackrose.files.FileService;
 import org.ece.blackrose.files.FileService.Download;
 import org.ece.blackrose.files.StoredFile;
+import org.ece.blackrose.identity.service.AccountMailer;
 import org.ece.blackrose.organization.BranchFilter;
 import org.ece.blackrose.organization.BranchScopeService;
 import org.ece.blackrose.organization.CompanyIdentityService;
@@ -60,6 +66,8 @@ public class QuoteService {
   private final TenantClock clock;
   private final CompanyResolver companies;
   private final BranchScopeService scope;
+  private final QuoteDeliveryRepository deliveries;
+  private final AccountMailer mailer;
 
   public QuoteService(
       QuoteRepository quotes,
@@ -74,7 +82,11 @@ public class QuoteService {
       ObjectMapper json,
       TenantClock clock,
       CompanyResolver companies,
-      BranchScopeService scope) {
+      BranchScopeService scope,
+      QuoteDeliveryRepository deliveries,
+      AccountMailer mailer) {
+    this.deliveries = deliveries;
+    this.mailer = mailer;
     this.scope = scope;
     this.companies = companies;
     this.clock = clock;
@@ -208,6 +220,78 @@ public class QuoteService {
     quote.attachPdf(file.getId());
     quote.moveTo(QuoteStatus.SENT);
     return toResponse(quote);
+  }
+
+  /**
+   * Teklif PDF'ini her alıcıya ayrı e-postayla, ek olarak gönderir; adresler birbirine görünmez.
+   * Taslak teklif önce gönderilmiş sayılır (PDF donar). Her alıcı için sonuç kaydı tutulur;
+   * gönderilemeyen alıcı {@code FAILED} olur, iş akışı durmaz.
+   */
+  @Transactional
+  public List<QuoteDeliveryResponse> email(UUID id, EmailQuoteRequest request) {
+    Quote quote = lock(id);
+    if (quote.getStatus() == QuoteStatus.DRAFT) {
+      send(id);
+    } else if (quote.getStatus() != QuoteStatus.SENT && quote.getStatus() != QuoteStatus.ACCEPTED) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "QUOTE_INVALID_STATE",
+          "Yalnız gönderilmiş veya kabul edilmiş teklif e-postayla gönderilir.");
+    }
+    RenderedPdf pdf = pdf(id);
+    String subject =
+        request.subject() == null || request.subject().isBlank()
+            ? "Teklif " + quote.getNumber()
+            : request.subject().replaceAll("[\r\n]+", " ").strip();
+    String text = emailText(quote, request.message());
+    AccountMailer.Attachment attachment =
+        new AccountMailer.Attachment(pdf.fileName(), PDF_TYPE, pdf.content());
+    return request.recipients().stream()
+        .map(String::strip)
+        .distinct()
+        .map(
+            recipient ->
+                deliveries.save(
+                    new QuoteDelivery(
+                        id,
+                        recipient,
+                        subject,
+                        pdf.fileName(),
+                        mailer.sendNoticeWithAttachment(recipient, subject, text, attachment)
+                            ? QuoteDeliveryStatus.SENT
+                            : QuoteDeliveryStatus.FAILED)))
+        .map(QuoteService::toResponse)
+        .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public List<QuoteDeliveryResponse> deliveries(UUID id) {
+    find(id);
+    return deliveries.findByQuoteIdOrderByCreatedAtDesc(id).stream()
+        .map(QuoteService::toResponse)
+        .toList();
+  }
+
+  private String emailText(Quote quote, String message) {
+    StringBuilder text = new StringBuilder();
+    if (message != null && !message.isBlank()) {
+      text.append(message.strip()).append("\n\n");
+    }
+    text.append(quote.getNumber())
+        .append(" numaralı teklifimiz ektedir.\n\n")
+        .append(identities.of(quote.getCompanyId()).title());
+    return text.toString();
+  }
+
+  private static QuoteDeliveryResponse toResponse(QuoteDelivery delivery) {
+    return new QuoteDeliveryResponse(
+        delivery.getId(),
+        delivery.getRecipient(),
+        delivery.getSubject(),
+        delivery.getFileName(),
+        delivery.getStatus(),
+        delivery.getCreatedBy(),
+        delivery.getCreatedAt());
   }
 
   /** Gönderilmiş veya reddedilmiş teklifin üzerine yeni taslak sürüm açar. */

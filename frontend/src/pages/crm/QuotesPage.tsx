@@ -44,6 +44,7 @@ import {
 } from "./common";
 import { FilesSection } from "./FilesSection";
 import { PriceBreakdownTable } from "./PriceBreakdownTable";
+import { QuoteConvertAction, QuoteDeliveriesSection, QuoteEmailAction } from "./QuoteActions";
 import { Opportunity, Quote, QuoteLine } from "./types";
 
 const STATUSES = ["DRAFT", "SENT", "ACCEPTED", "REJECTED", "SUPERSEDED"];
@@ -257,6 +258,8 @@ export function QuoteDetailPage() {
             <Button variant="outlined" onClick={() => pdf.mutate(data.number)}>
               {t("crm.action.pdf")}
             </Button>
+            <QuoteEmailAction quote={data} />
+            <QuoteConvertAction quote={data} />
             {canEdit && isDraft && (
               <>
                 <Button variant="outlined" onClick={() => setDialog("line")}>
@@ -340,6 +343,7 @@ export function QuoteDetailPage() {
             </Typography>
           </Stack>
           <FilesSection ownerType="QUOTE" ownerId={data.id} />
+          <QuoteDeliveriesSection quoteId={data.id} />
         </>
       )}
       {dialog === "line" && (

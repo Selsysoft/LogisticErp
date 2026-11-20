@@ -27,22 +27,8 @@ export const STATUS_COLORS: Record<
   CANCELLED: "error",
 };
 
-const NEXT: Partial<Record<ShipmentStatus, ShipmentStatus>> = {
-  QUOTED: "PLANNED",
-  PLANNED: "LOADED",
-  LOADED: "IN_TRANSIT",
-  IN_TRANSIT: "DELIVERED",
-};
-
-/** Operasyonun elle ilerletebileceği sonraki durum. Fatura ve kapanış kendi işlemleriyle olur. */
-export function nextStatus(status: ShipmentStatus) {
-  return NEXT[status] ?? null;
-}
-
-export function canCancel(status: ShipmentStatus) {
-  return status === "QUOTED" || status === "PLANNED" || status === "LOADED";
-}
-
+// Durum geçişleri ve iptal izni sunucunun `nextSteps` tablosundan gelir (ShipmentTransitions);
+// istemcide kopya tutulmaz.
 export function canEditLegs(status: ShipmentStatus) {
   return status === "QUOTED" || status === "PLANNED";
 }

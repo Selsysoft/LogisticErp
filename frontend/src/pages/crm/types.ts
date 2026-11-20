@@ -171,3 +171,27 @@ export interface StoredFile {
   createdBy: string;
   createdAt: string;
 }
+
+/** DA-1 1.4: teklifin e-postayla gönderim kaydı (alıcı başına bir satır). */
+export interface QuoteDelivery {
+  id: string;
+  recipient: string;
+  subject: string;
+  fileName: string;
+  status: "SENT" | "FAILED";
+  sentBy: string;
+  sentAt: string;
+}
+
+/** DA-1 1.5: tekliften açılan sefer. */
+export interface ConvertedShipment {
+  id: string;
+  number: string;
+  quoteLineId: string;
+}
+
+/** DA-1 1.5: `POST /crm/quotes/{id}/shipments` yanıtı. */
+export interface QuoteConversion {
+  quoteId: string;
+  shipments: ConvertedShipment[];
+}

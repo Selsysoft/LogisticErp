@@ -19,6 +19,7 @@ import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.finance.domain.FinanceTypes.FundKind;
 import org.ece.blackrose.fleet.domain.FleetTypes.Availability;
 import org.ece.blackrose.fleet.domain.FleetTypes.BodyType;
+import org.ece.blackrose.fleet.domain.FleetTypes.DocumentPolicy;
 import org.ece.blackrose.fleet.domain.FleetTypes.DocumentType;
 import org.ece.blackrose.fleet.domain.FleetTypes.DriverStatus;
 import org.ece.blackrose.fleet.domain.FleetTypes.ExpenseKind;
@@ -313,13 +314,28 @@ public final class FleetDtos {
       Availability availability,
       List<String> issues) {}
 
+  /** {@code blockOnExpired} eski istemciler içindir: {@code documentPolicy == BLOCK}. */
   public record FleetSettingsResponse(
-      boolean blockOnExpired, int reminderDays, boolean reminderEmail) {}
+      boolean blockOnExpired,
+      DocumentPolicy documentPolicy,
+      List<DocumentType> requiredVehicleDocuments,
+      List<DocumentType> requiredDriverDocuments,
+      boolean personnelDocumentsRequired,
+      int reminderDays,
+      boolean reminderEmail) {}
 
+  /**
+   * Boş alan mevcut değeri korur. {@code documentPolicy} verilmezse {@code blockOnExpired} (eski
+   * biçim) politikayı belirler. Araç kümesinde yalnız araç, sürücü kümesinde yalnız sürücü belge
+   * tipleri olur (422 {@code DOCUMENT_TYPE_INVALID}).
+   */
   public record SaveFleetSettingsRequest(
-      @NotNull Boolean blockOnExpired,
+      Boolean blockOnExpired,
+      DocumentPolicy documentPolicy,
+      @Size(max = 20) List<@NotNull DocumentType> requiredVehicleDocuments,
+      @Size(max = 20) List<@NotNull DocumentType> requiredDriverDocuments,
+      Boolean personnelDocumentsRequired,
       @NotNull @Min(1) Integer reminderDays,
-      /** Boşsa mevcut değer korunur. */
       Boolean reminderEmail) {}
 
   public record Option(UUID id, String label) {}

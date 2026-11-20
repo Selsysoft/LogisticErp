@@ -144,6 +144,32 @@ public class PricingService {
         rounding);
   }
 
+  /**
+   * Elle net tutara verilen KDV yüzdesini kiracının yuvarlamasıyla uygular; tevkifat yoktur. Vergi
+   * oranı kaydı bilinmeyen düzeltmede (sefer fiyatı) mevcut KDV yüzdesini korumak için.
+   */
+  @Transactional(readOnly = true)
+  public PriceBreakdown manualWithVat(
+      BigDecimal manualNet, String currency, BigDecimal vatPercent) {
+    MoneyRounding rounding = rounding();
+    BigDecimal net = rounding.apply(manualNet);
+    BigDecimal vat =
+        rounding.apply(net.multiply(vatPercent).divide(HUNDRED, 10, RoundingMode.HALF_UP));
+    return new PriceBreakdown(
+        TariffSource.MANUAL,
+        null,
+        null,
+        null,
+        null,
+        currency,
+        List.of(new PriceComponent("MANUAL", "MANUAL", net)),
+        net,
+        vatPercent,
+        vat,
+        BigDecimal.ZERO,
+        net.add(vat));
+  }
+
   private PriceBreakdown withTax(
       TariffSource source,
       UUID tariffId,

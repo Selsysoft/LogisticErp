@@ -96,6 +96,21 @@ public class ShipmentLeg extends AuditableEntity {
     this.actualKm = actualKm;
   }
 
+  /** Planlanan tarih değişimi (DA-1 1.1); sıra ve çakışma kuralları serviste. */
+  public void reschedule(Instant plannedStart, Instant plannedEnd) {
+    this.plannedStart = plannedStart;
+    this.plannedEnd = plannedEnd;
+  }
+
+  public void changeRoute(String origin, String destination) {
+    this.origin = origin;
+    this.destination = destination;
+  }
+
+  public void renumber(int sequenceNo) {
+    this.sequenceNo = sequenceNo;
+  }
+
   public void changeTransportMode(TransportMode transportMode) {
     this.transportMode = transportMode == null ? TransportMode.ROAD : transportMode;
   }

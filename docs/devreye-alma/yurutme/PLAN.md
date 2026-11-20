@@ -120,6 +120,8 @@ Sıra: **P2-M** (tek ajan, V42–V47) → paralel **P2-A** ve **P2-B** (backend;
 
 Sıra: P3-S1 → (P3-C1, P3-F1 paralel değil; backend tek zincir) → P3-L → P3-UI. `FacetFilterBar` ortak bileşendir; Paket 4'te (DA-T T3 + DA-R R.1–R.2) tüm listelere (araç, sürücü, cari, fatura…) yayılır ve araç kartında bilgi + belge + eşleme + km aynı çekmece/sayfada toplanır (P2'deki `VehicleDetailPage` bu ilkeye göre gözden geçirilir).
 
+**Paket 4'e eklenecek kartlar (02 kararları 24, 26; 2026-11-20):** P4-U1 = 3.14 kullanıcı yönetimi (yöneticinin şifre tanımlaması/sıfırlaması, ilk girişte değiştir, devre dışı/etkin, oturum düşürme, denetim; tenant migration gerekirse sıradaki boş V). P4-U2 = 3.15 ilk yarı: kiracıya özel plan sınırı (admin migration V11, SaaS konsol formu, `PlanLimitService` önce kiracı değerini okur). 3.15 ikinci yarı (`DRIVERS`) ve 3.16 Paket 4'e girmez. 1.40 (masrafın sahibi, müşteriden tahsil edilecekler, kapanış uyarısı) Paket 4'teki devreden DA-1 satırlarıyla birlikte yazılır; 1.11 toplu faturaya ek kalem bağı orada kurulur.
+
 **Paket 3 kabul:** 06 §4 Paket 3 + liste kalıbı: durum çipleri sayaç ve süzgeç, plaka kartında arama, süzgeç URL'de, çekmeceden araç değişimi. Yapılmayan DA-1 satırları "Devreden işler"e.
 
 ## İnceleme odağı (testle bağlanacak)

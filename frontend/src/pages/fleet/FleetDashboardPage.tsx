@@ -14,6 +14,7 @@ import {
   SectionHeader,
   useCan,
 } from "../finance/common";
+import { RequiredDocumentsSection } from "./RequiredDocumentsSection";
 import { FleetSettings, Reminder } from "./types";
 
 export function FleetDashboardPage() {
@@ -97,11 +98,6 @@ export function FleetDashboardPage() {
         <QueryState isPending={settings.isPending} error={settings.error} />
         {settings.data && (
           <Stack spacing={0.5}>
-            <div>
-              {settings.data.blockOnExpired
-                ? t("fleet.settings.blockOn")
-                : t("fleet.settings.blockOff")}
-            </div>
             <div>{t("fleet.settings.reminderInfo", { days: settings.data.reminderDays })}</div>
             <div>
               {settings.data.reminderEmail
@@ -111,16 +107,17 @@ export function FleetDashboardPage() {
           </Stack>
         )}
       </Box>
+      {settings.data && (
+        <RequiredDocumentsSection
+          settings={settings.data}
+          canEdit={canEdit}
+          onSaved={() => void refresh()}
+        />
+      )}
       {editing && settings.data && (
         <FormDialog
           title={t("fleet.sections.settings")}
           fields={[
-            {
-              name: "blockOnExpired",
-              label: t("fleet.settings.blockLabel"),
-              type: "checkbox",
-              defaultValue: settings.data.blockOnExpired,
-            },
             {
               name: "reminderDays",
               label: t("fleet.settings.reminderDays"),
@@ -137,7 +134,6 @@ export function FleetDashboardPage() {
           onClose={() => setEditing(false)}
           onSubmit={(values, flags) =>
             apiRequest("PUT", "/fleet/settings", {
-              blockOnExpired: flags.blockOnExpired,
               reminderDays: values.reminderDays,
               reminderEmail: flags.reminderEmail,
             })

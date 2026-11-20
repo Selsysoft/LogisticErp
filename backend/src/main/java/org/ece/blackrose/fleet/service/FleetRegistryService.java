@@ -14,6 +14,9 @@ import org.ece.blackrose.finance.repository.FinanceRepositories.AccountRepositor
 import org.ece.blackrose.fleet.domain.ComplianceDocument;
 import org.ece.blackrose.fleet.domain.Driver;
 import org.ece.blackrose.fleet.domain.FleetSettings;
+import org.ece.blackrose.fleet.domain.FleetTypes;
+import org.ece.blackrose.fleet.domain.FleetTypes.DocumentPolicy;
+import org.ece.blackrose.fleet.domain.FleetTypes.DocumentType;
 import org.ece.blackrose.fleet.domain.FleetTypes.Ownership;
 import org.ece.blackrose.fleet.domain.FleetTypes.SubjectType;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleKind;
@@ -31,6 +34,7 @@ import org.ece.blackrose.fleet.web.FleetDtos.CreateDriverRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.DriverPersonalDataResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.SaveBlockRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.SaveDocumentRequest;
+import org.ece.blackrose.fleet.web.FleetDtos.SaveFleetSettingsRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.SaveVehicleRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.UpdateDriverRequest;
 import org.ece.blackrose.identity.domain.AuditEvent;
@@ -428,16 +432,66 @@ public class FleetRegistryService {
     return settings.findById(FleetSettings.SINGLETON_ID).orElseThrow();
   }
 
+  /**
+   * Boş alan mevcut değeri korur; {@code documentPolicy} yoksa {@code blockOnExpired} (eski biçim)
+   * politikayı belirler. Ayar kiracı genelidir: LIMITED kullanıcı değiştiremez.
+   */
   @Transactional
-  public FleetSettings updateSettings(
-      boolean blockOnExpired, int reminderDays, Boolean reminderEmail) {
+  public FleetSettings updateSettings(SaveFleetSettingsRequest request) {
     scope.requireAll("FLEET_SETTINGS");
     FleetSettings current = settings();
+    DocumentPolicy policy = current.getDocumentPolicy();
+    if (request.documentPolicy() != null) {
+      policy = request.documentPolicy();
+    } else if (request.blockOnExpired() != null) {
+      policy = request.blockOnExpired() ? DocumentPolicy.BLOCK : DocumentPolicy.WARN;
+    }
+    List<DocumentType> vehicleDocs =
+        request.requiredVehicleDocuments() != null
+            ? requireSubject(request.requiredVehicleDocuments(), SubjectType.VEHICLE)
+            : List.copyOf(current.getRequiredVehicleDocuments());
+    List<DocumentType> driverDocs =
+        request.requiredDriverDocuments() != null
+            ? requireSubject(request.requiredDriverDocuments(), SubjectType.DRIVER)
+            : List.copyOf(current.getRequiredDriverDocuments());
     current.update(
-        blockOnExpired,
-        reminderDays,
-        reminderEmail != null ? reminderEmail : current.isReminderEmail());
+        policy,
+        vehicleDocs,
+        driverDocs,
+        request.personnelDocumentsRequired() != null
+            ? request.personnelDocumentsRequired()
+            : current.isPersonnelDocumentsRequired(),
+        request.reminderDays(),
+        request.reminderEmail() != null ? request.reminderEmail() : current.isReminderEmail());
+    audit.record(
+        AuditEvent.FLEET_SETTINGS_UPDATED,
+        "FLEET_SETTINGS",
+        "policy="
+            + policy
+            + " vehicle="
+            + current.getRequiredVehicleDocuments()
+            + " driver="
+            + current.getRequiredDriverDocuments()
+            + " personnel="
+            + current.isPersonnelDocumentsRequired());
     return current;
+  }
+
+  private static List<DocumentType> requireSubject(List<DocumentType> types, SubjectType subject) {
+    types.stream()
+        .filter(type -> FleetTypes.subjectOf(type) != subject)
+        .findFirst()
+        .ifPresent(
+            type -> {
+              throw new BusinessException(
+                  HttpStatus.UNPROCESSABLE_ENTITY,
+                  "DOCUMENT_TYPE_INVALID",
+                  (subject == SubjectType.VEHICLE ? "Araç" : "Sürücü")
+                      + " zorunlu belgelerinde "
+                      + type
+                      + " olamaz.");
+            });
+    return types;
   }
 
   /** Konu yoksa 404; şubesi kapsam dışıysa 403 {@code BRANCH_OUT_OF_SCOPE} (şubesiz görünür). */

@@ -14,7 +14,7 @@ Nakliye/lojistik ERP + CRM SaaS. Backend Spring Boot 3.5 / Java 21 (`backend/`, 
 - **Çoklu şirket (2026-11-13):** bir kiracı 2–3 tüzel kişi adına alış, satış, nakliye, personel ve maaş işlemi yapar. Şirket → Şube → İş Yeri; para/yasal belge tablolarında `company_id` + bileşik FK (MX5).
 - Kapsam Faz 12.0–12.11: ön yüz altyapısı, iş yeri/şirket, cari, banka/kasa, ödeme/tahsilat, çek, plan/onay, kredi, mevduat, masraf/taşeron, raporlar, personel/bordro, Uyumsoft, ZTO Fabrika entegrasyonu.
 - Migration sırası 04 §4 **Z-kimlikleri** (Z01–Z39 tenant, ZA1–ZA3 admin); gerçek `V` numarası yazıldığı anda sıradaki boş numara. MX eklerindeki numaralar geçersiz.
-- 04 §6.1 ve §6.2 kararları alındı (2026-11-13): cari ortak + şirket kırılımlı bakiye, bordro yasal kurallara göre yeniden, kur farkı = rapor + elle onaylı belge, diğer öneriler kabul.
+- 04 §6.1 ve §6.2 kararları alındı (2026-11-13): cari ortak + şirket kırılımlı bakiye, bordro yasal kurallara göre yeniden (2026-11-20: ertelendi — maaş dışarıda hesaplanır, resmi + elden iki net tutar girilir; `docs/devreye-alma/02` karar 15–18), kur farkı = rapor + elle onaylı belge, diğer öneriler kabul.
 
 ## Git
 - Çalışma dalı: `zto-finans-eklemeleri`. **Push yapılmaz**; commit yalnız kullanıcı isteyince. Remote: `github.com/Selsysoft/LogisticErp`.

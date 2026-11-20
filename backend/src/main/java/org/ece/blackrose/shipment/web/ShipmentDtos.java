@@ -16,12 +16,14 @@ import java.util.UUID;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.crm.web.CrmDtos.PriceBreakdown;
 import org.ece.blackrose.fleet.web.FleetDtos.AvailabilityResponse;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.ChangeEntity;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentType;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.EventType;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.StepAction;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.TransportMode;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.TripCostStatus;
 
@@ -29,6 +31,10 @@ public final class ShipmentDtos {
 
   private ShipmentDtos() {}
 
+  /**
+   * Yük kalemi (DA-1 1.3, 1.16). {@code weightKg} net ağırlıktır; kantar brüt ve darası verilirse
+   * net = brüt − dara (verilen net çelişemez). Sefer tonajı kalemlerin net ağırlığından hesaplanır.
+   */
   public record CargoRequest(
       @NotBlank @Size(max = 300) String description,
       @PositiveOrZero BigDecimal quantity,
@@ -36,7 +42,11 @@ public final class ShipmentDtos {
       @PositiveOrZero BigDecimal weightKg,
       @PositiveOrZero BigDecimal volumeM3,
       @Size(max = 20) String adrClass,
-      @Size(max = 10) String unNumber) {}
+      @Size(max = 10) String unNumber,
+      @PositiveOrZero BigDecimal grossWeightKg,
+      @PositiveOrZero BigDecimal tareWeightKg,
+      @Size(max = 50) String receiptNo,
+      @Size(max = 50) String weighbridgeNo) {}
 
   public record CargoResponse(
       UUID id,
@@ -46,7 +56,78 @@ public final class ShipmentDtos {
       BigDecimal weightKg,
       BigDecimal volumeM3,
       String adrClass,
-      String unNumber) {}
+      String unNumber,
+      BigDecimal grossWeightKg,
+      BigDecimal tareWeightKg,
+      String receiptNo,
+      String weighbridgeNo) {}
+
+  /** Fiyat düzeltmesi: net tutar; vergi oranı verilmezse seferin KDV/tevkifat oranı korunur. */
+  public record PriceChange(@NotNull @PositiveOrZero BigDecimal net, UUID taxRateId) {}
+
+  /**
+   * Sefer düzenleme (DA-1 1.1). {@code null} alan değişmez, boş metin alanı temizler. Hangi alanın
+   * hangi durumda değişebileceği {@code ShipmentService.update} içindeki tabloda; her değişiklik
+   * eski/yeni değerle değişiklik günlüğüne yazılır.
+   */
+  public record UpdateShipmentRequest(
+      UUID accountId,
+      @Size(max = 200) String shipperName,
+      @Size(max = 500) String shipperAddress,
+      @Size(max = 200) String consigneeName,
+      @Size(max = 500) String consigneeAddress,
+      @Size(max = 100) String origin,
+      @Size(max = 100) String destination,
+      Instant plannedPickup,
+      Instant plannedDelivery,
+      @Size(max = 50) String vehicleType,
+      @PositiveOrZero BigDecimal distanceKm,
+      @Valid PriceChange price,
+      @Size(max = 1000) String notes,
+      @Size(max = 500) String reason) {}
+
+  /** Alan düzeyi değişiklik günlüğü satırı (eski/yeni değer metin olarak). */
+  public record ChangeLogResponse(
+      UUID id,
+      ChangeEntity entity,
+      UUID entityId,
+      String field,
+      String oldValue,
+      String newValue,
+      String reason,
+      String createdBy,
+      Instant createdAt) {}
+
+  /**
+   * Durum tablosundan sonraki adım: {@code primary} listede gösterilen sıradaki adım; izin yoksa
+   * {@code reasonCode}/{@code reason} pasif düğmenin nedeni.
+   */
+  public record NextStep(
+      ShipmentStatus target,
+      StepAction action,
+      boolean primary,
+      boolean allowed,
+      String reasonCode,
+      String reason) {}
+
+  /**
+   * Yoldaki (yüklenmiş/yolda) seferde araç, dorse ve sürücü değişimi (DA-1 1.2). Etap planlanan
+   * başlangıcını geçtiyse değişim anında bölünür: eski etap {@code location}'da kapanır, yeni
+   * kaynaklarla yeni etap açılır. Boş sürücü/dorse kalıcı eşlemeden gelir ({@code
+   * useFleetDefaults}).
+   */
+  /**
+   * Yoldaki değişim. {@code plannedEnd}: yeni etabın tahmini varışı; etabın plan bitişi geçmişse
+   * zorunlu (yeni kaynak bu ana kadar dolu sayılır), değilse boş bırakılırsa eski plan bitişi.
+   */
+  public record SwapLegRequest(
+      @NotNull UUID vehicleId,
+      UUID trailerId,
+      UUID driverId,
+      Boolean useFleetDefaults,
+      @Size(max = 100) String location,
+      @NotBlank @Size(max = 500) String reason,
+      Instant plannedEnd) {}
 
   /**
    * Fiyat önceliği: onaylı teklif satırı, elle net tutar, tarife. Tarifede sözleşmeli müşterinin
@@ -97,7 +178,10 @@ public final class ShipmentDtos {
       String carrierPlate,
       String carrierTrailerPlate,
       String carrierDriverName,
-      String carrierDriverPhone) {}
+      String carrierDriverPhone,
+      BigDecimal startOdometer,
+      BigDecimal endOdometer,
+      BigDecimal actualKm) {}
 
   public record ShipmentSummary(
       UUID id,
@@ -113,7 +197,15 @@ public final class ShipmentDtos {
       Money total,
       List<String> vehiclePlates,
       List<String> trailerPlates,
-      List<String> driverNames) {}
+      List<String> driverNames,
+      BigDecimal tonnage,
+      List<NextStep> nextSteps) {}
+
+  /** Sefer listesi süzgeç alanı (DA-1 1.14); adetler alanın kendi süzgeci hariç sayılır. */
+  public record ShipmentFacet(String field, List<FacetValue> values, boolean truncated) {}
+
+  /** Süzgeç değeri: kimlik ya da enum adı, okunur etiket, sefer adedi. */
+  public record FacetValue(String value, String label, long count) {}
 
   public record ShipmentResponse(
       UUID id,
@@ -146,7 +238,10 @@ public final class ShipmentDtos {
       String incoterm,
       String liabilityPolicy,
       String senderInstructions,
-      String attachedDocuments) {}
+      String attachedDocuments,
+      BigDecimal totalWeightKg,
+      BigDecimal tonnage,
+      List<NextStep> nextSteps) {}
 
   public record SaveInternationalRequest(
       @NotBlank @Size(min = 2, max = 2) String originCountry,

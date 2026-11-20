@@ -16,4 +16,18 @@ public interface AccountMailer {
   default void sendNotice(String email, String subject, String text, String html) {
     sendNotice(email, subject, text);
   }
+
+  /** E-posta eki (ör. teklif PDF'i). */
+  record Attachment(String fileName, String contentType, byte[] content) {}
+
+  /**
+   * Ekli bildirim. Ek desteklemeyen gerçekleme hiçbir şey göndermeden {@code false} döner; ekin
+   * düşürülüp yalnız metnin gitmesi alıcıyı yanıltır.
+   *
+   * @return ileti gönderim için sağlayıcıya verildiyse {@code true}
+   */
+  default boolean sendNoticeWithAttachment(
+      String email, String subject, String text, Attachment attachment) {
+    return false;
+  }
 }

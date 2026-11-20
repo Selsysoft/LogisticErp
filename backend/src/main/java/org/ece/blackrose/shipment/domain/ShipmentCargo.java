@@ -8,9 +8,15 @@ import java.math.BigDecimal;
 import java.util.UUID;
 import org.ece.blackrose.common.audit.AuditableEntity;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CargoRequest;
+import org.hibernate.annotations.SQLRestriction;
 
+/**
+ * Seferin yük kalemi. {@code weightKg} net ağırlık; kantar brüt/darası ve fiş/kantar no (DA-1
+ * 1.16). Net ağırlığın brüt − daradan türetilmesi serviste.
+ */
 @Entity
 @Table(name = "shipment_cargo")
+@SQLRestriction("deleted = false")
 public class ShipmentCargo extends AuditableEntity {
 
   @Id private UUID id;
@@ -25,12 +31,21 @@ public class ShipmentCargo extends AuditableEntity {
 
   private String adrClass;
   private String unNumber;
+  private String receiptNo;
+  private String weighbridgeNo;
+  private BigDecimal grossWeightKg;
+  private BigDecimal tareWeightKg;
 
   protected ShipmentCargo() {}
 
   public ShipmentCargo(UUID shipmentId, CargoRequest request) {
     this.id = UUID.randomUUID();
     this.shipmentId = shipmentId;
+    apply(request);
+  }
+
+  /** Tüm alanları istekteki değerle değiştirir; net ağırlık çağıranda hazırlanır. */
+  public void apply(CargoRequest request) {
     this.description = request.description();
     this.quantity = request.quantity();
     this.packaging = request.packaging();
@@ -38,6 +53,10 @@ public class ShipmentCargo extends AuditableEntity {
     this.volumeM3 = request.volumeM3();
     this.adrClass = request.adrClass();
     this.unNumber = request.unNumber();
+    this.grossWeightKg = request.grossWeightKg();
+    this.tareWeightKg = request.tareWeightKg();
+    this.receiptNo = request.receiptNo();
+    this.weighbridgeNo = request.weighbridgeNo();
   }
 
   public UUID getId() {
@@ -74,5 +93,21 @@ public class ShipmentCargo extends AuditableEntity {
 
   public String getAdrClass() {
     return adrClass;
+  }
+
+  public String getReceiptNo() {
+    return receiptNo;
+  }
+
+  public String getWeighbridgeNo() {
+    return weighbridgeNo;
+  }
+
+  public BigDecimal getGrossWeightKg() {
+    return grossWeightKg;
+  }
+
+  public BigDecimal getTareWeightKg() {
+    return tareWeightKg;
   }
 }

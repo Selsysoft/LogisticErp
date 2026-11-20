@@ -5,6 +5,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
@@ -19,6 +20,7 @@ import org.ece.blackrose.crm.domain.CrmTypes.ActivityType;
 import org.ece.blackrose.crm.domain.CrmTypes.ContractStatus;
 import org.ece.blackrose.crm.domain.CrmTypes.OpportunityStage;
 import org.ece.blackrose.crm.domain.CrmTypes.PriceUnit;
+import org.ece.blackrose.crm.domain.CrmTypes.QuoteDeliveryStatus;
 import org.ece.blackrose.crm.domain.CrmTypes.QuoteStatus;
 import org.ece.blackrose.crm.domain.CrmTypes.TariffLineKind;
 import org.ece.blackrose.crm.domain.CrmTypes.TariffSource;
@@ -242,6 +244,35 @@ public final class CrmDtos {
       BigDecimal withholding,
       BigDecimal total,
       PriceBreakdown breakdown) {}
+
+  /** Teklif PDF'ini e-postayla gönderme; taslak teklif bu eylemle gönderilmiş sayılır. */
+  public record EmailQuoteRequest(
+      @NotEmpty @Size(max = 10) List<@NotBlank @Email @Size(max = 254) String> recipients,
+      @Size(max = 200) String subject,
+      @Size(max = 2000) String message) {}
+
+  public record QuoteDeliveryResponse(
+      UUID id,
+      String recipient,
+      String subject,
+      String fileName,
+      QuoteDeliveryStatus status,
+      String sentBy,
+      Instant sentAt) {}
+
+  /**
+   * Kabul edilmiş tekliften sefer: {@code lineIds} boşsa her satır bir sefer olur. Müşteri,
+   * güzergâh, araç tipi, mesafe, yük ve fiyat teklif satırından gelir.
+   */
+  public record ConvertQuoteRequest(
+      @NotNull UUID branchId,
+      @NotNull Instant plannedPickup,
+      @NotNull Instant plannedDelivery,
+      @Size(max = 50) List<@NotNull UUID> lineIds) {}
+
+  public record ConvertedShipment(UUID id, String number, UUID quoteLineId) {}
+
+  public record QuoteConversionResponse(UUID quoteId, List<ConvertedShipment> shipments) {}
 
   public record QuoteResponse(
       UUID id,

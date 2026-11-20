@@ -28,7 +28,7 @@ export function AvailabilityPage() {
   const describe = (issue: string) => {
     const [code, value] = issue.split(":");
     if (code === "EXPIRED" || code === "MISSING") {
-      return `${t(`fleet.issue.${code}`)}: ${t(`fleet.docType.${value}`)}`;
+      return `${t(`fleet.issue.${code}`)}: ${t(`fleet.docType.${value}`, { defaultValue: value })}`;
     }
     if (code === "STATUS") {
       return t(`fleet.${type === "VEHICLE" ? "vehicleStatus" : "driverStatus"}.${value}`);

@@ -13,6 +13,7 @@ import org.ece.blackrose.shipment.domain.FreightInvoice;
 import org.ece.blackrose.shipment.domain.ProofOfDelivery;
 import org.ece.blackrose.shipment.domain.Shipment;
 import org.ece.blackrose.shipment.domain.ShipmentCargo;
+import org.ece.blackrose.shipment.domain.ShipmentChangeLog;
 import org.ece.blackrose.shipment.domain.ShipmentDocument;
 import org.ece.blackrose.shipment.domain.ShipmentEvent;
 import org.ece.blackrose.shipment.domain.ShipmentLeg;
@@ -46,6 +47,9 @@ public final class ShipmentRepositories {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from Shipment s where s.id = :id")
     Optional<Shipment> findForUpdate(@Param("id") UUID id);
+
+    /** Teklif satırlarından biri daha önce sefere dönüştürüldü mü (DA-1 1.5). */
+    boolean existsByQuoteLineIdInAndQuoteIdIsNotNull(Collection<UUID> quoteLineIds);
 
     @Query(
         """
@@ -121,6 +125,8 @@ public final class ShipmentRepositories {
   public interface ShipmentCargoRepository extends JpaRepository<ShipmentCargo, UUID> {
 
     List<ShipmentCargo> findByShipmentIdOrderByCreatedAt(UUID shipmentId);
+
+    List<ShipmentCargo> findByShipmentIdIn(Collection<UUID> shipmentIds);
   }
 
   public interface ShipmentLegRepository extends JpaRepository<ShipmentLeg, UUID> {
@@ -164,6 +170,12 @@ public final class ShipmentRepositories {
     List<ShipmentLeg> activeBetween(@Param("start") Instant start, @Param("end") Instant end);
   }
 
+  /** Sefer değişiklik günlüğü (DA-1 1.1). */
+  public interface ShipmentChangeLogRepository extends JpaRepository<ShipmentChangeLog, UUID> {
+
+    List<ShipmentChangeLog> findByShipmentIdOrderByCreatedAtAscIdAsc(UUID shipmentId);
+  }
+
   public interface ShipmentEventRepository extends JpaRepository<ShipmentEvent, UUID> {
 
     List<ShipmentEvent> findByShipmentIdOrderByCreatedAt(UUID shipmentId);
@@ -187,6 +199,9 @@ public final class ShipmentRepositories {
   public interface ProofOfDeliveryRepository extends JpaRepository<ProofOfDelivery, UUID> {
 
     Optional<ProofOfDelivery> findByShipmentId(UUID shipmentId);
+
+    /** Liste satırlarının sonraki adım hesabı için toplu okuma. */
+    List<ProofOfDelivery> findByShipmentIdIn(Collection<UUID> shipmentIds);
   }
 
   public interface ShipmentDocumentRepository extends JpaRepository<ShipmentDocument, UUID> {
@@ -213,6 +228,10 @@ public final class ShipmentRepositories {
     List<TripCost> findByShipmentIdOrderByCreatedAt(UUID shipmentId);
 
     List<TripCost> findByShipmentIdIn(Collection<UUID> shipmentIds);
+
+    /** Cariye bağlı, henüz yazılmamış gider var mı (yoldaki iptal koruması). */
+    boolean existsByShipmentIdAndStatusAndAccountIdIsNotNull(
+        UUID shipmentId, org.ece.blackrose.shipment.domain.ShipmentTypes.TripCostStatus status);
 
     Optional<TripCost> findByVehicleExpenseId(UUID vehicleExpenseId);
 

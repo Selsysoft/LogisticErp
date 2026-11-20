@@ -11,6 +11,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -104,6 +105,28 @@ public class MailConfig {
         }
       }
 
+      @Override
+      public boolean sendNoticeWithAttachment(
+          String email, String subject, String text, Attachment attachment) {
+        try {
+          MimeMessage message = sender.createMimeMessage();
+          MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+          helper.setFrom(properties.mailFrom());
+          helper.setTo(email);
+          helper.setSubject(subject);
+          helper.setText(text, false);
+          helper.addAttachment(
+              attachment.fileName(),
+              new ByteArrayResource(attachment.content()),
+              attachment.contentType());
+          sender.send(message);
+          return true;
+        } catch (MessagingException | MailException ex) {
+          log.error("Ekli e-posta gönderilemedi", ex);
+          return false;
+        }
+      }
+
       private void send(String email, String subject, String text) {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(properties.mailFrom());
@@ -137,6 +160,14 @@ public class MailConfig {
       @Override
       public void sendNotice(String email, String subject, String text) {
         log.info("[DEV] Bildirim {}: {} - {}", email, subject, text);
+      }
+
+      @Override
+      public boolean sendNoticeWithAttachment(
+          String email, String subject, String text, Attachment attachment) {
+        log.info(
+            "[DEV] Ekli bildirim {}: {} - {} ({})", email, subject, text, attachment.fileName());
+        return true;
       }
     };
   }

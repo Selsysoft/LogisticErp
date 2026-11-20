@@ -53,9 +53,12 @@ test("teklif hazırlanır, kabul edilir ve kabul edilen satırdan fiyatıyla sef
   await page.getByRole("option", { name: new RegExp(`${branchName}$`) }).click();
   await shipment.getByLabel(/^Çıkış/).fill("İzmir");
   await shipment.getByLabel(/^Varış/).fill("Bursa");
+  // DA-1 1.15: teklif satırı sade formda "Gelişmiş alanlar" altında.
+  await shipment.getByRole("button", { name: "Gelişmiş alanlar" }).click();
   await shipment.getByRole("combobox", { name: /^Kabul edilmiş teklif satırı/ }).click();
   await page.getByRole("option", { name: `${quoteNumber} · İzmir - Bursa` }).click();
   await shipment.getByRole("button", { name: "Kaydet" }).click();
-  await expect(page).toHaveURL(/\/operations\/shipments\/[0-9a-f-]+$/);
+  // Kayıttan sonra liste yerinde sefer çekmecesi açılır (?sefer=<id>).
+  await expect(page).toHaveURL(/[?&]sefer=[0-9a-f-]+/);
   await expect(page.getByText("8.000,00", { exact: false }).first()).toBeVisible();
 });

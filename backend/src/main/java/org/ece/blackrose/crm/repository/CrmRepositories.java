@@ -16,6 +16,7 @@ import org.ece.blackrose.crm.domain.CrmTypes.OpportunityStage;
 import org.ece.blackrose.crm.domain.CrmTypes.QuoteStatus;
 import org.ece.blackrose.crm.domain.Opportunity;
 import org.ece.blackrose.crm.domain.Quote;
+import org.ece.blackrose.crm.domain.QuoteDelivery;
 import org.ece.blackrose.crm.domain.QuoteLine;
 import org.ece.blackrose.crm.domain.Tariff;
 import org.ece.blackrose.crm.domain.TariffLine;
@@ -175,6 +176,11 @@ public final class CrmRepositories {
 
     /** Birden çok teklifin satırları tek sorguda (sefer seçenekleri). */
     List<QuoteLine> findByQuoteIdInOrderByCreatedAt(Collection<UUID> quoteIds);
+  }
+
+  public interface QuoteDeliveryRepository extends JpaRepository<QuoteDelivery, UUID> {
+
+    List<QuoteDelivery> findByQuoteIdOrderByCreatedAtDesc(UUID quoteId);
   }
 
   public interface ContractRepository extends JpaRepository<Contract, UUID> {

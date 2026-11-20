@@ -1,0 +1,300 @@
+import { Box, Button, Chip, Paper, Stack, TextField, Typography } from "@mui/material";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
+import { Facet, FacetFilterCard, FacetValue } from "./FacetFilterCard";
+
+/** Sunucu süzgeç alanı ↔ URL anahtarı ↔ liste ucu parametresi. */
+export interface FacetFieldDef {
+  /** `facets` yanıtındaki alan adı (ör. `plate`); kart içi aramada `facet=` değeri. */
+  field: string;
+  /** Paylaşılabilir adresteki anahtar (ör. `plaka`); çoklu değer tekrar edilir. */
+  urlKey: string;
+  /** Liste ve facets ucundaki parametre (ör. `vehicleId`). */
+  apiParam: string;
+  label: string;
+  /** Değer çoksa kart içinde sunucu araması (`q`) açılır. */
+  searchable?: boolean;
+}
+
+export interface DateRangeDef {
+  label: string;
+  fromKey: string;
+  toKey: string;
+  fromParam: string;
+  toParam: string;
+  fromLabel: string;
+  toLabel: string;
+}
+
+/** Bir listenin süzgeç tanımı; liste sorgusu da aynı tanımla `filterApiParams` üzerinden kurulur. */
+export interface FacetFilterConfig {
+  /** Üstteki sayaçlı çip satırı (ör. durum grubu). */
+  chips?: FacetFieldDef;
+  /** Dinamik süzgeç kartları. */
+  cards: FacetFieldDef[];
+  dateRange?: DateRangeDef;
+  /** Bar dışında yönetilen ama süzgeç sayılan anahtarlar (ör. serbest arama); "Temizle" siler. */
+  extra?: { urlKey: string; apiParam: string }[];
+  /** Herhangi bir süzgeç değişince adresten silinen anahtarlar (ör. sayfa numarası). */
+  resetKeys?: string[];
+}
+
+function mappings(config: FacetFilterConfig): { urlKey: string; apiParam: string }[] {
+  const fields = [...(config.chips ? [config.chips] : []), ...config.cards];
+  const dates = config.dateRange
+    ? [
+        { urlKey: config.dateRange.fromKey, apiParam: config.dateRange.fromParam },
+        { urlKey: config.dateRange.toKey, apiParam: config.dateRange.toParam },
+      ]
+    : [];
+  return [...fields, ...dates, ...(config.extra ?? [])];
+}
+
+/** Adresteki süzgeç durumunu uç parametrelerine çevirir (boş değerler atlanır). */
+export function filterApiParams(search: URLSearchParams, config: FacetFilterConfig) {
+  const params = new URLSearchParams();
+  for (const { urlKey, apiParam } of mappings(config)) {
+    for (const value of search.getAll(urlKey)) {
+      if (value.trim() !== "") {
+        params.append(apiParam, value);
+      }
+    }
+  }
+  return params;
+}
+
+/**
+ * Ortak dinamik süzgeç çubuğu (DA-1 1.14; Paket 4'te araç, sürücü, cari listelerine yayılır).
+ * Üstte sayaçlı çipler, altında alan kartları ve tarih aralığı, en altta etkin süzgeç özeti +
+ * "Temizle". Tüm durum adreste tutulur: bağlantı paylaşılabilir, geri tuşu önceki süzgece döner.
+ * Adetler `fetchFacets`'ten gelir; sunucu her alanı kendi süzgeci hariç sayar (kaskad).
+ */
+export function FacetFilterBar({
+  id,
+  config,
+  queryKey,
+  fetchFacets,
+}: {
+  id: string;
+  config: FacetFilterConfig;
+  queryKey: readonly unknown[];
+  /** `params` uç parametreleridir; kart araması için `facet` ve `q` eklenmiş olarak gelir. */
+  fetchFacets: (params: URLSearchParams) => Promise<Facet[]>;
+}) {
+  const { t } = useTranslation();
+  const [search, setSearch] = useSearchParams();
+  const apiParams = filterApiParams(search, config);
+  const filterKey = apiParams.toString();
+  const facets = useQuery({
+    queryKey: [...queryKey, "facets", filterKey],
+    queryFn: () => fetchFacets(apiParams),
+    placeholderData: keepPreviousData,
+  });
+  const byField = new Map((facets.data ?? []).map((facet) => [facet.field, facet]));
+
+  // Seçili değerin etiketi, sonraki yanıtlarda (arama, kesilme) görünmese de özette kalır.
+  const labels = useRef(new Map<string, string>());
+  useEffect(() => {
+    for (const facet of facets.data ?? []) {
+      for (const value of facet.values) {
+        labels.current.set(`${facet.field}:${value.value}`, value.label);
+      }
+    }
+  }, [facets.data]);
+  const labelOf = (field: string) => (value: string) =>
+    byField.get(field)?.values.find((v) => v.value === value)?.label ??
+    labels.current.get(`${field}:${value}`) ??
+    value;
+
+  const update = (mutate: (next: URLSearchParams) => void) =>
+    setSearch((previous) => {
+      const next = new URLSearchParams(previous);
+      mutate(next);
+      for (const key of config.resetKeys ?? []) {
+        next.delete(key);
+      }
+      return next;
+    });
+  const toggle = (urlKey: string, value: string, checked: boolean) =>
+    update((next) => {
+      const values = next.getAll(urlKey).filter((v) => v !== value);
+      if (checked) {
+        values.push(value);
+      }
+      next.delete(urlKey);
+      values.forEach((v) => next.append(urlKey, v));
+    });
+  const setSingle = (urlKey: string, value: string) =>
+    update((next) => {
+      if (value) {
+        next.set(urlKey, value);
+      } else {
+        next.delete(urlKey);
+      }
+    });
+  const clearAll = () =>
+    update((next) => mappings(config).forEach(({ urlKey }) => next.delete(urlKey)));
+
+  const facetSearch = (def: FacetFieldDef) => async (q: string) => {
+    const params = new URLSearchParams(apiParams);
+    params.set("facet", def.field);
+    params.set("q", q);
+    const result = await fetchFacets(params);
+    const values: FacetValue[] = result.find((facet) => facet.field === def.field)?.values ?? [];
+    values.forEach((v) => labels.current.set(`${def.field}:${v.value}`, v.label));
+    return values;
+  };
+
+  const active: { key: string; name: string; label: string; remove: () => void }[] = [];
+  for (const def of [...(config.chips ? [config.chips] : []), ...config.cards]) {
+    for (const value of search.getAll(def.urlKey)) {
+      const label = labelOf(def.field)(value);
+      active.push({
+        key: `${def.urlKey}:${value}`,
+        name: `${def.label}: ${label}`,
+        label: `${def.label}: ${label}`,
+        remove: () => toggle(def.urlKey, value, false),
+      });
+    }
+  }
+  const range = config.dateRange;
+  if (range) {
+    for (const [key, label] of [
+      [range.fromKey, range.fromLabel],
+      [range.toKey, range.toLabel],
+    ] as const) {
+      const value = search.get(key);
+      if (value) {
+        active.push({
+          key,
+          name: `${label}: ${value}`,
+          label: `${label}: ${value}`,
+          remove: () => setSingle(key, ""),
+        });
+      }
+    }
+  }
+  for (const { urlKey } of config.extra ?? []) {
+    const value = search.get(urlKey);
+    if (value) {
+      active.push({
+        key: urlKey,
+        name: `${t("common.filters.search")}: ${value}`,
+        label: `${t("common.filters.search")}: ${value}`,
+        remove: () => setSingle(urlKey, ""),
+      });
+    }
+  }
+
+  const chips = config.chips;
+  const chipFacet = chips ? byField.get(chips.field) : undefined;
+  const selectedChips = chips ? search.getAll(chips.urlKey) : [];
+
+  return (
+    <Stack spacing={1.5} sx={{ mb: 2 }}>
+      {chips && (
+        <Box
+          role="group"
+          aria-label={chips.label}
+          sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}
+          data-testid={`${id}-cipler`}
+        >
+          {(chipFacet?.values ?? []).map((value) => {
+            const pressed = selectedChips.includes(value.value);
+            return (
+              <Chip
+                key={value.value}
+                clickable
+                aria-pressed={pressed}
+                color={pressed ? "primary" : "default"}
+                variant={pressed ? "filled" : "outlined"}
+                label={`${value.label} ${value.count}`}
+                onClick={() => toggle(chips.urlKey, value.value, !pressed)}
+              />
+            );
+          })}
+        </Box>
+      )}
+      <Box
+        sx={{
+          display: "grid",
+          gap: 1.5,
+          gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 200px), 1fr))",
+          alignItems: "start",
+        }}
+      >
+        {config.cards.map((def) => (
+          <FacetFilterCard
+            key={def.field}
+            id={`${id}-${def.urlKey}`}
+            title={def.label}
+            facet={byField.get(def.field)}
+            selected={search.getAll(def.urlKey)}
+            onToggle={(value, checked) => toggle(def.urlKey, value, checked)}
+            labelOf={labelOf(def.field)}
+            search={def.searchable ? facetSearch(def) : undefined}
+            searchKey={[...queryKey, "facets", filterKey]}
+          />
+        ))}
+        {range && (
+          <Paper
+            component="section"
+            aria-labelledby={`${id}-tarih-baslik`}
+            sx={{ p: 1.5, display: "flex", flexDirection: "column", gap: 1 }}
+          >
+            <Typography
+              id={`${id}-tarih-baslik`}
+              component="h3"
+              variant="subtitle2"
+              sx={{ fontWeight: 600 }}
+            >
+              {range.label}
+            </Typography>
+            <TextField
+              id={`${id}-${range.fromKey}`}
+              type="date"
+              label={range.fromLabel}
+              value={search.get(range.fromKey) ?? ""}
+              onChange={(event) => setSingle(range.fromKey, event.target.value)}
+              InputLabelProps={{ shrink: true }}
+            />
+            <TextField
+              id={`${id}-${range.toKey}`}
+              type="date"
+              label={range.toLabel}
+              value={search.get(range.toKey) ?? ""}
+              onChange={(event) => setSingle(range.toKey, event.target.value)}
+              InputLabelProps={{ shrink: true }}
+            />
+          </Paper>
+        )}
+      </Box>
+      {active.length > 0 && (
+        <Box
+          role="group"
+          aria-label={t("common.filters.active")}
+          sx={{ display: "flex", flexWrap: "wrap", gap: 1, alignItems: "center" }}
+        >
+          <Typography variant="body2" color="text.secondary" component="span">
+            {t("common.filters.active")}:
+          </Typography>
+          {active.map((item) => (
+            <Chip
+              key={item.key}
+              size="small"
+              label={item.label}
+              aria-label={t("common.a11y.removeFilter", { filter: item.name })}
+              onClick={item.remove}
+              onDelete={item.remove}
+            />
+          ))}
+          <Button size="small" onClick={clearAll}>
+            {t("common.filters.clear")}
+          </Button>
+        </Box>
+      )}
+    </Stack>
+  );
+}

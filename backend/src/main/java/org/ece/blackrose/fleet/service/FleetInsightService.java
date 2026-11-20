@@ -19,7 +19,8 @@ import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.finance.repository.ExpenseRepositories.ExpenseRepository;
 import org.ece.blackrose.fleet.domain.ComplianceDocument;
 import org.ece.blackrose.fleet.domain.Driver;
-import org.ece.blackrose.fleet.domain.FleetTypes;
+import org.ece.blackrose.fleet.domain.DriverDocument;
+import org.ece.blackrose.fleet.domain.FleetSettings;
 import org.ece.blackrose.fleet.domain.FleetTypes.Availability;
 import org.ece.blackrose.fleet.domain.FleetTypes.DocumentType;
 import org.ece.blackrose.fleet.domain.FleetTypes.DriverStatus;
@@ -27,12 +28,15 @@ import org.ece.blackrose.fleet.domain.FleetTypes.ExpenseKind;
 import org.ece.blackrose.fleet.domain.FleetTypes.ReminderType;
 import org.ece.blackrose.fleet.domain.FleetTypes.SubjectType;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleStatus;
+import org.ece.blackrose.fleet.domain.PersonnelDocumentType;
 import org.ece.blackrose.fleet.domain.ResourceBlock;
 import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.domain.VehicleExpense;
 import org.ece.blackrose.fleet.repository.FleetRepositories.ComplianceDocumentRepository;
+import org.ece.blackrose.fleet.repository.FleetRepositories.DriverDocumentRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.FleetSettingsRepository;
+import org.ece.blackrose.fleet.repository.FleetRepositories.PersonnelDocumentTypeRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.ResourceBlockRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleExpenseRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
@@ -70,6 +74,8 @@ public class FleetInsightService {
   private final List<ResourceBusyProvider> busyProviders;
   private final BranchScopeService scope;
   private final ExpenseRepository generalExpenses;
+  private final PersonnelDocumentTypeRepository personnelTypes;
+  private final DriverDocumentRepository driverDocuments;
 
   public FleetInsightService(
       VehicleRepository vehicles,
@@ -80,8 +86,12 @@ public class FleetInsightService {
       FleetSettingsRepository settings,
       @Lazy List<ResourceBusyProvider> busyProviders,
       BranchScopeService scope,
-      ExpenseRepository generalExpenses) {
+      ExpenseRepository generalExpenses,
+      PersonnelDocumentTypeRepository personnelTypes,
+      DriverDocumentRepository driverDocuments) {
     this.generalExpenses = generalExpenses;
+    this.personnelTypes = personnelTypes;
+    this.driverDocuments = driverDocuments;
     this.busyProviders = busyProviders;
     this.scope = scope;
     this.vehicles = vehicles;
@@ -245,7 +255,7 @@ public class FleetInsightService {
     Map<UUID, List<ComplianceDocument>> docs =
         documentsOf(SubjectType.VEHICLE, all.stream().map(Vehicle::getId).toList());
     Set<UUID> blocked = blockedIds(SubjectType.VEHICLE, from, to);
-    boolean blockOnExpired = blockOnExpired();
+    FleetSettings policy = currentSettings();
     return all.stream()
         .map(
             vehicle -> {
@@ -262,9 +272,10 @@ public class FleetInsightService {
                   vehicle.getPlate(),
                   hard,
                   docs.getOrDefault(vehicle.getId(), List.of()),
+                  List.of(),
                   blocked,
                   to,
-                  blockOnExpired);
+                  policy);
             })
         .toList();
   }
@@ -280,7 +291,11 @@ public class FleetInsightService {
     Map<UUID, List<ComplianceDocument>> docs =
         documentsOf(SubjectType.DRIVER, all.stream().map(Driver::getId).toList());
     Set<UUID> blocked = blockedIds(SubjectType.DRIVER, from, to);
-    boolean blockOnExpired = blockOnExpired();
+    FleetSettings policy = currentSettings();
+    Map<UUID, List<String>> personnel =
+        policy.isPersonnelDocumentsRequired()
+            ? personnelIssues(all.stream().map(Driver::getId).toList(), to)
+            : Map.of();
     return all.stream()
         .map(
             driver -> {
@@ -297,9 +312,10 @@ public class FleetInsightService {
                   driver.getFullName(),
                   hard,
                   docs.getOrDefault(driver.getId(), List.of()),
+                  personnel.getOrDefault(driver.getId(), List.of()),
                   blocked,
                   to,
-                  blockOnExpired);
+                  policy);
             })
         .toList();
   }
@@ -331,9 +347,10 @@ public class FleetInsightService {
       String name,
       List<String> hardIssues,
       List<ComplianceDocument> docs,
+      List<String> personnelIssues,
       Set<UUID> blocked,
       LocalDate validThrough,
-      boolean blockOnExpired) {
+      FleetSettings policy) {
     List<String> hard = new ArrayList<>(hardIssues);
     if (blocked.contains(id)) {
       hard.add("CALENDAR");
@@ -343,7 +360,7 @@ public class FleetInsightService {
     for (ComplianceDocument document : docs) {
       latest.merge(document.getDocType(), document.getExpiresOn(), (a, b) -> a.isAfter(b) ? a : b);
     }
-    FleetTypes.requiredFor(type).stream()
+    policy.requiredFor(type).stream()
         .sorted()
         .forEach(
             required -> {
@@ -354,10 +371,11 @@ public class FleetInsightService {
                 documentIssues.add("EXPIRED:" + required);
               }
             });
+    documentIssues.addAll(personnelIssues);
     List<String> issues = new ArrayList<>(hard);
     issues.addAll(documentIssues);
     Availability availability;
-    if (!hard.isEmpty() || (blockOnExpired && !documentIssues.isEmpty())) {
+    if (!hard.isEmpty() || (policy.isBlockOnExpired() && !documentIssues.isEmpty())) {
       availability = Availability.BLOCKED;
     } else {
       availability = documentIssues.isEmpty() ? Availability.AVAILABLE : Availability.WARNING;
@@ -495,7 +513,49 @@ public class FleetInsightService {
   }
 
   private boolean blockOnExpired() {
-    return settings.findById(1).orElseThrow().isBlockOnExpired();
+    return currentSettings().isBlockOnExpired();
+  }
+
+  private FleetSettings currentSettings() {
+    return settings.findById(FleetSettings.SINGLETON_ID).orElseThrow();
+  }
+
+  /**
+   * Firma ayarı açıksa etkin ve zorunlu personel belge tiplerinden (P2) sürücünün dönem sonuna
+   * kadar geçerli belgesi olmayanlar: hiç belge yoksa {@code MISSING:<kod>}, yalnız süresi dolmuşsa
+   * {@code EXPIRED:<kod>}. Süresiz belge her zaman geçerlidir.
+   */
+  private Map<UUID, List<String>> personnelIssues(List<UUID> driverIds, LocalDate validThrough) {
+    if (driverIds.isEmpty()) {
+      return Map.of();
+    }
+    List<PersonnelDocumentType> required =
+        personnelTypes.findByActiveTrueOrderByNameAsc().stream()
+            .filter(PersonnelDocumentType::isRequired)
+            .toList();
+    if (required.isEmpty()) {
+      return Map.of();
+    }
+    Map<UUID, List<DriverDocument>> byDriver =
+        driverDocuments.findByDriverIdIn(driverIds).stream()
+            .collect(Collectors.groupingBy(DriverDocument::getDriverId));
+    Map<UUID, List<String>> result = new HashMap<>();
+    for (UUID driverId : driverIds) {
+      List<DriverDocument> own = byDriver.getOrDefault(driverId, List.of());
+      List<String> issues = new ArrayList<>();
+      for (PersonnelDocumentType type : required) {
+        List<DriverDocument> ofType =
+            own.stream().filter(d -> d.getDocumentTypeId().equals(type.getId())).toList();
+        if (ofType.isEmpty()) {
+          issues.add("MISSING:" + type.getCode());
+        } else if (ofType.stream()
+            .noneMatch(d -> d.getExpiresOn() == null || !d.getExpiresOn().isBefore(validThrough))) {
+          issues.add("EXPIRED:" + type.getCode());
+        }
+      }
+      result.put(driverId, issues);
+    }
+    return result;
   }
 
   private Map<UUID, List<ComplianceDocument>> documentsOf(SubjectType type, List<UUID> ids) {

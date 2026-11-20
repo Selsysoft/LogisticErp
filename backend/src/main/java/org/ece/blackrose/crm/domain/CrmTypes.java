@@ -20,6 +20,12 @@ public final class CrmTypes {
     STAGE_CHANGE
   }
 
+  /** Teklif e-postası: sağlayıcıya verildi ya da gönderilemedi. */
+  public enum QuoteDeliveryStatus {
+    SENT,
+    FAILED
+  }
+
   public enum QuoteStatus {
     DRAFT,
     SENT,

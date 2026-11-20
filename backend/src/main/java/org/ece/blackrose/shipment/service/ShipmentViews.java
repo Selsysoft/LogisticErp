@@ -2,8 +2,11 @@ package org.ece.blackrose.shipment.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -22,10 +25,16 @@ import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
 import org.ece.blackrose.shipment.domain.Shipment;
 import org.ece.blackrose.shipment.domain.ShipmentCargo;
 import org.ece.blackrose.shipment.domain.ShipmentLeg;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.TripCostStatus;
+import org.ece.blackrose.shipment.domain.TripCost;
+import org.ece.blackrose.shipment.repository.ShipmentRepositories.ProofOfDeliveryRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentCargoRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentLegRepository;
+import org.ece.blackrose.shipment.repository.ShipmentRepositories.TripCostRepository;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CargoResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.LegResponse;
+import org.ece.blackrose.shipment.web.ShipmentDtos.NextStep;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ShipmentResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ShipmentSummary;
 import org.springframework.stereotype.Component;
@@ -34,20 +43,29 @@ import org.springframework.stereotype.Component;
 @Component
 public class ShipmentViews {
 
+  private static final BigDecimal KG_PER_TON = new BigDecimal("1000");
+
   private final ShipmentLegRepository legs;
   private final ShipmentCargoRepository cargo;
   private final VehicleRepository vehicles;
   private final DriverRepository drivers;
   private final AccountRepository accounts;
   private final ObjectMapper json;
+  private final ProofOfDeliveryRepository pods;
+  private final TripCostRepository costs;
 
+  @SuppressWarnings("java:S107")
   public ShipmentViews(
       ShipmentLegRepository legs,
       ShipmentCargoRepository cargo,
       VehicleRepository vehicles,
       DriverRepository drivers,
       AccountRepository accounts,
-      ObjectMapper json) {
+      ObjectMapper json,
+      ProofOfDeliveryRepository pods,
+      TripCostRepository costs) {
+    this.pods = pods;
+    this.costs = costs;
     this.legs = legs;
     this.cargo = cargo;
     this.vehicles = vehicles;
@@ -57,6 +75,8 @@ public class ShipmentViews {
   }
 
   public ShipmentResponse detail(Shipment shipment) {
+    List<ShipmentCargo> items = cargo.findByShipmentIdOrderByCreatedAt(shipment.getId());
+    BigDecimal weightKg = totalWeightKg(items);
     return new ShipmentResponse(
         shipment.getId(),
         shipment.getNumber(),
@@ -80,9 +100,7 @@ public class ShipmentViews {
         shipment.getTotal(),
         readBreakdown(shipment.getBreakdown()),
         shipment.getNotes(),
-        cargo.findByShipmentIdOrderByCreatedAt(shipment.getId()).stream()
-            .map(ShipmentViews::cargoResponse)
-            .toList(),
+        items.stream().map(ShipmentViews::cargoResponse).toList(),
         legResponses(legs.findByShipmentIdOrderBySequenceNo(shipment.getId())),
         shipment.isInternational(),
         shipment.getOriginCountry(),
@@ -90,7 +108,80 @@ public class ShipmentViews {
         shipment.getIncoterm(),
         shipment.getLiabilityPolicy(),
         shipment.getSenderInstructions(),
-        shipment.getAttachedDocuments());
+        shipment.getAttachedDocuments(),
+        weightKg,
+        tonnage(weightKg),
+        nextSteps(shipment));
+  }
+
+  /** Sefer tonajı kalemlerin net ağırlığından (DA-1 1.16); hiç ağırlık yoksa boş. */
+  static BigDecimal totalWeightKg(List<ShipmentCargo> items) {
+    return items.stream()
+        .map(ShipmentCargo::getWeightKg)
+        .filter(Objects::nonNull)
+        .reduce(BigDecimal::add)
+        .orElse(null);
+  }
+
+  private static BigDecimal tonnage(BigDecimal weightKg) {
+    return weightKg == null ? null : weightKg.divide(KG_PER_TON).stripTrailingZeros();
+  }
+
+  /**
+   * Durum tablosunun koruma girdileri (etap ataması, teslim kanıtı, cariye işlenmiş taşeron, cariye
+   * bağlı açık gider).
+   */
+  public ShipmentTransitions.Facts facts(UUID shipmentId) {
+    return new ShipmentTransitions.Facts(
+        allAssigned(legs.findByShipmentIdOrderBySequenceNo(shipmentId)),
+        pods.findByShipmentId(shipmentId).isPresent(),
+        costs.existsByShipmentIdAndKindAndStatus(
+            shipmentId, CostKind.SUBCONTRACTOR, TripCostStatus.POSTED),
+        costs.existsByShipmentIdAndStatusAndAccountIdIsNotNull(shipmentId, TripCostStatus.OPEN));
+  }
+
+  /** Seferin durum tablosundan sonraki adımları (izinli/pasif + neden). */
+  public List<NextStep> nextSteps(Shipment shipment) {
+    return ShipmentTransitions.nextSteps(shipment.getStatus(), facts(shipment.getId()));
+  }
+
+  /** Liste satırları için sonraki adımlar; koşullar toplu okunur (satır başına sorgu yok). */
+  private Map<UUID, List<NextStep>> nextSteps(
+      List<Shipment> list, Map<UUID, List<ShipmentLeg>> legsOf) {
+    if (list.isEmpty()) {
+      return Map.of();
+    }
+    List<UUID> ids = list.stream().map(Shipment::getId).toList();
+    Set<UUID> delivered = new HashSet<>();
+    pods.findByShipmentIdIn(ids).forEach(pod -> delivered.add(pod.getShipmentId()));
+    Set<UUID> posted = new HashSet<>();
+    Set<UUID> openCosts = new HashSet<>();
+    for (TripCost cost : costs.findByShipmentIdIn(ids)) {
+      if (cost.getKind() == CostKind.SUBCONTRACTOR && cost.getStatus() == TripCostStatus.POSTED) {
+        posted.add(cost.getShipmentId());
+      }
+      if (cost.getStatus() == TripCostStatus.OPEN && cost.getAccountId() != null) {
+        openCosts.add(cost.getShipmentId());
+      }
+    }
+    Map<UUID, List<NextStep>> result = new HashMap<>();
+    for (Shipment shipment : list) {
+      UUID id = shipment.getId();
+      result.put(
+          id,
+          ShipmentTransitions.nextSteps(
+              shipment.getStatus(),
+              new ShipmentTransitions.Facts(
+                  allAssigned(legsOf.get(id)),
+                  delivered.contains(id),
+                  posted.contains(id),
+                  openCosts.contains(id))));
+    }
+    return result;
+  }
+
+  private static boolean allAssigned(List<ShipmentLeg> list) {
+    return list != null && !list.isEmpty() && list.stream().allMatch(ShipmentLeg::isAssigned);
   }
 
   public List<ShipmentSummary> summaries(List<Shipment> shipments) {
@@ -123,6 +214,17 @@ public class ShipmentViews {
             ? Map.of()
             : drivers.findAllById(driverIds).stream()
                 .collect(Collectors.toMap(Driver::getId, Driver::getFullName));
+    Map<UUID, List<NextStep>> steps = nextSteps(shipments, legsByShipment);
+    Map<UUID, List<ShipmentCargo>> cargoOf = new HashMap<>();
+    if (!shipments.isEmpty()) {
+      cargo
+          .findByShipmentIdIn(shipments.stream().map(Shipment::getId).toList())
+          .forEach(
+              item ->
+                  cargoOf
+                      .computeIfAbsent(item.getShipmentId(), key -> new ArrayList<>())
+                      .add(item));
+    }
     return shipments.stream()
         .map(
             shipment ->
@@ -145,7 +247,9 @@ public class ShipmentViews {
                     distinct(
                         legsByShipment.get(shipment.getId()),
                         ShipmentLeg::getDriverId,
-                        driverNames)))
+                        driverNames),
+                    tonnage(totalWeightKg(cargoOf.getOrDefault(shipment.getId(), List.of()))),
+                    steps.get(shipment.getId())))
         .toList();
   }
 
@@ -202,7 +306,10 @@ public class ShipmentViews {
                     leg.getCarrierPlate(),
                     leg.getCarrierTrailerPlate(),
                     leg.getCarrierDriverName(),
-                    leg.getCarrierDriverPhone()))
+                    leg.getCarrierDriverPhone(),
+                    leg.getStartOdometer(),
+                    leg.getEndOdometer(),
+                    leg.getActualKm()))
         .toList();
   }
 
@@ -224,7 +331,11 @@ public class ShipmentViews {
         item.getWeightKg(),
         item.getVolumeM3(),
         item.getAdrClass(),
-        item.getUnNumber());
+        item.getUnNumber(),
+        item.getGrossWeightKg(),
+        item.getTareWeightKg(),
+        item.getReceiptNo(),
+        item.getWeighbridgeNo());
   }
 
   public String write(Object value) {

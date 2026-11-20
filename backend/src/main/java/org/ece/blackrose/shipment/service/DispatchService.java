@@ -3,11 +3,13 @@ package org.ece.blackrose.shipment.service;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -29,11 +31,14 @@ import org.ece.blackrose.fleet.service.FleetRegistryService;
 import org.ece.blackrose.fleet.service.OdometerService;
 import org.ece.blackrose.fleet.service.ResourceBusyProvider;
 import org.ece.blackrose.fleet.web.FleetDtos.AvailabilityResponse;
+import org.ece.blackrose.identity.domain.AuditEvent;
+import org.ece.blackrose.identity.service.AuditService;
 import org.ece.blackrose.organization.BranchScopeService;
 import org.ece.blackrose.shipment.domain.Shipment;
 import org.ece.blackrose.shipment.domain.ShipmentCargo;
 import org.ece.blackrose.shipment.domain.ShipmentEvent;
 import org.ece.blackrose.shipment.domain.ShipmentLeg;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.ChangeEntity;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.EventType;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
@@ -49,6 +54,7 @@ import org.ece.blackrose.shipment.web.ShipmentDtos.BoardRow;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CandidatesResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.LegResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SaveLegRequest;
+import org.ece.blackrose.shipment.web.ShipmentDtos.SwapLegRequest;
 import org.ece.blackrose.tenant.TenantClock;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -63,6 +69,9 @@ public class DispatchService implements ResourceBusyProvider {
       "ADR'li yük: taşeronun ADR yetkisi ve belgeleri ayrıca kontrol edilmelidir.";
   private static final Set<ShipmentStatus> EDITABLE =
       Set.of(ShipmentStatus.QUOTED, ShipmentStatus.PLANNED);
+  private static final int EVENT_MESSAGE_MAX = 500;
+  private static final Set<ShipmentStatus> ON_ROAD =
+      Set.of(ShipmentStatus.LOADED, ShipmentStatus.IN_TRANSIT);
 
   private final ShipmentLegRepository legs;
   private final ShipmentRepository shipments;
@@ -79,6 +88,8 @@ public class DispatchService implements ResourceBusyProvider {
   private final BranchScopeService scope;
   private final AssignmentService assignments;
   private final OdometerService odometer;
+  private final ShipmentChangeLogService changeLog;
+  private final AuditService audit;
 
   @SuppressWarnings("java:S107")
   public DispatchService(
@@ -96,7 +107,11 @@ public class DispatchService implements ResourceBusyProvider {
       TenantClock clock,
       BranchScopeService scope,
       AssignmentService assignments,
-      OdometerService odometer) {
+      OdometerService odometer,
+      ShipmentChangeLogService changeLog,
+      AuditService audit) {
+    this.changeLog = changeLog;
+    this.audit = audit;
     this.odometer = odometer;
     this.scope = scope;
     this.assignments = assignments;
@@ -163,12 +178,17 @@ public class DispatchService implements ResourceBusyProvider {
           "ASSIGNMENT_INVALID",
           "Araç ve sürücü ya da taşeron seçilmelidir; ikisi birlikte seçilemez.");
     }
+    LegResponse before = views.legResponses(List.of(leg)).get(0);
     List<String> warnings = new ArrayList<>();
     if (carrier) {
       warnings.addAll(assignCarrier(leg, request));
     } else {
       AssignLegRequest effective = withFleetDefaults(leg, request, warnings);
       warnings.addAll(assignOwnFleet(leg, effective));
+    }
+    // İlk atama değişiklik değildir; atanmış etabın kaynağı değişirse günlüğe (DA-1 1.1).
+    if (hasResource(before)) {
+      logResources(leg, before, views.legResponses(List.of(leg)).get(0), null);
     }
     events.save(
         new ShipmentEvent(
@@ -252,6 +272,37 @@ public class DispatchService implements ResourceBusyProvider {
     }
     warnings.add("Kalıcı " + label + " " + status.name() + " eklenmedi: " + reason);
     return false;
+  }
+
+  /**
+   * Atanmış öz filo etabında tarih değişir ya da yüke ADR eklenirse kaynakların belge, takvim ve
+   * ADR kuralları yeni aralıkta yeniden denetlenir (DA-1 1.7): BLOCK politikasında 422 {@code
+   * DOCUMENTS_INVALID}; WARN politikasında uyarılar döner. Taşeron ya da atanmamış etap atlanır.
+   */
+  public List<String> recheckCompliance(
+      ShipmentLeg leg, Instant start, Instant end, boolean dangerous) {
+    List<String> warnings = new ArrayList<>();
+    if (leg.getVehicleId() == null || leg.getDriverId() == null) {
+      return warnings;
+    }
+    LocalDate from = clock.dateOf(start);
+    LocalDate to = clock.dateOf(end);
+    collectCompliance(SubjectType.VEHICLE, leg.getVehicleId(), from, to, warnings);
+    collectCompliance(SubjectType.DRIVER, leg.getDriverId(), from, to, warnings);
+    if (leg.getTrailerId() != null) {
+      collectCompliance(SubjectType.VEHICLE, leg.getTrailerId(), from, to, warnings);
+    }
+    if (dangerous) {
+      requireAdr(
+          SubjectType.VEHICLE, leg.getVehicleId(), DocumentType.VEHICLE_ADR, from, to, warnings);
+      requireAdr(
+          SubjectType.DRIVER, leg.getDriverId(), DocumentType.DRIVER_ADR, from, to, warnings);
+      if (leg.getTrailerId() != null) {
+        requireAdr(
+            SubjectType.VEHICLE, leg.getTrailerId(), DocumentType.VEHICLE_ADR, from, to, warnings);
+      }
+    }
+    return warnings;
   }
 
   private List<String> assignOwnFleet(ShipmentLeg leg, AssignLegRequest request) {
@@ -411,10 +462,7 @@ public class DispatchService implements ResourceBusyProvider {
             issue -> {
               String name = insights.check(type, id, from, to).name();
               if (insights.blocksOnExpired()) {
-                throw new BusinessException(
-                    HttpStatus.CONFLICT,
-                    "RESOURCE_BLOCKED",
-                    name + " atanamaz: " + describe(List.of(issue)));
+                throw documentsInvalid(name, List.of(issue));
               }
               warnings.add(name + " · " + issue);
             });
@@ -473,6 +521,9 @@ public class DispatchService implements ResourceBusyProvider {
       SubjectType type, UUID id, LocalDate from, LocalDate to, List<String> warnings) {
     AvailabilityResponse status = insights.check(type, id, from, to);
     if (status.availability() == Availability.BLOCKED) {
+      if (status.issues().stream().allMatch(DispatchService::isDocumentIssue)) {
+        throw documentsInvalid(status.name(), status.issues());
+      }
       throw new BusinessException(
           HttpStatus.CONFLICT,
           "RESOURCE_BLOCKED",
@@ -481,6 +532,22 @@ public class DispatchService implements ResourceBusyProvider {
     if (status.availability() == Availability.WARNING) {
       status.issues().forEach(issue -> warnings.add(status.name() + " · " + issue));
     }
+  }
+
+  private static boolean isDocumentIssue(String issue) {
+    return issue.startsWith("MISSING:") || issue.startsWith("EXPIRED:");
+  }
+
+  /**
+   * Firma politikası BLOCK iken eksik ya da süresi dolmuş zorunlu belge (DA-1 1.7): 422, ayrıntıda
+   * {@code "<ad> · <kod>"} listesi (uyarı biçimiyle aynı).
+   */
+  private static BusinessException documentsInvalid(String name, List<String> issues) {
+    return new BusinessException(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        "DOCUMENTS_INVALID",
+        name + " atanamaz: " + describe(issues),
+        issues.stream().map(issue -> name + " · " + issue).toList());
   }
 
   /** Kullanıcıya gösterilen mesajda kodlar yerine okunur metin olur. */
@@ -506,10 +573,210 @@ public class DispatchService implements ResourceBusyProvider {
       case "TRAFFIC_INSURANCE" -> "trafik sigortası";
       case "LICENSE" -> "ehliyet";
       case "PSYCHOTECHNIC" -> "psikoteknik";
+      case "KASKO" -> "kasko";
+      case "K_CERTIFICATE" -> "K belgesi";
+      case "U_ETT" -> "U-ETT";
+      case "EXHAUST" -> "egzoz muayenesi";
+      case "HEALTH" -> "sağlık raporu";
       case "VEHICLE_ADR" -> "araç ADR";
       case "DRIVER_ADR" -> "sürücü ADR";
       default -> code;
     };
+  }
+
+  /**
+   * Yoldaki (yüklenmiş ya da yolda) seferde araç, dorse ve sürücü değişimi (DA-1 1.2). Etap
+   * planlanan başlangıcını geçtiyse değişim anında bölünür: eski etap {@code location}'da ve şu
+   * anda kapanır (eski aracın km kaydı ve etap geçmişi korunur, kaynak serbest kalır), kalan yol
+   * yeni kaynaklarla yeni etap olur; sonraki etapların sırası kayar. Etap henüz başlamadıysa kaynak
+   * yerinde değişir. Boş sürücü/dorse kalıcı eşlemeden gelir (DA-2 2.1). Çakışma ve belge kuralları
+   * normal atamayla aynıdır. Değişim günlüğe, zaman çizelgesine ve denetime yazılır. Taşeron etabı
+   * bu uçla değişmez.
+   */
+  @Transactional
+  public AssignmentResponse swap(UUID legId, SwapLegRequest request) {
+    ShipmentLeg leg = findLeg(legId);
+    Shipment shipment = lockOnRoad(leg.getShipmentId());
+    if (leg.getCarrierAccountId() != null) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "LEG_IS_CARRIER",
+          "Taşerona verilmiş etapta araç değişimi taşeron aracı bilgisiyle yapılır.");
+    }
+    if (request.vehicleId().equals(leg.getVehicleId())
+        && Objects.equals(request.trailerId(), leg.getTrailerId())
+        && Objects.equals(request.driverId(), leg.getDriverId())) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "SWAP_NO_CHANGE",
+          "Araç, dorse ve sürücü etaptakiyle aynı; değişim yapılmadı.");
+    }
+    LegResponse before = views.legResponses(List.of(leg)).get(0);
+    Instant at = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+    ShipmentLeg target = leg;
+    if (at.isAfter(leg.getPlannedStart())) {
+      target = split(shipment, leg, at, request);
+    }
+    List<String> warnings = new ArrayList<>();
+    AssignLegRequest effective =
+        withFleetDefaults(
+            target,
+            new AssignLegRequest(
+                request.vehicleId(),
+                request.trailerId(),
+                request.driverId(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                request.useFleetDefaults()),
+            warnings);
+    warnings.addAll(assignOwnFleet(target, effective));
+    LegResponse after = views.legResponses(List.of(target)).get(0);
+    logResources(target, before, after, request.reason());
+    String summary = describeSwap(before, after);
+    // Neden günlükte tam durur; zaman çizelgesi iletisi sütun sınırına (500) kırpılır.
+    events.save(
+        new ShipmentEvent(
+            shipment.getId(),
+            EventType.NOTE,
+            null,
+            null,
+            clip(
+                "Etap "
+                    + target.getSequenceNo()
+                    + " kaynak değişimi: "
+                    + summary
+                    + " ("
+                    + request.reason()
+                    + ")",
+                EVENT_MESSAGE_MAX)));
+    audit.record(AuditEvent.SHIPMENT_RESOURCE_SWAPPED, shipment.getNumber(), summary);
+    return new AssignmentResponse(after, warnings);
+  }
+
+  private static String clip(String value, int max) {
+    return value.length() <= max ? value : value.substring(0, max - 1) + "…";
+  }
+
+  /**
+   * Etabı {@code at} anında böler; yeni etap aynı varışla, istenen tahmini varışa (yoksa eski plan
+   * bitişine) kadar açılır. Plan bitişi geçmiş etapta tahmini varış zorunludur; son etapta seferin
+   * teslim tarihi gerekirse ileri alınır (günlüğe).
+   */
+  private ShipmentLeg split(
+      Shipment shipment, ShipmentLeg leg, Instant at, SwapLegRequest request) {
+    String location = request.location() == null ? null : request.location().trim();
+    if (location == null || location.isEmpty()) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "SWAP_LOCATION_REQUIRED",
+          "Yolda değişimde değişimin yapıldığı yer yazılmalıdır.");
+    }
+    for (ShipmentLeg later : legs.findByShipmentIdOrderBySequenceNo(leg.getShipmentId())) {
+      if (later.getSequenceNo() > leg.getSequenceNo()) {
+        later.renumber(later.getSequenceNo() + 1);
+      }
+    }
+    Instant end = request.plannedEnd() != null ? request.plannedEnd() : leg.getPlannedEnd();
+    if (!end.isAfter(at)) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          request.plannedEnd() == null ? "SWAP_END_REQUIRED" : "SWAP_END_INVALID",
+          request.plannedEnd() == null
+              ? "Etabın planlanan bitişi geçmiş; yeni araç için tahmini varış yazılmalıdır."
+              : "Tahmini varış değişim anından sonra olmalıdır.");
+    }
+    boolean last =
+        legs.findByShipmentIdOrderBySequenceNo(leg.getShipmentId()).stream()
+            .noneMatch(other -> other.getSequenceNo() > leg.getSequenceNo());
+    if (last && end.isAfter(shipment.getPlannedDelivery())) {
+      changeLog.record(
+          shipment.getId(),
+          ChangeEntity.SHIPMENT,
+          shipment.getId(),
+          "plannedDelivery",
+          shipment.getPlannedDelivery(),
+          end,
+          request.reason());
+      shipment.reschedule(shipment.getPlannedPickup(), end);
+    }
+    ShipmentLeg next =
+        new ShipmentLeg(
+            leg.getShipmentId(), leg.getSequenceNo() + 1, location, leg.getDestination(), at, end);
+    next.changeTransportMode(leg.getTransportMode());
+    logLeg(leg, "destination", leg.getDestination(), location, request.reason());
+    logLeg(leg, "plannedEnd", leg.getPlannedEnd(), at, request.reason());
+    leg.changeRoute(leg.getOrigin(), location);
+    leg.reschedule(leg.getPlannedStart(), at);
+    ShipmentLeg saved = legs.save(next);
+    changeLog.record(
+        leg.getShipmentId(),
+        ChangeEntity.LEG,
+        saved.getId(),
+        "split",
+        "Etap " + leg.getSequenceNo(),
+        "Etap " + saved.getSequenceNo() + " " + location + " → " + saved.getDestination(),
+        request.reason());
+    legs.flush();
+    return saved;
+  }
+
+  private static boolean hasResource(LegResponse leg) {
+    return leg.vehicleId() != null
+        || leg.trailerId() != null
+        || leg.driverId() != null
+        || leg.carrierAccountId() != null;
+  }
+
+  /** Araç, dorse, sürücü ve taşeron değişimini okunur adlarla günlüğe yazar. */
+  private void logResources(ShipmentLeg leg, LegResponse before, LegResponse after, String reason) {
+    logLeg(leg, "vehicle", before.vehiclePlate(), after.vehiclePlate(), reason);
+    logLeg(leg, "trailer", before.trailerPlate(), after.trailerPlate(), reason);
+    logLeg(leg, "driver", before.driverName(), after.driverName(), reason);
+    logLeg(leg, "carrier", before.carrierName(), after.carrierName(), reason);
+  }
+
+  private void logLeg(
+      ShipmentLeg leg, String field, Object oldValue, Object newValue, String reason) {
+    changeLog.record(
+        leg.getShipmentId(), ChangeEntity.LEG, leg.getId(), field, oldValue, newValue, reason);
+  }
+
+  private static String describeSwap(LegResponse before, LegResponse after) {
+    List<String> parts = new ArrayList<>();
+    if (!Objects.equals(before.vehiclePlate(), after.vehiclePlate())) {
+      parts.add("araç " + before.vehiclePlate() + " → " + after.vehiclePlate());
+    }
+    if (!Objects.equals(before.trailerPlate(), after.trailerPlate())) {
+      parts.add("dorse " + before.trailerPlate() + " → " + after.trailerPlate());
+    }
+    if (!Objects.equals(before.driverName(), after.driverName())) {
+      parts.add("sürücü " + before.driverName() + " → " + after.driverName());
+    }
+    return parts.isEmpty() ? "değişiklik yok" : String.join(", ", parts);
+  }
+
+  private Shipment lockOnRoad(UUID shipmentId) {
+    Shipment shipment =
+        shipments
+            .findForUpdate(shipmentId)
+            .orElseThrow(
+                () ->
+                    new BusinessException(
+                        HttpStatus.NOT_FOUND, "SHIPMENT_NOT_FOUND", "Sefer bulunamadı."));
+    scope.requireVisible(shipment.getBranchId());
+    if (!ON_ROAD.contains(shipment.getStatus())) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "SHIPMENT_NOT_ON_ROAD",
+          "Araç değişimi yalnız yüklenmiş ya da yoldaki seferde yapılır; planlı seferde etap ataması"
+              + " kullanılır.");
+    }
+    return shipment;
   }
 
   /** Etabın tarihlerinde uygun kaynaklar; kapasite yükün ağırlığına göre süzülür. */

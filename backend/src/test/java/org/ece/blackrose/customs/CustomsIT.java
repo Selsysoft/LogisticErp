@@ -135,8 +135,8 @@ class CustomsIT extends AbstractIntegrationTest {
     assertThat(adr.get("cargo").get(0).get("unNumber").asText()).isEqualTo("UN1203");
 
     assign(s.tenant(), leg, Map.of("vehicleId", truck, "driverId", driver))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("RESOURCE_BLOCKED"));
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("DOCUMENTS_INVALID"));
 
     // ADR'siz yük aynı kaynaklarla atanır.
     JsonNode plain = shipment(s, null);
@@ -151,11 +151,11 @@ class CustomsIT extends AbstractIntegrationTest {
 
     document(s.tenant(), "VEHICLE", truck, "VEHICLE_ADR", FAR);
     assign(s.tenant(), leg, Map.of("vehicleId", truck, "driverId", driver))
-        .andExpect(status().isConflict());
+        .andExpect(status().isUnprocessableEntity());
     document(s.tenant(), "DRIVER", driver, "DRIVER_ADR", tenantToday().minusDays(1));
     assign(s.tenant(), leg, Map.of("vehicleId", truck, "driverId", driver))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("RESOURCE_BLOCKED"));
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("DOCUMENTS_INVALID"));
 
     // Firma ayarı uyarıya çevrilirse atama yapılır, uyarı döner.
     send(

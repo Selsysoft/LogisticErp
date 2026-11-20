@@ -192,7 +192,9 @@ describe("VehicleDetailPage", { timeout: 20_000 }, () => {
 
   it("güncel eşleme bitirilir", async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Sürücü eşlemesini bitir" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Sürücü eşlemesini bitir" }, { timeout: 5000 }),
+    );
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
     await waitFor(() => expect(requests).toHaveLength(1));

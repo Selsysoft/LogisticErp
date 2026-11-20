@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-type Call = { method: string; path: string };
+type Call = { method: string; path: string; body?: unknown };
 const calls: Call[] = [];
 
 vi.mock("../../api/client", async (importOriginal) => {
@@ -14,6 +14,10 @@ vi.mock("../../api/client", async (importOriginal) => {
     apiGet: async (path: string) => {
       calls.push({ method: "GET", path });
       return respond(path);
+    },
+    apiRequest: async (method: string, path: string, body?: unknown) => {
+      calls.push({ method, path, body });
+      return {};
     },
   };
 });
@@ -30,6 +34,16 @@ const page = <T,>(content: T[]) => ({
   totalPages: 1,
 });
 
+const STEP_LOAD = {
+  target: "LOADED",
+  action: "STATUS",
+  primary: true,
+  allowed: true,
+  reasonCode: null,
+  reason: null,
+};
+const STEP_CANCEL = { ...STEP_LOAD, target: "CANCELLED", primary: false };
+
 const ROW = {
   id: "s1",
   number: "SF-1",
@@ -45,34 +59,170 @@ const ROW = {
   vehiclePlates: ["34AB01"],
   trailerPlates: ["34DR02"],
   driverNames: ["Ali Veli"],
+  tonnage: 12.5,
+  nextSteps: [STEP_LOAD, STEP_CANCEL],
+};
+const QUOTED_ROW = {
+  ...ROW,
+  id: "s2",
+  number: "SF-2",
+  status: "QUOTED",
+  vehiclePlates: [],
+  trailerPlates: [],
+  driverNames: [],
+  tonnage: null,
+  nextSteps: [
+    {
+      target: "PLANNED",
+      action: "STATUS",
+      primary: true,
+      allowed: false,
+      reasonCode: "LEGS_NOT_ASSIGNED",
+      reason: "Tüm etaplar atanmadan sefer planlanamaz.",
+    },
+  ],
 };
 
+/** Yola çıkış müşteriye e-posta gönderir: satırdan onayla ilerler. */
+const LOADED_ROW = {
+  ...ROW,
+  id: "s3",
+  number: "SF-3",
+  status: "LOADED",
+  vehiclePlates: [],
+  trailerPlates: [],
+  driverNames: [],
+  tonnage: null,
+  nextSteps: [{ ...STEP_LOAD, target: "IN_TRANSIT" }],
+};
+
+const PLATES = Array.from({ length: 10 }, (_, i) => ({
+  value: `v${i + 1}`,
+  label: `34AB${String(i + 1).padStart(2, "0")}`,
+  count: 1,
+}));
+
+function facets() {
+  return [
+    {
+      field: "statusGroup",
+      truncated: false,
+      values: [
+        { value: "PLANNED", label: "Planlandı", count: 4 },
+        { value: "IN_TRANSIT", label: "Yolda", count: 2 },
+        { value: "NOT_DELIVERED", label: "Teslim edilmedi", count: 6 },
+        { value: "DELIVERED", label: "Teslim edildi", count: 1 },
+        { value: "CANCELLED", label: "İptal", count: 0 },
+      ],
+    },
+    { field: "account", truncated: false, values: [{ value: "a1", label: "Müşteri", count: 2 }] },
+    { field: "plate", truncated: false, values: PLATES },
+    { field: "driver", truncated: false, values: [{ value: "d1", label: "Ali Veli", count: 1 }] },
+    { field: "branch", truncated: false, values: [{ value: "b1", label: "Merkez", count: 2 }] },
+    {
+      field: "ownership",
+      truncated: false,
+      values: [
+        { value: "OWN", label: "Özmal", count: 2 },
+        { value: "SUBCONTRACTED", label: "Taşeron", count: 0 },
+      ],
+    },
+    {
+      field: "source",
+      truncated: false,
+      values: [
+        { value: "QUOTE", label: "Tekliften", count: 0 },
+        { value: "MANUAL", label: "Elle", count: 2 },
+      ],
+    },
+  ];
+}
+
 function respond(path: string): unknown {
+  if (path.startsWith("/shipment/shipments/facets")) {
+    const query = new URLSearchParams(path.split("?")[1] ?? "");
+    if (query.get("facet") === "plate") {
+      return [
+        {
+          field: "plate",
+          truncated: false,
+          values: [{ value: "v99", label: `${query.get("q")}ZZ99`, count: 3 }],
+        },
+      ];
+    }
+    return facets();
+  }
   if (path.startsWith("/shipment/shipments?")) {
-    return page(
-      path.includes("vehicleId=v2")
-        ? []
-        : [ROW, { ...ROW, id: "s2", vehiclePlates: [], trailerPlates: [], driverNames: [] }],
-    );
+    return page(path.includes("vehicleId=v99") ? [] : [ROW, QUOTED_ROW, LOADED_ROW]);
+  }
+  if (path === "/shipment/options") {
+    return {
+      customers: [{ id: "a1", label: "Müşteri AŞ" }],
+      carriers: [],
+      costAccounts: [],
+      tariffs: [],
+      taxRates: [],
+      acceptedQuoteLines: [],
+    };
+  }
+  if (path.startsWith("/organization/branches")) {
+    return { content: [{ id: "b1", name: "Merkez", companyId: "co1", active: true }] };
+  }
+  if (path === "/finance/currencies") {
+    return [{ code: "TRY", name: "Türk lirası" }];
   }
   if (path.startsWith("/fleet/vehicles?")) {
-    return page([
-      { id: "v1", plate: "34AB01" },
-      { id: "v2", plate: "06CD99" },
-    ]);
+    return { content: [] };
   }
-  if (path.startsWith("/fleet/drivers?")) {
-    return page([{ id: "d1", code: "S1", fullName: "Ali Veli" }]);
+  if (path === "/shipment/shipments/s1") {
+    return {
+      ...ROW,
+      legs: [
+        {
+          id: "l1",
+          sequenceNo: 1,
+          origin: "İstanbul",
+          destination: "Ankara",
+          vehiclePlate: "34AB01",
+          trailerPlate: "34DR02",
+          driverName: "Ali Veli",
+          carrierAccountId: null,
+          carrierName: null,
+          carrierPlate: null,
+          carrierTrailerPlate: null,
+          carrierDriverName: null,
+          actualKm: 452,
+        },
+      ],
+      cargo: [
+        {
+          id: "c1",
+          description: "Demir",
+          quantity: 10,
+          grossWeightKg: 20000,
+          tareWeightKg: 7500,
+          weightKg: 12500,
+          receiptNo: "F-1",
+        },
+      ],
+    };
   }
   throw new Error(`yanıt yok ${path}`);
 }
 
-function renderPage() {
+let location = "";
+function LocationProbe() {
+  location = useLocation().search;
+  return null;
+}
+
+function renderPage(entry = "/operations") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[entry]}>
         <ShipmentsPage />
+        <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -95,50 +245,159 @@ function login(permissions: string[]) {
 }
 
 const listCalls = () => calls.filter((c) => c.path.startsWith("/shipment/shipments?"));
+const lastList = () => new URLSearchParams(listCalls().at(-1)!.path.split("?")[1]);
 
 beforeEach(() => {
   calls.length = 0;
-  login(["SHIPMENT_VIEW", "FLEET_VIEW"]);
+  location = "";
+  login(["SHIPMENT_VIEW", "SHIPMENT_DISPATCH"]);
 });
 
 afterEach(cleanup);
 
-describe("Sefer listesi araç/sürücü (DA-2 2.7)", { timeout: 30_000 }, () => {
-  it("araç (çekici / dorse) ve sürücü kolonları kararlı kimlikle gösterilir", async () => {
+describe("Sefer listesi (DA-1 1.14)", { timeout: 30_000 }, () => {
+  it("araç/dorse, sürücü ve tonaj kolonları kararlı kimlikle; varsayılan sıralama", async () => {
     renderPage();
-    const table = await screen.findByRole("table");
+    const table = await screen.findByRole("table", { name: "Seferler" });
     expect(within(table).getByText("34AB01 / 34DR02")).toBeTruthy();
     expect(within(table).getByText("Ali Veli")).toBeTruthy();
-    expect(within(table).getAllByText("—").length).toBeGreaterThanOrEqual(2);
+    expect(within(table).getByText("12,5")).toBeTruthy();
     expect(table.querySelector("th[data-column-id='vehicle']")?.textContent).toBe("Araç");
     expect(table.querySelector("th[data-column-id='driver']")?.textContent).toBe("Sürücü");
+    expect(table.querySelector("th[data-column-id='tonnage']")?.textContent).toBe("Tonaj (t)");
+    expect(lastList().get("sort")).toBe("plannedPickup,desc");
+    // Eski filo listeleri artık istenmez; değerler facets ucundan gelir.
+    expect(calls.some((c) => c.path.startsWith("/fleet/"))).toBe(false);
   });
 
-  it("araç ve sürücü süzgeci sorguya vehicleId ve driverId ekler", async () => {
+  it("durum çipleri adedi gösterir ve tıklanınca süzer, adres güncellenir", async () => {
     renderPage();
-    await screen.findByRole("table");
-
-    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Araç" }));
-    fireEvent.click(await screen.findByRole("option", { name: "06CD99" }));
+    const chips = await screen.findByRole("group", { name: "Durum" });
+    const transit = await within(chips).findByRole("button", { name: "Yolda 2" });
+    expect(transit.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(transit);
+    await waitFor(() => expect(lastList().getAll("statusGroup")).toEqual(["IN_TRANSIT"]));
+    expect(location).toContain("durum=IN_TRANSIT");
+    fireEvent.click(within(chips).getByRole("button", { name: "Planlandı 4" }));
     await waitFor(() =>
-      expect(listCalls().some((c) => c.path.includes("vehicleId=v2"))).toBe(true),
+      expect(lastList().getAll("statusGroup")).toEqual(["IN_TRANSIT", "PLANNED"]),
     );
-    expect(await screen.findByText(/Kayıt yok/)).toBeTruthy();
+    expect(
+      within(chips).getByRole("button", { name: "Yolda 2" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
 
-    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Sürücü" }));
-    fireEvent.click(await screen.findByRole("option", { name: "Ali Veli (S1)" }));
+  it("plaka kartında 8'den çok değerde arama sunucuya q ile gider, seçim listeyi süzer", async () => {
+    renderPage();
+    const search = await screen.findByLabelText("Plaka içinde ara");
+    expect(screen.queryByLabelText("Müşteri içinde ara")).toBeNull();
+    fireEvent.change(search, { target: { value: "06" } });
     await waitFor(() =>
-      expect(
-        listCalls().some((c) => c.path.includes("vehicleId=v2") && c.path.includes("driverId=d1")),
-      ).toBe(true),
+      expect(calls.some((c) => c.path.includes("facet=plate") && c.path.includes("q=06"))).toBe(
+        true,
+      ),
+    );
+    fireEvent.click(await screen.findByRole("checkbox", { name: "06ZZ99 (3)" }));
+    await waitFor(() => expect(lastList().getAll("vehicleId")).toEqual(["v99"]));
+    expect(location).toContain("plaka=v99");
+  });
+
+  it("adresteki süzgeç sorguya geçer; özet gösterilir ve Temizle hepsini kaldırır", async () => {
+    renderPage(
+      "/operations?durum=IN_TRANSIT&plaka=v1&baslangic=2026-11-01&ara=SF&sayfa=2&sirala=number,asc",
+    );
+    await screen.findByRole("table", { name: "Seferler" });
+    const params = lastList();
+    expect(params.getAll("statusGroup")).toEqual(["IN_TRANSIT"]);
+    expect(params.getAll("vehicleId")).toEqual(["v1"]);
+    expect(params.get("from")).toBe("2026-11-01");
+    expect(params.get("search")).toBe("SF");
+    expect(params.get("page")).toBe("2");
+    expect(params.get("sort")).toBe("number,asc");
+    const summary = screen.getByRole("group", { name: "Etkin süzgeçler" });
+    expect(await within(summary).findByText("Plaka: 34AB01")).toBeTruthy();
+    fireEvent.click(within(summary).getByRole("button", { name: "Temizle" }));
+    await waitFor(() => {
+      const cleared = lastList();
+      expect(cleared.getAll("statusGroup")).toEqual([]);
+      expect(cleared.get("vehicleId")).toBeNull();
+      expect(cleared.get("from")).toBeNull();
+      expect(cleared.get("search")).toBeNull();
+      expect(cleared.get("page")).toBe("0");
+    });
+    expect(location).toBe("?sirala=number%2Casc");
+  });
+
+  it("satırda yalnız birincil adım; izin verilmeyen adım pasif ve nedeni erişilebilir", async () => {
+    renderPage();
+    await screen.findByRole("table", { name: "Seferler" });
+    const blocked = screen.getByRole("button", { name: "Planlandı yap" }) as HTMLButtonElement;
+    expect(blocked.disabled).toBe(true);
+    const description = document.getElementById(blocked.getAttribute("aria-describedby")!);
+    expect(description?.textContent).toContain("Tüm etaplar atanmadan sefer planlanamaz.");
+    // İptal birincil değil: satırda düğme yok, menüde.
+    expect(screen.queryByRole("button", { name: /Seferi iptal et/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "SF-1 · Yüklendi yap" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: "POST",
+        path: "/shipment/shipments/s1/status",
+        body: { status: "LOADED" },
+      }),
     );
   });
 
-  it("filo yetkisi olmayan kullanıcıda süzgeç yok, filo listesi istenmez", async () => {
+  it("müşteriye e-posta giden adım (yola çıkış) sefer numaralı onayla ilerler", async () => {
+    renderPage();
+    await screen.findByRole("table", { name: "Seferler" });
+    fireEvent.click(screen.getByRole("button", { name: "SF-3 · Yola çıkar" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/SF-3 seferi için/)).toBeTruthy();
+    expect(calls.some((c) => c.path === "/shipment/shipments/s3/status")).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Yola çıkar" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: "POST",
+        path: "/shipment/shipments/s3/status",
+        body: { status: "IN_TRANSIT" },
+      }),
+    );
+  });
+
+  it("yeni sefer düğmesi sade formu açar", async () => {
+    renderPage();
+    await screen.findByRole("table", { name: "Seferler" });
+    fireEvent.click(screen.getByRole("button", { name: "Yeni sefer" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByRole("button", { name: "Gelişmiş alanlar" })).toBeTruthy();
+  });
+
+  it("işlem menüsü çekmece parametresini yazar; satır açılınca etap ve yük kalemleri", async () => {
+    renderPage();
+    await screen.findByRole("table", { name: "Seferler" });
+    fireEvent.click(screen.getByRole("button", { name: "SF-1 işlemleri" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Değişiklik günlüğü" }));
+    await waitFor(() => expect(location).toContain("sefer=s1&sekme=gunluk"));
+
+    fireEvent.click(screen.getByRole("button", { name: "SF-1 etap ve yük kalemlerini göster" }));
+    const legs = await screen.findByRole("table", { name: "SF-1 Etaplar" });
+    expect(within(legs).getByText("452")).toBeTruthy();
+    const cargo = screen.getByRole("table", { name: "SF-1 Yük kalemleri" });
+    expect(within(cargo).getByText("Demir")).toBeTruthy();
+    expect(within(cargo).getByText("12500")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("button", { name: "SF-1 etap ve yük kalemlerini gizle" })
+        .getAttribute("aria-expanded"),
+    ).toBe("true");
+  });
+
+  it("sevk yetkisi olmayan kullanıcıda adım düğmesi ve yeni sefer yok", async () => {
     login(["SHIPMENT_VIEW"]);
     renderPage();
-    await screen.findByRole("table");
-    expect(screen.queryByRole("combobox", { name: "Araç" })).toBeNull();
-    expect(calls.some((c) => c.path.startsWith("/fleet/"))).toBe(false);
+    await screen.findByRole("table", { name: "Seferler" });
+    expect(screen.queryByRole("button", { name: /Yüklendi yap/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Yeni sefer" })).toBeNull();
   });
 });

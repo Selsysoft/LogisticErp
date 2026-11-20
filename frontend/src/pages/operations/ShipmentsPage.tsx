@@ -1,417 +1,767 @@
-import { Autocomplete, Button, Chip, Link, MenuItem, TextField } from "@mui/material";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import {
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  IconButton,
+  Link,
+  ListItemText,
+  Menu,
+  MenuItem,
+  Paper,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TablePagination,
+  TableRow,
+  TableSortLabel,
+  TextField,
+  Tooltip,
+  Typography,
+} from "@mui/material";
+import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
+import KeyboardArrowRightIcon from "@mui/icons-material/KeyboardArrowRight";
+import MoreVertIcon from "@mui/icons-material/MoreVert";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MouseEvent, ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, useNavigate } from "react-router-dom";
+import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
-import { orNull } from "../crm/common";
+import { ErrorState } from "../../components/ErrorState";
 import {
-  DataTable,
-  FieldDef,
-  FormDialog,
-  formatMoney,
-  QueryState,
-  SectionHeader,
-  useBranchOptions,
-  useCan,
-  useCurrencies,
-  usePaging,
-} from "../finance/common";
-import { companyOfBranch, fundsOfCompany } from "../finance/branchOptions";
+  FacetFilterBar,
+  FacetFilterConfig,
+  filterApiParams,
+} from "../../components/filters/FacetFilterBar";
+import { Facet } from "../../components/filters/FacetFilterCard";
+import { FormDialog, formatMoney, QueryState, SectionHeader, useCan } from "../finance/common";
 import { Page } from "../finance/types";
-import {
-  formatDateTime,
-  localDateTime,
-  STATUS_COLORS,
-  STATUSES,
-  toInstant,
-  useShipmentOptions,
-} from "./common";
-import { Driver, Vehicle } from "../fleet/types";
-import { Shipment, ShipmentListRow } from "./types";
+import { formatDateTime, STATUS_COLORS } from "./common";
+import { NewShipmentDialog } from "./NewShipmentDialog";
+import { ShipmentDrawer } from "./ShipmentDrawer";
+import { DrawerTab, useShipmentDrawer } from "./shipmentDrawerParams";
+import { NextStep, Shipment, ShipmentListRow } from "./types";
+/** Ekranda görünmeyen, ekran okuyucunun okuduğu metin. */
+const visuallyHidden = {
+  position: "absolute",
+  width: 1,
+  height: 1,
+  overflow: "hidden",
+  clip: "rect(0 0 0 0)",
+  whiteSpace: "nowrap",
+} as const;
 
-function NewShipmentDialog({ onClose }: { onClose: () => void }) {
+/** Adres anahtarları (paylaşılabilir bağlantı); süzgeç anahtarları `FacetFilterConfig`'te. */
+const PAGE_KEY = "sayfa";
+const SIZE_KEY = "boyut";
+const SORT_KEY = "sirala";
+const SEARCH_KEY = "ara";
+const DEFAULT_SORT = "plannedPickup,desc";
+const SIZES = [20, 50, 100, 200];
+/** Müşteriye e-posta gönderen durumlar (yola çıkış, teslim); listeden onayla ilerler. */
+const NOTIFYING_STEPS = new Set(["IN_TRANSIT", "DELIVERED"]);
+/** Sunucunun izin verdiği sıralama alanları (400 SORT_INVALID önlenir). */
+const SORTABLE = new Set(["number", "plannedPickup", "status", "origin", "total"]);
+
+function useShipmentFilterConfig(): FacetFilterConfig {
   const { t } = useTranslation();
-  const client = useQueryClient();
-  const navigate = useNavigate();
-  const createdId = useRef("");
-  const options = useShipmentOptions();
-  const { branches, optionsFor } = useBranchOptions();
-  const currencies = useCurrencies();
-  const field = (name: string) => t(`operations.field.${name}`);
+  const label = (name: string) => t(`operations.list.${name}`);
+  return {
+    chips: {
+      field: "statusGroup",
+      urlKey: "durum",
+      apiParam: "statusGroup",
+      label: label("statusGroup"),
+    },
+    cards: [
+      {
+        field: "account",
+        urlKey: "musteri",
+        apiParam: "accountId",
+        label: label("customer"),
+        searchable: true,
+      },
+      {
+        field: "plate",
+        urlKey: "plaka",
+        apiParam: "vehicleId",
+        label: label("plate"),
+        searchable: true,
+      },
+      {
+        field: "driver",
+        urlKey: "surucu",
+        apiParam: "driverId",
+        label: label("driver"),
+        searchable: true,
+      },
+      {
+        field: "branch",
+        urlKey: "isyeri",
+        apiParam: "branchId",
+        label: label("branch"),
+        searchable: true,
+      },
+      { field: "ownership", urlKey: "sahiplik", apiParam: "ownership", label: label("ownership") },
+      { field: "source", urlKey: "kaynak", apiParam: "source", label: label("source") },
+    ],
+    dateRange: {
+      label: label("dateRange"),
+      fromKey: "baslangic",
+      toKey: "bitis",
+      fromParam: "from",
+      toParam: "to",
+      fromLabel: label("from"),
+      toLabel: label("to"),
+    },
+    extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
+    resetKeys: [PAGE_KEY],
+  };
+}
 
-  if (!options.data || !branches.data || !currencies.data) {
+const fetchFacets = (params: URLSearchParams) =>
+  apiGet<Facet[]>(`/shipment/shipments/facets${params.size > 0 ? `?${params}` : ""}`);
+
+function parseSort(value: string | null): { field: string; direction: "asc" | "desc" } {
+  const [field, direction] = (value ?? DEFAULT_SORT).split(",");
+  if (!SORTABLE.has(field)) {
+    return { field: "plannedPickup", direction: "desc" };
+  }
+  return { field, direction: direction === "asc" ? "asc" : "desc" };
+}
+
+const formatTonnage = (value: number | null) =>
+  value === null || value === undefined
+    ? "—"
+    : new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 }).format(value);
+
+/**
+ * Satırdaki tek adım düğmesi: birincil sonraki adım. İzin verilmiyorsa pasif; neden araç ipucunda
+ * ve ekran okuyucu için düğmeye bağlı görünmez metinde.
+ */
+function StepButton({
+  row,
+  pending,
+  onStep,
+}: {
+  row: ShipmentListRow;
+  pending: boolean;
+  onStep: (step: NextStep) => void;
+}) {
+  const { t } = useTranslation();
+  const step = (row.nextSteps ?? []).find((candidate) => candidate.primary);
+  if (!step) {
     return null;
   }
-  const toOptions = (items: { id: string; label: string }[]) =>
-    items.map((item) => ({ value: item.id, label: item.label }));
-  const fields: FieldDef[] = [
-    {
-      name: "accountId",
-      label: field("customer"),
-      type: "select",
-      required: true,
-      options: toOptions(options.data.customers),
-    },
-    {
-      name: "branchId",
-      label: t("finance.field.branch"),
-      type: "select",
-      required: true,
-      options: optionsFor(),
-    },
-    { name: "shipperName", label: field("shipperName") },
-    { name: "shipperAddress", label: field("shipperAddress") },
-    { name: "consigneeName", label: field("consigneeName") },
-    { name: "consigneeAddress", label: field("consigneeAddress") },
-    { name: "origin", label: field("origin"), required: true },
-    { name: "destination", label: field("destination"), required: true },
-    {
-      name: "plannedPickup",
-      label: field("plannedPickup"),
-      type: "datetime",
-      required: true,
-      defaultValue: localDateTime(1),
-    },
-    {
-      name: "plannedDelivery",
-      label: field("plannedDelivery"),
-      type: "datetime",
-      required: true,
-      defaultValue: localDateTime(2),
-    },
-    { name: "cargoDescription", label: field("cargoDescription") },
-    { name: "weightKg", label: field("weightKg"), type: "amount" },
-    { name: "quantity", label: field("quantity"), type: "amount" },
-    { name: "packaging", label: field("packaging") },
-    { name: "adrClass", label: field("adrClass") },
-    { name: "unNumber", label: field("unNumber") },
-    { name: "vehicleType", label: field("vehicleType") },
-    { name: "distanceKm", label: field("distanceKm"), type: "amount", helperText: field("kmHelp") },
-    {
-      name: "quoteLineId",
-      label: field("quoteLine"),
-      type: "select",
-      // Teklif satırı seçili iş yerinin şirketinin olmalı (başka şirketin teklifi 422 COMPANY_MISMATCH).
-      optionsFrom: (values) =>
-        toOptions(
-          fundsOfCompany(
-            options.data.acceptedQuoteLines,
-            companyOfBranch(branches.data, String(values.branchId ?? "")),
-          ),
-        ),
-      helperText: field("priceHelp"),
-    },
-    { name: "manualNet", label: field("manualNet"), type: "amount" },
-    {
-      name: "currency",
-      label: t("finance.field.currency"),
-      type: "select",
-      required: true,
-      defaultValue: "TRY",
-      options: currencies.data.map((currency) => ({
-        value: currency.code,
-        label: currency.code,
-      })),
-    },
-    {
-      name: "tariffId",
-      label: field("tariff"),
-      type: "select",
-      options: toOptions(options.data.tariffs),
-    },
-    {
-      name: "taxRateId",
-      label: field("taxRate"),
-      type: "select",
-      options: toOptions(options.data.taxRates),
-    },
-    { name: "waitingHours", label: field("waitingHours"), type: "amount" },
-    { name: "extraStops", label: field("extraStops"), type: "integer" },
-    { name: "pallets", label: field("pallets"), type: "integer" },
-    { name: "tollAmount", label: field("tollAmount"), type: "amount" },
-    { name: "adr", label: field("adr"), type: "checkbox" },
-    { name: "notes", label: field("note") },
-  ];
-
+  const label = t(`operations.action.to.${step.target}`);
+  if (step.allowed) {
+    return (
+      <Button
+        size="small"
+        variant="outlined"
+        disabled={pending}
+        aria-label={`${row.number} · ${label}`}
+        onClick={() => onStep(step)}
+      >
+        {label}
+      </Button>
+    );
+  }
+  const reasonId = `adim-neden-${row.id}`;
+  const reason = step.reason ?? step.reasonCode ?? "";
   return (
-    <FormDialog
-      title={t("operations.action.newShipment")}
-      fields={fields}
-      onClose={onClose}
-      onSubmit={async (values, flags) => {
-        const created = await apiRequest<Shipment>("POST", "/shipment/shipments", {
-          accountId: values.accountId,
-          branchId: values.branchId,
-          shipperName: orNull(values.shipperName),
-          shipperAddress: orNull(values.shipperAddress),
-          consigneeName: orNull(values.consigneeName),
-          consigneeAddress: orNull(values.consigneeAddress),
-          origin: values.origin,
-          destination: values.destination,
-          plannedPickup: toInstant(values.plannedPickup),
-          plannedDelivery: toInstant(values.plannedDelivery),
-          vehicleType: orNull(values.vehicleType),
-          distanceKm: orNull(values.distanceKm),
-          waitingHours: orNull(values.waitingHours),
-          extraStops: orNull(values.extraStops),
-          pallets: orNull(values.pallets),
-          tollAmount: orNull(values.tollAmount),
-          adr: flags.adr,
-          quoteLineId: orNull(values.quoteLineId),
-          tariffId: orNull(values.tariffId),
-          taxRateId: orNull(values.taxRateId),
-          manualNet: orNull(values.manualNet),
-          currency: values.currency,
-          notes: orNull(values.notes),
-          cargo: values.cargoDescription
-            ? [
-                {
-                  description: values.cargoDescription,
-                  weightKg: orNull(values.weightKg),
-                  quantity: orNull(values.quantity),
-                  packaging: orNull(values.packaging),
-                  adrClass: orNull(values.adrClass),
-                  unNumber: orNull(values.unNumber),
-                },
-              ]
-            : [],
-        });
-        createdId.current = created.id;
-      }}
-      onSaved={() => {
-        void client.invalidateQueries({ queryKey: ["shipment"] });
-        navigate(`/operations/shipments/${createdId.current}`);
-      }}
-    />
+    <Tooltip title={reason}>
+      <span>
+        <Button size="small" variant="outlined" disabled aria-describedby={reasonId}>
+          {label}
+        </Button>
+        <Box component="span" id={reasonId} sx={visuallyHidden}>
+          {t("operations.list.notAllowed", { action: label, reason })}
+        </Box>
+      </span>
+    </Tooltip>
   );
 }
 
-interface FilterOption {
+function RowMenu({
+  row,
+  canDispatch,
+  onDrawer,
+  onCancel,
+}: {
+  row: ShipmentListRow;
+  canDispatch: boolean;
+  onDrawer: (tab: DrawerTab) => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const close = () => setAnchor(null);
+  const menuId = `islem-menu-${row.id}`;
+  const cancel = (row.nextSteps ?? []).find((step) => step.target === "CANCELLED");
+  const drawerItems: [DrawerTab, string][] = [
+    ["genel", "edit"],
+    ["etaplar", "legs"],
+    ["yuk", "cargo"],
+    ["belgeler", "documents"],
+    ["gunluk", "changeLog"],
+  ];
+  return (
+    <>
+      <IconButton
+        size="small"
+        aria-label={t("operations.list.rowActions", { number: row.number })}
+        aria-haspopup="menu"
+        aria-controls={anchor ? menuId : undefined}
+        aria-expanded={anchor ? "true" : undefined}
+        onClick={(event) => setAnchor(event.currentTarget)}
+      >
+        <MoreVertIcon fontSize="small" aria-hidden />
+      </IconButton>
+      <Menu id={menuId} anchorEl={anchor} open={anchor !== null} onClose={close}>
+        {drawerItems.map(([tab, key]) => (
+          <MenuItem
+            key={tab}
+            onClick={() => {
+              close();
+              onDrawer(tab);
+            }}
+          >
+            {t(`operations.list.${key}`)}
+          </MenuItem>
+        ))}
+        <MenuItem
+          onClick={() => {
+            close();
+            navigate(`/operations/shipments/${row.id}`);
+          }}
+        >
+          {t("operations.list.detailPage")}
+        </MenuItem>
+        {canDispatch && cancel && (
+          <MenuItem
+            disabled={!cancel.allowed}
+            onClick={() => {
+              close();
+              onCancel();
+            }}
+          >
+            <ListItemText
+              primary={t("operations.action.cancel")}
+              secondary={cancel.allowed ? undefined : (cancel.reason ?? cancel.reasonCode)}
+            />
+          </MenuItem>
+        )}
+      </Menu>
+    </>
+  );
+}
+
+/** Açılan satır: etaplar (araç/dorse/sürücü ya da taşeron plaka/şoför, km) ve yük kalemleri. */
+function ShipmentExpansion({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const detail = useQuery({
+    queryKey: ["shipment", "detail", id],
+    queryFn: () => apiGet<Shipment>(`/shipment/shipments/${id}`),
+  });
+  if (!detail.data) {
+    return <QueryState isPending={detail.isPending} error={detail.error} />;
+  }
+  const field = (name: string) => t(`operations.field.${name}`);
+  const { legs, cargo } = detail.data;
+  return (
+    <Box sx={{ display: "grid", gap: 2, py: 1 }}>
+      <Box>
+        <Typography component="h3" variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>
+          {t("operations.sections.legs")}
+        </Typography>
+        {legs.length === 0 ? (
+          <Typography variant="body2">{t("operations.list.legsEmpty")}</Typography>
+        ) : (
+          <Table size="small" aria-label={`${detail.data.number} ${t("operations.sections.legs")}`}>
+            <TableHead>
+              <TableRow>
+                <TableCell data-column-id="sequenceNo">#</TableCell>
+                <TableCell data-column-id="route">{field("origin")}</TableCell>
+                <TableCell data-column-id="vehicle">{t("operations.list.vehicle")}</TableCell>
+                <TableCell data-column-id="driver">{field("driver")}</TableCell>
+                <TableCell data-column-id="actualKm" align="right">
+                  {field("km")}
+                </TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {legs.map((leg) => {
+                const carrier = leg.carrierAccountId !== null;
+                const plates = carrier
+                  ? [leg.carrierPlate, leg.carrierTrailerPlate]
+                  : [leg.vehiclePlate, leg.trailerPlate];
+                return (
+                  <TableRow key={leg.id}>
+                    <TableCell>{leg.sequenceNo}</TableCell>
+                    <TableCell>{`${leg.origin} → ${leg.destination}`}</TableCell>
+                    <TableCell>
+                      {plates.filter(Boolean).join(" / ") || "—"}
+                      {carrier && leg.carrierName && (
+                        <Typography variant="caption" component="div" color="text.secondary">
+                          {t("operations.list.carrierLeg", { name: leg.carrierName })}
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {(carrier ? leg.carrierDriverName : leg.driverName) ?? "—"}
+                    </TableCell>
+                    <TableCell align="right">{leg.actualKm ?? "—"}</TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </Box>
+      <Box>
+        <Typography component="h3" variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>
+          {t("operations.list.cargo")}
+        </Typography>
+        {cargo.length === 0 ? (
+          <Typography variant="body2">{t("operations.list.cargoEmpty")}</Typography>
+        ) : (
+          <Table size="small" aria-label={`${detail.data.number} ${t("operations.list.cargo")}`}>
+            <TableHead>
+              <TableRow>
+                <TableCell data-column-id="description">{field("cargoDescription")}</TableCell>
+                <TableCell data-column-id="quantity" align="right">
+                  {field("quantity")}
+                </TableCell>
+                <TableCell data-column-id="grossWeightKg" align="right">
+                  {field("grossWeightKg")}
+                </TableCell>
+                <TableCell data-column-id="tareWeightKg" align="right">
+                  {field("tareWeightKg")}
+                </TableCell>
+                <TableCell data-column-id="weightKg" align="right">
+                  {field("netWeightKg")}
+                </TableCell>
+                <TableCell data-column-id="receiptNo">{field("receiptNo")}</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {cargo.map((item) => (
+                <TableRow key={item.id}>
+                  <TableCell>{item.description}</TableCell>
+                  <TableCell align="right">{item.quantity ?? "—"}</TableCell>
+                  <TableCell align="right">{item.grossWeightKg ?? "—"}</TableCell>
+                  <TableCell align="right">{item.tareWeightKg ?? "—"}</TableCell>
+                  <TableCell align="right">{item.weightKg ?? "—"}</TableCell>
+                  <TableCell>{item.receiptNo ?? "—"}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </Box>
+    </Box>
+  );
+}
+
+interface ColumnDef {
   id: string;
-  label: string;
+  header: string;
+  /** Sunucu sıralama alanı; yoksa sıralanmaz. */
+  sort?: string;
+  align?: "left" | "right";
+  render: (row: ShipmentListRow) => ReactNode;
 }
 
 /**
- * Sefer listesi araç ve sürücü süzgeci seçenekleri (DA-2 2.7). Filo listesi FLEET_VIEW ister; yetkisi
- * olmayan kullanıcıda süzgeç gösterilmez. Araç süzgeci çekici/kamyon ve dorseyi birlikte arar.
+ * Sefer listesi (DA-1 1.14): üstte durum grubu çipleri (sayaç + süzgeç), altında dinamik süzgeç
+ * kartları; sunucu sayfalı/sıralı tablo, açılan satırda etap ve yük kalemleri; satırda yalnız sıradaki
+ * adım + işlem menüsü. Tüm süzgeç, sayfa ve sıralama adreste; satır/menü "Düzenle" çekmece
+ * parametresini (`?sefer=&sekme=`) yazar.
  */
-function useResourceOptions(enabled: boolean) {
-  const vehicles = useQuery({
-    queryKey: ["fleet", "vehicles", "filter-options"],
-    queryFn: () => apiGet<Page<Vehicle>>("/fleet/vehicles?page=0&size=200&sort=plate"),
-    select: (page): FilterOption[] => page.content.map((v) => ({ id: v.id, label: v.plate })),
-    enabled,
-  });
-  const drivers = useQuery({
-    queryKey: ["fleet", "drivers", "filter-options"],
-    queryFn: () => apiGet<Page<Driver>>("/fleet/drivers?page=0&size=200&sort=fullName"),
-    select: (page): FilterOption[] =>
-      page.content.map((d) => ({ id: d.id, label: `${d.fullName} (${d.code})` })),
-    enabled,
-  });
-  return { vehicles: vehicles.data ?? [], drivers: drivers.data ?? [] };
-}
-
-function ResourceFilter({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: FilterOption[];
-  value: FilterOption | null;
-  onChange: (value: FilterOption | null) => void;
-}) {
-  return (
-    <Autocomplete
-      size="small"
-      options={options}
-      value={value}
-      onChange={(_, next) => onChange(next)}
-      isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      getOptionLabel={(option) => option.label}
-      renderInput={(params) => <TextField {...params} label={label} />}
-      sx={{ minWidth: 200 }}
-    />
-  );
-}
-
 export function ShipmentsPage() {
   const { t } = useTranslation();
+  const client = useQueryClient();
+  const navigate = useNavigate();
   const canDispatch = useCan("SHIPMENT_DISPATCH");
-  const paging = usePaging();
-  const [status, setStatus] = useState("");
-  const [search, setSearch] = useState("");
-  const [vehicle, setVehicle] = useState<FilterOption | null>(null);
-  const [driver, setDriver] = useState<FilterOption | null>(null);
+  const config = useShipmentFilterConfig();
+  const drawer = useShipmentDrawer();
+  const [search, setSearch] = useSearchParams();
   const [adding, setAdding] = useState(false);
-  const canSeeFleet = useCan("FLEET_VIEW");
-  const resources = useResourceOptions(canSeeFleet);
-  const field = (name: string) => t(`fleet.personnel.field.${name}`);
+  const [confirming, setConfirming] = useState<{ row: ShipmentListRow; step: NextStep } | null>(
+    null,
+  );
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [cancelling, setCancelling] = useState<ShipmentListRow | null>(null);
+
+  const page = Math.max(0, Number(search.get(PAGE_KEY) ?? 0) || 0);
+  const sizeParam = Number(search.get(SIZE_KEY) ?? 20);
+  const size = SIZES.includes(sizeParam) ? sizeParam : 20;
+  const sort = parseSort(search.get(SORT_KEY));
+  const filters = filterApiParams(search, config);
+
+  const setParams = (values: Record<string, string | null>, replace = false) =>
+    setSearch(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        for (const [key, value] of Object.entries(values)) {
+          if (value === null || value === "") {
+            next.delete(key);
+          } else {
+            next.set(key, value);
+          }
+        }
+        return next;
+      },
+      { replace },
+    );
 
   const shipments = useQuery({
     queryKey: [
       "shipment",
       "list",
-      status,
-      search,
-      vehicle?.id ?? "",
-      driver?.id ?? "",
-      paging.page,
-      paging.size,
+      filters.toString(),
+      page,
+      size,
+      `${sort.field},${sort.direction}`,
     ],
     queryFn: () => {
-      const params = new URLSearchParams({
-        page: String(paging.page),
-        size: String(paging.size),
-        sort: "plannedPickup,desc",
-      });
-      if (status) {
-        params.set("status", status);
-      }
-      if (search) {
-        params.set("search", search);
-      }
-      if (vehicle) {
-        params.set("vehicleId", vehicle.id);
-      }
-      if (driver) {
-        params.set("driverId", driver.id);
-      }
+      const params = new URLSearchParams(filters);
+      params.set("page", String(page));
+      params.set("size", String(size));
+      params.set("sort", `${sort.field},${sort.direction}`);
       return apiGet<Page<ShipmentListRow>>(`/shipment/shipments?${params}`);
     },
     placeholderData: keepPreviousData,
   });
 
+  const refresh = () => client.invalidateQueries({ queryKey: ["shipment"] });
+  const move = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: string }) =>
+      apiRequest("POST", `/shipment/shipments/${id}/status`, { status }),
+    onSuccess: refresh,
+  });
+  const onStep = (row: ShipmentListRow, step: NextStep) => {
+    if (step.action === "STATUS" && NOTIFYING_STEPS.has(step.target)) {
+      // Müşteriye e-posta giden adım listeden onaysız ilerlemez (yanlış satır geri alınamaz).
+      setConfirming({ row, step });
+    } else if (step.action === "STATUS") {
+      move.mutate({ id: row.id, status: step.target });
+    } else {
+      // Fatura ve kapanış kendi diyaloğuyla sefer ayrıntı sayfasında yapılır.
+      navigate(`/operations/shipments/${row.id}`);
+    }
+  };
+  const toggleExpanded = (id: string) =>
+    setExpanded((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  const stop = (event: MouseEvent) => event.stopPropagation();
+
+  const field = (name: string) => t(`operations.field.${name}`);
+  const columns: ColumnDef[] = [
+    {
+      id: "number",
+      header: field("number"),
+      sort: "number",
+      render: (r) => (
+        <Link component={RouterLink} to={`/operations/shipments/${r.id}`} onClick={stop}>
+          {r.number}
+        </Link>
+      ),
+    },
+    { id: "customer", header: field("customer"), render: (r) => r.accountName },
+    {
+      id: "route",
+      header: field("origin"),
+      sort: "origin",
+      render: (r) => `${r.origin} → ${r.destination}`,
+    },
+    {
+      id: "plannedPickup",
+      header: field("plannedPickup"),
+      sort: "plannedPickup",
+      render: (r) => formatDateTime(r.plannedPickup),
+    },
+    {
+      id: "vehicle",
+      header: field("vehicle"),
+      render: (r) => [...(r.vehiclePlates ?? []), ...(r.trailerPlates ?? [])].join(" / ") || "—",
+    },
+    {
+      id: "driver",
+      header: field("driver"),
+      render: (r) => (r.driverNames ?? []).join(", ") || "—",
+    },
+    {
+      id: "tonnage",
+      header: t("operations.list.tonnage"),
+      align: "right",
+      render: (r) => formatTonnage(r.tonnage),
+    },
+    {
+      id: "status",
+      header: t("finance.field.status"),
+      sort: "status",
+      render: (r) => (
+        <Chip
+          size="small"
+          color={STATUS_COLORS[r.status]}
+          label={t(`operations.status.${r.status}`)}
+        />
+      ),
+    },
+    {
+      id: "total",
+      header: t("crm.field.total"),
+      sort: "total",
+      align: "right",
+      render: (r) => formatMoney(r.total),
+    },
+  ];
+  const sortedColumn = columns.find((column) => column.sort === sort.field);
+  const sortText = t(
+    sort.direction === "asc" ? "operations.list.sortAsc" : "operations.list.sortDesc",
+    {
+      column: sortedColumn?.header ?? field("plannedPickup"),
+    },
+  );
+  const onSort = (column: string) =>
+    setParams({
+      [SORT_KEY]: `${column},${sort.field === column && sort.direction === "asc" ? "desc" : "asc"}`,
+      [PAGE_KEY]: null,
+    });
+  const titleId = "sefer-listesi-baslik";
+  const rows = shipments.data?.content ?? [];
+  const colSpan = columns.length + 3;
+
   return (
     <>
       <SectionHeader title={t("operations.tabs.shipments")}>
         <TextField
-          size="small"
-          label={t("finance.field.search")}
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            paging.setPage(0);
-          }}
+          id="sefer-ara"
+          label={t("operations.list.search")}
+          value={search.get(SEARCH_KEY) ?? ""}
+          onChange={(event) =>
+            setParams({ [SEARCH_KEY]: event.target.value, [PAGE_KEY]: null }, true)
+          }
+          inputProps={{ spellCheck: false }}
         />
-        <TextField
-          select
-          size="small"
-          label={t("finance.field.status")}
-          value={status}
-          onChange={(event) => {
-            setStatus(event.target.value);
-            paging.setPage(0);
-          }}
-          sx={{ minWidth: 150 }}
-        >
-          <MenuItem value="">—</MenuItem>
-          {STATUSES.map((value) => (
-            <MenuItem key={value} value={value}>
-              {t(`operations.status.${value}`)}
-            </MenuItem>
-          ))}
-        </TextField>
-        {canSeeFleet && (
-          <ResourceFilter
-            label={field("vehicle")}
-            options={resources.vehicles}
-            value={vehicle}
-            onChange={(next) => {
-              setVehicle(next);
-              paging.setPage(0);
-            }}
-          />
-        )}
-        {canSeeFleet && (
-          <ResourceFilter
-            label={field("driver")}
-            options={resources.drivers}
-            value={driver}
-            onChange={(next) => {
-              setDriver(next);
-              paging.setPage(0);
-            }}
-          />
-        )}
         {canDispatch && (
           <Button variant="contained" onClick={() => setAdding(true)}>
             {t("operations.action.newShipment")}
           </Button>
         )}
       </SectionHeader>
+      <FacetFilterBar
+        id="sefer-suzgec"
+        config={config}
+        queryKey={["shipment", "list"]}
+        fetchFacets={fetchFacets}
+      />
+      {move.isError && <ErrorState error={move.error} />}
       <QueryState isPending={shipments.isPending} error={shipments.error} />
       {shipments.data && (
-        <DataTable
-          rows={shipments.data.content}
-          rowKey={(row) => row.id}
-          columns={[
-            {
-              id: "number",
-              header: t("operations.field.number"),
-              render: (r) => (
-                <Link component={RouterLink} to={`/operations/shipments/${r.id}`}>
-                  {r.number}
-                </Link>
-              ),
-            },
-            {
-              id: "customer",
-              header: t("operations.field.customer"),
-              render: (r) => r.accountName,
-            },
-            {
-              id: "route",
-              header: t("operations.field.origin"),
-              render: (r) => `${r.origin} → ${r.destination}`,
-            },
-            {
-              id: "plannedPickup",
-              header: t("operations.field.plannedPickup"),
-              render: (r) => formatDateTime(r.plannedPickup),
-            },
-            {
-              id: "vehicle",
-              header: field("vehicle"),
-              render: (r) =>
-                [...(r.vehiclePlates ?? []), ...(r.trailerPlates ?? [])].join(" / ") || "—",
-            },
-            {
-              id: "driver",
-              header: field("driver"),
-              render: (r) => (r.driverNames ?? []).join(", ") || "—",
-            },
-            {
-              id: "status",
-              header: t("finance.field.status"),
-              render: (r) => (
-                <Chip
-                  size="small"
-                  color={STATUS_COLORS[r.status]}
-                  label={t(`operations.status.${r.status}`)}
-                />
-              ),
-            },
-            {
-              id: "total",
-              header: t("crm.field.total"),
-              align: "right",
-              render: (r) => formatMoney(r.total),
-            },
-          ]}
-          pagination={{
-            count: shipments.data.totalElements,
-            page: paging.page,
-            size: paging.size,
-            onPage: paging.setPage,
-            onSize: paging.setSize,
+        <Paper>
+          <Typography id={titleId} component="h2" sx={visuallyHidden}>
+            {t("operations.tabs.shipments")}
+          </Typography>
+          <Box role="status" sx={visuallyHidden}>
+            {t("operations.list.summary", { count: shipments.data.totalElements, sort: sortText })}
+          </Box>
+          <TableContainer role="region" aria-labelledby={titleId} tabIndex={0}>
+            <Table size="small" aria-labelledby={titleId}>
+              <TableHead>
+                <TableRow>
+                  <TableCell data-column-id="expand" padding="checkbox">
+                    <Box component="span" sx={visuallyHidden}>
+                      {t("operations.list.details")}
+                    </Box>
+                  </TableCell>
+                  {columns.map((column) => (
+                    <TableCell
+                      key={column.id}
+                      align={column.align}
+                      data-column-id={column.id}
+                      sortDirection={column.sort === sort.field ? sort.direction : false}
+                    >
+                      {column.sort ? (
+                        <TableSortLabel
+                          active={column.sort === sort.field}
+                          direction={column.sort === sort.field ? sort.direction : "asc"}
+                          onClick={() => onSort(column.sort!)}
+                        >
+                          {column.header}
+                        </TableSortLabel>
+                      ) : (
+                        column.header
+                      )}
+                    </TableCell>
+                  ))}
+                  <TableCell data-column-id="nextStep">{t("operations.list.nextStep")}</TableCell>
+                  <TableCell data-column-id="actions">
+                    <Box component="span" sx={visuallyHidden}>
+                      {t("common.actions")}
+                    </Box>
+                  </TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {rows.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={colSpan}>{t("finance.empty")}</TableCell>
+                  </TableRow>
+                )}
+                {rows.flatMap((row) => {
+                  const open = expanded.has(row.id);
+                  const main = (
+                    <TableRow
+                      key={row.id}
+                      hover
+                      selected={drawer.shipmentId === row.id}
+                      onClick={() => drawer.open(row.id, "genel")}
+                      sx={{ cursor: "pointer" }}
+                    >
+                      <TableCell padding="checkbox" onClick={stop}>
+                        <IconButton
+                          size="small"
+                          aria-expanded={open}
+                          aria-controls={`sefer-ayrinti-${row.id}`}
+                          aria-label={t(
+                            open ? "operations.list.collapse" : "operations.list.expand",
+                            {
+                              number: row.number,
+                            },
+                          )}
+                          onClick={() => toggleExpanded(row.id)}
+                        >
+                          {open ? (
+                            <KeyboardArrowDownIcon fontSize="small" aria-hidden />
+                          ) : (
+                            <KeyboardArrowRightIcon fontSize="small" aria-hidden />
+                          )}
+                        </IconButton>
+                      </TableCell>
+                      {columns.map((column) => (
+                        <TableCell key={column.id} align={column.align}>
+                          {column.render(row)}
+                        </TableCell>
+                      ))}
+                      <TableCell onClick={stop}>
+                        {canDispatch && (
+                          <StepButton
+                            row={row}
+                            pending={move.isPending}
+                            onStep={(step) => onStep(row, step)}
+                          />
+                        )}
+                      </TableCell>
+                      <TableCell onClick={stop}>
+                        <RowMenu
+                          row={row}
+                          canDispatch={canDispatch}
+                          onDrawer={(tab) => drawer.open(row.id, tab)}
+                          onCancel={() => setCancelling(row)}
+                        />
+                      </TableCell>
+                    </TableRow>
+                  );
+                  if (!open) {
+                    return [main];
+                  }
+                  return [
+                    main,
+                    <TableRow key={`${row.id}-ayrinti`} id={`sefer-ayrinti-${row.id}`}>
+                      <TableCell colSpan={colSpan}>
+                        <ShipmentExpansion id={row.id} />
+                      </TableCell>
+                    </TableRow>,
+                  ];
+                })}
+              </TableBody>
+            </Table>
+          </TableContainer>
+          <TablePagination
+            component="div"
+            count={shipments.data.totalElements}
+            page={page}
+            rowsPerPage={size}
+            rowsPerPageOptions={SIZES}
+            onPageChange={(_, next) => setParams({ [PAGE_KEY]: next > 0 ? String(next) : null })}
+            onRowsPerPageChange={(event) =>
+              setParams({ [SIZE_KEY]: event.target.value, [PAGE_KEY]: null })
+            }
+          />
+        </Paper>
+      )}
+      {adding && (
+        <NewShipmentDialog
+          onClose={() => setAdding(false)}
+          onCreated={(id, tab) => {
+            setAdding(false);
+            drawer.open(id, tab);
           }}
         />
       )}
-      {adding && <NewShipmentDialog onClose={() => setAdding(false)} />}
+      {confirming && (
+        <Dialog open onClose={() => setConfirming(null)} aria-labelledby="step-confirm-title">
+          <DialogTitle id="step-confirm-title">
+            {confirming.row.number} · {t(`operations.action.to.${confirming.step.target}`)}
+          </DialogTitle>
+          <DialogContent>
+            <DialogContentText>
+              {t("operations.list.confirmStep", {
+                number: confirming.row.number,
+                step: t(`operations.action.to.${confirming.step.target}`),
+              })}
+            </DialogContentText>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setConfirming(null)}>{t("common.cancel")}</Button>
+            <Button
+              variant="contained"
+              disabled={move.isPending}
+              onClick={() => {
+                move.mutate({ id: confirming.row.id, status: confirming.step.target });
+                setConfirming(null);
+              }}
+            >
+              {t(`operations.action.to.${confirming.step.target}`)}
+            </Button>
+          </DialogActions>
+        </Dialog>
+      )}
+      <ShipmentDrawer />
+      {cancelling && (
+        <FormDialog
+          title={`${cancelling.number} · ${t("operations.action.cancel")}`}
+          fields={[{ name: "message", label: field("message"), required: true }]}
+          onClose={() => setCancelling(null)}
+          onSubmit={(values) =>
+            apiRequest("POST", `/shipment/shipments/${cancelling.id}/status`, {
+              status: "CANCELLED",
+              message: values.message,
+            })
+          }
+          onSaved={() => {
+            setCancelling(null);
+            void refresh();
+          }}
+        />
+      )}
     </>
   );
 }

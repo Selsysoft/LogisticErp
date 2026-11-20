@@ -20,12 +20,17 @@ import org.ece.blackrose.finance.repository.FinanceRepositories.AccountRepositor
 import org.ece.blackrose.organization.BranchScopeService;
 import org.ece.blackrose.shipment.domain.Shipment;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentType;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.Ownership;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentSource;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.StatusGroup;
 import org.ece.blackrose.shipment.domain.TripCost;
 import org.ece.blackrose.shipment.service.DispatchService;
 import org.ece.blackrose.shipment.service.LinkableExpenseService;
+import org.ece.blackrose.shipment.service.ShipmentChangeLogService;
 import org.ece.blackrose.shipment.service.ShipmentDocumentService;
 import org.ece.blackrose.shipment.service.ShipmentDocumentService.RenderedPdf;
+import org.ece.blackrose.shipment.service.ShipmentListService;
 import org.ece.blackrose.shipment.service.ShipmentService;
 import org.ece.blackrose.shipment.service.ShipmentViews;
 import org.ece.blackrose.shipment.service.SubcontractCostService;
@@ -37,16 +42,21 @@ import org.ece.blackrose.shipment.web.ShipmentDtos.AssignmentResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.BoardRow;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CancelInvoiceRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CandidatesResponse;
+import org.ece.blackrose.shipment.web.ShipmentDtos.CargoRequest;
+import org.ece.blackrose.shipment.web.ShipmentDtos.CargoResponse;
+import org.ece.blackrose.shipment.web.ShipmentDtos.ChangeLogResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ChangeStatusRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CloseShipmentRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CostResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CreateShipmentRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.DocumentResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.EventResponse;
+import org.ece.blackrose.shipment.web.ShipmentDtos.FacetValue;
 import org.ece.blackrose.shipment.web.ShipmentDtos.InvoiceResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.IssueInvoiceRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.LegResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.LinkableExpense;
+import org.ece.blackrose.shipment.web.ShipmentDtos.NextStep;
 import org.ece.blackrose.shipment.web.ShipmentDtos.Option;
 import org.ece.blackrose.shipment.web.ShipmentDtos.PodResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ProfitResponse;
@@ -57,12 +67,15 @@ import org.ece.blackrose.shipment.web.ShipmentDtos.SaveInternationalRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SaveLegRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SavePodRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SaveSubcontractCostRequest;
+import org.ece.blackrose.shipment.web.ShipmentDtos.ShipmentFacet;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ShipmentOptionsResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ShipmentResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ShipmentSummary;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SubcontractCarrierDetailResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SubcontractCostRowResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SubcontractSummaryResponse;
+import org.ece.blackrose.shipment.web.ShipmentDtos.SwapLegRequest;
+import org.ece.blackrose.shipment.web.ShipmentDtos.UpdateShipmentRequest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -75,6 +88,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -106,7 +120,10 @@ public class ShipmentController {
   private final LinkableExpenseService linkable;
   private final BranchScopeService scope;
   private final SubcontractCostService subcontracts;
+  private final ShipmentChangeLogService changeLog;
+  private final ShipmentListService shipmentList;
 
+  @SuppressWarnings("java:S107")
   public ShipmentController(
       ShipmentService shipments,
       DispatchService dispatch,
@@ -121,7 +138,11 @@ public class ShipmentController {
       QuoteLineRepository quoteLines,
       LinkableExpenseService linkable,
       BranchScopeService scope,
-      SubcontractCostService subcontracts) {
+      SubcontractCostService subcontracts,
+      ShipmentChangeLogService changeLog,
+      ShipmentListService shipmentList) {
+    this.shipmentList = shipmentList;
+    this.changeLog = changeLog;
     this.subcontracts = subcontracts;
     this.scope = scope;
     this.linkable = linkable;
@@ -140,18 +161,97 @@ public class ShipmentController {
 
   // Taşıma emri
 
+  /**
+   * DA-1 1.14: sunucu taraflı sayfalı liste. Çoklu değerli süzgeçler aynı adla tekrarlanır ({@code
+   * ?accountId=a&accountId=b}); alan içinde VEYA, alanlar arasında VE. Araç süzgeci dorseyi de
+   * kapsar; tarih aralığı yükleme tarihine (kiracı günü) göredir. Sıralama alanları beyaz listeden,
+   * aksi 400 {@code SORT_INVALID}.
+   */
   @GetMapping("/shipments")
   @PreAuthorize(VIEW)
+  @SuppressWarnings("java:S107")
   PageResponse<ShipmentSummary> list(
       @RequestParam(required = false) ShipmentStatus status,
+      @RequestParam(required = false) Set<StatusGroup> statusGroup,
       @RequestParam(required = false) String search,
-      @RequestParam(required = false) UUID vehicleId,
-      @RequestParam(required = false) UUID driverId,
+      @RequestParam(required = false) List<UUID> accountId,
+      @RequestParam(required = false) List<UUID> vehicleId,
+      @RequestParam(required = false) List<UUID> driverId,
+      @RequestParam(required = false) List<UUID> branchId,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      @RequestParam(required = false) Set<Ownership> ownership,
+      @RequestParam(required = false) Set<ShipmentSource> source,
       Pageable pageable) {
-    Page<Shipment> page = shipments.list(status, search, vehicleId, driverId, pageable);
+    Page<Shipment> page =
+        shipmentList.list(
+            new ShipmentListService.Filter(
+                status,
+                statusGroup,
+                search,
+                accountId,
+                vehicleId,
+                driverId,
+                branchId,
+                from,
+                to,
+                ownership,
+                source),
+            pageable);
     return PageResponse.from(
         new PageImpl<>(views.summaries(page.getContent()), pageable, page.getTotalElements()),
         summary -> summary);
+  }
+
+  /**
+   * DA-1 1.14: süzgeç alanlarının değer + adetleri (statusGroup, account, plate, driver, branch,
+   * ownership, source). Her alanın adedi o alan hariç diğer etkin süzgeçlerle sayılır (kaskad).
+   * {@code facet} verilirse yalnız o alan döner ve {@code q} değer etiketinde aranır (plaka
+   * boşluksuz); alan başına en çok 50 değer.
+   */
+  @GetMapping("/shipments/facets")
+  @PreAuthorize(VIEW)
+  @SuppressWarnings("java:S107")
+  List<ShipmentFacet> facets(
+      @RequestParam(required = false) ShipmentStatus status,
+      @RequestParam(required = false) Set<StatusGroup> statusGroup,
+      @RequestParam(required = false) String search,
+      @RequestParam(required = false) List<UUID> accountId,
+      @RequestParam(required = false) List<UUID> vehicleId,
+      @RequestParam(required = false) List<UUID> driverId,
+      @RequestParam(required = false) List<UUID> branchId,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      @RequestParam(required = false) Set<Ownership> ownership,
+      @RequestParam(required = false) Set<ShipmentSource> source,
+      @RequestParam(required = false) String facet,
+      @RequestParam(required = false) String q) {
+    return shipmentList
+        .facets(
+            new ShipmentListService.Filter(
+                status,
+                statusGroup,
+                search,
+                accountId,
+                vehicleId,
+                driverId,
+                branchId,
+                from,
+                to,
+                ownership,
+                source),
+            facet,
+            q)
+        .stream()
+        .map(
+            f ->
+                new ShipmentFacet(
+                    f.field(),
+                    f.values().stream()
+                        .map(v -> new FacetValue(v.value(), v.label(), v.count()))
+                        .toList(),
+                    f.truncated()))
+        .toList();
   }
 
   @GetMapping("/shipments/{id}")
@@ -173,6 +273,49 @@ public class ShipmentController {
   ShipmentResponse changeStatus(
       @PathVariable UUID id, @Valid @RequestBody ChangeStatusRequest request) {
     return views.detail(shipments.changeStatus(id, request.status(), request.message()));
+  }
+
+  /** Duruma göre sefer düzenleme (DA-1 1.1); null alan değişmez. */
+  @PatchMapping("/shipments/{id}")
+  @PreAuthorize(DISPATCH)
+  ShipmentResponse update(
+      @PathVariable UUID id, @Valid @RequestBody UpdateShipmentRequest request) {
+    return views.detail(shipments.update(id, request));
+  }
+
+  @GetMapping("/shipments/{id}/change-log")
+  @PreAuthorize(VIEW)
+  List<ChangeLogResponse> changeLog(@PathVariable UUID id) {
+    return changeLog.list(id).stream().map(mapper::toResponse).toList();
+  }
+
+  /** Durum tablosundan sonraki adımlar: izinli/pasif ve nedeni (DA-1 1.1). */
+  @GetMapping("/shipments/{id}/next-steps")
+  @PreAuthorize(VIEW)
+  List<NextStep> nextSteps(@PathVariable UUID id) {
+    return views.nextSteps(shipments.get(id));
+  }
+
+  // Yük kalemleri (DA-1 1.3, 1.16)
+
+  @PostMapping("/shipments/{id}/cargo")
+  @ResponseStatus(HttpStatus.CREATED)
+  @PreAuthorize(DISPATCH)
+  CargoResponse addCargo(@PathVariable UUID id, @Valid @RequestBody CargoRequest request) {
+    return ShipmentViews.cargoResponse(shipments.addCargo(id, request));
+  }
+
+  @PutMapping("/cargo/{id}")
+  @PreAuthorize(DISPATCH)
+  CargoResponse updateCargo(@PathVariable UUID id, @Valid @RequestBody CargoRequest request) {
+    return ShipmentViews.cargoResponse(shipments.updateCargo(id, request));
+  }
+
+  @DeleteMapping("/cargo/{id}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  @PreAuthorize(DISPATCH)
+  void removeCargo(@PathVariable UUID id) {
+    shipments.removeCargo(id);
   }
 
   @PutMapping("/shipments/{id}/international")
@@ -215,6 +358,13 @@ public class ShipmentController {
   @PreAuthorize(DISPATCH)
   AssignmentResponse assign(@PathVariable UUID id, @Valid @RequestBody AssignLegRequest request) {
     return dispatch.assign(id, request);
+  }
+
+  /** Yoldaki seferde araç/dorse/sürücü değişimi, etap geçmişiyle (DA-1 1.2). */
+  @PostMapping("/legs/{id}/swap")
+  @PreAuthorize(DISPATCH)
+  AssignmentResponse swap(@PathVariable UUID id, @Valid @RequestBody SwapLegRequest request) {
+    return dispatch.swap(id, request);
   }
 
   @GetMapping("/legs/{id}/candidates")

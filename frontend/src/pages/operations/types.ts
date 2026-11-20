@@ -21,6 +21,11 @@ export interface Cargo {
   volumeM3: number | null;
   adrClass: string | null;
   unNumber: string | null;
+  /** DA-1 1.3/1.16: kantar tartımı; `weightKg` nettir (brüt ve dara verilirse net = brüt − dara). */
+  grossWeightKg: number | null;
+  tareWeightKg: number | null;
+  receiptNo: string | null;
+  weighbridgeNo: string | null;
 }
 
 export interface Leg {
@@ -40,6 +45,38 @@ export interface Leg {
   carrierName: string | null;
   /** 12.7: nakliye türü (ZTO "Sevk Nakliye" / "Gemi Nakliye"); varsayılan ROAD. */
   transportMode: TransportMode;
+  /** DA-2 2.12: taşeron etabında plaka, dorse, şoför adı ve telefonu (serbest metin). */
+  carrierPlate: string | null;
+  carrierTrailerPlate: string | null;
+  carrierDriverName: string | null;
+  carrierDriverPhone: string | null;
+  /** D-10: etap başı/sonu araç sayacı ve fiili km. */
+  startOdometer: number | null;
+  endOdometer: number | null;
+  actualKm: number | null;
+}
+
+/** DA-1 1.2: sıradaki durum adımı (`ShipmentTransitions` kural tablosundan). */
+export interface NextStep {
+  target: ShipmentStatus;
+  action: "STATUS" | "INVOICE" | "CLOSE";
+  primary: boolean;
+  allowed: boolean;
+  reasonCode: string | null;
+  reason: string | null;
+}
+
+/** DA-1 1.1: sefer değişiklik günlüğü satırı (eski → yeni). */
+export interface ChangeLog {
+  id: string;
+  entity: "SHIPMENT" | "CARGO" | "LEG";
+  entityId: string;
+  field: string;
+  oldValue: string | null;
+  newValue: string | null;
+  reason: string | null;
+  createdBy: string;
+  createdAt: string;
 }
 
 /** 12.7 (§2.2): etap nakliye türü. */
@@ -67,6 +104,10 @@ export interface ShipmentListRow extends ShipmentSummary {
   vehiclePlates: string[];
   trailerPlates: string[];
   driverNames: string[];
+  /** DA-1 1.14: kalemlerin net ağırlığından tonaj; kalem ağırlığı yoksa null. */
+  tonnage: number | null;
+  /** DA-1 1.14: sıradaki adımlar (toplu hesaplanır); satırda yalnız birincil adım düğmesi. */
+  nextSteps: NextStep[];
 }
 
 export interface Shipment extends ShipmentSummary {
@@ -90,6 +131,11 @@ export interface Shipment extends ShipmentSummary {
   liabilityPolicy: string | null;
   senderInstructions: string | null;
   attachedDocuments: string | null;
+  /** DA-1 1.3: kalemlerin net ağırlık toplamı (kg) ve tonajı. */
+  totalWeightKg: number | null;
+  tonnage: number | null;
+  /** DA-1 1.2: sıradaki adımlar; izin verilmeyende neden dolu. */
+  nextSteps: NextStep[];
 }
 
 export interface ShipmentEvent {

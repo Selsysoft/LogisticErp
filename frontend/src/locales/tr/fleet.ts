@@ -66,15 +66,25 @@ export default {
     generalExpense: "Genel masraf",
   },
   settings: {
-    blockOn: "Süresi dolmuş veya eksik belgeli kaynak atanamaz.",
-    blockOff: "Süresi dolmuş veya eksik belgeli kaynak yalnız uyarı verir.",
-    blockLabel: "Süresi dolmuş veya eksik belgede atamayı engelle",
     reminderDays: "Hatırlatma süresi (gün)",
     reminderInfo: "Belgeler bitişinden {{days}} gün önce hatırlatılır.",
     emailLabel: "Hatırlatmaları her sabah e-postayla gönder",
     emailOn:
       "Hatırlatmalar her sabah 07:00'den sonra filo düzenleme yetkisi olan kullanıcılara günlük özet e-postasında gider; kullanıcı Hesabım ekranından kapatabilir.",
     emailOff: "Hatırlatma e-postası kapalı; liste yalnız uygulamada görünür.",
+  },
+  requiredDocs: {
+    title: "Zorunlu belgeler",
+    policy: "Eksik veya süresi dolmuş zorunlu belgede",
+    policyBLOCK: "Atamayı engelle",
+    policyWARN: "Uyararak ata",
+    vehicle: "Araç belgeleri",
+    driver: "Sürücü belgeleri",
+    personnel: "Zorunlu personel belge tiplerini de sürücü atamasında ara",
+    personnelOn: "Zorunlu personel belge tipleri de aranır.",
+    personnelOff: "Personel belge tipleri atamada aranmaz.",
+    none: "Yok",
+    saved: "Zorunlu belgeler kaydedildi.",
   },
   status: {
     overdue: "Süresi geçti",

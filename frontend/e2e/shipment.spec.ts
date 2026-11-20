@@ -39,9 +39,9 @@ test("sefer araç ve sürücüye atanır, yüklemeden faturaya kadar ekrandan y�
     await expect(page.getByText(status, { exact: true }).first()).toBeVisible();
   }
 
-  // Teslim kanıtı olmadan teslim edildi yapılamaz.
-  await page.getByRole("button", { name: "Teslim edildi yap" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: /teslim kanıtı/i })).toBeVisible();
+  // Teslim kanıtı olmadan teslim edildi yapılamaz: düğme pasif, nedeni yazılı (DA-1 sonraki adım kuralı).
+  await expect(page.getByRole("button", { name: "Teslim edildi yap" })).toBeDisabled();
+  await expect(page.getByText(/önce teslim kanıtı/i).first()).toBeVisible();
 
   await page.getByRole("button", { name: "Teslim kanıtı gir" }).click();
   const pod = page.getByRole("dialog");

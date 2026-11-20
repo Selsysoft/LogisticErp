@@ -1,5 +1,8 @@
 package org.ece.blackrose.shipment.domain;
 
+import java.util.EnumSet;
+import java.util.Set;
+
 public final class ShipmentTypes {
 
   private ShipmentTypes() {}
@@ -58,5 +61,65 @@ public final class ShipmentTypes {
     SEA,
     RAIL,
     AIR
+  }
+
+  /** Duruma göre sefer düzenleme düzeyi (DA-1 1.1); kural tablosu {@code ShipmentTransitions}. */
+  public enum EditLevel {
+    FULL,
+    RESTRICTED,
+    NOTES_ONLY
+  }
+
+  /** Sonraki adımın nasıl yapıldığı: durum ucu, fatura kesme ya da kapanış işlemi. */
+  public enum StepAction {
+    STATUS,
+    INVOICE,
+    CLOSE
+  }
+
+  /** Değişiklik günlüğü satırının ait olduğu kayıt. */
+  public enum ChangeEntity {
+    SHIPMENT,
+    CARGO,
+    LEG
+  }
+
+  /**
+   * Sefer listesinin durum grubu çipleri (DA-1 1.14). Gruplar örtüşebilir: "teslim edilmedi"
+   * planlanan ve yoldaki seferlerin birleşimidir (ZTO "Teslimat Bekliyor").
+   */
+  public enum StatusGroup {
+    PLANNED(EnumSet.of(ShipmentStatus.QUOTED, ShipmentStatus.PLANNED)),
+    IN_TRANSIT(EnumSet.of(ShipmentStatus.LOADED, ShipmentStatus.IN_TRANSIT)),
+    NOT_DELIVERED(
+        EnumSet.of(
+            ShipmentStatus.QUOTED,
+            ShipmentStatus.PLANNED,
+            ShipmentStatus.LOADED,
+            ShipmentStatus.IN_TRANSIT)),
+    DELIVERED(EnumSet.of(ShipmentStatus.DELIVERED, ShipmentStatus.INVOICED, ShipmentStatus.CLOSED)),
+    CANCELLED(EnumSet.of(ShipmentStatus.CANCELLED));
+
+    private final Set<ShipmentStatus> statuses;
+
+    StatusGroup(Set<ShipmentStatus> statuses) {
+      this.statuses = statuses;
+    }
+
+    public Set<ShipmentStatus> statuses() {
+      return EnumSet.copyOf(statuses);
+    }
+  }
+
+  /** Seferin taşıma biçimi: hiçbir etabı taşerona verilmemiş (özmal) ya da en az biri taşeronda. */
+  public enum Ownership {
+    OWN,
+    SUBCONTRACTED
+  }
+
+  /** Seferin kaynağı: tekliften dönüştürülmüş ya da elle açılmış. */
+  public enum ShipmentSource {
+    QUOTE,
+    MANUAL
   }
 }

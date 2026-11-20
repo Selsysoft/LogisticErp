@@ -17,6 +17,7 @@ import org.ece.blackrose.crm.service.OpportunityService;
 import org.ece.blackrose.crm.service.PricingService;
 import org.ece.blackrose.crm.service.QuoteService;
 import org.ece.blackrose.crm.service.QuoteService.RenderedPdf;
+import org.ece.blackrose.crm.service.QuoteToShipmentService;
 import org.ece.blackrose.crm.service.TariffService;
 import org.ece.blackrose.crm.web.CrmDtos.AcceptQuoteRequest;
 import org.ece.blackrose.crm.web.CrmDtos.ActivityResponse;
@@ -24,12 +25,16 @@ import org.ece.blackrose.crm.web.CrmDtos.AddQuoteLineRequest;
 import org.ece.blackrose.crm.web.CrmDtos.ContactResponse;
 import org.ece.blackrose.crm.web.CrmDtos.ContractResponse;
 import org.ece.blackrose.crm.web.CrmDtos.ContractStatusRequest;
+import org.ece.blackrose.crm.web.CrmDtos.ConvertQuoteRequest;
 import org.ece.blackrose.crm.web.CrmDtos.CrmDashboardResponse;
 import org.ece.blackrose.crm.web.CrmDtos.CustomerResponse;
+import org.ece.blackrose.crm.web.CrmDtos.EmailQuoteRequest;
 import org.ece.blackrose.crm.web.CrmDtos.MoveStageRequest;
 import org.ece.blackrose.crm.web.CrmDtos.OpportunityResponse;
 import org.ece.blackrose.crm.web.CrmDtos.PriceBreakdown;
 import org.ece.blackrose.crm.web.CrmDtos.PriceRequest;
+import org.ece.blackrose.crm.web.CrmDtos.QuoteConversionResponse;
+import org.ece.blackrose.crm.web.CrmDtos.QuoteDeliveryResponse;
 import org.ece.blackrose.crm.web.CrmDtos.QuoteResponse;
 import org.ece.blackrose.crm.web.CrmDtos.SaveActivityRequest;
 import org.ece.blackrose.crm.web.CrmDtos.SaveContactRequest;
@@ -79,6 +84,7 @@ public class CrmController {
   private final ContractService contracts;
   private final CrmMapper mapper;
   private final TenantClock clock;
+  private final QuoteToShipmentService conversions;
 
   public CrmController(
       CustomerService customers,
@@ -89,7 +95,9 @@ public class CrmController {
       QuoteService quotes,
       ContractService contracts,
       CrmMapper mapper,
-      TenantClock clock) {
+      TenantClock clock,
+      QuoteToShipmentService conversions) {
+    this.conversions = conversions;
     this.clock = clock;
     this.customers = customers;
     this.contacts = contacts;
@@ -371,6 +379,29 @@ public class CrmController {
   @PreAuthorize(EDIT)
   QuoteResponse sendQuote(@PathVariable UUID id) {
     return quotes.send(id);
+  }
+
+  /** Teklif PDF'ini alıcılara ek olarak gönderir; taslak teklif gönderilmiş sayılır. */
+  @PostMapping("/quotes/{id}/email")
+  @PreAuthorize(EDIT)
+  List<QuoteDeliveryResponse> emailQuote(
+      @PathVariable UUID id, @Valid @RequestBody EmailQuoteRequest request) {
+    return quotes.email(id, request);
+  }
+
+  @GetMapping("/quotes/{id}/deliveries")
+  @PreAuthorize(VIEW)
+  List<QuoteDeliveryResponse> quoteDeliveries(@PathVariable UUID id) {
+    return quotes.deliveries(id);
+  }
+
+  /** Kabul edilmiş tekliften sefer açar (sefer açma izni gerekir); bir satır bir kez dönüşür. */
+  @PostMapping("/quotes/{id}/shipments")
+  @ResponseStatus(HttpStatus.CREATED)
+  @PreAuthorize("hasAuthority('SHIPMENT_DISPATCH')")
+  QuoteConversionResponse convertQuote(
+      @PathVariable UUID id, @Valid @RequestBody ConvertQuoteRequest request) {
+    return conversions.convert(id, request);
   }
 
   @PostMapping("/quotes/{id}/new-version")

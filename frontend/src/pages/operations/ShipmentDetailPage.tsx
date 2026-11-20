@@ -9,16 +9,12 @@ import { orNull } from "../crm/common";
 import { FilesSection } from "../crm/FilesSection";
 import { PriceBreakdownTable } from "../crm/PriceBreakdownTable";
 import { DataTable, FormDialog, QueryState, SectionHeader, useCan } from "../finance/common";
-import {
-  canCancel,
-  formatDateTime,
-  localDateTime,
-  nextStatus,
-  STATUS_COLORS,
-  toInstant,
-} from "./common";
+import { CargoSection } from "./CargoSection";
+import { formatDateTime, localDateTime, STATUS_COLORS, toInstant } from "./common";
 import { CostsSection, InvoiceSection } from "./FinanceSections";
 import { LegsSection } from "./LegsSection";
+import { ShipmentDrawer } from "./ShipmentDrawer";
+import { useShipmentDrawer } from "./shipmentDrawerParams";
 import { Pod, Shipment, ShipmentDocument, ShipmentEvent } from "./types";
 import { TrackingLinkDialog } from "./TrackingLinkDialog";
 
@@ -196,7 +192,8 @@ function PodSection({ shipment }: { shipment: Shipment }) {
           }
           onSaved={() => {
             setEditing(false);
-            void client.invalidateQueries({ queryKey: ["shipment", "pod", shipment.id] });
+            // Teslim kanıtı sonraki adımı (Teslim edildi) açar; nextSteps sefer yanıtından gelir.
+            void client.invalidateQueries({ queryKey: ["shipment"] });
           }}
         />
       )}
@@ -369,6 +366,7 @@ export function ShipmentDetailPage() {
   const canDispatch = useCan("SHIPMENT_DISPATCH");
   const [cancelling, setCancelling] = useState(false);
   const [tracking, setTracking] = useState(false);
+  const drawer = useShipmentDrawer();
   const shipment = useQuery({
     queryKey: ["shipment", "detail", id],
     queryFn: () => apiGet<Shipment>(`/shipment/shipments/${id}`),
@@ -384,27 +382,42 @@ export function ShipmentDetailPage() {
     return <QueryState isPending={shipment.isPending} error={shipment.error} />;
   }
   const data = shipment.data;
-  const next = nextStatus(data.status);
+  // DA-1 1.2: sıradaki adım sunucunun kural tablosundan; izin yoksa düğme pasif ve neden yazılı.
+  const steps = data.nextSteps ?? [];
+  const primary = steps.find((step) => step.primary && step.action === "STATUS");
+  const cancellable = steps.some((step) => step.target === "CANCELLED" && step.allowed);
 
   return (
     <Stack spacing={4}>
       <Box>
         <SectionHeader title={`${data.number} · ${data.accountName}`}>
           <Chip color={STATUS_COLORS[data.status]} label={t(`operations.status.${data.status}`)} />
-          {canDispatch && next && (
-            <Button variant="contained" disabled={move.isPending} onClick={() => move.mutate(next)}>
-              {t(`operations.action.to.${next}`)}
+          {canDispatch && primary && (
+            <Button
+              variant="contained"
+              disabled={!primary.allowed || move.isPending}
+              onClick={() => move.mutate(primary.target)}
+            >
+              {t(`operations.action.to.${primary.target}`)}
             </Button>
           )}
+          <Button variant="outlined" onClick={() => drawer.open(id, "genel")}>
+            {t("operations.action.edit")}
+          </Button>
           <Button variant="outlined" onClick={() => setTracking(true)}>
             {t("tracking.link.open")}
           </Button>
-          {canDispatch && canCancel(data.status) && (
+          {canDispatch && cancellable && (
             <Button color="error" onClick={() => setCancelling(true)}>
               {t("operations.action.cancel")}
             </Button>
           )}
         </SectionHeader>
+        {canDispatch && primary && !primary.allowed && primary.reason && (
+          <Typography variant="body2" color="text.secondary">
+            {primary.reason}
+          </Typography>
+        )}
         {move.isError && <ErrorState error={move.error} />}
         <Typography variant="body2">
           {data.origin} → {data.destination} · {formatDateTime(data.plannedPickup)} –{" "}
@@ -415,21 +428,7 @@ export function ShipmentDetailPage() {
           {t("operations.field.consigneeName")}: {data.consigneeName ?? "—"}
         </Typography>
       </Box>
-      <Box>
-        <SectionHeader title={t("operations.sections.cargo")} />
-        <DataTable
-          rows={data.cargo}
-          rowKey={(row) => row.id}
-          columns={[
-            { header: t("operations.field.cargoDescription"), render: (r) => r.description },
-            { header: t("operations.field.quantity"), render: (r) => r.quantity },
-            { header: t("operations.field.packaging"), render: (r) => r.packaging },
-            { header: t("operations.field.weightKg"), render: (r) => r.weightKg },
-            { header: t("operations.field.adrClass"), render: (r) => r.adrClass },
-            { header: t("operations.field.unNumber"), render: (r) => r.unNumber },
-          ]}
-        />
-      </Box>
+      <CargoSection shipment={data} />
       <Box>
         <SectionHeader title={t("operations.sections.price")} />
         <PriceBreakdownTable price={data.breakdown} />
@@ -443,6 +442,7 @@ export function ShipmentDetailPage() {
       <InvoiceSection shipment={data} />
       <FilesSection ownerType="SHIPMENT" ownerId={id} editPermission="SHIPMENT_DISPATCH" />
       <TimelineSection shipmentId={id} />
+      <ShipmentDrawer />
       {tracking && (
         <TrackingLinkDialog
           shipmentId={id}

@@ -13,6 +13,15 @@ export default {
   consolidated: "Tüm şirketler (konsolide)",
   // ZTO cari aramalarının istek hatası (alltransactions.js "Hata oluştu").
   searchError: "Hata oluştu",
+  // DA-1 1.14: ortak dinamik süzgeç çubuğu (components/filters).
+  filters: {
+    active: "Etkin süzgeçler",
+    clear: "Temizle",
+    search: "Arama",
+    searchIn: "{{name}} içinde ara",
+    noValues: "Değer yok",
+    truncated: "İlk 50 değer gösteriliyor; aramayla daraltın.",
+  },
   // Görünmeyen erişilebilirlik metinleri (12.1 §5.14, MWG; ZTO'da karşılığı yok).
   a11y: {
     notifications: "Bildirimler",

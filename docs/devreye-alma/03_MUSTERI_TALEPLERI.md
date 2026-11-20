@@ -138,28 +138,30 @@ Bunlar sunumda geçti ve kodda karşılığı yok ya da eksik. Öncelik sırası
 Planın kapsamını ya da sırasını değiştirenler. Tam liste eklerin "Açık sorular" bölümlerinde.
 
 **Ücret ve sürücü finansı**
-1. Bordro bu sistemde mi hesaplanacak, yoksa dışarıda hesaplanıp buraya yalnız aylık sabit ücret ve ödenen tutar mı girilecek? İkincisi maaş performansını çok öne çeker.
-2. Sefer primi neye göre belirleniyor (sefer başı sabit, km bandı, güzergâh, yurt içi/dışı) ve hangi koşula bağlı (zamanında, hasarsız teslim)?
-3. Harcırah kuralı nedir (gün başı, sefer başı, yurt içi/dışı)?
-4. Avansı kim onaylar; sefer avansı ve maaş avansı ayrı mı; avans masraftan mı maaştan mı düşülür?
+1. Bordro bu sistemde mi hesaplanacak, yoksa dışarıda hesaplanıp buraya yalnız aylık sabit ücret ve ödenen tutar mı girilecek? İkincisi maaş performansını çok öne çeker. şimdilik dışarda hesaplansın ve ödenecek tutar olarak yazılsın . ek olarak para asgari resmi  ve elden özel ödeme olarak 2 parça ödenebilir.
+ bu yüzden maaş tanımında 2 giriş olmalı. ödeme sonrası ana ödeme tamam, ek ödeme kaldığı anlaşılsın. 
+2. Sefer primi neye göre belirleniyor (sefer başı sabit, km bandı, güzergâh, yurt içi/dışı) ve hangi koşula bağlı (zamanında, hasarsız teslim)? zorunlu sefer primi yok. sefer harcırahı olabilir. sefer primi seçeneği olsun ödeme sırasında yazılsın .
+ şöför cari kartı içinde seçili tarihler içinde ( sıtandart son 3 ay gelir) toplam maaş kartı - toplam alınan harcırah - toplam kazılan prim- kalan maaş ödemesi (resmi  ve elden alt alta) - toplam yapılan ödeme gibi kartlar olsun. 
+3. Harcırah kuralı nedir (gün başı, sefer başı, yurt içi/dışı)? evet.
+4. Avansı kim onaylar; sefer avansı ve maaş avansı ayrı mı; avans masraftan mı maaştan mı düşülür? avans ana maaştan düşmez ( resmi) elden alınan maaştan düşer. mobil uygulama üzeridnen avans harcırah ödeme talebi sebebi gibi admine döküman forograf yüklemeli talep oluşmalı. onaylanması durumunda onaylı rakam isterse değişterek , şirket hesabından mı şöföre borç -avans olarak mı seçeneği olmalı. iki seçenekte aynı anda yapılabilir. ( örnek: söför kendi hatası yüzünden lastik patlattı. uygulamadan görsel yükler lastikçi faturası yükler. masraf yarı yarıya şirket ve söför hesabından karşılanır. yapılan bu iki ödeme finans ödemeler sayfasında ayrıca beklemede olarak üstte belirir. finans rolüne sahip kişiler banka veya kasa aracılışı ile bu işlemi gerçekleştirince carilere işlenir. ) 
 
 **Km ve yakıt**
-5. Sefer km'sinin kaynağı ne olacak: sürücünün girdiği sayaç, araç takip km'si, güzergâh tablosu?
-6. Yakıt nasıl alınıyor (yakıt kartı, anlaşmalı istasyon, cepten ödeme) ve bir depo birden çok sefere yayıldığında nasıl paylaştırılacak?
+5. Sefer km'sinin kaynağı ne olacak: sürücünün girdiği sayaç, araç takip km'si, güzergâh tablosu? operasyon biriminin yazdığı km bilgisi olmalı. 
+6. Yakıt nasıl alınıyor (yakıt kartı, anlaşmalı istasyon, cepten ödeme) ve bir depo birden çok sefere yayıldığında nasıl paylaştırılacak? hepsi olmalı. yakıt seçilince söför ödedi nakit ödedi -Ulusal Taşıt Tanıma Sistemi (UTTS)- anlaşmalı istasyon ve hangi istasyon . (anlaşmalı istasyonlar carisi ve tanımlaması olmalı. )
 
 **Zimmet**
-7. Araçta tanımlı sürücü yokken araca zimmet verilebilir mi; dönüşümlü iki sürücüde kimin adına yazılır?
-8. Tutanak ıslak imzalı PDF mi, sürücünün uygulamadan onayı mı?
-9. Kayıp ya da hasar bedeli sürücüye rücu edilip maaştan kesilecek mi?
+7. Araçta tanımlı sürücü yokken araca zimmet verilebilir mi; dönüşümlü iki sürücüde kimin adına yazılır? araç zimmeti araç içinde zimmet eklerken eğer dropdown menüden sürücü seçerse sürücüye yazılır ve düzenlenebilir olmalı. açıklama kısmına 2. sürücü varsa elle manuel yazılır. 
+8. Tutanak ıslak imzalı PDF mi, sürücünün uygulamadan onayı mı? zimmet dökümanı indirilebilir olur. pdf indirme +  pwa içinden sürücüde de görünür. 
+9. Kayıp ya da hasar bedeli sürücüye rücu edilip maaştan kesilecek mi? evet . kaza- kayıp - trafik cezası -araç masrafları - ekleme menülerinden sürücüye yaz seçeneği varsa ve sürücü seçilirse masraf turarı belirterek sürücüye yazılır. 1 milyon masraftan 200 bin yazılabilir. sürücünün elden aldığı maaştan düşer her ay ödellikle elden maaş tanımlanırken sürücünün şirkete borçlu olduğu altta bilgi yazar. ancak elden maaşı tam alabilir. sürücü borcu kapanana kadar bir sonraki ay aynı uyarı belirir.
 
 **Sürücü uygulaması**
-10. Sürücülerin e-posta adresi var mı; yoksa giriş nasıl olacak (telefon numarası + şifre, SMS kodu)?
-11. Telefon dağılımı (iOS/Android, en eski sürüm) ve test için gerçek cihaz?
-12. Sürücü hesapları plan kullanıcı sınırına ve fiyatına dahil mi?
+10. Sürücülerin e-posta adresi var mı; yoksa giriş nasıl olacak (telefon numarası + şifre, SMS kodu)? evet vardır. ancak admin sayfasından şifre tanımlaması olmalı . kullanıcılarının tümünün bu seçeneği olmalı şifre değiştirilmeli , kullanıcı devre dışı bırakılmalı vs. işlemleri yapılmalı. 
+11. Telefon dağılımı (iOS/Android, en eski sürüm) ve test için gerçek cihaz? şimdilik pwa sonra yapılacak. pwa adımı yapılacağı zaman temel kurulum sonrası test yapılır. 
+12. Sürücü hesapları plan kullanıcı sınırına ve fiyatına dahil mi? tüm opsiyonlar bizim şirket tanımı alanımızdan düzenlebilir olmalı. kullanıcı sayısı şöför sayısı . şuanki müşterimiz sistemde demo görünüyor ancak gerçek müşteri .daha sonra demo ifadeleri düzenlenecek. 
 
 **Atama ve puan**
-13. Sıralamada aracın sabit sürücüsü mü, puanı en yüksek uygun sürücü mü öncelikli?
-14. Puan sürücüye de gösterilecek mi; hangi dönem üzerinden hesaplanacak?
+13. Sıralamada aracın sabit sürücüsü mü, puanı en yüksek uygun sürücü mü öncelikli? sabt sürücü. ancak her sürücünün herzaman yanında puanı parantez içinde görünmeli. aynı şekilde araç puanı varsa yenilik fiziki yapısı yakıt tasarrufu gibi verilere göre puanı yazmalı. 
+14. Puan sürücüye de gösterilecek mi; hangi dönem üzerinden hesaplanacak? sürücüye puan gösterilemesin. ileride belki . 
 
 **Araç takip**
-15. Arvento dışında hangi sağlayıcılar kullanılıyor; API erişim bilgileri alınabilir mi?
+15. Arvento dışında hangi sağlayıcılar kullanılıyor; API erişim bilgileri alınabilir mi? api dökümantasyonu var. docs\devreye-alma\ARVENTO Vehicle Tracking Reports Web Services_v1_5 (2).pdf

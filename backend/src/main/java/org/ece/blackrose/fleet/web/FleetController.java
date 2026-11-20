@@ -537,9 +537,7 @@ public class FleetController {
   @PutMapping("/settings")
   @PreAuthorize(EDIT)
   FleetSettingsResponse saveSettings(@Valid @RequestBody SaveFleetSettingsRequest request) {
-    return toResponse(
-        registry.updateSettings(
-            request.blockOnExpired(), request.reminderDays(), request.reminderEmail()));
+    return toResponse(registry.updateSettings(request));
   }
 
   private DriverResponse toResponse(Driver driver) {
@@ -550,6 +548,12 @@ public class FleetController {
 
   private static FleetSettingsResponse toResponse(FleetSettings settings) {
     return new FleetSettingsResponse(
-        settings.isBlockOnExpired(), settings.getReminderDays(), settings.isReminderEmail());
+        settings.isBlockOnExpired(),
+        settings.getDocumentPolicy(),
+        List.copyOf(settings.getRequiredVehicleDocuments()),
+        List.copyOf(settings.getRequiredDriverDocuments()),
+        settings.isPersonnelDocumentsRequired(),
+        settings.getReminderDays(),
+        settings.isReminderEmail());
   }
 }

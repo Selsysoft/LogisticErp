@@ -1,0 +1,201 @@
+package org.ece.blackrose.shipment.service;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.ece.blackrose.common.error.BusinessException;
+import org.ece.blackrose.fleet.service.FleetRegistryService;
+import org.ece.blackrose.organization.BranchFilter;
+import org.ece.blackrose.organization.BranchScopeService;
+import org.ece.blackrose.shipment.domain.Shipment;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.Ownership;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentSource;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.StatusGroup;
+import org.ece.blackrose.shipment.repository.ShipmentListQuery;
+import org.ece.blackrose.shipment.repository.ShipmentListQuery.Criteria;
+import org.ece.blackrose.shipment.repository.ShipmentListQuery.FacetField;
+import org.ece.blackrose.shipment.repository.ShipmentListQuery.FacetRow;
+import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
+import org.ece.blackrose.tenant.TenantClock;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Sefer listesi (DA-1 1.14): çoklu değerli süzgeç, sunucu sıralaması ve kaskad süzgeç adetleri.
+ * Kullanıcının iş yeri kapsamı her sorguya uygulanır; kapsam dışı iş yeri istenirse 403.
+ */
+@Service
+public class ShipmentListService {
+
+  /** Değer listesinde en çok bu kadar değer döner; fazlası için değer araması kullanılır. */
+  public static final int MAX_FACET_VALUES = 50;
+
+  private static final int MAX_FACET_SEARCH = 50;
+
+  /** İstemci sıralama alanı → SQL sütunu (beyaz liste). */
+  private static final Map<String, String> SORT_COLUMNS =
+      Map.of(
+          "number", "s.number",
+          "plannedPickup", "s.planned_pickup",
+          "plannedDelivery", "s.planned_delivery",
+          "status", "s.status",
+          "origin", "s.origin",
+          "destination", "s.destination",
+          "createdAt", "s.created_at",
+          "total", "s.total_amount",
+          "net", "s.net_amount");
+
+  /** Uçtan gelen ham süzgeçler; boş liste/null = süzgeç yok. */
+  public record Filter(
+      ShipmentStatus status,
+      Set<StatusGroup> statusGroups,
+      String search,
+      Collection<UUID> accountIds,
+      Collection<UUID> vehicleIds,
+      Collection<UUID> driverIds,
+      Collection<UUID> branchIds,
+      LocalDate from,
+      LocalDate to,
+      Set<Ownership> ownership,
+      Set<ShipmentSource> sources) {}
+
+  /** Bir süzgeç alanının değerleri; {@code truncated} = sınırdan fazla değer var. */
+  public record Facet(String field, List<FacetRow> values, boolean truncated) {}
+
+  private final ShipmentListQuery query;
+  private final ShipmentRepository shipments;
+  private final BranchScopeService scope;
+  private final TenantClock clock;
+
+  public ShipmentListService(
+      ShipmentListQuery query,
+      ShipmentRepository shipments,
+      BranchScopeService scope,
+      TenantClock clock) {
+    this.query = query;
+    this.shipments = shipments;
+    this.scope = scope;
+    this.clock = clock;
+  }
+
+  @Transactional(readOnly = true)
+  public Page<Shipment> list(Filter filter, Pageable pageable) {
+    Criteria criteria = criteria(filter);
+    String orderBy = orderBy(pageable.getSort());
+    long total = query.count(criteria);
+    if (total == 0) {
+      return new PageImpl<>(List.of(), pageable, 0);
+    }
+    List<UUID> ids = query.ids(criteria, orderBy, pageable.getPageSize(), pageable.getOffset());
+    Map<UUID, Shipment> byId =
+        shipments.findAllById(ids).stream()
+            .collect(Collectors.toMap(Shipment::getId, Function.identity()));
+    List<Shipment> content = ids.stream().map(byId::get).filter(s -> s != null).toList();
+    return new PageImpl<>(content, pageable, total);
+  }
+
+  /**
+   * Süzgeç alanlarının değer ve adetleri. {@code field} verilirse yalnız o alan döner ve {@code
+   * search} değerin etiketine uygulanır (plaka boşluksuz); verilmezse tüm alanlar.
+   */
+  @Transactional(readOnly = true)
+  public List<Facet> facets(Filter filter, String field, String search) {
+    Criteria criteria = criteria(filter);
+    List<FacetField> fields;
+    if (field == null || field.isBlank()) {
+      fields = List.of(FacetField.values());
+    } else {
+      FacetField one = FacetField.ofKey(field.trim());
+      if (one == null) {
+        throw new BusinessException(
+            HttpStatus.BAD_REQUEST, "FACET_INVALID", "Bilinmeyen süzgeç alanı: " + field);
+      }
+      fields = List.of(one);
+    }
+    List<Facet> result = new ArrayList<>();
+    for (FacetField f : fields) {
+      String term = fields.size() == 1 ? searchTerm(f, search) : null;
+      List<FacetRow> rows = query.facet(f, criteria, term, MAX_FACET_VALUES + 1);
+      boolean truncated = rows.size() > MAX_FACET_VALUES;
+      result.add(
+          new Facet(f.key(), truncated ? rows.subList(0, MAX_FACET_VALUES) : rows, truncated));
+    }
+    return result;
+  }
+
+  private Criteria criteria(Filter f) {
+    BranchFilter visible = scope.filter(null, null);
+    if (f.branchIds() != null && !f.branchIds().isEmpty()) {
+      // Kapsam dışı iş yeri 403 (BranchScopeService kuralı).
+      scope.filter(null, f.branchIds());
+    }
+    if (f.from() != null && f.to() != null && f.to().isBefore(f.from())) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST, "DATE_RANGE_INVALID", "Bitiş tarihi başlangıçtan önce olamaz.");
+    }
+    Instant from = f.from() == null ? null : clock.startOf(f.from());
+    Instant to = f.to() == null ? null : clock.startOf(f.to().plusDays(1));
+    String search = f.search() == null ? "" : f.search().trim().toLowerCase(Locale.ROOT);
+    return new Criteria(
+        visible,
+        f.status(),
+        f.statusGroups(),
+        search,
+        f.accountIds(),
+        f.vehicleIds(),
+        f.driverIds(),
+        f.branchIds(),
+        from,
+        to,
+        f.ownership(),
+        f.sources());
+  }
+
+  private static String searchTerm(FacetField field, String search) {
+    if (search == null || search.isBlank()) {
+      return null;
+    }
+    String trimmed = search.trim();
+    if (trimmed.length() > MAX_FACET_SEARCH) {
+      trimmed = trimmed.substring(0, MAX_FACET_SEARCH);
+    }
+    return switch (field) {
+      case PLATE -> FleetRegistryService.normalizePlate(trimmed);
+      case ACCOUNT, BRANCH, DRIVER -> trimmed;
+      default -> null;
+    };
+  }
+
+  /** Beyaz listedeki alanlardan ORDER BY; boşsa yükleme tarihine göre yeniden eskiye. */
+  static String orderBy(Sort sort) {
+    if (sort == null || sort.isUnsorted()) {
+      return "s.planned_pickup desc";
+    }
+    List<String> parts = new ArrayList<>();
+    for (Sort.Order order : sort) {
+      String column = SORT_COLUMNS.get(order.getProperty());
+      if (column == null) {
+        throw new BusinessException(
+            HttpStatus.BAD_REQUEST,
+            "SORT_INVALID",
+            "Bu alana göre sıralanamaz: " + order.getProperty());
+      }
+      parts.add(column + (order.isAscending() ? " asc" : " desc"));
+    }
+    return String.join(", ", parts);
+  }
+}

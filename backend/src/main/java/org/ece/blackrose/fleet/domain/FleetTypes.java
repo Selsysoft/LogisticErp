@@ -74,11 +74,29 @@ public final class FleetTypes {
     HEALTH
   }
 
-  /** Atama için geçerli olması gereken belgeler. Diğerleri yalnız hatırlatılır. */
-  public static Set<DocumentType> requiredFor(SubjectType subject) {
-    return subject == SubjectType.VEHICLE
-        ? Set.of(DocumentType.INSPECTION, DocumentType.TRAFFIC_INSURANCE)
-        : Set.of(DocumentType.LICENSE, DocumentType.SRC, DocumentType.PSYCHOTECHNIC);
+  /** Araca ait belge tipleri; diğerleri sürücüye aittir. */
+  public static final Set<DocumentType> VEHICLE_DOCUMENTS =
+      Set.of(
+          DocumentType.INSPECTION,
+          DocumentType.TRAFFIC_INSURANCE,
+          DocumentType.KASKO,
+          DocumentType.K_CERTIFICATE,
+          DocumentType.U_ETT,
+          DocumentType.EXHAUST,
+          DocumentType.VEHICLE_ADR);
+
+  /** Belge tipinin konusu (araç ya da sürücü). */
+  public static SubjectType subjectOf(DocumentType type) {
+    return VEHICLE_DOCUMENTS.contains(type) ? SubjectType.VEHICLE : SubjectType.DRIVER;
+  }
+
+  /**
+   * Zorunlu belge eksik ya da süresi dolmuşsa atama politikası (DA-1 1.7): {@code BLOCK} atanmaz
+   * (422), {@code WARN} uyarıyla atanır. Durum, takvim ve meşguliyet her zaman engeller.
+   */
+  public enum DocumentPolicy {
+    BLOCK,
+    WARN
   }
 
   public enum ExpenseKind {

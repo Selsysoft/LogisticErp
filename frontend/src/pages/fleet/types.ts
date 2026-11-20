@@ -181,8 +181,17 @@ export interface FleetOptions {
   funds: { id: string; label: string; kind: string; currency: string; companyId: string | null }[];
 }
 
+export type DocumentPolicy = "BLOCK" | "WARN";
+
 export interface FleetSettings {
+  /** Eski alan: documentPolicy === "BLOCK". */
   blockOnExpired: boolean;
+  /** DA-1 1.7: zorunlu belge eksik/süresi dolmuşsa atama engellenir ya da uyarı verilir. */
+  documentPolicy: DocumentPolicy;
+  requiredVehicleDocuments: string[];
+  requiredDriverDocuments: string[];
+  /** Açıksa etkin ve zorunlu personel belge tipleri de sürücü atamasında aranır. */
+  personnelDocumentsRequired: boolean;
   reminderDays: number;
   reminderEmail: boolean;
 }

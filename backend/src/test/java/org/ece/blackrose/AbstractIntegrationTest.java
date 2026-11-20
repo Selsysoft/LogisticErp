@@ -52,7 +52,12 @@ public abstract class AbstractIntegrationTest {
   /** E-posta adresine giden son bağlantının token'ı. */
   protected static final Map<String, String> SENT_TOKENS = new ConcurrentHashMap<>();
 
-  protected record Notice(String email, String subject, String text, String html) {}
+  protected record Notice(
+      String email, String subject, String text, String html, AccountMailer.Attachment attachment) {
+    Notice(String email, String subject, String text, String html) {
+      this(email, subject, text, html, null);
+    }
+  }
 
   /** Gönderilen bildirim e-postaları. */
   protected static final List<Notice> SENT_NOTICES = new CopyOnWriteArrayList<>();
@@ -90,6 +95,13 @@ public abstract class AbstractIntegrationTest {
         @Override
         public void sendNotice(String email, String subject, String text, String html) {
           SENT_NOTICES.add(new Notice(email, subject, text, html));
+        }
+
+        @Override
+        public boolean sendNoticeWithAttachment(
+            String email, String subject, String text, AccountMailer.Attachment attachment) {
+          SENT_NOTICES.add(new Notice(email, subject, text, null, attachment));
+          return true;
         }
 
         private void record(String email, String link) {

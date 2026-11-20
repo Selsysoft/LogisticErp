@@ -255,8 +255,8 @@ class ShipmentIT extends AbstractIntegrationTest {
     JsonNode shipment = create(s.tenant(), shipmentBody(s, "100"));
 
     assign(s.tenant(), legOf(shipment), Map.of("vehicleId", expired, "driverId", driver))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("RESOURCE_BLOCKED"));
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("DOCUMENTS_INVALID"));
     assign(s.tenant(), legOf(shipment), Map.of("vehicleId", trailer, "driverId", driver))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("VEHICLE_IS_TRAILER"));
@@ -701,7 +701,7 @@ class ShipmentIT extends AbstractIntegrationTest {
                     s.tenant(),
                     legOf(create(s.tenant(), shipmentBody(s, "100"))),
                     Map.of("vehicleId", noDocs, "driverId", compliantDriver(s.tenant(), "S2")))
-                .andExpect(status().isConflict()))
+                .andExpect(status().isUnprocessableEntity()))
             .get("message")
             .asText();
     assertThat(message).contains("eksik belge muayene").doesNotContain("MISSING");

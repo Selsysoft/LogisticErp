@@ -36,6 +36,7 @@ public enum AuditEvent {
   OPENING_BALANCES_IMPORTED,
   OPENING_STOCK_IMPORTED,
   FLEET_IMPORTED,
+  FLEET_SETTINGS_UPDATED,
   OPENING_INVOICES_IMPORTED,
   COMPANY_CREATED,
   COMPANY_UPDATED,
@@ -117,5 +118,9 @@ public enum AuditEvent {
   /** Hatalı elle/içe aktarma km kaydı iptal edildi (DA-2 2.2). */
   ODOMETER_READING_CANCELLED,
   /** Güncel araç–sürücü / çekici–dorse eşlemesi iptal edildi (DA-2 2.1). */
-  FLEET_ASSIGNMENT_CANCELLED
+  FLEET_ASSIGNMENT_CANCELLED,
+  /** Seferin yük kalemi silindi (DA-1 1.3); ayrıntı sefer değişiklik günlüğünde. */
+  SHIPMENT_CARGO_DELETED,
+  /** Yoldaki seferde araç/dorse/sürücü değişti (DA-1 1.2). */
+  SHIPMENT_RESOURCE_SWAPPED
 }

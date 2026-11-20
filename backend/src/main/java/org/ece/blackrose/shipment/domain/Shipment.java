@@ -41,6 +41,7 @@ public class Shipment extends AuditableEntity {
   private String vehicleType;
   private BigDecimal distanceKm;
   private UUID quoteLineId;
+  private UUID quoteId;
   private String currency;
   private BigDecimal netAmount;
   private BigDecimal vatAmount;
@@ -122,6 +123,53 @@ public class Shipment extends AuditableEntity {
 
   public String getAttachedDocuments() {
     return attachedDocuments;
+  }
+
+  // DA-1 1.1 düzenleme: hangi alanın hangi durumda değişebileceği ShipmentService'te.
+
+  public void changeAccount(UUID accountId) {
+    this.accountId = accountId;
+  }
+
+  public void changeShipper(String name, String address) {
+    this.shipperName = name;
+    this.shipperAddress = address;
+  }
+
+  public void changeConsignee(String name, String address) {
+    this.consigneeName = name;
+    this.consigneeAddress = address;
+  }
+
+  public void changeRoute(String origin, String destination) {
+    this.origin = origin;
+    this.destination = destination;
+  }
+
+  public void reschedule(Instant pickup, Instant delivery) {
+    this.plannedPickup = pickup;
+    this.plannedDelivery = delivery;
+  }
+
+  public void changeVehicleType(String vehicleType) {
+    this.vehicleType = vehicleType;
+  }
+
+  public void changeNotes(String notes) {
+    this.notes = notes;
+  }
+
+  /** Fiyat düzeltmesi; para birimi değişmez. */
+  public void reprice(PriceBreakdown price, String breakdownJson) {
+    this.netAmount = price.net();
+    this.vatAmount = price.vat();
+    this.withholdingAmount = price.withholding();
+    this.totalAmount = price.total();
+    this.breakdown = breakdownJson;
+  }
+
+  public String getCurrency() {
+    return currency;
   }
 
   /** Mesafe girilmediyse güzergâh tablosundan gelen değer yazılır. */
@@ -211,6 +259,15 @@ public class Shipment extends AuditableEntity {
 
   public UUID getQuoteLineId() {
     return quoteLineId;
+  }
+
+  /** Teklif dönüştürmesiyle açıldı; satır bir daha dönüştürülemez (V50 tekil indeks). */
+  public void markConvertedFrom(UUID quoteId) {
+    this.quoteId = quoteId;
+  }
+
+  public UUID getQuoteId() {
+    return quoteId;
   }
 
   public String getBreakdown() {

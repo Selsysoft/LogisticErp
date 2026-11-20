@@ -2656,12 +2656,23 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "grossWeightKg" : {
+            "type" : "number"
+          },
           "packaging" : {
             "maxLength" : 50,
             "minLength" : 0,
             "type" : "string"
           },
           "quantity" : {
+            "type" : "number"
+          },
+          "receiptNo" : {
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "tareWeightKg" : {
             "type" : "number"
           },
           "unNumber" : {
@@ -2671,6 +2682,11 @@
           },
           "volumeM3" : {
             "type" : "number"
+          },
+          "weighbridgeNo" : {
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
           },
           "weightKg" : {
             "type" : "number"
@@ -2687,6 +2703,9 @@
           "description" : {
             "type" : "string"
           },
+          "grossWeightKg" : {
+            "type" : "number"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -2697,11 +2716,20 @@
           "quantity" : {
             "type" : "number"
           },
+          "receiptNo" : {
+            "type" : "string"
+          },
+          "tareWeightKg" : {
+            "type" : "number"
+          },
           "unNumber" : {
             "type" : "string"
           },
           "volumeM3" : {
             "type" : "number"
+          },
+          "weighbridgeNo" : {
+            "type" : "string"
           },
           "weightKg" : {
             "type" : "number"
@@ -2809,6 +2837,42 @@
           }
         },
         "required" : [ "status" ],
+        "type" : "object"
+      },
+      "ChangeLogResponse" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "type" : "string"
+          },
+          "entity" : {
+            "enum" : [ "SHIPMENT", "CARGO", "LEG" ],
+            "type" : "string"
+          },
+          "entityId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "field" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "newValue" : {
+            "type" : "string"
+          },
+          "oldValue" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        },
         "type" : "object"
       },
       "ChangePasswordRequest" : {
@@ -3384,6 +3448,49 @@
           }
         },
         "required" : [ "status" ],
+        "type" : "object"
+      },
+      "ConvertQuoteRequest" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "maxItems" : 50,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "plannedDelivery" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "plannedPickup" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "branchId", "plannedDelivery", "plannedPickup" ],
+        "type" : "object"
+      },
+      "ConvertedShipment" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "quoteLineId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
         "type" : "object"
       },
       "CostResponse" : {
@@ -4911,6 +5018,33 @@
         },
         "type" : "object"
       },
+      "EmailQuoteRequest" : {
+        "properties" : {
+          "message" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "recipients" : {
+            "items" : {
+              "format" : "email",
+              "maxLength" : 254,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 10,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "subject" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "recipients" ],
+        "type" : "object"
+      },
       "EnterCountRequest" : {
         "properties" : {
           "countedQuantity" : {
@@ -5585,6 +5719,21 @@
         "required" : [ "until" ],
         "type" : "object"
       },
+      "FacetValue" : {
+        "properties" : {
+          "count" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "FileResponse" : {
         "properties" : {
           "contentType" : {
@@ -5741,12 +5890,33 @@
           "blockOnExpired" : {
             "type" : "boolean"
           },
+          "documentPolicy" : {
+            "enum" : [ "BLOCK", "WARN" ],
+            "type" : "string"
+          },
+          "personnelDocumentsRequired" : {
+            "type" : "boolean"
+          },
           "reminderDays" : {
             "format" : "int32",
             "type" : "integer"
           },
           "reminderEmail" : {
             "type" : "boolean"
+          },
+          "requiredDriverDocuments" : {
+            "items" : {
+              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "requiredVehicleDocuments" : {
+            "items" : {
+              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH" ],
+              "type" : "string"
+            },
+            "type" : "array"
           }
         },
         "type" : "object"
@@ -8496,6 +8666,9 @@
       },
       "LegResponse" : {
         "properties" : {
+          "actualKm" : {
+            "type" : "number"
+          },
           "carrierAccountId" : {
             "format" : "uuid",
             "type" : "string"
@@ -8525,6 +8698,9 @@
           "driverName" : {
             "type" : "string"
           },
+          "endOdometer" : {
+            "type" : "number"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -8543,6 +8719,9 @@
           "sequenceNo" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "startOdometer" : {
+            "type" : "number"
           },
           "trailerId" : {
             "format" : "uuid",
@@ -9104,6 +9283,31 @@
           }
         },
         "required" : [ "dueDate", "kind", "number" ],
+        "type" : "object"
+      },
+      "NextStep" : {
+        "properties" : {
+          "action" : {
+            "enum" : [ "STATUS", "INVOICE", "CLOSE" ],
+            "type" : "string"
+          },
+          "allowed" : {
+            "type" : "boolean"
+          },
+          "primary" : {
+            "type" : "boolean"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "reasonCode" : {
+            "type" : "string"
+          },
+          "target" : {
+            "enum" : [ "QUOTED", "PLANNED", "LOADED", "IN_TRANSIT", "DELIVERED", "INVOICED", "CLOSED", "CANCELLED" ],
+            "type" : "string"
+          }
+        },
         "type" : "object"
       },
       "OdometerReadingRequest" : {
@@ -10823,6 +11027,19 @@
         },
         "type" : "object"
       },
+      "PriceChange" : {
+        "properties" : {
+          "net" : {
+            "type" : "number"
+          },
+          "taxRateId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "net" ],
+        "type" : "object"
+      },
       "PriceComponent" : {
         "properties" : {
           "amount" : {
@@ -11133,6 +11350,50 @@
           },
           "vat" : {
             "$ref" : "#/components/schemas/Money"
+          }
+        },
+        "type" : "object"
+      },
+      "QuoteConversionResponse" : {
+        "properties" : {
+          "quoteId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "shipments" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ConvertedShipment"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "QuoteDeliveryResponse" : {
+        "properties" : {
+          "fileName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "recipient" : {
+            "type" : "string"
+          },
+          "sentAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "sentBy" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "SENT", "FAILED" ],
+            "type" : "string"
+          },
+          "subject" : {
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -12863,6 +13124,13 @@
           "blockOnExpired" : {
             "type" : "boolean"
           },
+          "documentPolicy" : {
+            "enum" : [ "BLOCK", "WARN" ],
+            "type" : "string"
+          },
+          "personnelDocumentsRequired" : {
+            "type" : "boolean"
+          },
           "reminderDays" : {
             "format" : "int32",
             "minimum" : 1,
@@ -12870,9 +13138,27 @@
           },
           "reminderEmail" : {
             "type" : "boolean"
+          },
+          "requiredDriverDocuments" : {
+            "items" : {
+              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH" ],
+              "type" : "string"
+            },
+            "maxItems" : 20,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "requiredVehicleDocuments" : {
+            "items" : {
+              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH" ],
+              "type" : "string"
+            },
+            "maxItems" : 20,
+            "minItems" : 0,
+            "type" : "array"
           }
         },
-        "required" : [ "blockOnExpired", "reminderDays" ],
+        "required" : [ "reminderDays" ],
         "type" : "object"
       },
       "SaveGeofenceRequest" : {
@@ -14348,6 +14634,23 @@
         },
         "type" : "object"
       },
+      "ShipmentFacet" : {
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "values" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FacetValue"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
       "ShipmentOptionsResponse" : {
         "properties" : {
           "acceptedQuoteLines" : {
@@ -14451,6 +14754,12 @@
           "net" : {
             "$ref" : "#/components/schemas/Money"
           },
+          "nextSteps" : {
+            "items" : {
+              "$ref" : "#/components/schemas/NextStep"
+            },
+            "type" : "array"
+          },
           "notes" : {
             "type" : "string"
           },
@@ -14484,8 +14793,14 @@
             "enum" : [ "QUOTED", "PLANNED", "LOADED", "IN_TRANSIT", "DELIVERED", "INVOICED", "CLOSED", "CANCELLED" ],
             "type" : "string"
           },
+          "tonnage" : {
+            "type" : "number"
+          },
           "total" : {
             "$ref" : "#/components/schemas/Money"
+          },
+          "totalWeightKg" : {
+            "type" : "number"
           },
           "vat" : {
             "$ref" : "#/components/schemas/Money"
@@ -14524,6 +14839,12 @@
           "net" : {
             "$ref" : "#/components/schemas/Money"
           },
+          "nextSteps" : {
+            "items" : {
+              "$ref" : "#/components/schemas/NextStep"
+            },
+            "type" : "array"
+          },
           "number" : {
             "type" : "string"
           },
@@ -14541,6 +14862,9 @@
           "status" : {
             "enum" : [ "QUOTED", "PLANNED", "LOADED", "IN_TRANSIT", "DELIVERED", "INVOICED", "CLOSED", "CANCELLED" ],
             "type" : "string"
+          },
+          "tonnage" : {
+            "type" : "number"
           },
           "total" : {
             "$ref" : "#/components/schemas/Money"
@@ -15059,6 +15383,41 @@
             "type" : "array"
           }
         },
+        "type" : "object"
+      },
+      "SwapLegRequest" : {
+        "properties" : {
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "location" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "plannedEnd" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "trailerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "useFleetDefaults" : {
+            "type" : "boolean"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason", "vehicleId" ],
         "type" : "object"
       },
       "TariffLineResponse" : {
@@ -16371,6 +16730,74 @@
           }
         },
         "required" : [ "active", "driverOnly", "hasExpiry", "name", "required", "warningDays" ],
+        "type" : "object"
+      },
+      "UpdateShipmentRequest" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "consigneeAddress" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "consigneeName" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "destination" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "distanceKm" : {
+            "type" : "number"
+          },
+          "notes" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "origin" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "plannedDelivery" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "plannedPickup" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "price" : {
+            "$ref" : "#/components/schemas/PriceChange"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "shipperAddress" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "shipperName" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "vehicleType" : {
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
         "type" : "object"
       },
       "UpdateUserRequest" : {
@@ -18633,6 +19060,76 @@
         "tags" : [ "crm-controller" ]
       }
     },
+    "/api/v1/crm/quotes/{id}/deliveries" : {
+      "get" : {
+        "operationId" : "quoteDeliveries",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/QuoteDeliveryResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "crm-controller" ]
+      }
+    },
+    "/api/v1/crm/quotes/{id}/email" : {
+      "post" : {
+        "operationId" : "emailQuote",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EmailQuoteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/QuoteDeliveryResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "crm-controller" ]
+      }
+    },
     "/api/v1/crm/quotes/{id}/lines" : {
       "post" : {
         "operationId" : "addQuoteLine",
@@ -18809,6 +19306,43 @@
               }
             },
             "description" : "OK"
+          }
+        },
+        "tags" : [ "crm-controller" ]
+      }
+    },
+    "/api/v1/crm/quotes/{id}/shipments" : {
+      "post" : {
+        "operationId" : "convertQuote",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ConvertQuoteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/QuoteConversionResponse"
+                }
+              }
+            },
+            "description" : "Created"
           }
         },
         "tags" : [ "crm-controller" ]
@@ -30972,6 +31506,61 @@
         "tags" : [ "shipment-controller" ]
       }
     },
+    "/api/v1/shipment/cargo/{id}" : {
+      "delete" : {
+        "operationId" : "removeCargo",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      },
+      "put" : {
+        "operationId" : "updateCargo",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CargoRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CargoResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      }
+    },
     "/api/v1/shipment/costs/{id}" : {
       "delete" : {
         "operationId" : "removeCost",
@@ -31295,6 +31884,43 @@
         "tags" : [ "shipment-controller" ]
       }
     },
+    "/api/v1/shipment/legs/{id}/swap" : {
+      "post" : {
+        "operationId" : "swap",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SwapLegRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssignmentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      }
+    },
     "/api/v1/shipment/options" : {
       "get" : {
         "operationId" : "options_1",
@@ -31364,6 +31990,18 @@
           }
         }, {
           "in" : "query",
+          "name" : "statusGroup",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "PLANNED", "IN_TRANSIT", "NOT_DELIVERED", "DELIVERED", "CANCELLED" ],
+              "type" : "string"
+            },
+            "type" : "array",
+            "uniqueItems" : true
+          }
+        }, {
+          "in" : "query",
           "name" : "search",
           "required" : false,
           "schema" : {
@@ -31371,19 +32009,87 @@
           }
         }, {
           "in" : "query",
+          "name" : "accountId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
           "name" : "vehicleId",
           "required" : false,
           "schema" : {
-            "format" : "uuid",
-            "type" : "string"
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
           }
         }, {
           "in" : "query",
           "name" : "driverId",
           "required" : false,
           "schema" : {
-            "format" : "uuid",
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
             "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "ownership",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "OWN", "SUBCONTRACTED" ],
+              "type" : "string"
+            },
+            "type" : "array",
+            "uniqueItems" : true
+          }
+        }, {
+          "in" : "query",
+          "name" : "source",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "QUOTE", "MANUAL" ],
+              "type" : "string"
+            },
+            "type" : "array",
+            "uniqueItems" : true
           }
         }, {
           "in" : "query",
@@ -31434,6 +32140,153 @@
         "tags" : [ "shipment-controller" ]
       }
     },
+    "/api/v1/shipment/shipments/facets" : {
+      "get" : {
+        "operationId" : "facets",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "QUOTED", "PLANNED", "LOADED", "IN_TRANSIT", "DELIVERED", "INVOICED", "CLOSED", "CANCELLED" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "statusGroup",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "PLANNED", "IN_TRANSIT", "NOT_DELIVERED", "DELIVERED", "CANCELLED" ],
+              "type" : "string"
+            },
+            "type" : "array",
+            "uniqueItems" : true
+          }
+        }, {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "accountId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "vehicleId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "driverId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "ownership",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "OWN", "SUBCONTRACTED" ],
+              "type" : "string"
+            },
+            "type" : "array",
+            "uniqueItems" : true
+          }
+        }, {
+          "in" : "query",
+          "name" : "source",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "QUOTE", "MANUAL" ],
+              "type" : "string"
+            },
+            "type" : "array",
+            "uniqueItems" : true
+          }
+        }, {
+          "in" : "query",
+          "name" : "facet",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ShipmentFacet"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      }
+    },
     "/api/v1/shipment/shipments/{id}" : {
       "get" : {
         "operationId" : "get_4",
@@ -31452,6 +32305,108 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ShipmentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      },
+      "patch" : {
+        "operationId" : "update_4",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateShipmentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShipmentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      }
+    },
+    "/api/v1/shipment/shipments/{id}/cargo" : {
+      "post" : {
+        "operationId" : "addCargo",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CargoRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CargoResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      }
+    },
+    "/api/v1/shipment/shipments/{id}/change-log" : {
+      "get" : {
+        "operationId" : "changeLog",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ChangeLogResponse"
+                  },
+                  "type" : "array"
                 }
               }
             },
@@ -31865,6 +32820,36 @@
                 "schema" : {
                   "items" : {
                     "$ref" : "#/components/schemas/LinkableExpense"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      }
+    },
+    "/api/v1/shipment/shipments/{id}/next-steps" : {
+      "get" : {
+        "operationId" : "nextSteps",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/NextStep"
                   },
                   "type" : "array"
                 }

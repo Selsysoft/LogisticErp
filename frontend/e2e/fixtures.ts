@@ -54,11 +54,13 @@ export class Owner {
   }
 
   /** Ehliyet, SRC ve psikoteknik belgesi geçerli sürücü. */
-  async driver(fullName: string) {
+  async driver(fullName: string, branchId?: string) {
+    // DA-2 (V46): sürücüde iş yeri zorunlu; verilmezse sürücüye özel bir iş yeri açılır.
     const id = await this.create("/fleet/drivers", {
       code: unique("D"),
       fullName,
       status: "ACTIVE",
+      branchId: branchId ?? (await this.branch(unique("Sürücü İş Yeri "))),
     });
     for (const docType of ["LICENSE", "SRC", "PSYCHOTECHNIC"]) {
       await this.create(`/fleet/DRIVER/${id}/documents`, { docType, expiresOn: FAR });
