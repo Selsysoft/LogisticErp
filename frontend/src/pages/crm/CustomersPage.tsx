@@ -1,10 +1,14 @@
-import { Box, Button, Chip, Link, Stack, TextField, Typography } from "@mui/material";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Box, Button, Chip, Link, Stack, Typography } from "@mui/material";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, useParams } from "react-router-dom";
+import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
+import { ClientFacetAccessors } from "../../components/filters/clientFacets";
+import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { useHybridList } from "../../components/filters/hybridList";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import {
   DataTable,
   FormDialog,
@@ -12,7 +16,6 @@ import {
   QueryState,
   SectionHeader,
   useCan,
-  usePaging,
 } from "../finance/common";
 import { Page } from "../finance/types";
 import { orNull } from "./common";
@@ -29,45 +32,65 @@ function splitTags(value: string | undefined) {
     .filter(Boolean);
 }
 
+const SEARCH_KEY = "ara";
+
+/**
+ * CRM cari listesi süzgeci: tür, segment, etiket; arama her zaman sunucuda. ≤ 200 kayıtta süzgeç
+ * istemcide (P4-UI1a); fazlasında süzgeç de `/crm/customers` ucuna gider.
+ */
+function useCustomerFilter(): FacetFilterConfig {
+  const { t } = useTranslation();
+  return {
+    chips: { field: "type", urlKey: "tur", apiParam: "type", label: t("finance.field.type") },
+    cards: [
+      { field: "segment", urlKey: "segment", apiParam: "segment", label: t("crm.field.segment") },
+      { field: "tag", urlKey: "etiket", apiParam: "tag", label: t("crm.field.tags") },
+    ],
+    extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
+  };
+}
+
 export function CustomersPage() {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canEdit = useCan("CRM_EDIT");
-  const paging = usePaging();
-  const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
+  const [params] = useSearchParams();
+  // Serbest arama her zaman sunucuda (ad, kod); diğer süzgeçler `useHybridList` kipinde.
+  const search = params.get(SEARCH_KEY) ?? "";
 
-  const customers = useQuery({
-    queryKey: ["crm", "customers", search, paging.page, paging.size],
-    queryFn: () =>
-      apiGet<Page<Customer>>(
-        `/crm/customers?page=${paging.page}&size=${paging.size}&sort=name&search=${encodeURIComponent(search)}`,
-      ),
-    placeholderData: keepPreviousData,
+  const config = useCustomerFilter();
+  const accessors: ClientFacetAccessors<Customer> = {
+    fields: {
+      type: { value: (r) => r.type, label: (v) => t(`finance.accountType.${v}`), options: TYPES },
+      segment: { value: (r) => r.segment },
+      tag: { value: (r) => r.tags },
+    },
+  };
+  const list = useHybridList({
+    queryKey: ["crm", "customers", "all"],
+    fetchPage: (query) => apiGet<Page<Customer>>(`/crm/customers?${query}`),
+    sort: "name",
+    baseParams: new URLSearchParams({ search }),
+    config,
+    accessors,
   });
 
   return (
     <>
       <SectionHeader title={t("crm.tabs.customers")}>
-        <TextField
-          size="small"
-          label={t("finance.field.search")}
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            paging.setPage(0);
-          }}
-        />
+        <UrlSearchField id="musteri-ara" urlKey={SEARCH_KEY} label={t("finance.field.search")} />
         {canEdit && (
           <Button variant="contained" onClick={() => setAdding(true)}>
             {t("crm.action.newCustomer")}
           </Button>
         )}
       </SectionHeader>
-      <QueryState isPending={customers.isPending} error={customers.error} />
-      {customers.data && (
+      <FacetFilterBar id="musteri-suzgec" config={config} client={list.state} />
+      <QueryState isPending={list.isPending} error={list.error} />
+      {list.ready && (
         <DataTable
-          rows={customers.data.content}
+          rows={list.rows}
           rowKey={(row) => row.id}
           columns={[
             { header: t("finance.field.code"), render: (r) => r.code },
@@ -92,13 +115,7 @@ export function CustomersPage() {
               ),
             },
           ]}
-          pagination={{
-            count: customers.data.totalElements,
-            page: paging.page,
-            size: paging.size,
-            onPage: paging.setPage,
-            onSize: paging.setSize,
-          }}
+          pagination={list.pagination}
         />
       )}
       {adding && (

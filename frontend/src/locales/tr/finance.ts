@@ -250,6 +250,10 @@ export default {
     POSTPONED: "Ertelendi",
     PAID: "Ödendi",
   },
+  // P4-UI1a: MUI liste süzgeçleri.
+  listFilters: {
+    subGroup: "Alt grup",
+  },
   definitions: {
     branches: "Şubeler",
     settings: "Onay ayarları",

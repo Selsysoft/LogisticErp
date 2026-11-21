@@ -13,6 +13,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
@@ -48,7 +49,8 @@ public class SecurityConfig {
       HttpSecurity http,
       JwtPrincipalConverter converter,
       AuthenticationEntryPoint entryPoint,
-      AccessDeniedHandler deniedHandler)
+      AccessDeniedHandler deniedHandler,
+      ApiErrorWriter errors)
       throws Exception {
     return http.csrf(AbstractHttpConfigurer::disable)
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -85,9 +87,11 @@ public class SecurityConfig {
                     .jwt(jwt -> jwt.jwtAuthenticationConverter(converter))
                     .authenticationEntryPoint(entryPoint)
                     .accessDeniedHandler(deniedHandler))
+        // DA 3.14: şifresini değiştirmesi gereken kullanıcı yalnız kimlik uçlarına erişir.
+        .addFilterAfter(new PasswordChangeGateFilter(errors), BearerTokenAuthenticationFilter.class)
         .exceptionHandling(
-            errors ->
-                errors.authenticationEntryPoint(entryPoint).accessDeniedHandler(deniedHandler))
+            handling ->
+                handling.authenticationEntryPoint(entryPoint).accessDeniedHandler(deniedHandler))
         .build();
   }
 

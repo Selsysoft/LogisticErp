@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Call = { method: string; path: string; body?: unknown };
@@ -57,9 +57,40 @@ const TYPES = [
 function respond(call: Call): unknown {
   const { method, path } = call;
   if (method === "GET" && path.startsWith("/fleet/drivers?")) {
-    return page([DRIVER, { ...DRIVER, id: "d2", code: "S2", missingDocumentTypes: [] }]);
+    return page([
+      DRIVER,
+      {
+        ...DRIVER,
+        id: "d2",
+        code: "S2",
+        fullName: "Ayşe Kaya",
+        status: "ON_LEAVE",
+        missingDocumentTypes: [],
+      },
+    ]);
   }
   if (method === "GET" && path === "/fleet/drivers/d1") return DRIVER;
+  if (method === "GET" && path === "/fleet/drivers/d1/vehicles") {
+    return [
+      {
+        id: "a1",
+        vehicleId: "v1",
+        vehiclePlate: "34ABC01",
+        driverId: "d1",
+        driverName: "Ali Veli",
+        validFrom: "2026-01-01",
+        validTo: null,
+        note: null,
+      },
+    ];
+  }
+  if (method === "GET" && path.startsWith("/fleet/vehicles?")) {
+    return page([
+      { id: "v1", plate: "34ABC01", kind: "TRACTOR" },
+      { id: "v2", plate: "35XYZ02", kind: "TRUCK" },
+      { id: "v3", plate: "06DRS03", kind: "TRAILER" },
+    ]);
+  }
   if (method === "GET" && path === "/fleet/drivers/d1/personal-data") {
     return { driverId: "d1", nationalId: "10000000146", address: "Ankara" };
   }
@@ -70,8 +101,16 @@ function respond(call: Call): unknown {
   }
   if (method === "GET") return [];
   if (method === "POST" && path === "/fleet/drivers") return { id: "d9" };
+  if (method === "POST" && path === "/fleet/vehicles/v2/drivers") return {};
   throw new Error(`yanıt yok ${method} ${path}`);
 }
+
+function Location() {
+  return <div data-testid="adres">{useLocation().search}</div>;
+}
+
+const address = () => decodeURIComponent(screen.getByTestId("adres").textContent ?? "");
+const rows = () => within(screen.getByRole("table")).getAllByRole("row").slice(1);
 
 function renderAt(url: string) {
   const client = new QueryClient({
@@ -84,6 +123,7 @@ function renderAt(url: string) {
           <Route path="/fleet/drivers" element={<DriversPage />} />
           <Route path="/fleet/drivers/:id" element={<DriverDetailPage />} />
         </Routes>
+        <Location />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -186,6 +226,58 @@ describe("Sürücü listesi (DA-2 2.4, 2.9, 2.10)", { timeout: 30_000 }, () => {
       nationalId: "10000000146",
       address: null,
     });
+  });
+});
+
+describe("Sürücü listesi süzgeci ve çekmecesi (P4-UI1b)", { timeout: 30_000 }, () => {
+  it("durum çipi ve belge kartı istemcide süzer; süzgeç adreste", async () => {
+    renderAt("/fleet/drivers");
+    await screen.findByRole("table");
+    expect(rows()).toHaveLength(2);
+    const chips = screen.getByTestId("surucu-suzgec-cipler");
+    fireEvent.click(within(chips).getByRole("button", { name: "İzinde 1" }));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(within(rows()[0]).getByText("Ayşe Kaya")).toBeTruthy();
+    expect(address()).toContain("durum=ON_LEAVE");
+    const docs = screen.getByRole("region", { name: "Belge durumu" });
+    // Kaskad: belge kartı durum süzgeciyle sayılır.
+    expect(within(docs).getByLabelText("Eksik ya da süresi dolmuş (0)")).toBeTruthy();
+    expect(within(docs).getByLabelText("Tam (1)")).toBeTruthy();
+    const branch = screen.getByRole("region", { name: /Şube/ });
+    await waitFor(() => expect(within(branch).getByLabelText("Merkez (1)")).toBeTruthy());
+  });
+
+  it("ad çekmeceyi açar; eşleme sekmesinden araç değiştirilir (dorse listelenmez)", async () => {
+    renderAt("/fleet/drivers");
+    fireEvent.click(await screen.findByRole("button", { name: "Ali Veli" }));
+    const drawer = await screen.findByRole("region", { name: "S1 · Ali Veli · Aktif" });
+    expect(address()).toContain("surucu=d1");
+    fireEvent.click(within(drawer).getByRole("tab", { name: "Eşleme" }));
+    await waitFor(() => expect(address()).toContain("sekme=esleme"));
+    expect(await within(drawer).findByText("Güncel araç: 34ABC01")).toBeTruthy();
+    fireEvent.click(within(drawer).getByRole("button", { name: "Araç değiştir" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: /Araç/ }));
+    expect(screen.queryByRole("option", { name: "06DRS03" })).toBeNull();
+    fireEvent.click(await screen.findByRole("option", { name: "35XYZ02" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() =>
+      expect(
+        calls.some((c) => c.method === "POST" && c.path === "/fleet/vehicles/v2/drivers"),
+      ).toBe(true),
+    );
+    expect(calls.find((c) => c.path === "/fleet/vehicles/v2/drivers")?.body).toMatchObject({
+      driverId: "d1",
+      note: null,
+    });
+  });
+
+  it("belgeler sekmesi personel ve uyum belgelerini birlikte gösterir", async () => {
+    renderAt("/fleet/drivers?surucu=d1&sekme=belgeler");
+    const drawer = await screen.findByRole("region", { name: "S1 · Ali Veli · Aktif" });
+    expect(await within(drawer).findByRole("heading", { name: "Personel belgeleri" })).toBeTruthy();
+    // Personel belgesi ve uyum belgesi (ehliyet, SRC…) ayrı "Belge ekle" düğmeleriyle.
+    expect(within(drawer).getAllByRole("button", { name: "Belge ekle" })).toHaveLength(2);
   });
 });
 

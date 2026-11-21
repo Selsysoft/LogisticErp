@@ -1,5 +1,12 @@
 import { create } from "zustand";
-import { apiGet, apiRequest, onSessionExpired, refreshSession, TokenResponse } from "../api/client";
+import {
+  apiGet,
+  apiRequest,
+  onPasswordChangeRequired,
+  onSessionExpired,
+  refreshSession,
+  TokenResponse,
+} from "../api/client";
 import { queryClient } from "../api/queryClient";
 import type { MeCompany } from "../pages/organization/types";
 import { useCompanyStore } from "./companyStore";
@@ -21,6 +28,8 @@ export interface Me {
   defaultBranchId?: string | null;
   /** Görünür şirketler; pasifler active=false ile, sıra: varsayılan, sonra shortName. */
   companies?: MeCompany[];
+  /** DA 3.14: true iken uygulama yerine zorunlu şifre değiştirme ekranı açılır. */
+  mustChangePassword?: boolean;
 }
 
 export interface LoginInput {
@@ -33,10 +42,17 @@ export interface LoginInput {
 interface AuthState {
   status: "loading" | "anonymous" | "authenticated";
   me: Me | null;
+  /** Giriş ekranında bir kez gösterilecek not (ör. zorunlu şifre değişikliğinden sonra). */
+  signedOutNotice: "passwordChanged" | null;
   bootstrap: () => Promise<void>;
   login: (input: LoginInput) => Promise<void>;
   logout: () => Promise<void>;
   reloadMe: () => Promise<void>;
+  /**
+   * Sunucu oturumu zaten bitirdiyse (ör. şifre değişince token'lar geçersizleşir) çıkış isteği
+   * gönderilmeden yerel oturum kapatılır.
+   */
+  endSession: (notice?: "passwordChanged") => void;
 }
 
 const ME_KEY = "blackrose.me";
@@ -82,6 +98,7 @@ function signedOut() {
 export const useAuthStore = create<AuthState>((set, get) => ({
   status: "loading",
   me: null,
+  signedOutNotice: null,
 
   async bootstrap() {
     const refreshed = session.hasSession() ? await refreshSession() : "rejected";
@@ -113,6 +130,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       totpCode: totpCode || undefined,
     });
     session.setAccessToken(tokens.accessToken);
+    set({ signedOutNotice: null });
     await get().reloadMe();
   },
 
@@ -126,6 +144,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
+  endSession(notice) {
+    session.clear();
+    set({ ...signedOut(), signedOutNotice: notice ?? null });
+  },
+
   async reloadMe() {
     const me = await apiGet<Me>("/auth/me");
     rememberMe(me);
@@ -135,6 +158,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
 onSessionExpired(() => {
   useAuthStore.setState(signedOut());
+});
+
+onPasswordChangeRequired(() => {
+  const me = useAuthStore.getState().me;
+  if (me && !me.mustChangePassword) {
+    useAuthStore.setState({ me: { ...me, mustChangePassword: true } });
+  }
 });
 
 export function hasPermission(me: Me | null, permission?: string) {

@@ -777,4 +777,63 @@ class FleetIT extends AbstractIntegrationTest {
         .andExpect(status().isCreated());
     return acceptInviteAndLogin(t, email);
   }
+
+  @Test
+  void expenseListFiltersByVehicleKindBranchDateAndSearch() throws Exception {
+    String t = tenantCode("exf");
+    String north = branch(t);
+    String south = branch(t);
+    String truck = vehicle(t, "06FL01", "TRUCK", "ACTIVE");
+    String van = vehicle(t, "35FL02", "VAN", "ACTIVE");
+    String supplier = account(t, "T1", "SUPPLIER");
+    String repair = listExpense(t, truck, "REPAIR", north, supplier, "2026-10-01", "Fren_%");
+    String tire = listExpense(t, truck, "TIRE", south, supplier, "2026-10-10", "Lastik");
+    Map<String, Object> other = expense("MAINTENANCE", south, "300");
+    other.put("supplierAccountId", supplier);
+    other.put("date", "2026-10-20");
+    other.put("station", "Opet Kızılay");
+    String service = created(post(t, "/api/v1/fleet/vehicles/" + van + "/expenses", other));
+
+    String list = "/api/v1/fleet/expenses";
+    assertThat(expenseIds(t, get(list))).containsExactlyInAnyOrder(repair, tire, service);
+    assertThat(expenseIds(t, get(list).param("vehicleId", truck)))
+        .containsExactlyInAnyOrder(repair, tire);
+    assertThat(expenseIds(t, get(list).param("kind", "TIRE", "MAINTENANCE")))
+        .containsExactlyInAnyOrder(tire, service);
+    assertThat(expenseIds(t, get(list).param("branchId", south).param("vehicleId", truck)))
+        .containsExactly(tire);
+    assertThat(expenseIds(t, get(list).param("from", "2026-10-05").param("to", "2026-10-15")))
+        .containsExactly(tire);
+    assertThat(expenseIds(t, get(list).param("to", "2026-10-01"))).containsExactly(repair);
+    // Arama: plaka, açıklama, istasyon; LIKE özel karakterleri kaçışlanır.
+    assertThat(expenseIds(t, get(list).param("search", "35fl"))).containsExactly(service);
+    assertThat(expenseIds(t, get(list).param("search", "OPET"))).containsExactly(service);
+    assertThat(expenseIds(t, get(list).param("search", "n_%"))).containsExactly(repair);
+    assertThat(expenseIds(t, get(list).param("search", "las_"))).isEmpty();
+  }
+
+  private String listExpense(
+      String t,
+      String vehicle,
+      String kind,
+      String branch,
+      String supplier,
+      String date,
+      String description)
+      throws Exception {
+    Map<String, Object> body = expense(kind, branch, "100");
+    body.put("supplierAccountId", supplier);
+    body.put("date", date);
+    body.put("description", description);
+    return created(post(t, "/api/v1/fleet/vehicles/" + vehicle + "/expenses", body));
+  }
+
+  private List<String> expenseIds(String t, MockHttpServletRequestBuilder request)
+      throws Exception {
+    List<String> ids = new ArrayList<>();
+    body(send(t, request).andExpect(status().isOk()))
+        .get("content")
+        .forEach(row -> ids.add(row.get("id").asText()));
+    return ids;
+  }
 }

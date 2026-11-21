@@ -232,7 +232,9 @@ public class ExpenseImportService {
             row.getMoney(),
             null,
             date,
-            Objects.requireNonNullElse(row.getPlace(), "HGS/OGS") + " · " + row.getPlate()));
+            Objects.requireNonNullElse(row.getPlace(), "HGS/OGS") + " · " + row.getPlate(),
+            null,
+            null));
   }
 
   private void postFuel(ImportBatch batch, ImportRow row) {
@@ -254,13 +256,24 @@ public class ExpenseImportService {
                 row.getPlace(),
                 null,
                 null,
+                null,
+                null,
                 null));
     if (row.getShipmentId() != null) {
       // Araç gideri finansa yazıldı; sefere yalnız kârlılık için bağlanır.
       tripFinance.addCost(
           row.getShipmentId(),
           new SaveCostRequest(
-              CostKind.FUEL, null, null, expense.getId(), null, null, null, "Yakıt kartı"));
+              CostKind.FUEL,
+              null,
+              null,
+              expense.getId(),
+              null,
+              null,
+              null,
+              "Yakıt kartı",
+              null,
+              null));
     }
   }
 

@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.ece.blackrose.common.audit.AuditableEntity;
 import org.ece.blackrose.common.money.Money;
+import org.ece.blackrose.common.money.RebillOwner;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.TripCostStatus;
 import org.hibernate.annotations.SQLRestriction;
@@ -57,6 +58,11 @@ public class TripCost extends AuditableEntity {
   private UUID replacedById;
   private LocalDate reversedOn;
   private String reverseReason;
+
+  @Enumerated(EnumType.STRING)
+  private RebillOwner rebill = RebillOwner.OURS;
+
+  private UUID rebillAccountId;
 
   protected TripCost() {}
 
@@ -120,6 +126,32 @@ public class TripCost extends AuditableEntity {
   }
 
   /**
+   * Kısmi bedelle iptalde (P4-B1a, D-15) gerçekleşen tutar: yalnız OPEN satırda, cariye yazılmadan
+   * önce. Para birimi değişmez; KDV, tevkifat ve kesinti net tutarla aynı oranda ölçeklenir.
+   */
+  public void adjustAmount(BigDecimal newAmount, BigDecimal newTlAmount) {
+    if (status != TripCostStatus.OPEN) {
+      throw new IllegalStateException("Yalnız açık sefer gideri düzeltilir: " + id);
+    }
+    if (newAmount == null || newAmount.signum() <= 0) {
+      throw new IllegalArgumentException("Tutar sıfırdan büyük olmalıdır.");
+    }
+    BigDecimal old = amount;
+    this.vatAmount = scale(vatAmount, newAmount, old);
+    this.withholdingAmount = scale(withholdingAmount, newAmount, old);
+    this.deductionAmount = scale(deductionAmount, newAmount, old);
+    this.amount = newAmount;
+    this.tlAmount = newTlAmount;
+  }
+
+  private static BigDecimal scale(BigDecimal part, BigDecimal next, BigDecimal old) {
+    if (part == null || part.signum() == 0) {
+      return BigDecimal.ZERO;
+    }
+    return part.multiply(next).divide(old, 2, java.math.RoundingMode.HALF_UP);
+  }
+
+  /**
    * Taşeron alanları verilenlerle aynı mı (no-op denetimi). Tutarlar ölçekten bağımsız ({@code
    * compareTo}) karşılaştırılır; kur verilmemişse (sunucu kuru) karşılaştırılmaz.
    */
@@ -158,6 +190,32 @@ public class TripCost extends AuditableEntity {
     this.reverseReason = reason;
     this.replacedById = replacedBy;
     markDeleted();
+  }
+
+  /**
+   * Masrafın sahibi (DA-1 1.40): müşteriye yansıtılacaksa yansıtılacak müşteri zorunludur; bize
+   * aitse müşteri boşaltılır.
+   */
+  public void assignRebill(RebillOwner owner, UUID accountId) {
+    this.rebill = owner;
+    this.rebillAccountId = owner == RebillOwner.CUSTOMER ? Objects.requireNonNull(accountId) : null;
+  }
+
+  /** Giderin tarihi (ödendiği gün; "müşteriden tahsil edilecekler" bekleme günü buradan). */
+  public void dateOn(LocalDate date) {
+    this.costDate = date;
+  }
+
+  public boolean isRebilled() {
+    return rebill == RebillOwner.CUSTOMER;
+  }
+
+  public RebillOwner getRebill() {
+    return rebill;
+  }
+
+  public UUID getRebillAccountId() {
+    return rebillAccountId;
   }
 
   public boolean isPosted() {

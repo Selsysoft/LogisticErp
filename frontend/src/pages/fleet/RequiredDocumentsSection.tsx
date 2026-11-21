@@ -32,6 +32,7 @@ const VEHICLE_DOCS = [
   "U_ETT",
   "EXHAUST",
   "VEHICLE_ADR",
+  "REGISTRATION",
 ];
 const DRIVER_DOCS = ["LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH"];
 const POLICIES: DocumentPolicy[] = ["BLOCK", "WARN"];

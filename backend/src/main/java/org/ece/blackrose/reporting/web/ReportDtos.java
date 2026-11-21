@@ -39,7 +39,9 @@ public final class ReportDtos {
       BigDecimal revenueTl,
       BigDecimal costTl,
       BigDecimal marginTl,
-      BigDecimal marginPercent) {}
+      BigDecimal marginPercent,
+      /** Gruptaki iptal edilmiş (iptal zararı) sefer sayısı (P4-B1a). */
+      long cancelledShipments) {}
 
   public record ProfitReport(
       List<ProfitRow> rows,

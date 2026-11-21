@@ -33,7 +33,8 @@ public class FleetDigestSection implements DigestSection {
           Map.entry(DocumentType.SRC, "SRC"),
           Map.entry(DocumentType.PSYCHOTECHNIC, "Psikoteknik"),
           Map.entry(DocumentType.DRIVER_ADR, "Sürücü ADR"),
-          Map.entry(DocumentType.HEALTH, "Sağlık raporu"));
+          Map.entry(DocumentType.HEALTH, "Sağlık raporu"),
+          Map.entry(DocumentType.REGISTRATION, "Ruhsat"));
 
   private final FleetSettingsRepository settings;
   private final FleetInsightService insights;

@@ -19,6 +19,8 @@ export interface User {
   mailIssue: MailIssue | null;
   /** İş yeri kapsamı (12.1a §5.2); liste "Tümü"/"Sınırlı" gösterir. */
   branchScope: BranchScopeValue;
+  /** DA 3.14: yönetici "ilk girişte değiştir" dediyse kullanıcı şifresini değiştirene kadar true. */
+  mustChangePassword: boolean;
 }
 
 export type BranchScopeValue = "ALL" | "LIMITED";

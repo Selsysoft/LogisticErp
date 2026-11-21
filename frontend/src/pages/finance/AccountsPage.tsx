@@ -13,11 +13,15 @@ import {
   Typography,
 } from "@mui/material";
 import ErrorOutline from "@mui/icons-material/ErrorOutline";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, useParams } from "react-router-dom";
+import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
+import { ClientFacetAccessors } from "../../components/filters/clientFacets";
+import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { useHybridList } from "../../components/filters/hybridList";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { cancelDocument, useAccountBalances } from "./accountApi";
 import { useAuthStore } from "../../auth/authStore";
 import { useActiveCompanyId } from "../../auth/companyStore";
@@ -66,29 +70,103 @@ export function missingText(amounts: readonly CurrencyAmount[]): string {
   return amounts.map((item) => `${formatAmount(item.amount)} ${item.currency}`).join(", ");
 }
 
+const SEARCH_KEY = "ara";
+
+/**
+ * Cari listesi süzgeci: tür, alt grup, iş yeri, durum; arama her zaman sunucuda. ≤ 200 kayıtta süzgeç
+ * istemcide (P4-UI1a); fazlasında süzgeç de `/finance/accounts` ucuna gider (`accountApiParams`).
+ */
+function useAccountFilter(): FacetFilterConfig {
+  const { t } = useTranslation();
+  return {
+    chips: { field: "type", urlKey: "tur", apiParam: "types", label: t("finance.field.type") },
+    cards: [
+      {
+        field: "subGroup",
+        urlKey: "altgrup",
+        apiParam: "subGroups",
+        label: t("finance.listFilters.subGroup"),
+      },
+      {
+        field: "branch",
+        urlKey: "isyeri",
+        apiParam: "branchIds",
+        label: t("finance.field.branch"),
+      },
+      {
+        field: "active",
+        urlKey: "durum",
+        apiParam: "active",
+        label: t("finance.definitions.status"),
+      },
+    ],
+    extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
+  };
+}
+
+/**
+ * Durum kartı değerlerini (`active`/`passive`) ucun `active` mantıksal parametresine çevirir; iki
+ * durum birden seçiliyse süzgeç uygulanmaz.
+ */
+export function accountApiParams(params: URLSearchParams): URLSearchParams {
+  const next = new URLSearchParams(params);
+  const states = next.getAll("active");
+  next.delete("active");
+  if (states.length === 1) {
+    next.set("active", states[0] === "passive" ? "false" : "true");
+  }
+  return next;
+}
+
+/** Alt grup kodu → adı (satırdaki `subGroupName`; bilinmiyorsa kodun kendisi). */
+export function subGroupLabel(rows: readonly Account[] | undefined) {
+  return (code: string) => rows?.find((row) => row.subGroup === code)?.subGroupName || code;
+}
+
 export function AccountsPage() {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canManage = useCan("FINANCE_MANAGE");
   const canSeeEmployees = useCan("FINANCE_EMPLOYEE_VIEW");
-  const paging = usePaging();
-  const [search, setSearch] = useState("");
+  const [params] = useSearchParams();
+  // Serbest arama her zaman sunucuda (ad, kod, vergi no); diğer süzgeçler `useHybridList` kipinde.
+  const search = params.get(SEARCH_KEY) ?? "";
+  const { branches } = useBranchOptions();
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importingInvoices, setImportingInvoices] = useState(false);
   // Kart listesi ortaktır; bakiyeler aktif şirketin hareketlerinden (konsolidede tümü).
   const companyId = useActiveCompanyId();
 
-  const accounts = useQuery({
-    queryKey: ["finance", "accounts", search, paging.page, paging.size, companyId],
-    queryFn: () =>
-      apiGet<Page<Account>>(
-        withCompany(
-          `/finance/accounts?page=${paging.page}&size=${paging.size}&sort=name&search=${encodeURIComponent(search)}`,
-          companyId,
-        ),
-      ),
-    placeholderData: keepPreviousData,
+  const config = useAccountFilter();
+  const accessors = (loaded: readonly Account[] | undefined): ClientFacetAccessors<Account> => ({
+    fields: {
+      type: {
+        value: (r) => r.type,
+        label: (v) => t(`finance.accountType.${v}`),
+        options: accountTypeOptions(canSeeEmployees),
+      },
+      subGroup: { value: (r) => r.subGroup, label: subGroupLabel(loaded) },
+      branch: {
+        value: (r) => r.branchId,
+        label: (v) => branches.data?.find((b) => b.id === v)?.name ?? "—",
+      },
+      active: {
+        value: (r) => (r.active === false ? "passive" : "active"),
+        label: (v) => t(`finance.definitions.${v}`),
+        options: ["active", "passive"],
+      },
+    },
+  });
+  const list = useHybridList({
+    queryKey: ["finance", "accounts", "all", companyId],
+    fetchPage: (query) =>
+      apiGet<Page<Account>>(withCompany(`/finance/accounts?${query}`, companyId)),
+    sort: "name",
+    baseParams: new URLSearchParams({ search }),
+    config,
+    accessors,
+    toApiParams: accountApiParams,
   });
   // Eksik faturalı cariler (K-12.2-4 "cari listesi"): aktif şirket için tek istek.
   const gaps = useInvoiceGaps({});
@@ -97,15 +175,7 @@ export function AccountsPage() {
   return (
     <>
       <SectionHeader title={t("finance.tabs.accounts")}>
-        <TextField
-          size="small"
-          label={t("finance.field.search")}
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            paging.setPage(0);
-          }}
-        />
+        <UrlSearchField id="cari-ara" urlKey={SEARCH_KEY} label={t("finance.field.search")} />
         {canManage && (
           <Button variant="outlined" onClick={() => setImporting(true)}>
             {t("finance.opening.open")}
@@ -134,10 +204,11 @@ export function AccountsPage() {
           onImported={() => void client.invalidateQueries({ queryKey: ["finance"] })}
         />
       )}
-      <QueryState isPending={accounts.isPending} error={accounts.error} />
-      {accounts.data && (
+      <FacetFilterBar id="cari-suzgec" config={config} client={list.state} />
+      <QueryState isPending={list.isPending} error={list.error} />
+      {list.ready && (
         <DataTable
-          rows={accounts.data.content}
+          rows={list.rows}
           rowKey={(account) => account.id}
           columns={[
             { header: t("finance.field.code"), render: (account) => account.code },
@@ -196,13 +267,7 @@ export function AccountsPage() {
               },
             },
           ]}
-          pagination={{
-            count: accounts.data.totalElements,
-            page: paging.page,
-            size: paging.size,
-            onPage: paging.setPage,
-            onSize: paging.setSize,
-          }}
+          pagination={list.pagination}
         />
       )}
       {adding && (

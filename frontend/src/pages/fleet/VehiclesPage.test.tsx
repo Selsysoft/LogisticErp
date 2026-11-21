@@ -1,12 +1,25 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const ASSIGNMENT = {
+  id: "a1",
+  vehicleId: "v1",
+  vehiclePlate: "34ABC01",
+  driverId: "d1",
+  driverName: "Ali Demir",
+  validFrom: "2026-01-01",
+  validTo: null as string | null,
+  note: null,
+};
 
 const calls: string[] = [];
 const requests: { method: string; path: string; body: unknown }[] = [];
+const uploads: { path: string; file: string }[] = [];
 let providers: { id: string; name: string }[] = [];
+let driverAssignments: (typeof ASSIGNMENT)[] = [];
 
 vi.mock("../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof import("../../api/client")>();
@@ -18,6 +31,23 @@ vi.mock("../../api/client", async (importOriginal) => {
     },
     apiRequest: async (method: string, path: string, body?: unknown) => {
       requests.push({ method, path, body });
+      if (method === "POST" && path.endsWith("/documents")) return { id: "doc9" };
+      if (method === "POST" && path.endsWith("/drivers")) {
+        driverAssignments = [
+          {
+            ...ASSIGNMENT,
+            id: "a2",
+            driverId: "d2",
+            driverName: "Veli Kaya",
+            validFrom: "2026-11-20",
+          },
+          ...driverAssignments.map((a) => ({ ...a, validTo: "2026-11-19" })),
+        ];
+      }
+      return {};
+    },
+    apiUpload: async (path: string, form: FormData) => {
+      uploads.push({ path, file: (form.get("file") as File).name });
       return {};
     },
   };
@@ -50,7 +80,7 @@ const VEHICLE = {
   fuelType: null,
   ownership: "OWNED",
   status: "MAINTENANCE",
-  branchId: null,
+  branchId: "b1",
   odometerKm: null,
   trackingProviderId: null,
   trackingDeviceSerial: null,
@@ -65,21 +95,73 @@ const VEHICLE = {
   marketDriverName: null,
   marketDriverPhone: null,
 };
+const TRAILER = {
+  ...VEHICLE,
+  id: "v2",
+  plate: "06DRS02",
+  kind: "TRAILER",
+  status: "ACTIVE",
+  ownership: "SUBCONTRACTED",
+  branchId: "b2",
+};
 
 function respond(path: string): unknown {
-  if (path.startsWith("/fleet/vehicles")) return page([VEHICLE]);
+  if (path.startsWith("/fleet/availability"))
+    return [
+      {
+        subjectType: "VEHICLE",
+        subjectId: "v1",
+        name: "34ABC01",
+        availability: "BLOCKED",
+        issues: ["STATUS:MAINTENANCE", "EXPIRED:INSPECTION"],
+      },
+      {
+        subjectType: "VEHICLE",
+        subjectId: "v2",
+        name: "06DRS02",
+        availability: "AVAILABLE",
+        issues: [],
+      },
+    ];
+  if (path.startsWith("/fleet/vehicles?")) return page([VEHICLE, TRAILER]);
+  if (path === "/fleet/vehicles/v1") return VEHICLE;
+  if (path === "/fleet/vehicles/v1/drivers") return driverAssignments;
+  if (path === "/fleet/vehicles/v1/trailers") return [];
+  if (path.startsWith("/fleet/vehicles/v1/odometer-readings")) return page([]);
+  if (path === "/fleet/VEHICLE/v1/documents")
+    return [
+      { id: "doc1", docType: "INSPECTION", number: "M-1", issuedOn: null, expiresOn: "2020-01-01" },
+    ];
+  if (path.endsWith("/blocks")) return [];
+  if (path.startsWith("/files?ownerType=COMPLIANCE_DOCUMENT"))
+    return [{ id: "f1", fileName: "muayene.pdf", sizeBytes: 10, createdBy: "u", createdAt: "" }];
+  if (path.startsWith("/files")) return [];
+  if (path.startsWith("/fleet/drivers"))
+    return page([
+      { id: "d1", code: "S1", fullName: "Ali Demir", status: "ACTIVE" },
+      { id: "d2", code: "S2", fullName: "Veli Kaya", status: "ACTIVE" },
+    ]);
   if (path.startsWith("/fleet/tracking-providers")) return providers;
   if (path.startsWith("/fleet/options")) return { suppliers: [], funds: [] };
-  if (path.startsWith("/organization/branches")) return page([]);
+  if (path.startsWith("/organization/branches"))
+    return page([
+      { id: "b1", name: "Merkez", companyId: "A", active: true },
+      { id: "b2", name: "Mersin", companyId: "A", active: true },
+    ]);
   throw new Error(`beklenmeyen istek ${path}`);
 }
 
-function renderPage() {
+function Location() {
+  return <div data-testid="adres">{useLocation().search}</div>;
+}
+
+function renderPage(url = "/fleet/vehicles") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[url]}>
         <VehiclesPage />
+        <Location />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -90,10 +172,15 @@ function choose(label: string, option: string) {
   fireEvent.click(screen.getByRole("option", { name: option }));
 }
 
+const address = () => decodeURIComponent(screen.getByTestId("adres").textContent ?? "");
+const rows = () => within(screen.getAllByRole("table")[0]).getAllByRole("row").slice(1);
+
 beforeEach(() => {
   calls.length = 0;
   requests.length = 0;
+  uploads.length = 0;
   providers = [];
+  driverAssignments = [{ ...ASSIGNMENT }];
   useCompanyStore.setState({ activeCompanyId: null });
   useAuthStore.setState({
     me: {
@@ -113,30 +200,64 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("vehicleListPath", () => {
-  it("boş süzgeci göndermez, dolu süzgeci ekler", () => {
-    expect(vehicleListPath({ search: "", kind: "", status: "", page: 0, size: 20 })).toBe(
-      "/fleet/vehicles?page=0&size=20&sort=plate",
+  it("tek istekte 200 kayıt; boş aramayı göndermez", () => {
+    expect(vehicleListPath("")).toBe("/fleet/vehicles?page=0&size=200&sort=plate");
+    expect(vehicleListPath(" 34 a ")).toBe(
+      "/fleet/vehicles?page=0&size=200&sort=plate&search=34+a",
     );
-    expect(
-      vehicleListPath({ search: "34 a", kind: "TRAILER", status: "ACTIVE", page: 1, size: 50 }),
-    ).toBe("/fleet/vehicles?page=1&size=50&sort=plate&search=34+a&kind=TRAILER&status=ACTIVE");
   });
 });
 
-describe("VehiclesPage", { timeout: 20_000 }, () => {
-  it("tür ve durum süzgeci sunucuya gider; durum metinli etiketle görünür", async () => {
+describe("VehiclesPage süzgeç (P4-UI1b)", { timeout: 30_000 }, () => {
+  it("durum çipi, tür ve belge kartı istemcide süzer; adetler kaskad; süzgeç adreste", async () => {
     renderPage();
-    expect(await screen.findByRole("link", { name: "34ABC01" })).toBeTruthy();
-    expect(screen.getByText("Bakımda")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "34ABC01" })).toBeTruthy();
+    expect(rows()).toHaveLength(2);
+    expect(calls.filter((c) => c.startsWith("/fleet/vehicles?"))).toEqual([
+      "/fleet/vehicles?page=0&size=200&sort=plate",
+    ]);
 
-    choose("Tür", "Dorse");
-    await waitFor(() => expect(calls.some((c) => c.includes("kind=TRAILER"))).toBe(true));
-    choose("Durum", "Aktif");
+    const chips = screen.getByTestId("arac-suzgec-cipler");
+    fireEvent.click(within(chips).getByRole("button", { name: "Bakımda 1" }));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(address()).toContain("durum=MAINTENANCE");
+    // Kaskad: tür kartı durum süzgeciyle sayılır (dorse 0, çekici 1).
+    const kind = screen.getByRole("region", { name: "Tür" });
+    expect(within(kind).getByLabelText("Çekici (1)")).toBeTruthy();
+    expect(within(kind).getByLabelText("Dorse (0)")).toBeTruthy();
+
+    fireEvent.click(within(chips).getByRole("button", { name: "Bakımda 1" }));
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    const docs = screen.getByRole("region", { name: "Belge durumu" });
     await waitFor(() =>
-      expect(calls.some((c) => c.includes("kind=TRAILER") && c.includes("status=ACTIVE"))).toBe(
-        true,
-      ),
+      expect(within(docs).getByLabelText("Eksik ya da süresi dolmuş (1)")).toBeTruthy(),
     );
+    fireEvent.click(within(docs).getByLabelText("Tam (1)"));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(within(rows()[0]).getByText("06DRS02")).toBeTruthy();
+    expect(within(rows()[0]).getByText("Belgeler tam")).toBeTruthy();
+    expect(address()).toContain("belge=tam");
+  });
+
+  it("adresteki süzgeçle açılır; iş yeri ve sahiplik kartları değer etiketleriyle", async () => {
+    renderPage("/fleet/vehicles?isyeri=b2");
+    await screen.findByRole("button", { name: "06DRS02" });
+    expect(rows()).toHaveLength(1);
+    const branch = screen.getByRole("region", { name: /Şube/ });
+    await waitFor(() => expect(within(branch).getByLabelText("Mersin (1)")).toBeTruthy());
+    const ownership = screen.getByRole("region", { name: "Sahiplik" });
+    expect(within(ownership).getByLabelText("Taşeron (1)")).toBeTruthy();
+    expect(within(ownership).getByLabelText("Öz mal (0)")).toBeTruthy();
+  });
+
+  it("serbest arama sunucuya gider ve adrese yazılır", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "34ABC01" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Ara" }), { target: { value: "34" } });
+    await waitFor(() =>
+      expect(calls).toContain("/fleet/vehicles?page=0&size=200&sort=plate&search=34"),
+    );
+    expect(address()).toContain("ara=34");
   });
 
   it("düzenleme yetkisinde toplu içe aktarma bağlantısı görünür (2.6)", async () => {
@@ -174,6 +295,97 @@ describe("VehiclesPage", { timeout: 20_000 }, () => {
       method: "POST",
       path: "/fleet/vehicles",
       body: { plate: "34 X 1", trackingProviderId: "p1", trackingDeviceSerial: "SN-1" },
+    });
+  });
+});
+
+describe("Araç çekmecesi (P4-UI1b, tek ekran)", { timeout: 30_000 }, () => {
+  const drawer = () => screen.getByRole("region", { name: "34ABC01 · Çekici" });
+
+  it("satır çekmeceyi açar; sekme adreste; kapatınca süzgeç korunur", async () => {
+    renderPage("/fleet/vehicles?tur=TRACTOR");
+    fireEvent.click(await screen.findByRole("button", { name: "34ABC01" }));
+    expect(await screen.findByRole("heading", { name: "34ABC01 · Çekici" })).toBeTruthy();
+    expect(address()).toContain("arac=v1");
+    expect(address()).toContain("sekme=genel");
+    fireEvent.click(within(drawer()).getByRole("tab", { name: "Kilometre" }));
+    await waitFor(() => expect(address()).toContain("sekme=km"));
+    fireEvent.click(within(drawer()).getByRole("button", { name: "Kartı kapat" }));
+    await waitFor(() => expect(address()).not.toContain("arac="));
+    expect(address()).toContain("tur=TRACTOR");
+  });
+
+  it("belgeler sekmesi: kalan gün, tür seç + dosya yükle + bitiş tarihi", async () => {
+    renderPage("/fleet/vehicles?arac=v1&sekme=belgeler");
+    const panel = await screen.findByRole("tabpanel");
+    expect(await within(panel).findByText(/Süresi doldu \(\d+ gün önce\)/)).toBeTruthy();
+    expect(await within(panel).findByRole("button", { name: "muayene.pdf" })).toBeTruthy();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Belge ekle" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    expect(requests).toHaveLength(0);
+    fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: /^Belge/ }));
+    fireEvent.click(await screen.findByRole("option", { name: "K belgesi" }));
+    fireEvent.change(within(dialog).getByLabelText(/Bitiş/), { target: { value: "2027-05-01" } });
+    const input = dialog.querySelector("input[type=file]") as HTMLInputElement;
+    fireEvent.change(input, {
+      target: { files: [new File(["x"], "k-belgesi.pdf", { type: "application/pdf" })] },
+    });
+    expect(within(dialog).getByText("k-belgesi.pdf")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+
+    await waitFor(() => expect(uploads).toHaveLength(1));
+    expect(requests[0]).toMatchObject({
+      method: "POST",
+      path: "/fleet/VEHICLE/v1/documents",
+      body: { docType: "K_CERTIFICATE", expiresOn: "2027-05-01", number: null },
+    });
+    expect(uploads[0]).toEqual({
+      path: "/files?ownerType=COMPLIANCE_DOCUMENT&ownerId=doc9",
+      file: "k-belgesi.pdf",
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("var olan belgeye satırdan dosya yüklenir", async () => {
+    renderPage("/fleet/vehicles?arac=v1&sekme=belgeler");
+    const upload = await screen.findByRole("button", { name: "Muayene için dosya yükle" });
+    const input = upload.querySelector("input[type=file]") as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(["x"], "yeni.pdf")] } });
+    await waitFor(() => expect(uploads).toHaveLength(1));
+    expect(uploads[0].path).toBe("/files?ownerType=COMPLIANCE_DOCUMENT&ownerId=doc1");
+  });
+
+  it("eşleme sekmesi: sürücü değiştirilir, geçmişte eski ve yeni eşleme görünür", async () => {
+    renderPage("/fleet/vehicles?arac=v1&sekme=esleme");
+    fireEvent.click(await screen.findByRole("button", { name: "Sürücü değiştir" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: /Sürücü/ }));
+    fireEvent.click(await screen.findByRole("option", { name: "Veli Kaya" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0]).toMatchObject({
+      method: "POST",
+      path: "/fleet/vehicles/v1/drivers",
+      body: { driverId: "d2" },
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await within(drawer()).findByText("Bitti")).toBeTruthy();
+    expect(within(drawer()).getAllByText("Veli Kaya").length).toBeGreaterThan(0);
+  });
+
+  it("km sekmesi: km girişi gönderilir", async () => {
+    renderPage("/fleet/vehicles?arac=v1&sekme=km");
+    fireEvent.click(await screen.findByRole("button", { name: "Km gir" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/^Kilometre/), { target: { value: "130000" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0]).toMatchObject({
+      method: "POST",
+      path: "/fleet/vehicles/v1/odometer-readings",
+      body: { odometerKm: "130000" },
     });
   });
 });

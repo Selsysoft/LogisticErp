@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.ece.blackrose.common.ListFilters;
 import org.ece.blackrose.fleet.domain.ComplianceDocument;
 import org.ece.blackrose.fleet.domain.Driver;
 import org.ece.blackrose.fleet.domain.DriverDocument;
@@ -297,23 +298,56 @@ public final class FleetRepositories {
     Optional<VehicleExpense> findFirstByVehicleIdAndOdometerKmNotNullOrderByOdometerKmDesc(
         UUID vehicleId);
 
+    /**
+     * Masraf listesi (Paket 4 düzeltmesi): boş liste bayrağı "hepsi" demektir; tarih sınırları
+     * {@code ListFilters} nöbetçileriyle, {@code term} küçük harfli LIKE deseni ya da "" gelir.
+     * Arama açıklama, istasyon ve plakada yapılır.
+     */
     @Query(
         """
         select e from VehicleExpense e
-        where (:vehicleId is null or e.vehicleId = :vehicleId)
-          and (:kind is null or e.kind = :kind)
+        where (:allVehicles = true or e.vehicleId in :vehicleIds)
+          and (:allKinds = true or e.kind in :kinds)
           and (:allBranches = true or e.branchId in :branchIds)
+          and e.expenseDate >= :from and e.expenseDate <= :to
+          and (:term = ''
+               or lower(coalesce(e.description, '')) like :term escape '\\'
+               or lower(coalesce(e.station, '')) like :term escape '\\'
+               or exists (select 1 from Vehicle v
+                          where v.id = e.vehicleId and lower(v.plate) like :term escape '\\'))
         """)
     Page<VehicleExpense> search(
-        @Param("vehicleId") UUID vehicleId,
-        @Param("kind") ExpenseKind kind,
+        @Param("allVehicles") boolean allVehicles,
+        @Param("vehicleIds") Collection<UUID> vehicleIds,
+        @Param("allKinds") boolean allKinds,
+        @Param("kinds") Collection<ExpenseKind> kinds,
         @Param("allBranches") boolean allBranches,
         @Param("branchIds") Collection<UUID> branchIds,
+        @Param("from") LocalDate from,
+        @Param("to") LocalDate to,
+        @Param("term") String term,
         Pageable pageable);
 
+    /** Süzgeçli masraf listesi; {@code filter} kullanıcının iş yeri kapsamını taşır. */
     default Page<VehicleExpense> search(
-        UUID vehicleId, ExpenseKind kind, BranchFilter filter, Pageable pageable) {
-      return search(vehicleId, kind, filter.allBranches(), filter.branchIds(), pageable);
+        Collection<UUID> vehicleIds,
+        Collection<ExpenseKind> kinds,
+        BranchFilter filter,
+        LocalDate from,
+        LocalDate to,
+        String term,
+        Pageable pageable) {
+      return search(
+          ListFilters.all(vehicleIds),
+          ListFilters.orPlaceholder(vehicleIds, BranchFilter.NONE),
+          ListFilters.all(kinds),
+          ListFilters.orPlaceholder(kinds, ExpenseKind.FUEL),
+          filter.allBranches(),
+          filter.branchIds(),
+          ListFilters.fromOrMin(from),
+          ListFilters.toOrMax(to),
+          term == null ? "" : term,
+          pageable);
     }
 
     List<VehicleExpense> findByExpenseDateBetween(LocalDate from, LocalDate to);

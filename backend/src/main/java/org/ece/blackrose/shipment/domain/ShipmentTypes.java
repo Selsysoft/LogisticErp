@@ -70,18 +70,68 @@ public final class ShipmentTypes {
     NOTES_ONLY
   }
 
-  /** Sonraki adımın nasıl yapıldığı: durum ucu, fatura kesme ya da kapanış işlemi. */
+  /**
+   * Sonraki adımın nasıl yapıldığı: durum ucu, fatura kesme, kapanış ya da kısmi bedelle iptal
+   * ({@code POST /shipments/{id}/cancel-with-costs}, P4-B1a).
+   */
   public enum StepAction {
     STATUS,
     INVOICE,
-    CLOSE
+    CLOSE,
+    CANCEL_WITH_COSTS
+  }
+
+  /** Navlun faturasının türü: seferin navlunu ya da müşteri iptal bedeli (P4-B1a, V52). */
+  public enum InvoiceKind {
+    FREIGHT("Navlun Faturası", "Navlun bedeli"),
+    CANCELLATION_FEE("İptal Bedeli Faturası", "İptal bedeli");
+
+    private final String title;
+    private final String lineName;
+
+    InvoiceKind(String title, String lineName) {
+      this.title = title;
+      this.lineName = lineName;
+    }
+
+    /** Belge başlığı (PDF). */
+    public String title() {
+      return title;
+    }
+
+    /** Ana kalemin adı (PDF ve e-belge); yapılmamış taşıma "navlun" diye basılmaz. */
+    public String lineName() {
+      return lineName;
+    }
   }
 
   /** Değişiklik günlüğü satırının ait olduğu kayıt. */
   public enum ChangeEntity {
     SHIPMENT,
     CARGO,
-    LEG
+    LEG,
+    STOP
+  }
+
+  /** Durak tipi (DA-1 1.17): yükleme (alım) ya da teslim. */
+  public enum StopKind {
+    PICKUP,
+    DELIVERY
+  }
+
+  /**
+   * Durak durumu. PENDING → ARRIVED → COMPLETED; bekleyen ya da varılan durak SKIPPED olabilir.
+   * COMPLETED ve SKIPPED son durumdur; o durak düzenlenmez, silinmez, yeri değişmez.
+   */
+  public enum StopStatus {
+    PENDING,
+    ARRIVED,
+    COMPLETED,
+    SKIPPED;
+
+    public boolean isFinal() {
+      return this == COMPLETED || this == SKIPPED;
+    }
   }
 
   /**

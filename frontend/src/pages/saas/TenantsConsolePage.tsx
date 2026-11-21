@@ -13,6 +13,7 @@ import {
 } from "../finance/common";
 import { adminDownload, adminGet, adminRequest } from "./adminApi";
 import { availableActions, formatLimit } from "./common";
+import { TenantLimitsDialog } from "./TenantLimitsDialog";
 import { Plan, TenantOverview } from "./types";
 
 const UNLIMITED = "∞";
@@ -20,7 +21,11 @@ const DEFAULT_TIME_ZONE = "Europe/Istanbul";
 const DEFAULT_CURRENCY = "TRY";
 
 type Dialog =
-  { kind: "create" } | { kind: "plan" | "trial" | "suspend" | "close"; tenant: TenantOverview };
+  | { kind: "create" }
+  | {
+      kind: "plan" | "trial" | "suspend" | "close" | "reset-password" | "limits";
+      tenant: TenantOverview;
+    };
 
 export function TenantsConsolePage() {
   const { t } = useTranslation();
@@ -114,6 +119,7 @@ export function TenantsConsolePage() {
                   : row.limits.map((limit) => (
                       <div key={limit.resource}>
                         {t(`saas.resource.${limit.resource}`)}: {formatLimit(limit, UNLIMITED)}
+                        {limit.tenantLimit !== null && ` (${t("saas.limits.custom")})`}
                       </div>
                     )),
             },
@@ -137,6 +143,12 @@ export function TenantsConsolePage() {
                 const can = availableActions(row.status, row.subscriptionStatus, row.suspendReason);
                 return (
                   <Stack direction="row" useFlexGap sx={{ flexWrap: "wrap", gap: 0.5 }}>
+                    <Button
+                      size="small"
+                      onClick={() => setDialog({ kind: "reset-password", tenant: row })}
+                    >
+                      Şifre sıfırla
+                    </Button>
                     {can.activate && (
                       <Button
                         size="small"
@@ -145,6 +157,9 @@ export function TenantsConsolePage() {
                         {t("saas.action.activate")}
                       </Button>
                     )}
+                    <Button size="small" onClick={() => setDialog({ kind: "limits", tenant: row })}>
+                      {t("saas.limits.action")}
+                    </Button>
                     {can.changePlan && (
                       <Button size="small" onClick={() => setDialog({ kind: "plan", tenant: row })}>
                         {t("saas.action.changePlan")}
@@ -253,6 +268,32 @@ export function TenantsConsolePage() {
               until: values.until,
             })
           }
+        />
+      )}
+      {dialog?.kind === "reset-password" && (
+        <FormDialog
+          title={`Firma kullanıcısı şifresini sıfırla: ${dialog.tenant.name}`}
+          fields={[
+            { name: "email", label: t("saas.field.ownerEmail"), required: true },
+            {
+              name: "newPassword",
+              label: "Yeni şifre (en az 10 karakter, harf ve rakam)",
+              required: true,
+            },
+          ]}
+          onClose={() => setDialog(null)}
+          onSaved={refresh}
+          onSubmit={(values) =>
+            adminRequest("PUT", `/tenants/${dialog.tenant.id}/users/password`, values)
+          }
+        />
+      )}
+      {dialog?.kind === "limits" && (
+        <TenantLimitsDialog
+          tenant={dialog.tenant}
+          plan={(plans.data ?? []).find((plan) => plan.id === dialog.tenant.planId) ?? null}
+          onClose={() => setDialog(null)}
+          onSaved={refresh}
         />
       )}
       {dialog?.kind === "suspend" && (

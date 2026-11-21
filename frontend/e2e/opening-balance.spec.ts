@@ -45,7 +45,7 @@ test("açılış bakiyeleri önizlenir; hatalı dosya yazılmaz, düzeltilen dos
   await expect(dialog.getByText("İçe aktarıldı: 1 yeni cari, 1 açılış hareketi.")).toBeVisible();
   await dialog.getByRole("button", { name: "Kapat" }).click();
 
-  await page.getByLabel("Ara").fill(code);
+  await page.getByLabel("Ara", { exact: true }).fill(code);
   await page.getByRole("link", { name: "Açılış Müşterisi" }).click();
   const opening = page.getByRole("row").filter({ hasText: "Açılış bakiyesi" });
   await expect(opening).toContainText("1.500,00");

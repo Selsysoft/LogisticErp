@@ -104,6 +104,8 @@ function respond(path: string): unknown {
         note: null,
       },
     ]);
+  if (path.startsWith("/fleet/vehicles/v1/fuel-consumption"))
+    return { averageLitersPer100Km: null, rows: [] };
   if (path.startsWith("/fleet/drivers"))
     return page([
       { id: "d1", code: "S1", fullName: "Ali Demir", status: "ACTIVE" },
@@ -117,11 +119,11 @@ function respond(path: string): unknown {
   throw new Error(`beklenmeyen istek ${path}`);
 }
 
-function renderPage() {
+function renderPage(tab = "esleme") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/fleet/vehicles/v1"]}>
+      <MemoryRouter initialEntries={[`/fleet/vehicles/v1?sekme=${tab}`]}>
         <Routes>
           <Route path="/fleet/vehicles/:id" element={<VehicleDetailPage />} />
         </Routes>
@@ -256,8 +258,27 @@ describe("VehicleDetailPage", { timeout: 20_000 }, () => {
 
   it("sağlayıcı listesi boşken cihaz sekmesinde takip alanları gizli", async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole("tab", { name: "Cihaz ve belgeler" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Takip cihazı" }));
     expect(await screen.findByText("WDB1")).toBeTruthy();
     expect(screen.queryByText("Takip sağlayıcısı")).toBeNull();
+  });
+
+  it("sekme adreste: genel sekmesi özeti ve düzenlemeyi gösterir, sekme değişimi adrese yazılır", async () => {
+    renderPage("genel");
+    expect(await screen.findByRole("heading", { name: "34ABC01 · Çekici" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Genel bilgi" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(screen.getByText("Kapalı kasa")).toBeTruthy();
+    await waitFor(() =>
+      expect((screen.getByRole("button", { name: "Düzenle" }) as HTMLButtonElement).disabled).toBe(
+        false,
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Düzenle" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0]).toMatchObject({ method: "PUT", path: "/fleet/vehicles/v1" });
   });
 });

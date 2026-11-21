@@ -7,12 +7,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.ece.blackrose.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
@@ -168,6 +170,122 @@ class ShipmentListFilterIT extends AbstractIntegrationTest {
     send(w.t, noView, get(LIST)).andExpect(status().isForbidden());
   }
 
+  /**
+   * P4-B1b (1.14 sunucu kalanı, D-16): açan kullanıcı ve taşeron plakası süzgeç + facet, fatura ve
+   * irsaliye no araması, liste satırında araç tipi.
+   */
+  @Test
+  void creatorCarrierPlateAndDocumentNumberFiltersWithCascadeCounts() throws Exception {
+    World w = world("slf-more");
+    String opener =
+        limitedUser(w.t, w.branchA, List.of("SHIPMENT_VIEW", "SHIPMENT_DISPATCH", "BRANCH_VIEW"));
+    String s6 = shipment(w.t, opener, w.c2, w.branchA, DAY1, DAY1.plus(1, ChronoUnit.DAYS), "Tır");
+
+    // Açan kullanıcı facet'i: e-posta değeri, ad etiketi; kaskad (müşteri süzgeci uygulanır).
+    JsonNode creators = facets(w, null, "facet=createdBy");
+    List<String> emails = values(creators, "createdBy");
+    assertThat(emails).hasSize(2);
+    String openerEmail =
+        emails.stream()
+            .filter(e -> "Şube".equals(label(creators, "createdBy", e)))
+            .findFirst()
+            .orElseThrow();
+    String ownerEmail =
+        emails.stream().filter(e -> !e.equals(openerEmail)).findFirst().orElseThrow();
+    assertThat(count(creators, "createdBy", ownerEmail)).isEqualTo(5);
+    assertThat(count(creators, "createdBy", openerEmail)).isEqualTo(1);
+    JsonNode c2Only = facets(w, null, "accountId=" + w.c2);
+    assertThat(count(c2Only, "createdBy", ownerEmail)).isEqualTo(2);
+    assertThat(count(c2Only, "createdBy", openerEmail)).isEqualTo(1);
+    // Kendi alanı hariç: açan süzgeci seçiliyken adetleri tüm açanları sayar.
+    JsonNode bySelf = facets(w, null, "createdBy=" + openerEmail);
+    assertThat(count(bySelf, "createdBy", ownerEmail)).isEqualTo(5);
+    assertThat(count(bySelf, "account", w.c2)).isEqualTo(1);
+    assertThat(ids(w, null, "createdBy=" + openerEmail)).containsExactly(s6);
+    assertThat(ids(w, null, "createdBy=" + openerEmail + "&createdBy=" + ownerEmail)).hasSize(6);
+    assertThat(
+            facets(w, null, "facet=createdBy&q=şUB").get(0).get("values").findValuesAsText("value"))
+        .containsExactly(openerEmail);
+
+    // Taşeron plakası (etapta girilen, boşluksuz büyük harf) süzgeci ve facet'i.
+    JsonNode carrier = facets(w, null, "");
+    assertThat(values(carrier, "carrierPlate")).containsExactly("34TSR55");
+    assertThat(count(carrier, "carrierPlate", "34TSR55")).isEqualTo(1);
+    assertThat(count(facets(w, null, "accountId=" + w.c1), "carrierPlate", "34TSR55")).isZero();
+    assertThat(ids(w, null, "carrierPlate=34TSR55")).containsExactly(w.s5);
+    assertThat(
+            facets(w, null, "facet=carrierPlate&q=34 tsr")
+                .get(0)
+                .get("values")
+                .findValuesAsText("value"))
+        .containsExactly("34TSR55");
+    // Genel arama taşeron plakasını da bulur.
+    assertThat(ids(w, null, "search=34TSR")).containsExactly(w.s5);
+
+    // İrsaliye no ve fatura no araması.
+    String waybill =
+        body(send(w.t, null, post(LIST + "/" + w.s1 + "/documents/WAYBILL"))
+                .andExpect(status().isOk()))
+            .get("number")
+            .asText();
+    assertThat(ids(w, null, "search=" + waybill.toLowerCase(Locale.ROOT))).containsExactly(w.s1);
+    assign(
+        w.t,
+        s6,
+        Map.of("vehicleId", vehicle(w.t, "34 LST 77", "TRUCK"), "driverId", driver(w.t, "D6")));
+    String invoice = deliverAndInvoice(w, s6);
+    assertThat(ids(w, null, "search=" + invoice)).containsExactly(s6);
+    assertThat(ids(w, null, "search=" + invoice + "&accountId=" + w.c1)).isEmpty();
+
+    // Liste satırında araç tipi.
+    JsonNode row = rowOf(page(w, null, "createdBy=" + openerEmail), s6);
+    assertThat(row.get("vehicleType").asText()).isEqualTo("Tır");
+
+    // LIMITED: başka iş yerinin açanı ve taşeron plakası görünmez; süzgeçle de satır gelmez.
+    JsonNode limited = facets(w, opener, "");
+    assertThat(count(limited, "createdBy", ownerEmail)).isEqualTo(3);
+    assertThat(count(limited, "createdBy", openerEmail)).isEqualTo(1);
+    assertThat(values(limited, "carrierPlate")).isEmpty();
+    assertThat(ids(w, opener, "carrierPlate=34TSR55")).isEmpty();
+    assertThat(ids(w, opener, "search=" + waybill)).containsExactly(w.s1);
+  }
+
+  /** P4-B1b: süzgeç toplamı için gelir/gider/marj alt toplamı yalnız mali veri izniyle döner. */
+  @Test
+  void listTotalsMatchProfitAndNeedFinanceView() throws Exception {
+    World w = world("slf-total");
+
+    JsonNode totals = page(w, null, "size=2").get("totals");
+    assertThat(totals).isNotNull();
+    BigDecimal revenue = BigDecimal.ZERO;
+    BigDecimal cost = BigDecimal.ZERO;
+    for (String id : List.of(w.s1, w.s2, w.s3, w.s4, w.s5)) {
+      JsonNode profit =
+          body(send(w.t, null, get(LIST + "/" + id + "/profit")).andExpect(status().isOk()));
+      revenue = revenue.add(profit.get("revenueTl").decimalValue());
+      cost = cost.add(profit.get("costTl").decimalValue());
+    }
+    // Sayfa değil, süzgecin tamamı toplanır; iptal edilen sefer geliri 0 (tahmin yok).
+    assertThat(totals.get("revenueTl").decimalValue()).isEqualByComparingTo(revenue);
+    assertThat(totals.get("revenueTl").decimalValue()).isEqualByComparingTo("4000");
+    assertThat(totals.get("costTl").decimalValue()).isEqualByComparingTo(cost);
+    assertThat(cost).isEqualByComparingTo("3000");
+    assertThat(totals.get("marginTl").decimalValue()).isEqualByComparingTo(revenue.subtract(cost));
+    assertThat(totals.get("unpricedShipments").asLong()).isZero();
+    JsonNode subcontracted = page(w, null, "ownership=SUBCONTRACTED").get("totals");
+    assertThat(subcontracted.get("revenueTl").decimalValue()).isEqualByComparingTo("1000");
+    assertThat(subcontracted.get("costTl").decimalValue()).isEqualByComparingTo("3000");
+
+    // Mali veri izni (FINANCE_VIEW) yoksa alan yok; LIMITED yalnız kendi iş yerini toplar.
+    String noFinance = limitedUser(w.t, w.branchA, List.of("SHIPMENT_VIEW", "BRANCH_VIEW"));
+    assertThat(page(w, noFinance, "").has("totals")).isFalse();
+    String finance =
+        limitedUser(w.t, w.branchA, List.of("SHIPMENT_VIEW", "BRANCH_VIEW", "FINANCE_VIEW"));
+    JsonNode limitedTotals = page(w, finance, "").get("totals");
+    assertThat(limitedTotals.get("revenueTl").decimalValue()).isEqualByComparingTo("3000");
+    assertThat(limitedTotals.get("costTl").decimalValue()).isZero();
+  }
+
   // --- veri
 
   private World world(String t) throws Exception {
@@ -203,14 +321,32 @@ class ShipmentListFilterIT extends AbstractIntegrationTest {
             "carrierAccountId",
             carrier,
             "carrierCost",
-            Map.of("amount", "3000", "currency", "TRY")));
+            Map.of("amount", "3000", "currency", "TRY"),
+            "carrierPlate",
+            "34 tsr 55"));
     return new World(
         t, branchA, branchB, c1, c2, truck1, trailer1, truck2, driver1, s1, s2, s3, s4, s5);
   }
 
   private String shipment(String t, String customer, String branch, Instant from, Instant to)
       throws Exception {
+    return shipment(t, null, customer, branch, from, to, null);
+  }
+
+  @SuppressWarnings("java:S107")
+  private String shipment(
+      String t,
+      String token,
+      String customer,
+      String branch,
+      Instant from,
+      Instant to,
+      String vehicleType)
+      throws Exception {
     Map<String, Object> body = new HashMap<>();
+    if (vehicleType != null) {
+      body.put("vehicleType", vehicleType);
+    }
     body.put("accountId", customer);
     body.put("branchId", branch);
     body.put("origin", "İstanbul");
@@ -219,7 +355,7 @@ class ShipmentListFilterIT extends AbstractIntegrationTest {
     body.put("plannedDelivery", to.toString());
     body.put("currency", "TRY");
     body.put("manualNet", "1000");
-    return id(sendJson(t, null, post(LIST), body).andExpect(status().isCreated()));
+    return id(sendJson(t, token, post(LIST), body).andExpect(status().isCreated()));
   }
 
   private void assign(String t, String shipment, Map<String, Object> body) throws Exception {
@@ -227,6 +363,39 @@ class ShipmentListFilterIT extends AbstractIntegrationTest {
     String leg = detail.get("legs").get(0).get("id").asText();
     sendJson(t, null, post("/api/v1/shipment/legs/" + leg + "/assign"), body)
         .andExpect(status().isOk());
+  }
+
+  /** Seferi teslim eder ve navlun faturası keser; fatura numarasını döner. */
+  private String deliverAndInvoice(World w, String shipment) throws Exception {
+    String base = LIST + "/" + shipment;
+    for (String target : List.of("PLANNED", "LOADED", "IN_TRANSIT")) {
+      moveTo(w.t, shipment, target);
+    }
+    sendJson(
+            w.t,
+            null,
+            post(base + "/pod"),
+            Map.of("recipientName", "Teslim Alan", "deliveredAt", DAY1.toString()))
+        .andExpect(status().isOk());
+    moveTo(w.t, shipment, "DELIVERED");
+    LocalDate today = tenantToday();
+    return body(sendJson(
+                w.t,
+                null,
+                post(base + "/invoice"),
+                Map.of("invoiceDate", today.toString(), "dueDate", today.plusDays(30).toString()))
+            .andExpect(status().isCreated()))
+        .get("number")
+        .asText();
+  }
+
+  private static JsonNode rowOf(JsonNode page, String id) {
+    for (JsonNode row : page.get("content")) {
+      if (id.equals(row.get("id").asText())) {
+        return row;
+      }
+    }
+    throw new AssertionError("Satır yok: " + id);
   }
 
   private void moveTo(String t, String shipment, String target) throws Exception {

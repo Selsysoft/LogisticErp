@@ -447,10 +447,15 @@ public class FleetController {
   @GetMapping("/expenses")
   @PreAuthorize(VIEW)
   PageResponse<VehicleExpenseResponse> listExpenses(
-      @RequestParam(required = false) UUID vehicleId,
-      @RequestParam(required = false) ExpenseKind kind,
+      @RequestParam(required = false) List<UUID> vehicleId,
+      @RequestParam(required = false) List<ExpenseKind> kind,
+      @RequestParam(required = false) List<UUID> branchId,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      @RequestParam(required = false) String search,
       Pageable pageable) {
-    return PageResponse.from(expenses.list(vehicleId, kind, pageable), mapper::toResponse);
+    var query = new VehicleExpenseService.ListQuery(vehicleId, kind, branchId, from, to, search);
+    return PageResponse.from(expenses.list(query, pageable), mapper::toResponse);
   }
 
   @PostMapping("/vehicles/{id}/expenses")

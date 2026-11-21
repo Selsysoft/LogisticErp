@@ -4,6 +4,8 @@ import { apiGet, apiRequest } from "../../api/client";
 import { orNull } from "../crm/common";
 import { companyOfBranch, fundsOfCompany } from "../finance/branchOptions";
 import { FieldDef, FormDialog, today, useBranchOptions, useCurrencies } from "../finance/common";
+import { useShipmentOptions } from "../operations/common";
+import { rebillBody, rebillFields } from "../operations/rebill";
 import { FleetOptions } from "./types";
 
 export const EXPENSE_KINDS = ["FUEL", "MAINTENANCE", "REPAIR", "TIRE"];
@@ -27,6 +29,8 @@ export function ExpenseDialog({
     queryKey: ["fleet", "options"],
     queryFn: () => apiGet<FleetOptions>("/fleet/options"),
   });
+  // P4-UI2b (1.40): yansıtılacak müşteri seçenekleri; sefer izni yoksa liste boş kalır.
+  const shipmentOptions = useShipmentOptions();
 
   if (!branches.isSuccess || !currencies.isSuccess || !options.isSuccess) {
     return null;
@@ -115,6 +119,10 @@ export function ExpenseDialog({
       type: "amount",
       helperText: t("finance.field.rateHint"),
     },
+    // Masrafın sahibi: müşteriye yansıtılacaksa müşteri zorunlu (400 REBILL_ACCOUNT_REQUIRED).
+    ...rebillFields(t, shipmentOptions.data?.customers ?? [], {
+      accountHint: t("operations.rebill.vehicleAccountHint"),
+    }),
   );
 
   return (
@@ -122,8 +130,11 @@ export function ExpenseDialog({
       title={t(`fleet.expenseKind.${kind}`)}
       fields={fields}
       onClose={onClose}
-      onSubmit={(values) =>
-        apiRequest("POST", `/fleet/vehicles/${values.vehicleId}/expenses`, {
+      onSubmit={async (values) => {
+        if (values.rebill === "CUSTOMER" && !values.rebillAccountId) {
+          throw new Error(t("operations.rebill.accountRequired"));
+        }
+        return apiRequest("POST", `/fleet/vehicles/${values.vehicleId}/expenses`, {
           kind,
           date: values.date,
           branchId: values.branchId,
@@ -138,8 +149,9 @@ export function ExpenseDialog({
           nextDueKm: orNull(values.nextDueKm),
           description: orNull(values.description),
           exchangeRate: orNull(values.exchangeRate),
-        })
-      }
+          ...rebillBody(values),
+        });
+      }}
       onSaved={onSaved}
     />
   );

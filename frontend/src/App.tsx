@@ -129,6 +129,14 @@ const DriverExpenseReviewPage = lazyPage(
   "DriverExpenseReviewPage",
 );
 const ProfitPage = lazyPage(() => import("./pages/operations/ProfitPage"), "ProfitPage");
+const LocationPointsPage = lazyPage(
+  () => import("./pages/operations/LocationPointsPage"),
+  "LocationPointsPage",
+);
+const RebillablesPage = lazyPage(
+  () => import("./pages/operations/RebillablesPage"),
+  "RebillablesPage",
+);
 const ShipmentDetailPage = lazyPage(
   () => import("./pages/operations/ShipmentDetailPage"),
   "ShipmentDetailPage",
@@ -872,6 +880,8 @@ export function App() {
               <Route path="board" element={<BoardPage />} />
               <Route path="profit" element={<ProfitPage />} />
               <Route path="driver-expenses" element={<DriverExpenseReviewPage />} />
+              <Route path="points" element={<LocationPointsPage />} />
+              <Route path="rebill" element={<RebillablesPage />} />
             </Route>
             <Route
               path="/warehouse"

@@ -122,6 +122,9 @@ public class UserService {
   @Transactional
   public UserAccount update(UUID id, UpdateUserRequest request) {
     UserAccount user = find(id);
+    if (!request.enabled()) {
+      ensureNotSelf(user);
+    }
     ensureActorHolds(user.getEffectivePermissions());
     guard.requireManageable(user);
     List<Role> assigned = findRoles(request.roleIds());
@@ -137,10 +140,12 @@ public class UserService {
     if (request.enabled() && user.getStatus() == UserStatus.DISABLED) {
       planLimits.require(LimitedResource.USERS);
       user.enable();
+      audit.record(AuditEvent.USER_ENABLED, user.getEmail(), null);
     } else if (!request.enabled() && user.getStatus() != UserStatus.DISABLED) {
       user.disable();
       users.incrementTokenVersion(user.getId());
       refreshTokens.revokeAllForUser(user.getId(), Instant.now());
+      audit.record(AuditEvent.USER_DISABLED, user.getEmail(), null);
     }
     audit.record(AuditEvent.USER_UPDATED, user.getEmail(), roleCodes(assigned));
     return user;
@@ -149,6 +154,7 @@ public class UserService {
   @Transactional
   public void delete(UUID id) {
     UserAccount user = find(id);
+    ensureNotSelf(user);
     ensureActorHolds(user.getEffectivePermissions());
     guard.requireManageable(user);
     ensureAnotherOwnerRemains(user, false);
@@ -193,6 +199,16 @@ public class UserService {
   private static BusinessException ownerScopeAll() {
     return new BusinessException(
         HttpStatus.CONFLICT, "OWNER_SCOPE_ALL", "Patron kullanıcı tüm iş yerlerini görür.");
+  }
+
+  /** Kullanıcı kendi hesabını devre dışı bırakamaz ya da silemez (DA 3.14). */
+  private static void ensureNotSelf(UserAccount user) {
+    if (AuthenticatedUser.current().map(actor -> actor.id().equals(user.getId())).orElse(false)) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "SELF_DISABLE_NOT_ALLOWED",
+          "Kendi hesabınızı devre dışı bırakamazsınız.");
+    }
   }
 
   private void ensureAnotherOwnerRemains(UserAccount user, boolean staysOwner) {

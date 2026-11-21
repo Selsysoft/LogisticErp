@@ -20,6 +20,7 @@ import org.ece.blackrose.identity.web.IdentityDtos.MailIssueResponse;
 import org.ece.blackrose.identity.web.IdentityDtos.PermissionResponse;
 import org.ece.blackrose.identity.web.IdentityDtos.RoleResponse;
 import org.ece.blackrose.identity.web.IdentityDtos.SaveRoleRequest;
+import org.ece.blackrose.identity.web.IdentityDtos.SetUserPasswordRequest;
 import org.ece.blackrose.identity.web.IdentityDtos.UpdateUserRequest;
 import org.ece.blackrose.identity.web.IdentityDtos.UserBranchScopeResponse;
 import org.ece.blackrose.identity.web.IdentityDtos.UserResponse;
@@ -104,7 +105,8 @@ public class IdentityAdminController {
                       user.roles(),
                       new MailIssueResponse(
                           issue.type().name(), issue.detail(), issue.occurredAt()),
-                      user.branchScope());
+                      user.branchScope(),
+                      user.mustChangePassword());
             })
         .toList();
   }
@@ -142,6 +144,17 @@ public class IdentityAdminController {
   @PreAuthorize("hasAuthority('USER_MANAGE')")
   void resetTwoFactor(@PathVariable UUID id) {
     userSecurity.resetTwoFactor(id);
+  }
+
+  /**
+   * DA 3.14: yönetici kullanıcıya şifre tanımlar ya da sıfırlar; davetli hesap etkinleşir, açık
+   * oturumlar düşer. Kendi hesabına uygulanmaz; patronun şifresini yalnız patron tanımlar.
+   */
+  @PutMapping("/users/{id}/password")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  @PreAuthorize("hasAuthority('USER_MANAGE')")
+  void setUserPassword(@PathVariable UUID id, @Valid @RequestBody SetUserPasswordRequest request) {
+    userSecurity.setPassword(id, request.newPassword(), request.mustChangePassword());
   }
 
   @GetMapping("/users/{id}/branch-scope")

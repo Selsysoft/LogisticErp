@@ -146,6 +146,18 @@ export default {
     mean: "Ortalama",
     max: "En yüksek",
   },
+  // P4-UI3 (DA 3.15): kiracıya özel sınırlar.
+  limits: {
+    action: "Sınırlar",
+    title: "Kiracıya özel sınırlar: {{name}}",
+    info: "Boş bırakılan alan planın değerini kullanır. Kullanımın altına inen sınır mevcut kayıtları etkilemez; yalnız yeni kaydı engeller.",
+    planValue: "Plan: {{value}}",
+    planUnlimited: "Plan: sınırsız",
+    noPlan: "Plan atanmamış",
+    min: "En az 1 olmalı.",
+    custom: "özel",
+    saved: "Sınırlar kaydedildi.",
+  },
   audit: {
     when: "Zaman",
     event: "Olay",

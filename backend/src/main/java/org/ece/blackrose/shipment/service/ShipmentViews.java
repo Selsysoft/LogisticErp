@@ -25,18 +25,24 @@ import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
 import org.ece.blackrose.shipment.domain.Shipment;
 import org.ece.blackrose.shipment.domain.ShipmentCargo;
 import org.ece.blackrose.shipment.domain.ShipmentLeg;
+import org.ece.blackrose.shipment.domain.ShipmentStop;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.StopKind;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.StopStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.TripCostStatus;
 import org.ece.blackrose.shipment.domain.TripCost;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ProofOfDeliveryRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentCargoRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentLegRepository;
+import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentStopRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.TripCostRepository;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CargoResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.LegResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.NextStep;
+import org.ece.blackrose.shipment.web.ShipmentDtos.RouteSummary;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ShipmentResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ShipmentSummary;
+import org.ece.blackrose.shipment.web.ShipmentDtos.StopResponse;
 import org.springframework.stereotype.Component;
 
 /** Kimlikleri plaka ve ad gibi okunur bilgilere çevirerek yanıtları üretir. */
@@ -53,6 +59,8 @@ public class ShipmentViews {
   private final ObjectMapper json;
   private final ProofOfDeliveryRepository pods;
   private final TripCostRepository costs;
+  private final ShipmentStopRepository stops;
+  private final RebillService rebills;
 
   @SuppressWarnings("java:S107")
   public ShipmentViews(
@@ -63,7 +71,11 @@ public class ShipmentViews {
       AccountRepository accounts,
       ObjectMapper json,
       ProofOfDeliveryRepository pods,
-      TripCostRepository costs) {
+      TripCostRepository costs,
+      ShipmentStopRepository stops,
+      RebillService rebills) {
+    this.rebills = rebills;
+    this.stops = stops;
     this.pods = pods;
     this.costs = costs;
     this.legs = legs;
@@ -77,6 +89,7 @@ public class ShipmentViews {
   public ShipmentResponse detail(Shipment shipment) {
     List<ShipmentCargo> items = cargo.findByShipmentIdOrderByCreatedAt(shipment.getId());
     BigDecimal weightKg = totalWeightKg(items);
+    List<ShipmentStop> stopList = stops.findByShipmentIdOrderBySequenceNo(shipment.getId());
     return new ShipmentResponse(
         shipment.getId(),
         shipment.getNumber(),
@@ -111,7 +124,67 @@ public class ShipmentViews {
         shipment.getAttachedDocuments(),
         weightKg,
         tonnage(weightKg),
-        nextSteps(shipment));
+        nextSteps(shipment),
+        stopResponses(stopList),
+        routeSummary(stopList),
+        rebills.ofShipment(shipment.getId()));
+  }
+
+  /** Durak yanıtları; cari adları tek sorguda. */
+  public List<StopResponse> stopResponses(List<ShipmentStop> list) {
+    Set<UUID> accountIds = new HashSet<>();
+    list.stream().map(ShipmentStop::getAccountId).filter(Objects::nonNull).forEach(accountIds::add);
+    Map<UUID, String> names =
+        accounts.findAllById(accountIds).stream()
+            .collect(Collectors.toMap(Account::getId, Account::getName));
+    return list.stream()
+        .map(
+            stop ->
+                new StopResponse(
+                    stop.getId(),
+                    stop.getSequenceNo(),
+                    stop.getKind(),
+                    stop.getStatus(),
+                    stop.getLocationPointId(),
+                    stop.getAccountId(),
+                    names.get(stop.getAccountId()),
+                    stop.getName(),
+                    stop.getAddress(),
+                    stop.getCity(),
+                    stop.getDistrict(),
+                    stop.getLatitude(),
+                    stop.getLongitude(),
+                    stop.getContactName(),
+                    stop.getContactPhone(),
+                    stop.getPlannedAt(),
+                    stop.getArrivedAt(),
+                    stop.getCompletedAt(),
+                    stop.getNotes(),
+                    stop.getCargoIds().stream().sorted().toList()))
+        .toList();
+  }
+
+  /** Rota özeti (DA-1 1.17): bekleyen = PENDING + ARRIVED; atlanan bekleyen sayılmaz. */
+  static RouteSummary routeSummary(List<ShipmentStop> list) {
+    int completed = 0;
+    int pending = 0;
+    int deliveries = 0;
+    int delivered = 0;
+    for (ShipmentStop stop : list) {
+      boolean done = stop.getStatus() == StopStatus.COMPLETED;
+      if (done) {
+        completed++;
+      } else if (!stop.getStatus().isFinal()) {
+        pending++;
+      }
+      if (stop.getKind() == StopKind.DELIVERY) {
+        deliveries++;
+        if (done) {
+          delivered++;
+        }
+      }
+    }
+    return new RouteSummary(list.size(), completed, pending, deliveries, delivered);
   }
 
   /** Sefer tonajı kalemlerin net ağırlığından (DA-1 1.16); hiç ağırlık yoksa boş. */
@@ -249,7 +322,21 @@ public class ShipmentViews {
                         ShipmentLeg::getDriverId,
                         driverNames),
                     tonnage(totalWeightKg(cargoOf.getOrDefault(shipment.getId(), List.of()))),
-                    steps.get(shipment.getId())))
+                    steps.get(shipment.getId()),
+                    shipment.getVehicleType(),
+                    carrierPlates(legsByShipment.get(shipment.getId()))))
+        .toList();
+  }
+
+  /** Etaplarda girilen taşeron plakaları (D-16), tekrarsız. */
+  private static List<String> carrierPlates(List<ShipmentLeg> list) {
+    if (list == null) {
+      return List.of();
+    }
+    return list.stream()
+        .map(ShipmentLeg::getCarrierPlate)
+        .filter(Objects::nonNull)
+        .distinct()
         .toList();
   }
 

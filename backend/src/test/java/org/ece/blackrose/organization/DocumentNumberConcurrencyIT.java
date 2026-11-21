@@ -109,7 +109,7 @@ class DocumentNumberConcurrencyIT extends AbstractIntegrationTest {
                 tripFinance
                     .issueInvoice(
                         shipments.get(worker * perWorker + i),
-                        new IssueInvoiceRequest(date, date.plusDays(30), null))
+                        new IssueInvoiceRequest(date, date.plusDays(30), null, null, null))
                     .getNumber());
     int first = THREADS * PER_THREAD + 1;
     assertThat(issued).doesNotHaveDuplicates();

@@ -125,7 +125,7 @@ class IdentityLifecycleIT extends AbstractIntegrationTest {
         .andExpect(status().isOk());
     postLogin(t, email, PASSWORD, null).andExpect(status().isOk());
 
-    // Var olmayan rol atanamaz; son yönetici silinemez, diğer kullanıcı silinir.
+    // Var olmayan rol atanamaz; yönetici kendi hesabını silemez, diğer kullanıcı silinir.
     call(
             t,
             null,
@@ -135,8 +135,8 @@ class IdentityLifecycleIT extends AbstractIntegrationTest {
         .andExpect(jsonPath("$.code").value("ROLE_NOT_FOUND"));
     String owner = userIdOf(t, ownerEmail(t));
     call(t, null, delete(ID + "/users/" + owner), null)
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("LAST_OWNER"));
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("SELF_DISABLE_NOT_ALLOWED"));
     call(t, null, delete(ID + "/users/" + user), null).andExpect(status().isNoContent());
     assertThat(body(call(t, null, get(ID + "/users"), null)).findValuesAsText("email"))
         .doesNotContain(email);

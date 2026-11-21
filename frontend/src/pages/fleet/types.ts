@@ -100,7 +100,8 @@ export interface ComplianceDocument {
   docType: string;
   number: string | null;
   issuedOn: string | null;
-  expiresOn: string;
+  /** P4-B1b: süresiz ruhsatta null. */
+  expiresOn: string | null;
 }
 
 export interface ResourceBlock {

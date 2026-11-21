@@ -1,0 +1,84 @@
+package org.ece.blackrose.shipment.domain;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.util.UUID;
+import org.ece.blackrose.common.audit.AuditableEntity;
+import org.ece.blackrose.common.money.Money;
+import org.hibernate.annotations.SQLRestriction;
+
+/**
+ * Navlun faturasının ek kalemi: müşteriye yansıtılan sefer gideri (DA-1 1.40, P4-B2b). Tutarlar
+ * fatura başlığına dahildir; cariye ayrıca yazılmaz. Fatura iptalinde silinir, gider yeniden
+ * faturalanabilir (bir gider aynı anda tek geçerli kalemde).
+ */
+@Entity
+@Table(name = "freight_invoice_line")
+@SQLRestriction("deleted = false")
+public class FreightInvoiceLine extends AuditableEntity {
+
+  @Id private UUID id;
+  private UUID invoiceId;
+  private UUID tripCostId;
+  private String description;
+  private String currency;
+  private BigDecimal netAmount;
+  private BigDecimal vatAmount;
+  private BigDecimal withholdingAmount;
+  private BigDecimal totalAmount;
+
+  protected FreightInvoiceLine() {}
+
+  public FreightInvoiceLine(
+      UUID invoiceId,
+      UUID tripCostId,
+      String description,
+      Money net,
+      Money vat,
+      Money withholding,
+      Money total) {
+    this.id = UUID.randomUUID();
+    this.invoiceId = invoiceId;
+    this.tripCostId = tripCostId;
+    this.description = description;
+    this.currency = total.currency();
+    this.netAmount = net.amount();
+    this.vatAmount = vat.amount();
+    this.withholdingAmount = withholding.amount();
+    this.totalAmount = total.amount();
+  }
+
+  public UUID getId() {
+    return id;
+  }
+
+  public UUID getInvoiceId() {
+    return invoiceId;
+  }
+
+  public UUID getTripCostId() {
+    return tripCostId;
+  }
+
+  public String getDescription() {
+    return description;
+  }
+
+  public Money getNet() {
+    return new Money(netAmount, currency);
+  }
+
+  public Money getVat() {
+    return new Money(vatAmount, currency);
+  }
+
+  public Money getWithholding() {
+    return new Money(withholdingAmount, currency);
+  }
+
+  public Money getTotal() {
+    return new Money(totalAmount, currency);
+  }
+}

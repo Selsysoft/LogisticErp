@@ -282,4 +282,49 @@ describe("ZtoModal", () => {
     expect(wrapper.firstElementChild?.className).toBe("ust");
     expect(wrapper.querySelector("h5.modal-title")?.textContent).toBe("Ad");
   });
+  it("D-9: kapanışta çocuktan kabarcıklanan transitionend modalı açık bırakmaz", async () => {
+    const onExited = vi.fn();
+    const tree = (show: boolean) => (
+      <ZtoFinansRoot>
+        <ZtoModal
+          show={show}
+          onHide={() => {}}
+          title="Onay"
+          rootId="cdConfirmModal"
+          onExited={onExited}
+        >
+          <button type="button" className="btn btn-primary">
+            Evet
+          </button>
+        </ZtoModal>
+      </ZtoFinansRoot>
+    );
+    const view = render(tree(true));
+    await waitFor(() =>
+      expect(document.querySelector(".modal")?.classList.contains("show")).toBe(true),
+    );
+    view.rerender(tree(false));
+    // Düğmenin sınıf/odak geçişi biter; olay .modal'a kabarcıklanır ve dom-helpers'ın yedek
+    // zamanlayıcısını (hedefe bakmadan) iptal eder. Modalın kendi transitionend'i hiç gelmez.
+    const button = screen.getByRole("button", { name: "Evet", hidden: true });
+    button.dispatchEvent(new Event("transitionend", { bubbles: true }));
+    await waitFor(() => expect(onExited).toHaveBeenCalledTimes(1));
+    expect(document.querySelector("#cdConfirmModal")).toBeNull();
+  });
+  it("D-9: açılışta çocuktan kabarcıklanan transitionend onEntered'ı engellemez", async () => {
+    const onEntered = vi.fn();
+    render(
+      <ZtoFinansRoot>
+        <ZtoModal show onHide={() => {}} title="Onay" onEntered={onEntered}>
+          <button type="button" className="btn btn-primary">
+            Evet
+          </button>
+        </ZtoModal>
+      </ZtoFinansRoot>,
+    );
+    screen
+      .getByRole("button", { name: "Evet", hidden: true })
+      .dispatchEvent(new Event("transitionend", { bubbles: true }));
+    await waitFor(() => expect(onEntered).toHaveBeenCalledTimes(1));
+  });
 });

@@ -13,17 +13,20 @@ import org.ece.blackrose.common.web.PageResponse;
 import org.ece.blackrose.identity.domain.AuditEvent;
 import org.ece.blackrose.identity.repository.IdentityRepositories.AuditLogRepository;
 import org.ece.blackrose.identity.service.AuditService;
+import org.ece.blackrose.identity.service.UserSecurityAdminService;
 import org.ece.blackrose.identity.web.IdentityDtos.AuditLogResponse;
 import org.ece.blackrose.identity.web.IdentityMapper;
 import org.ece.blackrose.saas.domain.Plan;
 import org.ece.blackrose.saas.domain.SaasInvoice;
 import org.ece.blackrose.saas.domain.SaasTypes.SaasInvoiceStatus;
+import org.ece.blackrose.saas.domain.TenantLimit;
 import org.ece.blackrose.saas.repository.SaasRepositories.PlanRepository;
 import org.ece.blackrose.saas.repository.SaasRepositories.SaasInvoiceRepository;
 import org.ece.blackrose.saas.service.BillingService;
 import org.ece.blackrose.saas.service.SaasConsoleService;
 import org.ece.blackrose.saas.service.SubscriptionService;
 import org.ece.blackrose.saas.service.TenantDataExporter;
+import org.ece.blackrose.saas.web.SaasAdminDtos.ResetTenantUserPasswordRequest;
 import org.ece.blackrose.saas.web.SaasDtos.ChangePlanRequest;
 import org.ece.blackrose.saas.web.SaasDtos.CloseTenantRequest;
 import org.ece.blackrose.saas.web.SaasDtos.ExtendTrialRequest;
@@ -32,6 +35,8 @@ import org.ece.blackrose.saas.web.SaasDtos.InvoiceResponse;
 import org.ece.blackrose.saas.web.SaasDtos.MarkPaidRequest;
 import org.ece.blackrose.saas.web.SaasDtos.PlanResponse;
 import org.ece.blackrose.saas.web.SaasDtos.SavePlanRequest;
+import org.ece.blackrose.saas.web.SaasDtos.TenantLimitsRequest;
+import org.ece.blackrose.saas.web.SaasDtos.TenantLimitsResponse;
 import org.ece.blackrose.saas.web.SaasDtos.TenantOverview;
 import org.ece.blackrose.tenant.TenantContext;
 import org.ece.blackrose.tenant.domain.Tenant;
@@ -44,6 +49,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -71,6 +77,7 @@ public class AdminSaasController {
   private final AuditLogRepository auditLogs;
   private final AuditService audit;
   private final IdentityMapper identityMapper;
+  private final UserSecurityAdminService userSecurity;
 
   public AdminSaasController(
       SubscriptionService subscriptions,
@@ -82,7 +89,8 @@ public class AdminSaasController {
       TenantRepository tenants,
       AuditLogRepository auditLogs,
       AuditService audit,
-      IdentityMapper identityMapper) {
+      IdentityMapper identityMapper,
+      UserSecurityAdminService userSecurity) {
     this.subscriptions = subscriptions;
     this.billing = billing;
     this.console = console;
@@ -93,6 +101,31 @@ public class AdminSaasController {
     this.auditLogs = auditLogs;
     this.audit = audit;
     this.identityMapper = identityMapper;
+    this.userSecurity = userSecurity;
+  }
+
+  @PutMapping("/tenants/{id}/users/password")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void resetTenantUserPassword(
+      @PathVariable UUID id, @Valid @RequestBody ResetTenantUserPasswordRequest request) {
+    Tenant tenant = tenants.findById(id).orElseThrow(AdminSaasController::tenantNotFound);
+    if (EnumSet.of(TenantStatus.PROVISIONING, TenantStatus.FAILED, TenantStatus.CLOSED)
+        .contains(tenant.getStatus())) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT, "TENANT_NOT_READY", "Firma kullanıma hazır değil.");
+    }
+    TenantContext.set(tenant.getCode(), tenant.getSchemaName());
+    try {
+      // Kiracı içi yönetici yoluyla aynı kurallar (DA 3.14): oturum/bağlantı iptali, devre dışı
+      // hesap açılmaz, ilk girişte değiştirme zorunlu.
+      userSecurity.resetBySupport(request.email(), request.newPassword());
+    } finally {
+      TenantContext.clear();
+    }
+    audit.record(
+        AuditEvent.TENANT_USER_PASSWORD_RESET,
+        tenant.getCode(),
+        "SaaS yöneticisi firma kullanıcısının şifresini sıfırladı");
   }
 
   @GetMapping("/tenants")
@@ -110,6 +143,30 @@ public class AdminSaasController {
   @ResponseStatus(HttpStatus.NO_CONTENT)
   void changePlan(@PathVariable UUID id, @Valid @RequestBody ChangePlanRequest request) {
     subscriptions.changePlan(id, request.planId());
+  }
+
+  /** Kiracıya özel sınırlar (DA 3.15); boş değer planın değerine döner. */
+  @GetMapping("/tenants/{id}/limits")
+  @PreAuthorize("hasAuthority('SAAS_ADMIN')")
+  TenantLimitsResponse tenantLimits(@PathVariable UUID id) {
+    return toResponse(subscriptions.tenantLimits(id));
+  }
+
+  @PutMapping("/tenants/{id}/limits")
+  @PreAuthorize("hasAuthority('SAAS_ADMIN')")
+  TenantLimitsResponse updateTenantLimits(
+      @PathVariable UUID id, @Valid @RequestBody TenantLimitsRequest request) {
+    return toResponse(subscriptions.updateTenantLimits(id, request));
+  }
+
+  private static TenantLimitsResponse toResponse(TenantLimit limit) {
+    return new TenantLimitsResponse(
+        limit.getTenantId(),
+        limit.getMaxUsers(),
+        limit.getMaxVehicles(),
+        limit.getMaxShipmentsMonth(),
+        limit.getMaxCompanies(),
+        limit.getMaxBranches());
   }
 
   @PostMapping("/tenants/{id}/extend-trial")

@@ -36,7 +36,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Yönetim raporları. Hesaplar veritabanında yapılır. Gelir, kesilmiş faturanın net TL tutarı;
  * gider, sefere yazılan ve iptal edilmemiş giderdir; 12.8 (OK-12.8-12): sefer bağlamlı kayıtlı
  * masrafın KDV hariç net TL tutarı da gidere eklenir (ayna kayıt yok). Faturalanmamış sefer
- * kârlılığa girmez.
+ * kârlılığa girmez; iptal edilen sefer gideri ya da iptal bedeli faturası varsa "iptal zararı"
+ * olarak girer: gelir yalnız iptal bedeli, gider gerçekleşen (P4-B1a, D-15).
  */
 @Service
 @Transactional(readOnly = true)
@@ -52,8 +53,8 @@ public class ReportService {
   /** Dönemdeki kesinleşmiş seferler ve her birinin gelir ve gideri. */
   private static final String BASE =
       """
-      with base as (
-        select s.id, s.number, s.account_id, s.origin, s.destination,
+      with all_base as (
+        select s.id, s.number, s.account_id, s.origin, s.destination, s.status,
           coalesce((select fi.net_tl from freight_invoice fi
                     where fi.shipment_id = s.id and fi.status = 'ISSUED' and fi.deleted = false), 0)
             as revenue,
@@ -65,11 +66,15 @@ public class ReportService {
                       where e.shipment_id = s.id and e.status = 'POSTED'
                         and e.deleted = false), 0) as cost
         from shipment s
-        where s.deleted = false and s.status in ('INVOICED', 'CLOSED')
+        where s.deleted = false and s.status in ('INVOICED', 'CLOSED', 'CANCELLED')
           and s.planned_pickup >= :start and s.planned_pickup < :end %s
       ),
+      base as (
+        select * from all_base
+        where status <> 'CANCELLED' or revenue <> 0 or cost <> 0
+      ),
       legs as (
-        select b.id, b.revenue, b.cost, l.vehicle_id, l.carrier_account_id,
+        select b.id, b.status, b.revenue, b.cost, l.vehicle_id, l.carrier_account_id,
                count(*) over (partition by b.id) as leg_count
         from base b join shipment_leg l on l.shipment_id = b.id and l.deleted = false
       )
@@ -80,20 +85,23 @@ public class ReportService {
           ProfitGroup.SHIPMENT,
           """
           select cast(b.id as varchar) as k, b.number || ' · ' || a.name as label,
-                 1 as shipments, b.revenue, b.cost
+                 1 as shipments, b.revenue, b.cost,
+                 case when b.status = 'CANCELLED' then 1 else 0 end as cancelled
           from base b join account a on a.id = b.account_id
           """,
           ProfitGroup.CUSTOMER,
           """
           select cast(b.account_id as varchar) as k, a.name as label, count(*) as shipments,
-                 sum(b.revenue) as revenue, sum(b.cost) as cost
+                 sum(b.revenue) as revenue, sum(b.cost) as cost,
+                 count(*) filter (where b.status = 'CANCELLED') as cancelled
           from base b join account a on a.id = b.account_id
           group by b.account_id, a.name
           """,
           ProfitGroup.ROUTE,
           """
           select b.origin || ' - ' || b.destination as k, b.origin || ' - ' || b.destination as label,
-                 count(*) as shipments, sum(b.revenue) as revenue, sum(b.cost) as cost
+                 count(*) as shipments, sum(b.revenue) as revenue, sum(b.cost) as cost,
+                 count(*) filter (where b.status = 'CANCELLED') as cancelled
           from base b group by b.origin, b.destination
           """,
           ProfitGroup.VEHICLE,
@@ -101,7 +109,8 @@ public class ReportService {
           select coalesce(cast(l.vehicle_id as varchar), cast(l.carrier_account_id as varchar), '-') as k,
                  coalesce(v.plate, 'Taşeron: ' || a.name, 'Atanmamış') as label,
                  count(distinct l.id) as shipments,
-                 sum(l.revenue / l.leg_count) as revenue, sum(l.cost / l.leg_count) as cost
+                 sum(l.revenue / l.leg_count) as revenue, sum(l.cost / l.leg_count) as cost,
+                 count(distinct l.id) filter (where l.status = 'CANCELLED') as cancelled
           from legs l
           left join vehicle v on v.id = l.vehicle_id
           left join account a on a.id = l.carrier_account_id
@@ -112,7 +121,8 @@ public class ReportService {
           select case when l.carrier_account_id is null then 'OWN' else 'CARRIER' end as k,
                  case when l.carrier_account_id is null then '%s' else '%s' end as label,
                  count(distinct l.id) as shipments,
-                 sum(l.revenue / l.leg_count) as revenue, sum(l.cost / l.leg_count) as cost
+                 sum(l.revenue / l.leg_count) as revenue, sum(l.cost / l.leg_count) as cost,
+                 count(distinct l.id) filter (where l.status = 'CANCELLED') as cancelled
           from legs l group by 1, 2
           """
               .formatted(OWN_FLEET, SUBCONTRACTOR));
@@ -157,7 +167,7 @@ public class ReportService {
     String sql =
         BASE.formatted(branch.sql())
             + """
-            select q.k, q.label, q.shipments, q.revenue, q.cost,
+            select q.k, q.label, q.shipments, q.revenue, q.cost, q.cancelled,
                    count(*) over () as total_rows,
                    sum(q.revenue) over () as total_revenue,
                    sum(q.cost) over () as total_cost
@@ -185,10 +195,11 @@ public class ReportService {
               revenue,
               cost,
               revenue.subtract(cost),
-              percent(revenue.subtract(cost), revenue)));
-      total = ((Number) cells[5]).longValue();
-      totalRevenue = money(cells[6]);
-      totalCost = money(cells[7]);
+              percent(revenue.subtract(cost), revenue),
+              ((Number) cells[5]).longValue()));
+      total = ((Number) cells[6]).longValue();
+      totalRevenue = money(cells[7]);
+      totalCost = money(cells[8]);
     }
     BigDecimal margin = totalRevenue.subtract(totalCost);
     return new ProfitReport(
@@ -212,6 +223,7 @@ public class ReportService {
         left join proof_of_delivery p on p.shipment_id = s.id
         left join freight_invoice fi
           on fi.shipment_id = s.id and fi.status = 'ISSUED' and fi.deleted = false
+            and fi.kind = 'FREIGHT'
         left join lateral (
           select 100 * sum(c.weight_kg) / nullif(max(v.capacity_ton) * 1000, 0) as percent
           from shipment_cargo c, shipment_leg l

@@ -21,12 +21,15 @@ import { Link as RouterLink } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
 import { FilesSection } from "../crm/FilesSection";
-import { DataTable, FormDialog, formatMoney, QueryState, useCan } from "../finance/common";
+import { DataTable, formatMoney, QueryState, useCan } from "../finance/common";
+import { CancelMode, CancelShipmentDialog } from "./CancelShipmentDialog";
 import { CargoSection } from "./CargoSection";
 import { formatDateTime, STATUS_COLORS, toInstant, useShipmentOptions } from "./common";
 import { LegsSection } from "./LegsSection";
+import { PodSection } from "./PodSection";
 import { DRAWER_TABS, DrawerTab, useShipmentDrawer } from "./shipmentDrawerParams";
 import { lockReason, ShipmentField, toLocalInput } from "./shipmentEdit";
+import { StopsSection } from "./StopsSection";
 import { ChangeLog, NextStep, Shipment } from "./types";
 
 type FieldKind = "text" | "select" | "datetime" | "number";
@@ -117,7 +120,8 @@ function NextSteps({ shipment }: { shipment: Shipment }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canDispatch = useCan("SHIPMENT_DISPATCH");
-  const [cancelling, setCancelling] = useState(false);
+  const canInvoice = useCan("SHIPMENT_INVOICE");
+  const [cancelling, setCancelling] = useState<CancelMode | null>(null);
   const move = useMutation({
     mutationFn: (status: string) =>
       apiRequest("POST", `/shipment/shipments/${shipment.id}/status`, { status }),
@@ -127,7 +131,10 @@ function NextSteps({ shipment }: { shipment: Shipment }) {
   if (!canDispatch || steps.length === 0) {
     return null;
   }
-  const label = (step: NextStep) => t(`operations.action.to.${step.target}`);
+  const label = (step: NextStep) =>
+    step.action === "CANCEL_WITH_COSTS"
+      ? t("operations.cancelDialog.step")
+      : t(`operations.action.to.${step.target}`);
   const button = (step: NextStep) => {
     const common = {
       variant: step.primary ? ("contained" as const) : ("outlined" as const),
@@ -135,6 +142,19 @@ function NextSteps({ shipment }: { shipment: Shipment }) {
       size: "small" as const,
       disabled: !step.allowed || move.isPending,
     };
+    if (step.action === "CANCEL_WITH_COSTS") {
+      // P4-UI2a: kısmi bedelle iptal fatura yetkisi ister (sunucu SHIPMENT_INVOICE).
+      return (
+        <Button
+          {...common}
+          disabled={common.disabled || !canInvoice}
+          title={canInvoice ? undefined : t("operations.cancelDialog.needsInvoice")}
+          onClick={() => setCancelling("costs")}
+        >
+          {label(step)}
+        </Button>
+      );
+    }
     if (step.action !== "STATUS") {
       // Fatura ve kapanış kendi formuyla sefer ayrıntı sayfasında yapılır.
       return (
@@ -147,7 +167,7 @@ function NextSteps({ shipment }: { shipment: Shipment }) {
       <Button
         {...common}
         onClick={() =>
-          step.target === "CANCELLED" ? setCancelling(true) : move.mutate(step.target)
+          step.target === "CANCELLED" ? setCancelling("status") : move.mutate(step.target)
         }
       >
         {label(step)}
@@ -173,27 +193,10 @@ function NextSteps({ shipment }: { shipment: Shipment }) {
       </Stack>
       {move.isError && <ErrorState error={move.error} />}
       {cancelling && (
-        <FormDialog
-          title={t("operations.action.cancel")}
-          fields={[
-            {
-              name: "message",
-              label: t("operations.field.reason"),
-              required: true,
-              helperText: t("operations.notice.cancelReason"),
-            },
-          ]}
-          onClose={() => setCancelling(false)}
-          onSubmit={(values) =>
-            apiRequest("POST", `/shipment/shipments/${shipment.id}/status`, {
-              status: "CANCELLED",
-              message: values.message,
-            })
-          }
-          onSaved={() => {
-            setCancelling(false);
-            void client.invalidateQueries({ queryKey: ["shipment"] });
-          }}
+        <CancelShipmentDialog
+          shipment={shipment}
+          mode={cancelling}
+          onClose={() => setCancelling(null)}
         />
       )}
     </Box>
@@ -239,6 +242,11 @@ function GeneralTab({ shipment }: { shipment: Shipment }) {
     save.mutate(body);
   };
   const priceLock = lockReason(shipment.status, "price");
+  // P4-UI2b: durak varken çıkış/varış duraklardan türetilir (sunucu 422 ROUTE_FROM_STOPS).
+  const fieldLock = (name: ShipmentField) =>
+    (name === "origin" || name === "destination") && (shipment.stops?.length ?? 0) > 0
+      ? "operations.stops.routeLocked"
+      : lockReason(shipment.status, name);
   // Seçenek listesinde olmayan (ör. pasif) mevcut müşteri de seçili görünsün.
   const customers = [...(options.data?.customers ?? [])];
   if (!customers.some((c) => c.id === shipment.accountId)) {
@@ -254,7 +262,7 @@ function GeneralTab({ shipment }: { shipment: Shipment }) {
       <Stack spacing={2}>
         {save.isError && <ErrorState error={save.error} />}
         {GENERAL_FIELDS.map(({ name, kind }) => {
-          const lock = canDispatch ? lockReason(shipment.status, name) : null;
+          const lock = canDispatch ? fieldLock(name) : null;
           return (
             <TextField
               key={name}
@@ -405,8 +413,10 @@ function DrawerBody({ shipment, tab }: { shipment: UseQueryResult<Shipment>; tab
       </Stack>
       <Box role="tabpanel" id={`sefer-panel-${tab}`} aria-labelledby={`sefer-tab-${tab}`}>
         {tab === "genel" && <GeneralTab key={data.id} shipment={data} />}
+        {tab === "duraklar" && <StopsSection shipment={data} />}
         {tab === "etaplar" && <LegsSection shipment={data} />}
         {tab === "yuk" && <CargoSection shipment={data} />}
+        {tab === "teslim" && <PodSection shipment={data} />}
         {tab === "belgeler" && (
           <>
             <Alert severity="info" sx={{ mb: 2 }}>
@@ -426,7 +436,7 @@ function DrawerBody({ shipment, tab }: { shipment: UseQueryResult<Shipment>; tab
 }
 
 /**
- * Sefer çekmecesi (DA-1 1.15 + D-10): `?sefer=<id>&sekme=genel|etaplar|yuk|belgeler|gunluk`.
+ * Sefer çekmecesi (DA-1 1.15 + D-10): `?sefer=<id>&sekme=genel|duraklar|etaplar|yuk|teslim|belgeler|gunluk`.
  * Düzenleme, araç değişimi, etap km'si, taşeron bilgisi, yük kalemleri, ekler ve değişiklik günlüğü
  * ayrı sayfa açılmadan tek sağ çekmecede.
  */

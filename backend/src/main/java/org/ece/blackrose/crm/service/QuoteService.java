@@ -2,9 +2,11 @@ package org.ece.blackrose.crm.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.ece.blackrose.common.ListFilters;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.crm.domain.Contract;
 import org.ece.blackrose.crm.domain.CrmTypes.OpportunityStage;
@@ -103,14 +105,37 @@ public class QuoteService {
   }
 
   @Transactional(readOnly = true)
-  public Page<QuoteResponse> list(QuoteStatus status, UUID accountId, Pageable pageable) {
+  /**
+   * Teklif listesi süzgeci (Paket 4 düzeltmesi). Boş liste/tarih/arama süzmez; tarih aralığı
+   * geçerlilik tarihine uygulanır. İstenen şirketler kullanıcının kapsamıyla kesiştirilir.
+   */
+  @Schema(name = "QuoteServiceListQuery")
+  public record ListQuery(
+      List<QuoteStatus> statuses,
+      List<UUID> accountIds,
+      List<UUID> companyIds,
+      List<String> currencies,
+      LocalDate from,
+      LocalDate to,
+      String search) {}
+
+  public Page<QuoteResponse> list(ListQuery query, Pageable pageable) {
     List<UUID> visible = scope.limited() ? scope.visibleCompanyIds() : null;
     return quotes
         .search(
-            status,
-            accountId,
+            ListFilters.all(query.statuses()),
+            ListFilters.orPlaceholder(query.statuses(), QuoteStatus.DRAFT),
+            ListFilters.all(query.accountIds()),
+            ListFilters.orPlaceholder(query.accountIds(), BranchFilter.NONE),
             visible == null,
             visible == null || visible.isEmpty() ? List.of(BranchFilter.NONE) : visible,
+            ListFilters.all(query.companyIds()),
+            ListFilters.orPlaceholder(query.companyIds(), BranchFilter.NONE),
+            ListFilters.all(query.currencies()),
+            ListFilters.orPlaceholder(query.currencies(), ""),
+            ListFilters.fromOrMin(query.from()),
+            ListFilters.toOrMax(query.to()),
+            ListFilters.likeTerm(query.search()),
             pageable)
         .map(this::toResponse);
   }

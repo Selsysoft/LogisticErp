@@ -21,6 +21,8 @@ import org.ece.blackrose.crm.domain.QuoteLine;
 import org.ece.blackrose.crm.domain.Tariff;
 import org.ece.blackrose.crm.domain.TariffLine;
 import org.ece.blackrose.crm.domain.TaxRate;
+import org.ece.blackrose.finance.domain.Account;
+import org.ece.blackrose.finance.domain.FinanceTypes.AccountType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -32,7 +34,37 @@ public final class CrmRepositories {
 
   private CrmRepositories() {}
 
-  public interface CrmProfileRepository extends JpaRepository<CrmProfile, UUID> {}
+  public interface CrmProfileRepository extends JpaRepository<CrmProfile, UUID> {
+
+    /**
+     * CRM cari listesi, segment/etiket süzgeçli (Paket 4 düzeltmesi). Arama ve tür koşulu {@code
+     * AccountRepository.searchFiltered} ile aynıdır ({@code term} küçük harfli, boşsa ""); boş
+     * liste bayrağı "hepsi" demektir.
+     */
+    @Query(
+        """
+        select a from Account a
+        where (:term = '' or lower(a.name) like concat('%', :term, '%')
+               or lower(a.code) like concat('%', :term, '%'))
+          and (:allTypes = true or a.type in :types)
+          and (:employeeVisible = true
+               or a.type <> org.ece.blackrose.finance.domain.FinanceTypes.AccountType.EMPLOYEE)
+          and (:allSegments = true or exists (select 1 from CrmProfile p
+                                               where p.accountId = a.id and p.segment in :segments))
+          and (:allTags = true or exists (select 1 from CrmProfile p join p.tags tag
+                                           where p.accountId = a.id and tag in :tags))
+        """)
+    Page<Account> searchCustomers(
+        @Param("term") String term,
+        @Param("allTypes") boolean allTypes,
+        @Param("types") Collection<AccountType> types,
+        @Param("employeeVisible") boolean employeeVisible,
+        @Param("allSegments") boolean allSegments,
+        @Param("segments") Collection<String> segments,
+        @Param("allTags") boolean allTags,
+        @Param("tags") Collection<String> tags,
+        Pageable pageable);
+  }
 
   public interface ContactRepository extends JpaRepository<Contact, UUID> {
 
@@ -152,16 +184,41 @@ public final class CrmRepositories {
     @Query("select q from Quote q where q.id = :id")
     Optional<Quote> findForUpdate(@Param("id") UUID id);
 
-    /** {@code allCompanies} false ise yalnız {@code companyIds} (LIMITED kullanıcı). */
+    /**
+     * Teklif listesi. {@code allCompanies} false ise yalnız {@code companyIds} (LIMITED kullanıcı
+     * kapsamı); {@code allRequested} false ise ayrıca istenen şirketler (kesişim). Boş liste
+     * bayrağı "hepsi" demektir; geçerlilik tarihi {@code ListFilters} nöbetçileriyle, {@code term}
+     * küçük harfli LIKE deseni ya da "" gelir (numara, cari adı, not).
+     */
     @Query(
-        "select q from Quote q where (:status is null or q.status = :status)"
-            + " and (:accountId is null or q.accountId = :accountId)"
-            + " and (:allCompanies = true or q.companyId in :companyIds)")
+        """
+        select q from Quote q
+        where (:allStatuses = true or q.status in :statuses)
+          and (:allAccounts = true or q.accountId in :accountIds)
+          and (:allCompanies = true or q.companyId in :companyIds)
+          and (:allRequested = true or q.companyId in :requestedCompanyIds)
+          and (:allCurrencies = true or q.currency in :currencies)
+          and q.validUntil >= :from and q.validUntil <= :to
+          and (:term = ''
+               or lower(q.number) like :term escape '\\'
+               or lower(coalesce(q.notes, '')) like :term escape '\\'
+               or exists (select 1 from Account a
+                          where a.id = q.accountId and lower(a.name) like :term escape '\\'))
+        """)
     Page<Quote> search(
-        @Param("status") QuoteStatus status,
-        @Param("accountId") UUID accountId,
+        @Param("allStatuses") boolean allStatuses,
+        @Param("statuses") Collection<QuoteStatus> statuses,
+        @Param("allAccounts") boolean allAccounts,
+        @Param("accountIds") Collection<UUID> accountIds,
         @Param("allCompanies") boolean allCompanies,
         @Param("companyIds") Collection<UUID> companyIds,
+        @Param("allRequested") boolean allRequested,
+        @Param("requestedCompanyIds") Collection<UUID> requestedCompanyIds,
+        @Param("allCurrencies") boolean allCurrencies,
+        @Param("currencies") Collection<String> currencies,
+        @Param("from") LocalDate from,
+        @Param("to") LocalDate to,
+        @Param("term") String term,
         Pageable pageable);
 
     List<Quote> findByNumberOrderByVersion(String number);

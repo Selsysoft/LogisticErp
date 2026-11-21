@@ -1,7 +1,10 @@
 package org.ece.blackrose.finance.service;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
+import org.ece.blackrose.common.ListFilters;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.finance.domain.FinanceTypes.Direction;
 import org.ece.blackrose.finance.domain.FinanceTypes.InvoiceStatus;
@@ -56,8 +59,32 @@ public class PurchaseInvoiceService {
   }
 
   @Transactional(readOnly = true)
-  public Page<PurchaseInvoice> list(UUID companyId, Pageable pageable) {
-    return invoices.search(scope.filter(companyId, null), pageable);
+  /**
+   * Alış faturası listesi süzgeci (Paket 4 düzeltmesi). {@code companyId} aktif şirkettir (12.1a);
+   * {@code companyIds} kart süzgecidir. İstenen iş yerleri kullanıcının kapsamında olmalıdır (aksi
+   * halde 403). Tarih aralığı fatura tarihine uygulanır.
+   */
+  @Schema(name = "PurchaseInvoiceServiceListQuery")
+  public record ListQuery(
+      UUID companyId,
+      List<InvoiceStatus> statuses,
+      List<UUID> accountIds,
+      List<UUID> branchIds,
+      List<UUID> companyIds,
+      LocalDate from,
+      LocalDate to,
+      String search) {}
+
+  public Page<PurchaseInvoice> list(ListQuery query, Pageable pageable) {
+    return invoices.search(
+        scope.filter(query.companyId(), query.branchIds()),
+        query.statuses(),
+        query.accountIds(),
+        query.companyIds(),
+        query.from(),
+        query.to(),
+        ListFilters.likeTerm(query.search()),
+        pageable);
   }
 
   @Transactional

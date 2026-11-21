@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import MoreVertIcon from "@mui/icons-material/MoreVert";
 import {
   Alert,
   Box,
@@ -15,6 +16,10 @@ import {
   FormGroup,
   FormHelperText,
   FormLabel,
+  IconButton,
+  ListItemText,
+  Menu,
+  MenuItem,
   Stack,
   Switch,
   Tab,
@@ -30,7 +35,7 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -39,30 +44,107 @@ import { apiGet, apiRequest } from "../../api/client";
 import { hasPermission, useAuthStore } from "../../auth/authStore";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
+import {
+  CLIENT_LIMIT,
+  ClientFacetAccessors,
+  useClientFacets,
+  useClientPaging,
+} from "../../components/filters/clientFacets";
+import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { Page, Role, User } from "./types";
 import { UserBranchScopeTab } from "./UserBranchScopeTab";
+import { UserPasswordDialog } from "./UserPasswordDialog";
 
 type Editing = { mode: "invite" } | { mode: "edit"; user: User } | null;
+
+/** Sunucudaki `Role.OWNER_CODE`; patronun şifresini yalnız patron tanımlar (DA 3.14). */
+const OWNER_ROLE_CODE = "PATRON";
+const STATUSES = ["ACTIVE", "INVITED", "DISABLED"] as const;
+const SEARCH_KEY = "ara";
+
+const isOwner = (user: User) => user.roles.some((role) => role.code === OWNER_ROLE_CODE);
+
+/**
+ * Satır işlemlerinin pasiflik nedeni (çeviri anahtarı; null = kullanılabilir). Sunucu aynı kuralları
+ * ayrıca denetler; burada yalnız menü öğesi pasifleşir ve nedeni yazılır.
+ */
+function userActionRules(user: User, meId: string | undefined, actorIsOwner: boolean) {
+  const self = user.id === meId;
+  let password: string | null = null;
+  if (self) password = "users.reason.selfPassword";
+  else if (user.status === "DISABLED") password = "users.reason.disabledUser";
+  else if (isOwner(user) && !actorIsOwner) password = "users.reason.ownerOnly";
+  return {
+    password,
+    toggle: self && user.status !== "DISABLED" ? "users.reason.selfDisable" : null,
+    remove: self ? "users.reason.selfDelete" : null,
+  };
+}
+
+/** Kullanıcı listesi süzgeci (P4-UI3, istemci modu): durum, rol, iş yeri yetkisi; arama istemcide. */
+function useUserFilter(): FacetFilterConfig {
+  const { t } = useTranslation();
+  return {
+    chips: {
+      field: "status",
+      urlKey: "durum",
+      apiParam: "status",
+      label: t("users.filter.status"),
+    },
+    cards: [
+      { field: "role", urlKey: "rol", apiParam: "role", label: t("users.filter.role") },
+      { field: "scope", urlKey: "isyeri", apiParam: "scope", label: t("users.filter.scope") },
+    ],
+    extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
+  };
+}
 
 export function UsersPage() {
   const { t } = useTranslation();
   const client = useQueryClient();
   const me = useAuthStore((state) => state.me);
   const canManage = hasPermission(me, "USER_MANAGE");
-  const [page, setPage] = useState(0);
-  const [size, setSize] = useState(20);
   const [editing, setEditing] = useState<Editing>(null);
   const [deleting, setDeleting] = useState<User | null>(null);
+  const [passwordFor, setPasswordFor] = useState<User | null>(null);
+  const [toggling, setToggling] = useState<User | null>(null);
+  const [menu, setMenu] = useState<{ anchor: HTMLElement; user: User } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  // Liste tek istekte (en çok 200) gelir; süzgeç, adetler ve arama istemcide (liste kalıbı).
   const users = useQuery({
-    queryKey: ["users", page, size],
-    queryFn: () => apiGet<Page<User>>(`/identity/users?page=${page}&size=${size}&sort=email`),
+    queryKey: ["users", "all"],
+    queryFn: () => apiGet<Page<User>>(`/identity/users?page=0&size=${CLIENT_LIMIT}&sort=email`),
+    placeholderData: keepPreviousData,
   });
   const roles = useQuery({
     queryKey: ["roles"],
     queryFn: () => apiGet<Role[]>("/identity/roles"),
   });
+
+  const config = useUserFilter();
+  const accessors: ClientFacetAccessors<User> = {
+    fields: {
+      status: {
+        value: (u) => u.status,
+        label: (v) => t(`users.statusValues.${v}`),
+        options: STATUSES,
+      },
+      role: { value: (u) => u.roles.map((role) => role.name) },
+      scope: {
+        value: (u) => u.branchScope,
+        label: (v) => (v === "LIMITED" ? t("users.scopeLimitedShort") : t("users.scopeAllShort")),
+        options: ["ALL", "LIMITED"],
+      },
+    },
+    text: { urlKey: SEARCH_KEY, of: (u) => `${u.fullName} ${u.email}` },
+  };
+  const filter = useClientFacets(users.data?.content, users.data?.totalElements, config, accessors);
+  const paging = useClientPaging(filter.rows, filter.filterKey);
+  const actorIsOwner = (users.data?.content ?? []).some(
+    (user) => user.id === me?.id && isOwner(user),
+  );
 
   const refresh = () => client.invalidateQueries({ queryKey: ["users"] });
 
@@ -77,24 +159,59 @@ export function UsersPage() {
       void refresh();
     },
   });
+  // Devre dışı/etkin: mevcut güncelleme ucu; sunucu oturumları düşürür ve denetim olayı yazar.
+  const toggle = useMutation({
+    mutationFn: (user: User) =>
+      apiRequest("PUT", `/identity/users/${user.id}`, {
+        fullName: user.fullName,
+        roleIds: user.roles.map((role) => role.id),
+        enabled: user.status === "DISABLED",
+      }),
+    onSuccess: (_, user) => {
+      setToggling(null);
+      setNotice(t(user.status === "DISABLED" ? "users.enabledDone" : "users.disabledDone"));
+      void refresh();
+    },
+  });
+
+  const menuRules = menu ? userActionRules(menu.user, me?.id, actorIsOwner) : null;
+  const pick = (action: (user: User) => void) => () => {
+    if (menu) action(menu.user);
+    setMenu(null);
+  };
+  const enabling = toggling?.status === "DISABLED";
 
   return (
     <>
-      <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mb: 2 }}>
+      <Stack
+        direction="row"
+        useFlexGap
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: 1,
+          mb: 2,
+        }}
+      >
         <Typography variant="h5" component="h1">
           {t("users.title")}
         </Typography>
-        {canManage && (
-          <Button variant="contained" onClick={() => setEditing({ mode: "invite" })}>
-            {t("users.invite")}
-          </Button>
-        )}
+        <Stack direction="row" useFlexGap sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}>
+          <UrlSearchField id="kullanici-ara" urlKey={SEARCH_KEY} label={t("users.filter.search")} />
+          {canManage && (
+            <Button variant="contained" onClick={() => setEditing({ mode: "invite" })}>
+              {t("users.invite")}
+            </Button>
+          )}
+        </Stack>
       </Stack>
       {notice && (
         <Alert severity="success" onClose={() => setNotice(null)} sx={{ mb: 2 }}>
           {notice}
         </Alert>
       )}
+      <FacetFilterBar id="kullanici-suzgec" config={config} client={filter.state} />
       {users.isError && <ErrorState error={users.error} />}
       {resend.isError && <ErrorState error={resend.error} />}
       {users.isSuccess && users.data.totalElements === 0 && <EmptyState title={t("users.empty")} />}
@@ -113,7 +230,7 @@ export function UsersPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {users.data.content.map((user) => (
+              {paging.pageRows.map((user) => (
                 <TableRow key={user.id}>
                   <TableCell>{user.fullName}</TableCell>
                   <TableCell>
@@ -140,7 +257,17 @@ export function UsersPage() {
                       ))}
                     </Box>
                   </TableCell>
-                  <TableCell>{t(`users.statusValues.${user.status}`)}</TableCell>
+                  <TableCell>
+                    {t(`users.statusValues.${user.status}`)}
+                    {user.mustChangePassword && (
+                      <Chip
+                        label={t("users.mustChange")}
+                        color="info"
+                        size="small"
+                        sx={{ ml: 1 }}
+                      />
+                    )}
+                  </TableCell>
                   <TableCell>
                     {user.branchScope === "LIMITED"
                       ? t("users.scopeLimitedShort")
@@ -156,9 +283,14 @@ export function UsersPage() {
                       <Button size="small" onClick={() => setEditing({ mode: "edit", user })}>
                         {t("common.edit")}
                       </Button>
-                      <Button size="small" color="error" onClick={() => setDeleting(user)}>
-                        {t("common.delete")}
-                      </Button>
+                      <IconButton
+                        size="small"
+                        aria-label={t("users.moreActions")}
+                        aria-haspopup="menu"
+                        onClick={(event) => setMenu({ anchor: event.currentTarget, user })}
+                      >
+                        <MoreVertIcon fontSize="small" />
+                      </IconButton>
                     </TableCell>
                   )}
                 </TableRow>
@@ -167,18 +299,39 @@ export function UsersPage() {
           </Table>
           <TablePagination
             component="div"
-            count={users.data.totalElements}
-            page={page}
-            rowsPerPage={size}
+            count={paging.pagination.count}
+            page={paging.pagination.page}
+            rowsPerPage={paging.pagination.size}
             rowsPerPageOptions={[20, 50, 100]}
-            onPageChange={(_, next) => setPage(next)}
-            onRowsPerPageChange={(event) => {
-              setSize(Number(event.target.value));
-              setPage(0);
-            }}
+            onPageChange={(_, next) => paging.pagination.onPage(next)}
+            onRowsPerPageChange={(event) => paging.pagination.onSize(Number(event.target.value))}
           />
         </TableContainer>
       )}
+
+      <Menu anchorEl={menu?.anchor} open={!!menu} onClose={() => setMenu(null)}>
+        {menu &&
+          menuRules && [
+            <MenuItem key="password" disabled={!!menuRules.password} onClick={pick(setPasswordFor)}>
+              <ListItemText
+                primary={t("users.setPassword")}
+                secondary={menuRules.password ? t(menuRules.password) : undefined}
+              />
+            </MenuItem>,
+            <MenuItem key="toggle" disabled={!!menuRules.toggle} onClick={pick(setToggling)}>
+              <ListItemText
+                primary={t(menu.user.status === "DISABLED" ? "users.enable" : "users.disable")}
+                secondary={menuRules.toggle ? t(menuRules.toggle) : undefined}
+              />
+            </MenuItem>,
+            <MenuItem key="delete" disabled={!!menuRules.remove} onClick={pick(setDeleting)}>
+              <ListItemText
+                primary={t("common.delete")}
+                secondary={menuRules.remove ? t(menuRules.remove) : undefined}
+              />
+            </MenuItem>,
+          ]}
+      </Menu>
 
       {editing && (
         <UserDialog
@@ -186,6 +339,7 @@ export function UsersPage() {
           editing={editing}
           roles={roles.data ?? []}
           canManageScope={canManage}
+          isSelf={editing.mode === "edit" && editing.user.id === me?.id}
           onClose={() => setEditing(null)}
           onSaved={(message) => {
             setEditing(null);
@@ -194,6 +348,39 @@ export function UsersPage() {
           }}
         />
       )}
+
+      {passwordFor && (
+        <UserPasswordDialog
+          user={passwordFor}
+          onClose={() => setPasswordFor(null)}
+          onSaved={() => {
+            setPasswordFor(null);
+            setNotice(t("users.passwordSet"));
+            void refresh();
+          }}
+        />
+      )}
+
+      <Dialog open={!!toggling} onClose={() => setToggling(null)}>
+        <DialogTitle>{t(enabling ? "users.enableTitle" : "users.disableTitle")}</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {t(enabling ? "users.enableBody" : "users.disableBody", { email: toggling?.email })}
+          </DialogContentText>
+          {toggle.isError && <ErrorState error={toggle.error} />}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setToggling(null)}>{t("common.cancel")}</Button>
+          <Button
+            color={enabling ? "primary" : "error"}
+            variant="contained"
+            disabled={toggle.isPending}
+            onClick={() => toggling && toggle.mutate(toggling)}
+          >
+            {t(enabling ? "users.enable" : "users.disable")}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={!!deleting} onClose={() => setDeleting(null)}>
         <DialogTitle>{t("users.deleteTitle")}</DialogTitle>
@@ -220,12 +407,15 @@ function UserDialog({
   editing,
   roles,
   canManageScope,
+  isSelf,
   onClose,
   onSaved,
 }: {
   editing: NonNullable<Editing>;
   roles: Role[];
   canManageScope: boolean;
+  /** Kendi hesabında "Hesap etkin" pasif: sunucu 422 SELF_DISABLE_NOT_ALLOWED döner (DA 3.14). */
+  isSelf: boolean;
   onClose: () => void;
   onSaved: (message: string | null) => void;
 }) {
@@ -343,15 +533,21 @@ function UserDialog({
                   name="enabled"
                   control={control}
                   render={({ field }) => (
-                    <FormControlLabel
-                      label={t("users.enabled")}
-                      control={
-                        <Switch
-                          checked={field.value}
-                          onChange={(event) => field.onChange(event.target.checked)}
-                        />
-                      }
-                    />
+                    <Box>
+                      <FormControlLabel
+                        label={t("users.enabled")}
+                        disabled={isSelf && field.value}
+                        control={
+                          <Switch
+                            checked={field.value}
+                            onChange={(event) => field.onChange(event.target.checked)}
+                          />
+                        }
+                      />
+                      {isSelf && field.value && (
+                        <FormHelperText>{t("users.reason.selfDisable")}</FormHelperText>
+                      )}
+                    </Box>
                   )}
                 />
               )}

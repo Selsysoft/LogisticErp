@@ -35,11 +35,22 @@ const REFRESH_LOCK = "blackrose.token-refresh";
 const PUBLIC_PATHS = ["/ping", "/auth/login", "/auth/refresh", "/auth/password-reset/"];
 
 let sessionExpiredListener: () => void = () => {};
+let passwordChangeRequiredListener: () => void = () => {};
 let refreshInFlight: Promise<RefreshResult> | null = null;
 
 export function onSessionExpired(listener: () => void) {
   sessionExpiredListener = listener;
 }
+
+/**
+ * DA 3.14: yönetici "ilk girişte değiştir" dediyse sunucu `/auth/**` dışındaki her uca 403
+ * `PASSWORD_CHANGE_REQUIRED` döner; dinleyici zorunlu şifre değiştirme ekranını açar.
+ */
+export function onPasswordChangeRequired(listener: () => void) {
+  passwordChangeRequiredListener = listener;
+}
+
+export const PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED";
 
 function isPublic(path: string) {
   return PUBLIC_PATHS.some((prefix) => path.startsWith(prefix));
@@ -147,7 +158,11 @@ async function authorizedFetch(
     response = await send(method, path, body, headers);
   }
   if (!response.ok) {
-    throw new ApiError(response.status, await readErrorBody(response));
+    const error = await readErrorBody(response);
+    if (response.status === 403 && error.code === PASSWORD_CHANGE_REQUIRED) {
+      passwordChangeRequiredListener();
+    }
+    throw new ApiError(response.status, error);
   }
   return response;
 }

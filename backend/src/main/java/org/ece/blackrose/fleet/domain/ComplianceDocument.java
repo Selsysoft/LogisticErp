@@ -32,6 +32,12 @@ public class ComplianceDocument extends AuditableEntity {
   private LocalDate issuedOn;
   private LocalDate expiresOn;
 
+  /**
+   * Süresiz belgenin (ruhsat) saklanan bitişi. Sütun NOT NULL olduğundan (V6) boş bitiş bu değerle
+   * tutulur; göç gerektirmez (P4-B1b).
+   */
+  public static final LocalDate OPEN_ENDED = LocalDate.of(9999, 12, 31);
+
   protected ComplianceDocument() {}
 
   public ComplianceDocument(
@@ -47,7 +53,7 @@ public class ComplianceDocument extends AuditableEntity {
     this.docType = docType;
     this.number = number;
     this.issuedOn = issuedOn;
-    this.expiresOn = expiresOn;
+    this.expiresOn = expiresOn == null ? OPEN_ENDED : expiresOn;
   }
 
   public UUID getId() {
@@ -74,7 +80,20 @@ public class ComplianceDocument extends AuditableEntity {
     return issuedOn;
   }
 
+  /**
+   * Saklanan bitiş; süresiz belgede {@link #OPEN_ENDED} (hiç dolmaz). Uygunluk denetimi bu değerle
+   * karşılaştırır.
+   */
   public LocalDate getExpiresOn() {
     return expiresOn;
+  }
+
+  /** Yanıtta gösterilen bitiş: süresiz belgede boş. */
+  public LocalDate getDisplayExpiresOn() {
+    return isOpenEnded() ? null : expiresOn;
+  }
+
+  public boolean isOpenEnded() {
+    return OPEN_ENDED.equals(expiresOn);
   }
 }

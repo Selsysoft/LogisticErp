@@ -1,17 +1,23 @@
 package org.ece.blackrose.shipment.service;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.ece.blackrose.common.error.BusinessException;
+import org.ece.blackrose.common.money.Money;
+import org.ece.blackrose.finance.service.ExchangeRateService;
 import org.ece.blackrose.fleet.service.FleetRegistryService;
 import org.ece.blackrose.organization.BranchFilter;
 import org.ece.blackrose.organization.BranchScopeService;
@@ -22,6 +28,7 @@ import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.StatusGroup;
 import org.ece.blackrose.shipment.repository.ShipmentListQuery;
 import org.ece.blackrose.shipment.repository.ShipmentListQuery.Criteria;
+import org.ece.blackrose.shipment.repository.ShipmentListQuery.Estimate;
 import org.ece.blackrose.shipment.repository.ShipmentListQuery.FacetField;
 import org.ece.blackrose.shipment.repository.ShipmentListQuery.FacetRow;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
@@ -60,6 +67,7 @@ public class ShipmentListService {
           "net", "s.net_amount");
 
   /** Uçtan gelen ham süzgeçler; boş liste/null = süzgeç yok. */
+  @Schema(name = "ShipmentListServiceFilter")
   public record Filter(
       ShipmentStatus status,
       Set<StatusGroup> statusGroups,
@@ -71,25 +79,98 @@ public class ShipmentListService {
       LocalDate from,
       LocalDate to,
       Set<Ownership> ownership,
-      Set<ShipmentSource> sources) {}
+      Set<ShipmentSource> sources,
+      Collection<String> createdBy,
+      Collection<String> carrierPlates) {
+
+    /** DA-1 süzgeçleri; açan kullanıcı ve taşeron plakası yok. */
+    @SuppressWarnings("java:S107")
+    public Filter(
+        ShipmentStatus status,
+        Set<StatusGroup> statusGroups,
+        String search,
+        Collection<UUID> accountIds,
+        Collection<UUID> vehicleIds,
+        Collection<UUID> driverIds,
+        Collection<UUID> branchIds,
+        LocalDate from,
+        LocalDate to,
+        Set<Ownership> ownership,
+        Set<ShipmentSource> sources) {
+      this(
+          status,
+          statusGroups,
+          search,
+          accountIds,
+          vehicleIds,
+          driverIds,
+          branchIds,
+          from,
+          to,
+          ownership,
+          sources,
+          null,
+          null);
+    }
+  }
+
+  /**
+   * Süzgecin tamamının gelir/gider/marj alt toplamı (TL). Gelir sefer kâr hesabıyla aynıdır:
+   * faturalı seferde fatura net TL'si, iptal edilmiş faturasız seferde 0, diğerlerinde sefer
+   * fiyatının yükleme günü kuruyla TL karşılığı; kuru bulunamayan sefer gelire katılmaz ve {@code
+   * unpricedShipments}'ta sayılır.
+   */
+  @Schema(name = "ShipmentListServiceTotals")
+  public record Totals(
+      BigDecimal revenueTl, BigDecimal costTl, BigDecimal marginTl, long unpricedShipments) {}
 
   /** Bir süzgeç alanının değerleri; {@code truncated} = sınırdan fazla değer var. */
+  @Schema(name = "ShipmentListServiceFacet")
   public record Facet(String field, List<FacetRow> values, boolean truncated) {}
 
   private final ShipmentListQuery query;
   private final ShipmentRepository shipments;
   private final BranchScopeService scope;
   private final TenantClock clock;
+  private final ExchangeRateService rates;
 
   public ShipmentListService(
       ShipmentListQuery query,
       ShipmentRepository shipments,
       BranchScopeService scope,
-      TenantClock clock) {
+      TenantClock clock,
+      ExchangeRateService rates) {
     this.query = query;
     this.shipments = shipments;
     this.scope = scope;
     this.clock = clock;
+    this.rates = rates;
+  }
+
+  /** Süzgecin tamamının mali alt toplamı (P4-B1b); iş yeri kapsamı uygulanır. */
+  @Transactional(readOnly = true)
+  public Totals totals(Filter filter) {
+    ShipmentListQuery.Totals raw = query.totals(criteria(filter));
+    BigDecimal revenue = raw.invoicedRevenueTl();
+    long unpriced = 0;
+    Map<String, Optional<BigDecimal>> rateCache = new HashMap<>();
+    for (Estimate estimate : raw.estimates()) {
+      LocalDate day = clock.dateOf(estimate.plannedPickup());
+      Optional<BigDecimal> rate =
+          rateCache.computeIfAbsent(
+              estimate.currency() + "|" + day, key -> rates.findRate(estimate.currency(), day));
+      if (rate.isEmpty()) {
+        unpriced++;
+      } else {
+        revenue =
+            revenue.add(
+                rates
+                    .convert(new Money(estimate.net(), estimate.currency()), day, rate.get())
+                    .tlAmount());
+      }
+    }
+    BigDecimal cost = raw.costTl();
+    return new Totals(revenue, cost, revenue.subtract(cost), unpriced);
   }
 
   @Transactional(readOnly = true)
@@ -162,7 +243,14 @@ public class ShipmentListService {
         from,
         to,
         f.ownership(),
-        f.sources());
+        f.sources(),
+        f.createdBy(),
+        f.carrierPlates() == null
+            ? null
+            : f.carrierPlates().stream()
+                .filter(plate -> plate != null && !plate.isBlank())
+                .map(FleetRegistryService::normalizePlate)
+                .toList());
   }
 
   private static String searchTerm(FacetField field, String search) {
@@ -174,8 +262,8 @@ public class ShipmentListService {
       trimmed = trimmed.substring(0, MAX_FACET_SEARCH);
     }
     return switch (field) {
-      case PLATE -> FleetRegistryService.normalizePlate(trimmed);
-      case ACCOUNT, BRANCH, DRIVER -> trimmed;
+      case PLATE, CARRIER_PLATE -> FleetRegistryService.normalizePlate(trimmed);
+      case ACCOUNT, BRANCH, DRIVER, CREATED_BY -> trimmed;
       default -> null;
     };
   }

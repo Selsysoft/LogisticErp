@@ -37,6 +37,7 @@ import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.TransportMode;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.TripCostStatus;
 import org.ece.blackrose.shipment.domain.TripCost;
+import org.ece.blackrose.shipment.repository.ShipmentRepositories.FreightInvoiceLineRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentLegRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.SubcontractQueryRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.SubcontractRow;
@@ -80,6 +81,7 @@ public class SubcontractCostService {
   private final LedgerService ledger;
   private final AuditService audit;
   private final TenantClock clock;
+  private final FreightInvoiceLineRepository lines;
 
   @SuppressWarnings("java:S107")
   public SubcontractCostService(
@@ -95,7 +97,9 @@ public class SubcontractCostService {
       ExchangeRateService rates,
       LedgerService ledger,
       AuditService audit,
-      TenantClock clock) {
+      TenantClock clock,
+      FreightInvoiceLineRepository lines) {
+    this.lines = lines;
     this.shipments = shipments;
     this.legs = legs;
     this.costs = costs;
@@ -179,16 +183,20 @@ public class SubcontractCostService {
         legs.flush();
         return row(existing.getLegId(), existing.getId());
       }
+      requireNotInvoiced(existing);
       requireNoOpenPlan(existing.getId());
       ledger.reverseSource(
           SOURCE, existing.getId(), r.costDate(), "Düzeltme: " + shipment.getNumber());
       target = newCost(shipment, leg, r, description);
+      // Masrafın sahibi (1.40) düzeltmede yeni satıra geçer.
+      target.assignRebill(existing.getRebill(), existing.getRebillAccountId());
       existing.reverse(r.costDate(), "Düzeltme", target.getId());
       audit.record(
           AuditEvent.TRIP_COST_REVERSED,
           SOURCE + ":" + existing.getId(),
           "replacedBy=" + target.getId());
     } else if (existing != null) {
+      requireNotInvoiced(existing);
       var conversion = rates.convert(r.money(), r.costDate(), r.exchangeRate());
       existing.updateSubcontract(
           r.money(),
@@ -520,7 +528,21 @@ public class SubcontractCostService {
           "COST_NOT_REVERSIBLE",
           "Yalnız taşeron gideri bu ekrandan iptal edilir.");
     }
+    requireNotInvoiced(cost);
     return cost;
+  }
+
+  /**
+   * Müşteri faturasına kalem olmuş gider (1.40) düzeltilmez, ters çevrilmez, silinmez: önce fatura
+   * iptal edilir (aksi halde fatura kalemi olmayan bir gidere bakar).
+   */
+  private void requireNotInvoiced(TripCost cost) {
+    if (lines.existsByTripCostId(cost.getId())) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "REBILL_ALREADY_INVOICED",
+          "Faturaya eklenmiş gider değiştirilemez; önce faturayı iptal edin.");
+    }
   }
 
   private static void changeTransportMode(ShipmentLeg leg, TransportMode mode) {

@@ -9,6 +9,7 @@ import org.ece.blackrose.saas.domain.Plan;
 import org.ece.blackrose.saas.domain.SaasInvoice;
 import org.ece.blackrose.saas.domain.SaasTypes.SaasInvoiceStatus;
 import org.ece.blackrose.saas.domain.Subscription;
+import org.ece.blackrose.saas.domain.TenantLimit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -23,6 +24,8 @@ public final class SaasRepositories {
 
     List<Plan> findAllByOrderByMonthlyPriceAscCodeAsc();
   }
+
+  public interface TenantLimitRepository extends JpaRepository<TenantLimit, UUID> {}
 
   public interface SubscriptionRepository extends JpaRepository<Subscription, UUID> {
 

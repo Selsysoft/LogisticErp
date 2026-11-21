@@ -6,17 +6,19 @@ import {
   DialogContent,
   DialogTitle,
   Link,
-  MenuItem,
   Stack,
-  TextField,
   Typography,
 } from "@mui/material";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 import { apiDownload, apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
+import { ClientFacetAccessors } from "../../components/filters/clientFacets";
+import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { useHybridList } from "../../components/filters/hybridList";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import {
   DataTable,
   FormDialog,
@@ -30,8 +32,9 @@ import {
   companyIdOf,
   useCan,
   useCompanyField,
+  useCompanyName,
   useCurrencies,
-  usePaging,
+  useMultiCompany,
 } from "../finance/common";
 import { Page } from "../finance/types";
 import {
@@ -48,6 +51,58 @@ import { QuoteConvertAction, QuoteDeliveriesSection, QuoteEmailAction } from "./
 import { Opportunity, Quote, QuoteLine } from "./types";
 
 const STATUSES = ["DRAFT", "SENT", "ACCEPTED", "REJECTED", "SUPERSEDED"];
+const SEARCH_KEY = "ara";
+
+/**
+ * Teklif listesi süzgeci: durum, cari, şirket, para birimi, geçerlilik, arama. ≤ 200 kayıtta istemcide
+ * (P4-UI1a); fazlasında aynı parametreler `/crm/quotes` ucuna gider ve tablo sunucu sayfalıdır.
+ */
+function useQuoteFilter(multiCompany: boolean) {
+  const { t } = useTranslation();
+  const config: FacetFilterConfig = {
+    chips: {
+      field: "status",
+      urlKey: "durum",
+      apiParam: "status",
+      label: t("finance.field.status"),
+    },
+    cards: [
+      {
+        field: "account",
+        urlKey: "cari",
+        apiParam: "accountId",
+        label: t("finance.field.account"),
+      },
+      ...(multiCompany
+        ? [
+            {
+              field: "company",
+              urlKey: "sirket",
+              apiParam: "companyId",
+              label: t("crm.field.company"),
+            },
+          ]
+        : []),
+      {
+        field: "currency",
+        urlKey: "doviz",
+        apiParam: "currency",
+        label: t("finance.field.currency"),
+      },
+    ],
+    dateRange: {
+      label: t("crm.field.validUntil"),
+      fromKey: "baslangic",
+      toKey: "bitis",
+      fromParam: "from",
+      toParam: "to",
+      fromLabel: t("common.filters.from"),
+      toLabel: t("common.filters.to"),
+    },
+    extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
+  };
+  return config;
+}
 
 export function QuotesPage() {
   const { t } = useTranslation();
@@ -57,18 +112,35 @@ export function QuotesPage() {
   const tariffs = useTariffs();
   const taxRates = useTaxRates();
   const currencies = useCurrencies();
-  const paging = usePaging();
-  const [status, setStatus] = useState("");
   const [adding, setAdding] = useState(false);
   const companyField = useCompanyField(t("crm.field.company"));
+  const multiCompany = useMultiCompany();
+  const companyName = useCompanyName();
 
-  const list = useQuery({
-    queryKey: ["crm", "quotes", status, paging.page, paging.size],
-    queryFn: () =>
-      apiGet<Page<Quote>>(
-        `/crm/quotes?page=${paging.page}&size=${paging.size}&sort=createdAt,desc${status ? `&status=${status}` : ""}`,
-      ),
-    placeholderData: keepPreviousData,
+  const config = useQuoteFilter(multiCompany);
+  const accessors: ClientFacetAccessors<Quote> = {
+    fields: {
+      status: {
+        value: (r) => r.status,
+        label: (v) => t(`crm.quoteStatus.${v}`),
+        options: STATUSES,
+      },
+      account: { value: (r) => r.accountId, label: (v) => customerName(customers.data, v) },
+      company: { value: (r) => r.companyId, label: (v) => companyName(v) },
+      currency: { value: (r) => r.currency },
+    },
+    date: (r) => r.validUntil,
+    text: {
+      urlKey: SEARCH_KEY,
+      of: (r) => `${r.number} ${customerName(customers.data, r.accountId)} ${r.notes ?? ""}`,
+    },
+  };
+  const list = useHybridList({
+    queryKey: ["crm", "quotes"],
+    fetchPage: (query) => apiGet<Page<Quote>>(`/crm/quotes?${query}`),
+    sort: "createdAt,desc",
+    config,
+    accessors,
   });
   const opportunities = useQuery({
     queryKey: ["crm", "opportunities", "options"],
@@ -80,34 +152,18 @@ export function QuotesPage() {
   return (
     <>
       <SectionHeader title={t("crm.tabs.quotes")}>
-        <TextField
-          select
-          size="small"
-          label={t("finance.field.status")}
-          value={status}
-          onChange={(event) => {
-            setStatus(event.target.value);
-            paging.setPage(0);
-          }}
-          sx={{ minWidth: 150 }}
-        >
-          <MenuItem value="">{t("finance.plans.all")}</MenuItem>
-          {STATUSES.map((value) => (
-            <MenuItem key={value} value={value}>
-              {t(`crm.quoteStatus.${value}`)}
-            </MenuItem>
-          ))}
-        </TextField>
+        <UrlSearchField id="teklif-ara" urlKey={SEARCH_KEY} label={t("finance.field.search")} />
         {canEdit && (
           <Button variant="contained" onClick={() => setAdding(true)}>
             {t("crm.action.newQuote")}
           </Button>
         )}
       </SectionHeader>
+      <FacetFilterBar id="teklif-suzgec" config={config} client={list.state} />
       <QueryState isPending={list.isPending} error={list.error} />
-      {list.data && (
+      {list.ready && (
         <DataTable
-          rows={list.data.content}
+          rows={list.rows}
           rowKey={(row) => row.id}
           columns={[
             {
@@ -126,13 +182,7 @@ export function QuotesPage() {
             { header: t("finance.field.status"), render: (r) => t(`crm.quoteStatus.${r.status}`) },
             { header: t("crm.field.total"), align: "right", render: (r) => formatMoney(r.total) },
           ]}
-          pagination={{
-            count: list.data.totalElements,
-            page: paging.page,
-            size: paging.size,
-            onPage: paging.setPage,
-            onSize: paging.setSize,
-          }}
+          pagination={list.pagination}
         />
       )}
       {adding && (

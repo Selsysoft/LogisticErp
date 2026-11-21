@@ -8,6 +8,9 @@ const TABS = [
   { path: "/operations/board", label: "operations.tabs.board" },
   { path: "/operations/profit", label: "operations.tabs.profit" },
   { path: "/operations/driver-expenses", label: "operations.tabs.driverExpenses" },
+  // P4-UI2b: yükleme/teslim noktaları (1.18) ve müşteriden tahsil edilecekler (1.40).
+  { path: "/operations/points", label: "operations.tabs.points" },
+  { path: "/operations/rebill", label: "operations.tabs.rebill" },
 ];
 
 export function OperationsLayout() {

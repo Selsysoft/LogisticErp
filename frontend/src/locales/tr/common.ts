@@ -21,6 +21,15 @@ export default {
     searchIn: "{{name}} içinde ara",
     noValues: "Değer yok",
     truncated: "İlk 50 değer gösteriliyor; aramayla daraltın.",
+    // P4-UI1a: istemci modu (≤ 200 kayıtlık listeler).
+    partial:
+      "Liste {{limit}} kaydı aşıyor; süzgeç ve adetler yüklenen ilk {{limit}} kayıtta çalışır. Aramayla daraltın.",
+    partialServer:
+      "Liste {{limit}} kaydı aşıyor: tablo tüm kayıtları sunucudan sayfalayarak gösterir, süzgeç adetleri ise yüklenen ilk {{limit}} kayda göredir. Kesin adetler için süzgeci daraltın.",
+    partialServerDate:
+      "Liste {{limit}} kaydı aşıyor: tablo tüm kayıtları sunucudan sayfalayarak gösterir, süzgeç adetleri ise yüklenen en yeni {{limit}} kayda göredir. Kesin adetler için süzgeci daraltın veya tarih aralığı seçin.",
+    from: "Başlangıç",
+    to: "Bitiş",
   },
   // Görünmeyen erişilebilirlik metinleri (12.1 §5.14, MWG; ZTO'da karşılığı yok).
   a11y: {

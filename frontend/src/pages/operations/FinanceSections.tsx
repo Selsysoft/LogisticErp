@@ -19,6 +19,8 @@ import {
 } from "../finance/common";
 import { orNull } from "../crm/common";
 import { useShipmentOptions } from "./common";
+import { InvoiceLinesTable, IssueInvoiceDialog } from "./InvoiceDialogs";
+import { rebillBody, rebillFields, rebillSummaryText } from "./rebill";
 import { FreightInvoice, LinkableExpense, Profit, Shipment, TripCost } from "./types";
 
 const COST_KINDS = ["FUEL", "TOLL", "PER_DIEM", "OTHER"];
@@ -44,7 +46,6 @@ export function InvoiceSection({ shipment }: { shipment: Shipment }) {
     void client.invalidateQueries({ queryKey: ["shipment"] });
     void client.invalidateQueries({ queryKey: ["finance"] });
   };
-  const foreign = shipment.total.currency !== "TRY";
 
   return (
     <Box>
@@ -101,45 +102,9 @@ export function InvoiceSection({ shipment }: { shipment: Shipment }) {
           ]}
         />
       )}
+      {invoice.data && <InvoiceLinesTable invoiceId={invoice.data.id} />}
       {dialog === "issue" && (
-        <FormDialog
-          title={t("operations.action.issueInvoice")}
-          fields={[
-            {
-              name: "invoiceDate",
-              label: t("operations.field.invoiceDate"),
-              type: "date",
-              required: true,
-              defaultValue: today(),
-            },
-            {
-              name: "dueDate",
-              label: t("operations.field.dueDate"),
-              type: "date",
-              required: true,
-              defaultValue: shiftDays(today(), DEFAULT_DUE_DAYS),
-            },
-            ...(foreign
-              ? [
-                  {
-                    name: "exchangeRate",
-                    label: t("operations.field.exchangeRate"),
-                    type: "amount" as const,
-                    helperText: t("operations.field.exchangeRateHelp"),
-                  },
-                ]
-              : []),
-          ]}
-          onClose={() => setDialog(null)}
-          onSubmit={(values) =>
-            apiRequest("POST", `/shipment/shipments/${shipment.id}/invoice`, {
-              invoiceDate: values.invoiceDate,
-              dueDate: values.dueDate,
-              exchangeRate: orNull(values.exchangeRate ?? ""),
-            })
-          }
-          onSaved={refresh}
-        />
+        <IssueInvoiceDialog shipment={shipment} onClose={() => setDialog(null)} onSaved={refresh} />
       )}
       {dialog === "cancel" && invoice.data && (
         <FormDialog
@@ -182,6 +147,16 @@ export function InvoiceSection({ shipment }: { shipment: Shipment }) {
               defaultValue: shiftDays(today(), DEFAULT_DUE_DAYS),
             },
           ]}
+          // P4-UI2b (1.40): faturalanmamış müşteriye yansıtılacak gider varsa kapanışta uyarı.
+          notice={() =>
+            shipment.unbilledRebill && shipment.unbilledRebill.count > 0 ? (
+              <Alert severity="warning" data-testid="kapanis-yansitma-uyari">
+                {t("operations.rebill.closeWarning", {
+                  summary: rebillSummaryText(t, shipment.unbilledRebill),
+                })}
+              </Alert>
+            ) : null
+          }
           onClose={() => setDialog(null)}
           onSubmit={(values) =>
             apiRequest("POST", `/shipment/shipments/${shipment.id}/close`, {
@@ -206,6 +181,7 @@ function LinkExpenseDialog({
   onSaved: () => void;
 }) {
   const { t } = useTranslation();
+  const options = useShipmentOptions();
   const expenses = useQuery({
     queryKey: ["shipment", "linkable", shipmentId],
     queryFn: () => apiGet<LinkableExpense[]>(`/shipment/shipments/${shipmentId}/linkable-expenses`),
@@ -237,12 +213,15 @@ function LinkExpenseDialog({
             label: t(`operations.costKind.${kind}`),
           })),
         },
+        // Boş sahip: araç masrafındaki değer alınır (sunucu varsayılanı).
+        ...rebillFields(t, options.data?.customers ?? [], { optional: true }),
       ]}
       onClose={onClose}
       onSubmit={(values) =>
         apiRequest("POST", `/shipment/shipments/${shipmentId}/costs`, {
           kind: values.kind,
           vehicleExpenseId: values.vehicleExpenseId,
+          ...rebillBody(values),
         })
       }
       onSaved={onSaved}
@@ -285,6 +264,8 @@ function AddCostDialog({
           type: "select",
           required: true,
           options: options.data.costAccounts.map((a) => ({ value: a.id, label: a.label })),
+          helperText:
+            "Gideri bağlayacağınız müşteri veya taşıyıcı/tedarikçi firmayı seçin. Sürücü personel kayıtları bu listede yer almaz.",
         },
         { name: "amount", label: t("finance.field.amount"), type: "amount", required: true },
         {
@@ -303,6 +284,7 @@ function AddCostDialog({
           defaultValue: today(),
         },
         { name: "description", label: t("finance.field.description") },
+        ...rebillFields(t, options.data.customers),
       ]}
       onClose={onClose}
       onSubmit={(values) =>
@@ -312,6 +294,7 @@ function AddCostDialog({
           money: { amount: values.amount, currency: values.currency },
           date: values.date,
           description: orNull(values.description),
+          ...rebillBody(values),
         })
       }
       onSaved={onSaved}
@@ -325,6 +308,8 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
   const canDispatch = useCan("SHIPMENT_DISPATCH");
   const open = shipment.status !== "CLOSED" && shipment.status !== "CANCELLED";
   const [dialog, setDialog] = useState<"add" | "link" | null>(null);
+  const [rebilling, setRebilling] = useState<TripCost | null>(null);
+  const options = useShipmentOptions();
   const costs = useQuery({
     queryKey: ["shipment", "costs", shipment.id],
     queryFn: () => apiGet<TripCost[]>(`/shipment/shipments/${shipment.id}/costs`),
@@ -335,6 +320,7 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
   });
   const refresh = () => {
     setDialog(null);
+    setRebilling(null);
     void client.invalidateQueries({ queryKey: ["shipment"] });
   };
   const remove = useMutation({
@@ -412,16 +398,47 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
               render: (c) => formatAmount(c.tlAmount),
             },
             {
+              // P4-UI2b (1.40): masrafın sahibi; faturaya eklenmiş gider değişmez, silinmez.
+              id: "rebill",
+              header: t("operations.rebill.owner"),
+              render: (c) => (
+                <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    color={c.rebill === "CUSTOMER" ? "warning" : "default"}
+                    label={t(`operations.rebill.ownerValue.${c.rebill ?? "OURS"}`)}
+                  />
+                  {c.rebillInvoiceId && (
+                    <Chip size="small" color="success" label={t("operations.rebill.invoiced")} />
+                  )}
+                </Stack>
+              ),
+            },
+            {
               header: t("common.actions"),
               align: "right",
-              render: (c) =>
-                c.postedAt || (c.status && c.status !== "OPEN") ? (
-                  t("operations.field.posted")
-                ) : canDispatch && open && c.kind !== "SUBCONTRACTOR" ? (
-                  <Button size="small" color="error" onClick={() => remove.mutate(c.id)}>
-                    {t("common.delete")}
-                  </Button>
-                ) : null,
+              render: (c) => (
+                <Stack
+                  direction="row"
+                  spacing={0.5}
+                  useFlexGap
+                  sx={{ justifyContent: "flex-end", flexWrap: "wrap" }}
+                >
+                  {canDispatch && !c.rebillInvoiceId && c.kind !== "SUBCONTRACTOR" && (
+                    <Button size="small" onClick={() => setRebilling(c)}>
+                      {t("operations.rebill.change")}
+                    </Button>
+                  )}
+                  {c.postedAt || (c.status && c.status !== "OPEN") ? (
+                    t("operations.field.posted")
+                  ) : canDispatch && open && c.kind !== "SUBCONTRACTOR" && !c.rebillInvoiceId ? (
+                    <Button size="small" color="error" onClick={() => remove.mutate(c.id)}>
+                      {t("common.delete")}
+                    </Button>
+                  ) : null}
+                </Stack>
+              ),
             },
           ]}
         />
@@ -445,6 +462,25 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
       )}
       {dialog === "add" && (
         <AddCostDialog shipmentId={shipment.id} onClose={() => setDialog(null)} onSaved={refresh} />
+      )}
+      {rebilling && (
+        <FormDialog
+          title={t("operations.rebill.change")}
+          fields={rebillFields(t, options.data?.customers ?? []).map((field) => ({
+            ...field,
+            defaultValue:
+              field.name === "rebill"
+                ? (rebilling.rebill ?? "OURS")
+                : rebilling.rebill === "CUSTOMER"
+                  ? (rebilling.rebillAccountId ?? "")
+                  : "",
+          }))}
+          onClose={() => setRebilling(null)}
+          onSubmit={(values) =>
+            apiRequest("PUT", `/shipment/costs/${rebilling.id}/rebill`, rebillBody(values))
+          }
+          onSaved={refresh}
+        />
       )}
       {dialog === "link" && (
         <LinkExpenseDialog

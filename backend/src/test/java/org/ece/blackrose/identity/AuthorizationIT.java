@@ -165,7 +165,23 @@ class AuthorizationIT extends AbstractIntegrationTest {
     String ownerId = userId("rbac-f", ownerEmail("rbac-f"));
     JsonNode owner = role("rbac-f", "PATRON");
 
+    // Kendi hesabını silemez (DA 3.14); kendi patron rolünü bırakırsa son patron korunur.
     mvc.perform(delete("/api/v1/identity/users/" + ownerId).with(asOwner("rbac-f")))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("SELF_DISABLE_NOT_ALLOWED"));
+    mvc.perform(
+            put("/api/v1/identity/users/" + ownerId)
+                .with(asOwner("rbac-f"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of(
+                            "fullName",
+                            "Firma Sahibi",
+                            "roleIds",
+                            List.of(role("rbac-f", "OPERATIONS").get("id").asText()),
+                            "enabled",
+                            true))))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("LAST_OWNER"));
     saveRole("rbac-f", owner.get("id").asText(), owner, List.of("USER_VIEW"))

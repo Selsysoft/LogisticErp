@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 import org.ece.blackrose.common.audit.AuditableEntity;
 import org.ece.blackrose.common.money.Money;
+import org.ece.blackrose.common.money.RebillOwner;
 import org.ece.blackrose.fleet.domain.FleetTypes.ExpenseKind;
 import org.ece.blackrose.fleet.web.FleetDtos.SaveVehicleExpenseRequest;
 import org.hibernate.annotations.SQLRestriction;
@@ -43,6 +44,11 @@ public class VehicleExpense extends AuditableEntity {
   private LocalDate nextDueDate;
   private BigDecimal nextDueKm;
 
+  @Enumerated(EnumType.STRING)
+  private RebillOwner rebill = RebillOwner.OURS;
+
+  private UUID rebillAccountId;
+
   protected VehicleExpense() {}
 
   public VehicleExpense(
@@ -65,6 +71,18 @@ public class VehicleExpense extends AuditableEntity {
     this.tirePosition = request.tirePosition();
     this.nextDueDate = request.nextDueDate();
     this.nextDueKm = request.nextDueKm();
+    if (request.rebill() == RebillOwner.CUSTOMER) {
+      this.rebill = RebillOwner.CUSTOMER;
+      this.rebillAccountId = request.rebillAccountId();
+    }
+  }
+
+  public RebillOwner getRebill() {
+    return rebill;
+  }
+
+  public UUID getRebillAccountId() {
+    return rebillAccountId;
   }
 
   public void linkSettlement(UUID settlementId) {

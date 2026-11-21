@@ -21,6 +21,7 @@ import org.ece.blackrose.finance.domain.FinanceTypes.HeatmapPeriod;
 import org.ece.blackrose.finance.domain.FinanceTypes.InstrumentDirection;
 import org.ece.blackrose.finance.domain.FinanceTypes.InstrumentKind;
 import org.ece.blackrose.finance.domain.FinanceTypes.InstrumentStatus;
+import org.ece.blackrose.finance.domain.FinanceTypes.InvoiceStatus;
 import org.ece.blackrose.finance.domain.FinanceTypes.NoteType;
 import org.ece.blackrose.finance.domain.FinanceTypes.PlanStatus;
 import org.ece.blackrose.finance.domain.FinanceTypes.SettlementStatus;
@@ -662,8 +663,19 @@ public class FinanceController {
   @GetMapping("/purchase-invoices")
   @PreAuthorize(VIEW)
   PageResponse<PurchaseInvoiceResponse> listInvoices(
-      @RequestParam(required = false) UUID companyId, Pageable pageable) {
-    return PageResponse.from(invoices.list(companyId, pageable), mapper::toResponse);
+      @RequestParam(required = false) UUID companyId,
+      @RequestParam(required = false) List<InvoiceStatus> status,
+      @RequestParam(required = false) List<UUID> accountId,
+      @RequestParam(required = false) List<UUID> branchId,
+      @RequestParam(required = false) List<UUID> companyIds,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      @RequestParam(required = false) String search,
+      Pageable pageable) {
+    var query =
+        new PurchaseInvoiceService.ListQuery(
+            companyId, status, accountId, branchId, companyIds, from, to, search);
+    return PageResponse.from(invoices.list(query, pageable), mapper::toResponse);
   }
 
   @PostMapping("/purchase-invoices")

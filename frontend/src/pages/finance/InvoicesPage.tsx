@@ -1,10 +1,14 @@
 import { Alert, Button, Stack } from "@mui/material";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet, apiRequest } from "../../api/client";
 import { useActiveCompanyId } from "../../auth/companyStore";
 import { ErrorState } from "../../components/ErrorState";
+import { ClientFacetAccessors } from "../../components/filters/clientFacets";
+import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { useHybridList } from "../../components/filters/hybridList";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { companyOfBranch } from "./branchOptions";
 import {
   type Column,
@@ -22,12 +26,60 @@ import {
   useCompanyName,
   useCurrencies,
   useMultiCompany,
-  usePaging,
 } from "./common";
 import { withCompany } from "./companyQuery";
 import { useInvoiceGaps } from "./fundApi";
 import { gapsForCompany, invoiceGapText, type Translate } from "./settlementWarnings";
 import { Invoice, Page } from "./types";
+
+const STATUSES = ["OPEN", "CANCELLED"];
+const SEARCH_KEY = "ara";
+
+/**
+ * Alış faturası listesi süzgeci: durum, cari, iş yeri, şirket, tarih, arama. ≤ 200 kayıtta istemcide
+ * (P4-UI1a); fazlasında aynı parametreler uca gider ve tablo sunucu sayfalıdır. Şirket kartı
+ * `companyIds` kullanır (`companyId` aktif şirket parametresidir).
+ */
+function useInvoiceFilter(multiCompany: boolean): FacetFilterConfig {
+  const { t } = useTranslation();
+  return {
+    chips: {
+      field: "status",
+      urlKey: "durum",
+      apiParam: "status",
+      label: t("finance.field.status"),
+    },
+    cards: [
+      {
+        field: "account",
+        urlKey: "cari",
+        apiParam: "accountId",
+        label: t("finance.field.account"),
+      },
+      { field: "branch", urlKey: "isyeri", apiParam: "branchId", label: t("finance.field.branch") },
+      ...(multiCompany
+        ? [
+            {
+              field: "company",
+              urlKey: "sirket",
+              apiParam: "companyIds",
+              label: t("finance.field.company"),
+            },
+          ]
+        : []),
+    ],
+    dateRange: {
+      label: t("finance.field.invoiceDate"),
+      fromKey: "baslangic",
+      toKey: "bitis",
+      fromParam: "from",
+      toParam: "to",
+      fromLabel: t("common.filters.from"),
+      toLabel: t("common.filters.to"),
+    },
+    extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
+  };
+}
 
 type GapTarget = { accountId: string; companyId: string | null; currency: string };
 
@@ -53,7 +105,6 @@ export function InvoicesPage() {
   const multiCompany = useMultiCompany();
   const companyName = useCompanyName();
   const currencies = useCurrencies();
-  const paging = usePaging();
   const [adding, setAdding] = useState(false);
   // Eksik fatura notu (K-12.2-4 "fatura giriş ekranı"): cari + iş yerinin şirketi + para birimi.
   const [target, setTarget] = useState<GapTarget | null>(null);
@@ -85,23 +136,39 @@ export function InvoicesPage() {
       : [];
   const translate: Translate = (key, values) => t(key, values);
 
-  const list = useQuery({
-    queryKey: ["finance", "invoices", paging.page, paging.size, companyId],
-    queryFn: () =>
-      apiGet<Page<Invoice>>(
-        withCompany(
-          `/finance/purchase-invoices?page=${paging.page}&size=${paging.size}&sort=invoiceDate,desc`,
-          companyId,
-        ),
-      ),
-    placeholderData: keepPreviousData,
-  });
   const cancel = useMutation({
     mutationFn: (id: string) =>
       apiRequest("POST", `/finance/purchase-invoices/${id}/cancel`, { date: today() }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["finance"] }),
   });
   const accountName = (id: string) => accounts.data?.find((a) => a.id === id)?.name ?? "—";
+  const branchName = (id: string) => branches.data?.find((b) => b.id === id)?.name ?? "—";
+  const config = useInvoiceFilter(multiCompany);
+  const accessors: ClientFacetAccessors<Invoice> = {
+    fields: {
+      status: {
+        value: (r) => r.status,
+        label: (v) => t(`finance.invoiceStatus.${v}`),
+        options: STATUSES,
+      },
+      account: { value: (r) => r.accountId, label: accountName },
+      branch: { value: (r) => r.branchId, label: branchName },
+      company: { value: (r) => r.companyId, label: (v) => companyName(v) },
+    },
+    date: (r) => r.invoiceDate,
+    text: {
+      urlKey: SEARCH_KEY,
+      of: (r) => `${r.number} ${accountName(r.accountId)} ${r.description ?? ""}`,
+    },
+  };
+  const list = useHybridList({
+    queryKey: ["finance", "invoices", companyId],
+    fetchPage: (query) =>
+      apiGet<Page<Invoice>>(withCompany(`/finance/purchase-invoices?${query}`, companyId)),
+    sort: "invoiceDate,desc",
+    config,
+    accessors,
+  });
   const columns: Column<Invoice>[] = [
     { header: t("finance.field.number"), render: (r) => r.number },
     ...(multiCompany
@@ -140,26 +207,22 @@ export function InvoicesPage() {
   return (
     <>
       <SectionHeader title={t("finance.tabs.invoices")}>
+        <UrlSearchField id="fatura-ara" urlKey={SEARCH_KEY} label={t("finance.field.search")} />
         {canPost && (
           <Button variant="contained" onClick={() => setAdding(true)}>
             {t("finance.action.newInvoice")}
           </Button>
         )}
       </SectionHeader>
+      <FacetFilterBar id="fatura-suzgec" config={config} client={list.state} />
       {cancel.isError && <ErrorState error={cancel.error} />}
       <QueryState isPending={list.isPending} error={list.error} />
-      {list.data && (
+      {list.ready && (
         <DataTable
-          rows={list.data.content}
+          rows={list.rows}
           rowKey={(row) => row.id}
           columns={columns}
-          pagination={{
-            count: list.data.totalElements,
-            page: paging.page,
-            size: paging.size,
-            onPage: paging.setPage,
-            onSize: paging.setSize,
-          }}
+          pagination={list.pagination}
         />
       )}
       {adding && (

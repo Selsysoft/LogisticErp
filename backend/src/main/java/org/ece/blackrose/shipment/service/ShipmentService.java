@@ -27,6 +27,7 @@ import org.ece.blackrose.shipment.domain.Shipment;
 import org.ece.blackrose.shipment.domain.ShipmentCargo;
 import org.ece.blackrose.shipment.domain.ShipmentEvent;
 import org.ece.blackrose.shipment.domain.ShipmentLeg;
+import org.ece.blackrose.shipment.domain.ShipmentStop;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ChangeEntity;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.EditLevel;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.EventType;
@@ -37,10 +38,12 @@ import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentCargoR
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentEventRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentLegRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
+import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentStopRepository;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CargoRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CreateShipmentRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.PriceChange;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SaveInternationalRequest;
+import org.ece.blackrose.shipment.web.ShipmentDtos.StopRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.UpdateShipmentRequest;
 import org.ece.blackrose.tenant.TenantClock;
 import org.springframework.http.HttpStatus;
@@ -84,6 +87,8 @@ public class ShipmentService {
   private final FreightInvoiceRepository invoices;
   private final ShipmentChangeLogService changeLog;
   private final DispatchService dispatch;
+  private final ShipmentRouteSupport routes;
+  private final ShipmentStopRepository stops;
 
   @SuppressWarnings("java:S107")
   public ShipmentService(
@@ -105,7 +110,11 @@ public class ShipmentService {
       BranchScopeService scope,
       FreightInvoiceRepository invoices,
       ShipmentChangeLogService changeLog,
-      DispatchService dispatch) {
+      DispatchService dispatch,
+      ShipmentRouteSupport routes,
+      ShipmentStopRepository stops) {
+    this.routes = routes;
+    this.stops = stops;
     this.dispatch = dispatch;
     this.invoices = invoices;
     this.changeLog = changeLog;
@@ -135,9 +144,31 @@ public class ShipmentService {
     return shipment;
   }
 
+  /**
+   * Durak verilirse (P4-B2a) çıkış/varış duraklardan türetilir (istekteki değerin yerine); durak
+   * yoksa çıkış ve varış zorunludur (400 {@code ROUTE_REQUIRED}).
+   */
   @Transactional
-  public Shipment create(CreateShipmentRequest request) {
+  public Shipment create(CreateShipmentRequest input) {
     planLimits.require(org.ece.blackrose.saas.domain.SaasTypes.LimitedResource.SHIPMENTS_MONTH);
+    List<StopRequest> stopRequests = input.stops() == null ? List.of() : input.stops();
+    List<ShipmentStop.Place> places = stopRequests.stream().map(routes::resolve).toList();
+    CreateShipmentRequest request = input;
+    if (!stopRequests.isEmpty()) {
+      List<StopRoutes.Place> route = new java.util.ArrayList<>();
+      for (int i = 0; i < stopRequests.size(); i++) {
+        route.add(
+            new StopRoutes.Place(
+                stopRequests.get(i).kind(), places.get(i).name(), places.get(i).city()));
+      }
+      StopRoutes.Route derived = StopRoutes.derive(route, input.origin(), input.destination());
+      request = input.withRoute(derived.origin(), derived.destination());
+    }
+    if (blank(request.origin()) || blank(request.destination())) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST, "ROUTE_REQUIRED", "Çıkış ve varış yeri boş bırakılamaz.");
+    }
+    request = request.withRoute(request.origin().trim(), request.destination().trim());
     if (!accounts.existsById(request.accountId())) {
       throw new BusinessException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Cari bulunamadı.");
     }
@@ -172,9 +203,18 @@ public class ShipmentService {
             request.destination(),
             request.plannedPickup(),
             request.plannedDelivery()));
+    for (int i = 0; i < stopRequests.size(); i++) {
+      ShipmentStop stop = new ShipmentStop(shipment.getId(), i + 1);
+      routes.fill(stop, stopRequests.get(i));
+      stops.save(stop);
+    }
     events.save(
         new ShipmentEvent(shipment.getId(), EventType.STATUS, null, ShipmentStatus.QUOTED, null));
     return shipment;
+  }
+
+  private static boolean blank(String value) {
+    return value == null || value.isBlank();
   }
 
   @Transactional
@@ -255,6 +295,13 @@ public class ShipmentService {
   @Transactional
   public Shipment update(UUID id, UpdateShipmentRequest request) {
     Shipment shipment = lock(id);
+    if ((request.origin() != null || request.destination() != null)
+        && routes.hasStops(shipment.getId())) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "ROUTE_FROM_STOPS",
+          "Duraklı seferde çıkış ve varış duraklardan gelir; durakları düzenleyin.");
+    }
     if (request.price() != null && invoiced(shipment)) {
       throw new BusinessException(
           HttpStatus.UNPROCESSABLE_ENTITY,
@@ -392,27 +439,11 @@ public class ShipmentService {
   }
 
   private void changeRoute(Shipment shipment, UpdateShipmentRequest request, String reason) {
-    String origin = required(request.origin(), shipment.getOrigin());
-    String destination = required(request.destination(), shipment.getDestination());
-    List<ShipmentLeg> list = legs.findByShipmentIdOrderBySequenceNo(shipment.getId());
-    if (!list.isEmpty()) {
-      ShipmentLeg first = list.get(0);
-      ShipmentLeg last = list.get(list.size() - 1);
-      for (ShipmentLeg leg : list) {
-        String legOrigin =
-            leg == first && leg.getOrigin().equals(shipment.getOrigin()) ? origin : leg.getOrigin();
-        String legDestination =
-            leg == last && leg.getDestination().equals(shipment.getDestination())
-                ? destination
-                : leg.getDestination();
-        logLeg(leg, "origin", leg.getOrigin(), legOrigin, reason);
-        logLeg(leg, "destination", leg.getDestination(), legDestination, reason);
-        leg.changeRoute(legOrigin, legDestination);
-      }
-    }
-    logShipment(shipment, "origin", shipment.getOrigin(), origin, reason);
-    logShipment(shipment, "destination", shipment.getDestination(), destination, reason);
-    shipment.changeRoute(origin, destination);
+    routes.applyRoute(
+        shipment,
+        required(request.origin(), shipment.getOrigin()),
+        required(request.destination(), shipment.getDestination()),
+        reason);
   }
 
   private void reschedule(Shipment shipment, UpdateShipmentRequest request, String reason) {

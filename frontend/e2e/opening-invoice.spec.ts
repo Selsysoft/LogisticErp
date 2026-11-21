@@ -59,7 +59,7 @@ test("açık faturalar içe aktarılır; tedarikçi faturası ödeme planı, mü
 
   // Müşteri faturası cariye belge tarihiyle yazılır ve ekstreden geri alınabilir.
   await page.goto("/finance/accounts");
-  await page.getByLabel("Ara").fill(customerCode);
+  await page.getByLabel("Ara", { exact: true }).fill(customerCode);
   await page.getByRole("link", { name: "Açık Fatura Müşterisi" }).click();
   const line = page.getByRole("row").filter({ hasText: `Açılış faturası ${receivable}` });
   await expect(line).toContainText("2.750,00");

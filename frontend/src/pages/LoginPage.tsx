@@ -32,6 +32,8 @@ export function LoginPage() {
   const [needsTotp, setNeedsTotp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  // DA 3.14: zorunlu şifre değişikliğinden sonra oturum kapanır; kullanıcı yeni şifreyle girer.
+  const passwordChanged = useAuthStore((state) => state.signedOutNotice === "passwordChanged");
 
   const schema = z.object({
     tenantCode: hostTenant ? z.string().optional() : z.string().min(1, t("common.required")),
@@ -70,6 +72,9 @@ export function LoginPage() {
   return (
     <CenteredCard title={t("login.title")} intro={<ProcessChain />}>
       <Stack component="form" spacing={2} noValidate onSubmit={handleSubmit(onSubmit)}>
+        {passwordChanged && !error && (
+          <Alert severity="success">{t("login.passwordChanged")}</Alert>
+        )}
         {error && <Alert severity="error">{error}</Alert>}
         {!hostTenant && (
           <TextField

@@ -9,13 +9,15 @@ import { orNull } from "../crm/common";
 import { FilesSection } from "../crm/FilesSection";
 import { PriceBreakdownTable } from "../crm/PriceBreakdownTable";
 import { DataTable, FormDialog, QueryState, SectionHeader, useCan } from "../finance/common";
+import { cancelModeOf, CancelShipmentDialog } from "./CancelShipmentDialog";
 import { CargoSection } from "./CargoSection";
-import { formatDateTime, localDateTime, STATUS_COLORS, toInstant } from "./common";
+import { formatDateTime, STATUS_COLORS } from "./common";
 import { CostsSection, InvoiceSection } from "./FinanceSections";
 import { LegsSection } from "./LegsSection";
 import { ShipmentDrawer } from "./ShipmentDrawer";
 import { useShipmentDrawer } from "./shipmentDrawerParams";
-import { Pod, Shipment, ShipmentDocument, ShipmentEvent } from "./types";
+import { PodSection } from "./PodSection";
+import { Shipment, ShipmentDocument, ShipmentEvent } from "./types";
 import { TrackingLinkDialog } from "./TrackingLinkDialog";
 
 /** Çıkış ve varış ülkesi farklıysa CMR üç dilli ve Konvansiyon maddeli üretilir. */
@@ -131,72 +133,6 @@ function LocationSection({ shipmentId }: { shipmentId: string }) {
           {row.speedKmh ? ` · ${row.speedKmh} km/s` : ""}
         </Typography>
       ))}
-    </Box>
-  );
-}
-
-function PodSection({ shipment }: { shipment: Shipment }) {
-  const { t } = useTranslation();
-  const client = useQueryClient();
-  const canDispatch = useCan("SHIPMENT_DISPATCH");
-  const [editing, setEditing] = useState(false);
-  const pod = useQuery({
-    queryKey: ["shipment", "pod", shipment.id],
-    queryFn: async () =>
-      (await apiGet<Pod | undefined>(`/shipment/shipments/${shipment.id}/pod`)) ?? null,
-  });
-  const allowed = shipment.status === "LOADED" || shipment.status === "IN_TRANSIT";
-
-  return (
-    <Box>
-      <SectionHeader title={t("operations.sections.pod")}>
-        {canDispatch && allowed && (
-          <Button variant="outlined" onClick={() => setEditing(true)}>
-            {t("operations.action.savePod")}
-          </Button>
-        )}
-      </SectionHeader>
-      <QueryState isPending={pod.isPending} error={pod.error} />
-      {pod.data && (
-        <Typography variant="body2">
-          {pod.data.recipientName} · {formatDateTime(pod.data.deliveredAt)}
-          {pod.data.note ? ` · ${pod.data.note}` : ""}
-        </Typography>
-      )}
-      {editing && (
-        <FormDialog
-          title={t("operations.action.savePod")}
-          fields={[
-            {
-              name: "recipientName",
-              label: t("operations.field.recipientName"),
-              required: true,
-              defaultValue: pod.data?.recipientName ?? "",
-            },
-            {
-              name: "deliveredAt",
-              label: t("operations.field.deliveredAt"),
-              type: "datetime",
-              required: true,
-              defaultValue: localDateTime(),
-            },
-            { name: "note", label: t("operations.field.note") },
-          ]}
-          onClose={() => setEditing(false)}
-          onSubmit={(values) =>
-            apiRequest("POST", `/shipment/shipments/${shipment.id}/pod`, {
-              recipientName: values.recipientName,
-              deliveredAt: toInstant(values.deliveredAt),
-              note: orNull(values.note),
-            })
-          }
-          onSaved={() => {
-            setEditing(false);
-            // Teslim kanıtı sonraki adımı (Teslim edildi) açar; nextSteps sefer yanıtından gelir.
-            void client.invalidateQueries({ queryKey: ["shipment"] });
-          }}
-        />
-      )}
     </Box>
   );
 }
@@ -364,6 +300,7 @@ export function ShipmentDetailPage() {
   const { id = "" } = useParams();
   const client = useQueryClient();
   const canDispatch = useCan("SHIPMENT_DISPATCH");
+  const canInvoice = useCan("SHIPMENT_INVOICE");
   const [cancelling, setCancelling] = useState(false);
   const [tracking, setTracking] = useState(false);
   const drawer = useShipmentDrawer();
@@ -385,7 +322,8 @@ export function ShipmentDetailPage() {
   // DA-1 1.2: sıradaki adım sunucunun kural tablosundan; izin yoksa düğme pasif ve neden yazılı.
   const steps = data.nextSteps ?? [];
   const primary = steps.find((step) => step.primary && step.action === "STATUS");
-  const cancellable = steps.some((step) => step.target === "CANCELLED" && step.allowed);
+  // P4-UI2a: fatura yetkisiyle kısmi bedelle iptal, yoksa durum ucundaki yalın iptal.
+  const cancelMode = cancelModeOf(steps, canDispatch, canInvoice);
 
   return (
     <Stack spacing={4}>
@@ -407,7 +345,7 @@ export function ShipmentDetailPage() {
           <Button variant="outlined" onClick={() => setTracking(true)}>
             {t("tracking.link.open")}
           </Button>
-          {canDispatch && cancellable && (
+          {cancelMode && (
             <Button color="error" onClick={() => setCancelling(true)}>
               {t("operations.action.cancel")}
             </Button>
@@ -450,21 +388,11 @@ export function ShipmentDetailPage() {
           onClose={() => setTracking(false)}
         />
       )}
-      {cancelling && (
-        <FormDialog
-          title={t("operations.action.cancel")}
-          fields={[{ name: "message", label: t("operations.field.message"), required: true }]}
+      {cancelling && cancelMode && (
+        <CancelShipmentDialog
+          shipment={data}
+          mode={cancelMode}
           onClose={() => setCancelling(false)}
-          onSubmit={(values) =>
-            apiRequest("POST", `/shipment/shipments/${id}/status`, {
-              status: "CANCELLED",
-              message: values.message,
-            })
-          }
-          onSaved={() => {
-            setCancelling(false);
-            void refresh();
-          }}
         />
       )}
     </Stack>

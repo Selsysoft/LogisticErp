@@ -141,6 +141,46 @@ class ShipmentTransitionsTest {
     }
   }
 
+  // --- P4-B1a (D-15): kısmi bedelle iptal
+
+  @Test
+  void cancelWithCostsIsOfferedFromPlannedToInTransitEvenWithCosts() {
+    Facts costly = new Facts(true, false, true, true);
+    for (ShipmentStatus status :
+        List.of(ShipmentStatus.PLANNED, ShipmentStatus.LOADED, ShipmentStatus.IN_TRANSIT)) {
+      List<NextStep> steps = ShipmentTransitions.nextSteps(status, costly);
+      NextStep withCosts =
+          steps.stream()
+              .filter(step -> step.action() == StepAction.CANCEL_WITH_COSTS)
+              .findFirst()
+              .orElseThrow();
+      assertThat(withCosts.target()).isEqualTo(ShipmentStatus.CANCELLED);
+      assertThat(withCosts.primary()).isFalse();
+      assertThat(withCosts.allowed()).isTrue();
+      // Durum ucunun iptal satırı önce gelir (mevcut ekran ilk CANCELLED satırını alır).
+      assertThat(step(steps, ShipmentStatus.CANCELLED).action()).isEqualTo(StepAction.STATUS);
+      assertThatCode(() -> ShipmentTransitions.requireCancelWithCosts(status))
+          .doesNotThrowAnyException();
+    }
+  }
+
+  @Test
+  void cancelWithCostsIsRefusedOnceDeliveredOrInvoiced() {
+    for (ShipmentStatus status :
+        List.of(
+            ShipmentStatus.QUOTED,
+            ShipmentStatus.DELIVERED,
+            ShipmentStatus.INVOICED,
+            ShipmentStatus.CLOSED)) {
+      assertThat(ShipmentTransitions.nextSteps(status, READY))
+          .noneMatch(step -> step.action() == StepAction.CANCEL_WITH_COSTS);
+      assertThatThrownBy(() -> ShipmentTransitions.requireCancelWithCosts(status))
+          .isInstanceOf(BusinessException.class)
+          .extracting("code")
+          .isEqualTo("SHIPMENT_INVALID_TRANSITION");
+    }
+  }
+
   private static NextStep step(List<NextStep> steps, ShipmentStatus target) {
     return steps.stream().filter(step -> step.target() == target).findFirst().orElseThrow();
   }

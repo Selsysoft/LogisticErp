@@ -371,7 +371,16 @@ public class FleetRegistryService {
   public ComplianceDocument addDocument(
       SubjectType type, UUID subjectId, SaveDocumentRequest request) {
     ensureSubject(type, subjectId);
-    if (request.issuedOn() != null && request.expiresOn().isBefore(request.issuedOn())) {
+    if (request.expiresOn() == null
+        && !FleetTypes.OPEN_ENDED_DOCUMENTS.contains(request.docType())) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST,
+          "DOCUMENT_EXPIRY_REQUIRED",
+          "Bu belge için bitiş tarihi zorunludur.");
+    }
+    if (request.issuedOn() != null
+        && request.expiresOn() != null
+        && request.expiresOn().isBefore(request.issuedOn())) {
       throw new BusinessException(
           HttpStatus.BAD_REQUEST,
           "DOCUMENT_DATES_INVALID",

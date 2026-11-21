@@ -85,4 +85,18 @@ describe("Zorunlu belgeler (DA-1 1.7)", { timeout: 30_000 }, () => {
       },
     ]);
   });
+
+  it("ruhsat (P4-UI2a) yalnız araç kümesinde seçilebilir ve kümenin sonuna eklenir", async () => {
+    const onSaved = renderSection();
+    fireEvent.click(screen.getByRole("button", { name: "Zorunlu belgeler Düzenle" }));
+    const dialog = await screen.findByRole("dialog", { name: "Zorunlu belgeler" });
+    expect(within(dialog).getAllByRole("checkbox", { name: "Ruhsat" })).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Ruhsat" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(calls[0].body).toMatchObject({
+      requiredVehicleDocuments: ["INSPECTION", "TRAFFIC_INSURANCE", "REGISTRATION"],
+      requiredDriverDocuments: ["LICENSE", "SRC", "PSYCHOTECHNIC"],
+    });
+  });
 });

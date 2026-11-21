@@ -10,6 +10,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.ece.blackrose.organization.BranchFilter;
 import org.ece.blackrose.shipment.domain.FreightInvoice;
+import org.ece.blackrose.shipment.domain.FreightInvoiceLine;
+import org.ece.blackrose.shipment.domain.LocationPoint;
 import org.ece.blackrose.shipment.domain.ProofOfDelivery;
 import org.ece.blackrose.shipment.domain.Shipment;
 import org.ece.blackrose.shipment.domain.ShipmentCargo;
@@ -17,6 +19,7 @@ import org.ece.blackrose.shipment.domain.ShipmentChangeLog;
 import org.ece.blackrose.shipment.domain.ShipmentDocument;
 import org.ece.blackrose.shipment.domain.ShipmentEvent;
 import org.ece.blackrose.shipment.domain.ShipmentLeg;
+import org.ece.blackrose.shipment.domain.ShipmentStop;
 import org.ece.blackrose.shipment.domain.ShipmentTrackingLink;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentType;
@@ -129,6 +132,15 @@ public final class ShipmentRepositories {
     List<ShipmentCargo> findByShipmentIdIn(Collection<UUID> shipmentIds);
   }
 
+  public interface ShipmentStopRepository extends JpaRepository<ShipmentStop, UUID> {
+
+    List<ShipmentStop> findByShipmentIdOrderBySequenceNo(UUID shipmentId);
+
+    boolean existsByShipmentId(UUID shipmentId);
+  }
+
+  public interface LocationPointRepository extends JpaRepository<LocationPoint, UUID> {}
+
   public interface ShipmentLegRepository extends JpaRepository<ShipmentLeg, UUID> {
 
     List<ShipmentLeg> findByShipmentIdOrderBySequenceNo(UUID shipmentId);
@@ -221,6 +233,32 @@ public final class ShipmentRepositories {
 
     List<FreightInvoice> findByShipmentIdInAndStatus(
         Collection<UUID> shipmentIds, InvoiceStatus status);
+  }
+
+  /** Navlun faturası kalemleri (P4-B2b); silinmiş kalem görünmez. */
+  public interface FreightInvoiceLineRepository extends JpaRepository<FreightInvoiceLine, UUID> {
+
+    List<FreightInvoiceLine> findByInvoiceIdOrderByCreatedAt(UUID invoiceId);
+
+    List<FreightInvoiceLine> findByTripCostIdIn(Collection<UUID> tripCostIds);
+
+    boolean existsByTripCostId(UUID tripCostId);
+
+    /**
+     * Faturanın silinmiş (iptalde serbest bırakılmış) kalemleri dahil tümü; iptal edilmiş faturanın
+     * belgesi kesildiği haliyle basılır. Yerel sorgu silme süzgecini uygulamaz.
+     */
+    @Query(
+        value =
+            "select * from freight_invoice_line where invoice_id = :invoiceId order by created_at",
+        nativeQuery = true)
+    List<FreightInvoiceLine> findAllOfInvoiceIncludingReleased(@Param("invoiceId") UUID invoiceId);
+
+    /** Sefere bağlı araç masrafı geçerli bir fatura kaleminde mi (1.40). */
+    @Query(
+        "select count(l) > 0 from FreightInvoiceLine l, TripCost c"
+            + " where c.id = l.tripCostId and c.vehicleExpenseId = :expenseId")
+    boolean existsForVehicleExpense(@Param("expenseId") UUID expenseId);
   }
 
   public interface TripCostRepository extends JpaRepository<TripCost, UUID> {

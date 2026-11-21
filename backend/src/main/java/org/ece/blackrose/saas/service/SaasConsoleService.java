@@ -104,7 +104,7 @@ public class SaasConsoleService {
         subscription == null ? null : subscription.getSuspendReason(),
         subscription == null ? null : subscription.getTrialEndsOn(),
         subscription == null ? null : subscription.getNextBillingOn(),
-        usage != null && plan != null ? PlanLimitService.limits(usage, plan) : List.of(),
+        usage != null ? limits.limits(usage, tenant, plan) : List.of(),
         presence.presenceOf(tenant.getCode()),
         invoices.countByTenantIdAndStatus(tenant.getId(), SaasInvoiceStatus.ISSUED));
   }

@@ -26,12 +26,17 @@ import "../../i18n";
 import { useAuthStore } from "../../auth/authStore";
 import { ShipmentsPage } from "./ShipmentsPage";
 
+/** P4-B1b: alt toplam yalnız mali veri izninde gelir; test bunu açıp kapatır. */
+let withTotals = true;
+const TOTALS = { revenueTl: 12500.5, costTl: 8000, marginTl: 4500.5, unpricedShipments: 2 };
+
 const page = <T,>(content: T[]) => ({
   content,
   page: 0,
   size: 20,
   totalElements: content.length,
   totalPages: 1,
+  ...(withTotals ? { totals: TOTALS } : {}),
 });
 
 const STEP_LOAD = {
@@ -60,7 +65,9 @@ const ROW = {
   trailerPlates: ["34DR02"],
   driverNames: ["Ali Veli"],
   tonnage: 12.5,
-  nextSteps: [STEP_LOAD, STEP_CANCEL],
+  vehicleType: "Tır",
+  carrierPlates: [],
+  nextSteps: [STEP_LOAD, STEP_CANCEL, { ...STEP_CANCEL, action: "CANCEL_WITH_COSTS" }],
 };
 const QUOTED_ROW = {
   ...ROW,
@@ -135,6 +142,16 @@ function facets() {
         { value: "MANUAL", label: "Elle", count: 2 },
       ],
     },
+    {
+      field: "createdBy",
+      truncated: false,
+      values: [{ value: "ayse@acme.test", label: "Ayşe Yılmaz", count: 3 }],
+    },
+    {
+      field: "carrierPlate",
+      truncated: false,
+      values: [{ value: "06TS123", label: "06TS123", count: 1 }],
+    },
   ];
 }
 
@@ -154,6 +171,9 @@ function respond(path: string): unknown {
   }
   if (path.startsWith("/shipment/shipments?")) {
     return page(path.includes("vehicleId=v99") ? [] : [ROW, QUOTED_ROW, LOADED_ROW]);
+  }
+  if (path === "/shipment/shipments/s1/costs") {
+    return [];
   }
   if (path === "/shipment/options") {
     return {
@@ -250,6 +270,7 @@ const lastList = () => new URLSearchParams(listCalls().at(-1)!.path.split("?")[1
 beforeEach(() => {
   calls.length = 0;
   location = "";
+  withTotals = true;
   login(["SHIPMENT_VIEW", "SHIPMENT_DISPATCH"]);
 });
 
@@ -399,5 +420,47 @@ describe("Sefer listesi (DA-1 1.14)", { timeout: 30_000 }, () => {
     await screen.findByRole("table", { name: "Seferler" });
     expect(screen.queryByRole("button", { name: /Yüklendi yap/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Yeni sefer" })).toBeNull();
+  });
+});
+
+describe("Sefer listesi P4-UI2a (1.14 kalanı, D-15)", { timeout: 30_000 }, () => {
+  it("açan kullanıcı ve taşeron plakası kartları süzer, adrese yazılır", async () => {
+    renderPage("/operations?tasplaka=06TS123");
+    await screen.findByRole("table", { name: "Seferler" });
+    expect(lastList().getAll("carrierPlate")).toEqual(["06TS123"]);
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Ayşe Yılmaz (3)" }));
+    await waitFor(() => expect(lastList().getAll("createdBy")).toEqual(["ayse@acme.test"]));
+    expect(location).toContain("acan=ayse%40acme.test");
+    expect(screen.getByLabelText(/fatura\/irsaliye no, taşeron plakası/)).toBeTruthy();
+  });
+
+  it("araç tipi kolonu ve süzgecin tamamına ait alt toplam satırı", async () => {
+    renderPage();
+    const table = await screen.findByRole("table", { name: "Seferler" });
+    expect(table.querySelector("th[data-column-id='vehicleType']")?.textContent).toBe("Araç tipi");
+    expect(within(table).getAllByText("Tır").length).toBe(3);
+    const totals = within(table).getByRole("group", { name: "Süzgeç toplamı" });
+    expect(totals.textContent).toContain(
+      "Gelir 12.500,50 TL · Gider 8.000,00 TL · Marj 4.500,50 TL",
+    );
+    expect(totals.textContent).toContain("2 seferin kuru yok");
+  });
+
+  it("mali veri izni yoksa (totals alanı yok) alt toplam çizilmez", async () => {
+    withTotals = false;
+    renderPage();
+    const table = await screen.findByRole("table", { name: "Seferler" });
+    expect(within(table).queryByRole("group", { name: "Süzgeç toplamı" })).toBeNull();
+  });
+
+  it("fatura yetkisinde menüdeki iptal giderli iptal diyaloğunu açar", async () => {
+    login(["SHIPMENT_VIEW", "SHIPMENT_DISPATCH", "SHIPMENT_INVOICE"]);
+    renderPage();
+    await screen.findByRole("table", { name: "Seferler" });
+    fireEvent.click(screen.getByRole("button", { name: "SF-1 işlemleri" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Seferi iptal et" }));
+    const dialog = await screen.findByRole("dialog", { name: "SF-1 · Seferi iptal et" });
+    expect(await within(dialog).findByText("Onay bekleyen açık gider yok.")).toBeTruthy();
+    expect(within(dialog).getByLabelText("Müşteriye iptal bedeli faturası kes")).toBeTruthy();
   });
 });

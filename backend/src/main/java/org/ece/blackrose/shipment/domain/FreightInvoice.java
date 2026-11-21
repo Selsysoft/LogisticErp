@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 import org.ece.blackrose.common.audit.AuditableEntity;
 import org.ece.blackrose.common.money.Money;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceStatus;
 
 /** Navlun faturası. Kesildiği an müşteri carisine BORÇ yazılır; bu gelirin tek kayıt noktasıdır. */
@@ -35,6 +36,9 @@ public class FreightInvoice extends AuditableEntity {
   @Enumerated(EnumType.STRING)
   private InvoiceStatus status;
 
+  @Enumerated(EnumType.STRING)
+  private InvoiceKind kind = InvoiceKind.FREIGHT;
+
   protected FreightInvoice() {}
 
   public FreightInvoice(
@@ -57,6 +61,40 @@ public class FreightInvoice extends AuditableEntity {
     this.vatAmount = shipment.getVat().amount();
     this.withholdingAmount = shipment.getWithholding().amount();
     this.totalAmount = shipment.getTotal().amount();
+    this.netTl = netTl;
+    this.status = InvoiceStatus.ISSUED;
+  }
+
+  /**
+   * Açık tutarlı fatura (P4-B1a): iptal bedeli gibi sefer fiyatından gelmeyen tutarlar. Para birimi
+   * seferinkidir.
+   */
+  public FreightInvoice(
+      String number,
+      Shipment shipment,
+      UUID companyId,
+      InvoiceKind kind,
+      LocalDate invoiceDate,
+      LocalDate dueDate,
+      Money net,
+      Money vat,
+      Money withholding,
+      Money total,
+      BigDecimal netTl) {
+    this.id = UUID.randomUUID();
+    this.number = number;
+    this.shipmentId = shipment.getId();
+    this.accountId = shipment.getAccountId();
+    this.branchId = shipment.getBranchId();
+    this.companyId = companyId;
+    this.kind = kind;
+    this.invoiceDate = invoiceDate;
+    this.dueDate = dueDate;
+    this.currency = total.currency();
+    this.netAmount = net.amount();
+    this.vatAmount = vat.amount();
+    this.withholdingAmount = withholding.amount();
+    this.totalAmount = total.amount();
     this.netTl = netTl;
     this.status = InvoiceStatus.ISSUED;
   }
@@ -115,6 +153,10 @@ public class FreightInvoice extends AuditableEntity {
 
   public InvoiceStatus getStatus() {
     return status;
+  }
+
+  public InvoiceKind getKind() {
+    return kind;
   }
 
   public UUID getCompanyId() {

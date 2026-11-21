@@ -187,4 +187,30 @@ class TripCostTest {
     leg.changeTransportMode(null);
     assertThat(leg.getTransportMode()).isEqualTo(TransportMode.ROAD);
   }
+
+  // --- P4-B1a (D-15): kısmi bedelle iptalde gerçekleşen tutar
+
+  @Test
+  void acikGiderinTutariDuzeltilirVergiKalemleriOrantiliKuculur() {
+    TripCost c = subcontract();
+    c.adjustAmount(new BigDecimal("500"), new BigDecimal("500"));
+    assertThat(c.getMoney().amount()).isEqualByComparingTo("500");
+    assertThat(c.getMoney().currency()).isEqualTo("TRY");
+    assertThat(c.getTlAmount()).isEqualByComparingTo("500");
+    assertThat(c.getVatAmount()).isEqualByComparingTo("100");
+    assertThat(c.getWithholdingAmount()).isEqualByComparingTo("20");
+    assertThat(c.getDeductionAmount()).isEqualByComparingTo("5");
+    assertThat(c.payable()).isEqualByComparingTo("575");
+  }
+
+  @Test
+  void duzeltmeYalnizAcikSatirdaVePozitifTutarla() {
+    TripCost posted = cost("300");
+    posted.markPosted(Instant.now());
+    assertThatThrownBy(() -> posted.adjustAmount(BigDecimal.ONE, BigDecimal.ONE))
+        .isInstanceOf(IllegalStateException.class);
+    TripCost open = cost("300");
+    assertThatThrownBy(() -> open.adjustAmount(BigDecimal.ZERO, BigDecimal.ZERO))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
 }

@@ -16,6 +16,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.ece.blackrose.common.money.Money;
+import org.ece.blackrose.common.money.RebillOwner;
 import org.ece.blackrose.finance.domain.FinanceTypes.FundKind;
 import org.ece.blackrose.fleet.domain.FleetTypes.Availability;
 import org.ece.blackrose.fleet.domain.FleetTypes.BodyType;
@@ -194,11 +195,12 @@ public final class FleetDtos {
       LocalDate expiresOn,
       String note) {}
 
+  /** Bitiş tarihi süreli tipte zorunlu; süresiz tipte (ruhsat) boş bırakılabilir. */
   public record SaveDocumentRequest(
       @NotNull DocumentType docType,
       @Size(max = 100) String number,
       LocalDate issuedOn,
-      @NotNull LocalDate expiresOn) {}
+      LocalDate expiresOn) {}
 
   @Schema(name = "ComplianceDocumentResponse")
   public record DocumentResponse(
@@ -236,7 +238,10 @@ public final class FleetDtos {
       @Size(max = 100) String station,
       @Size(max = 50) String tirePosition,
       LocalDate nextDueDate,
-      @PositiveOrZero BigDecimal nextDueKm) {}
+      @PositiveOrZero BigDecimal nextDueKm,
+      /** Masrafın sahibi (1.40); boş = bize ait. Müşteriye yansıtılacaksa müşteri zorunlu. */
+      RebillOwner rebill,
+      UUID rebillAccountId) {}
 
   public record VehicleExpenseResponse(
       UUID id,
@@ -256,7 +261,9 @@ public final class FleetDtos {
       String station,
       String tirePosition,
       LocalDate nextDueDate,
-      BigDecimal nextDueKm) {}
+      BigDecimal nextDueKm,
+      RebillOwner rebill,
+      UUID rebillAccountId) {}
 
   public record ReverseExpenseRequest(@NotNull LocalDate date) {}
 

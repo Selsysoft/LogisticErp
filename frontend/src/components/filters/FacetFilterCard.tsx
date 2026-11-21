@@ -12,6 +12,7 @@ import SearchIcon from "@mui/icons-material/Search";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { matchesTerm } from "./clientFacets";
 
 /** Süzgeç alanının bir değeri (sunucu `FacetValue`): kimlik/enum değeri, etiket ve eşleşen kayıt adedi. */
 export interface FacetValue {
@@ -35,6 +36,7 @@ const SEARCH_DELAY_MS = 300;
  * Tek süzgeç alanı kartı (DA-1 1.14): çoklu seçim kutuları, değer adedi; değer çoksa kart içinde
  * sunucu araması (`search(q)` ör. `?facet=plate&q=34`). Seçili değer aramada görünmese de listede
  * kalır, böylece kaldırılabilir. Etiket bilinmiyorsa `labelOf` (önbellek) kullanılır.
+ * İstemci modunda (`clientSearch`, P4-UI1a) arama sunucuya gitmez; eldeki değerler etikette süzülür.
  */
 export function FacetFilterCard({
   id,
@@ -45,6 +47,7 @@ export function FacetFilterCard({
   labelOf,
   search,
   searchKey,
+  clientSearch = false,
 }: {
   /** Kararlı kimlik; başlık ve arama alanı kimlikleri bundan türer. */
   id: string;
@@ -57,6 +60,8 @@ export function FacetFilterCard({
   search?: (q: string) => Promise<FacetValue[]>;
   /** Arama sorgusunun önbellek anahtarı (süzgeç durumu dahil). */
   searchKey: readonly unknown[];
+  /** Değerlerin tamamı eldeyse kart içi arama istemcide (gecikmesiz) yapılır. */
+  clientSearch?: boolean;
 }) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
@@ -68,13 +73,21 @@ export function FacetFilterCard({
 
   const values = facet?.values ?? [];
   const searchable =
-    search !== undefined && (values.length > SEARCH_THRESHOLD || Boolean(facet?.truncated));
+    (clientSearch || search !== undefined) &&
+    (values.length > SEARCH_THRESHOLD || Boolean(facet?.truncated));
+  const serverSearch = searchable && !clientSearch;
   const found = useQuery({
     queryKey: [...searchKey, "facet-search", id, term],
     queryFn: () => search!(term),
-    enabled: searchable && term.length > 0,
+    enabled: serverSearch && term.length > 0,
   });
-  const shown = searchable && term.length > 0 ? (found.data ?? []) : values;
+  const shown = !searchable
+    ? values
+    : clientSearch
+      ? values.filter((value) => matchesTerm(value.label, text))
+      : term.length > 0
+        ? (found.data ?? [])
+        : values;
   const missing = selected
     .filter((value) => !shown.some((v) => v.value === value))
     .map((value) => ({

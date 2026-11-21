@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.ece.blackrose.common.error.BusinessException;
+import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.finance.domain.Account;
 import org.ece.blackrose.finance.repository.FinanceRepositories.AccountRepository;
 import org.ece.blackrose.identity.security.PersonalDataProtector;
@@ -17,6 +18,7 @@ import org.ece.blackrose.integration.repository.IntegrationRepositories.EDocumen
 import org.ece.blackrose.integration.service.EDocumentProvider.Outgoing;
 import org.ece.blackrose.integration.service.EDocumentProvider.Result;
 import org.ece.blackrose.integration.service.UblWriter.InvoiceData;
+import org.ece.blackrose.integration.service.UblWriter.InvoiceLine;
 import org.ece.blackrose.integration.service.UblWriter.Party;
 import org.ece.blackrose.integration.service.UblWriter.WaybillData;
 import org.ece.blackrose.integration.web.IntegrationDtos.EDocumentCandidate;
@@ -28,11 +30,14 @@ import org.ece.blackrose.organization.CompanyIdentityService.CompanyIdentity;
 import org.ece.blackrose.organization.CompanyResolver;
 import org.ece.blackrose.organization.CompanyService;
 import org.ece.blackrose.shipment.domain.FreightInvoice;
+import org.ece.blackrose.shipment.domain.FreightInvoiceLine;
 import org.ece.blackrose.shipment.domain.Shipment;
 import org.ece.blackrose.shipment.domain.ShipmentDocument;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentType;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceStatus;
+import org.ece.blackrose.shipment.repository.ShipmentRepositories.FreightInvoiceLineRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.FreightInvoiceRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentDocumentRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
@@ -66,6 +71,7 @@ public class EDocumentService implements InvoiceCancelGuard {
   private final TenantClock clock;
   private final BranchScopeService scope;
   private final PersonalDataProtector protector;
+  private final FreightInvoiceLineRepository invoiceLines;
 
   @SuppressWarnings("java:S107")
   public EDocumentService(
@@ -81,7 +87,9 @@ public class EDocumentService implements InvoiceCancelGuard {
       TenantClock clock,
       CompanyResolver companies,
       BranchScopeService scope,
-      PersonalDataProtector protector) {
+      PersonalDataProtector protector,
+      FreightInvoiceLineRepository invoiceLines) {
+    this.invoiceLines = invoiceLines;
     this.scope = scope;
     this.protector = protector;
     this.companies = companies;
@@ -179,9 +187,33 @@ public class EDocumentService implements InvoiceCancelGuard {
                 invoice.getNet(),
                 invoice.getVat(),
                 invoice.getWithholding(),
-                invoice.getTotal()));
+                invoice.getTotal(),
+                lines(invoice)));
     return deliver(
         request, invoice.getNumber(), invoice.getCompanyId(), ettn, taxNumberOf(customer), ubl);
+  }
+
+  /**
+   * Fatura kalemleri: ana kalem (türüne göre navlun ya da iptal bedeli; başlık neti − ek kalem
+   * netleri) ve her yansıtılan gider ayrı kalem (1.40).
+   */
+  private List<InvoiceLine> lines(FreightInvoice invoice) {
+    return invoiceLines(
+        invoice.getKind(),
+        invoice.getNet(),
+        invoiceLines.findByInvoiceIdOrderByCreatedAt(invoice.getId()));
+  }
+
+  static List<InvoiceLine> invoiceLines(
+      InvoiceKind kind, Money net, List<FreightInvoiceLine> extra) {
+    List<InvoiceLine> result = new ArrayList<>();
+    java.math.BigDecimal main = net.amount();
+    for (FreightInvoiceLine line : extra) {
+      main = main.subtract(line.getNet().amount());
+    }
+    result.add(new InvoiceLine(kind.lineName(), new Money(main, net.currency())));
+    extra.forEach(line -> result.add(new InvoiceLine(line.getDescription(), line.getNet())));
+    return result;
   }
 
   private EDocument sendWaybill(SendEDocumentRequest request, UUID ettn) {

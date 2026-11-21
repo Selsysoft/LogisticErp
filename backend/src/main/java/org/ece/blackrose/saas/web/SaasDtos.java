@@ -32,8 +32,34 @@ public final class SaasDtos {
 
   public record Usage(int users, int vehicles, int shipmentsMonth, int companies, int branches) {}
 
+  /**
+   * {@code limit} etkin sınırdır (kiracı sınırı varsa o, yoksa planınki; boş = sınırsız); {@code
+   * planLimit} ve {@code tenantLimit} kaynağı gösterir (DA 3.15).
+   */
   public record LimitUsage(
-      LimitedResource resource, int used, Integer limit, boolean warning, boolean reached) {}
+      LimitedResource resource,
+      int used,
+      Integer limit,
+      boolean warning,
+      boolean reached,
+      Integer planLimit,
+      Integer tenantLimit) {}
+
+  /** Kiracıya özel sınırlar; boş değer planın değerine döner (DA 3.15). */
+  public record TenantLimitsRequest(
+      @Min(1) Integer maxUsers,
+      @Min(1) Integer maxVehicles,
+      @Min(1) Integer maxShipmentsMonth,
+      @Min(1) Integer maxCompanies,
+      @Min(1) Integer maxBranches) {}
+
+  public record TenantLimitsResponse(
+      UUID tenantId,
+      Integer maxUsers,
+      Integer maxVehicles,
+      Integer maxShipmentsMonth,
+      Integer maxCompanies,
+      Integer maxBranches) {}
 
   public record SavePlanRequest(
       @NotBlank @Pattern(regexp = "^[A-Z0-9_-]{2,32}$") String code,

@@ -4,8 +4,10 @@ import {
   ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useId,
   useLayoutEffect,
+  useRef,
   useState,
   type HTMLAttributes,
   type Ref,
@@ -82,6 +84,46 @@ export type ZtoModalProps = {
 const MODAL_STYLE = { overflowX: "hidden", overflowY: "auto" } as const;
 
 const preventEscape = (event: KeyboardEvent) => event.preventDefault();
+
+function transitionMs(node: HTMLElement, property: "transitionDuration" | "transitionDelay") {
+  const value = getComputedStyle(node)[property] || "";
+  const ms = parseFloat(value) * (value.includes("ms") ? 1 : 1000);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+/** Bekçinin `.modal` geçiş süresine eklediği pay (yük altında geç gelen gerçek olaya yer bırakır). */
+const TRANSITION_WATCHDOG_PADDING_MS = 50;
+
+/**
+ * D-9: react-bootstrap Fade'in yedek zamanlayıcısı (dom-helpers emulateTransitionEnd) hedefe bakmadan
+ * ilk transitionend'de iptal olur; modalın içindeki bir düğmenin geçişi (sınıf/odak) kabarcıklanınca
+ * `.modal`'ın kendi olayı gelmezse giriş/çıkış hiç bitmez ve modal 'show' olmadan açık kalır.
+ * Bekçi süre dolunca `.modal`'ın kendisinde transitionend tetikler; Fade dinleyicisi ilk olaydan sonra
+ * kalktığı için gerçek olay geldiyse bu etkisizdir.
+ */
+function useTransitionWatchdog() {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clear = useCallback(() => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+  }, []);
+  const arm = useCallback(
+    (node: HTMLElement) => {
+      clear();
+      const wait =
+        transitionMs(node, "transitionDuration") +
+        transitionMs(node, "transitionDelay") +
+        TRANSITION_WATCHDOG_PADDING_MS;
+      timer.current = setTimeout(() => {
+        timer.current = null;
+        node.dispatchEvent(new Event("transitionend", { bubbles: true }));
+      }, wait);
+    },
+    [clear],
+  );
+  useEffect(() => clear, [clear]);
+  return { arm, clear };
+}
 
 function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(" ");
@@ -172,6 +214,7 @@ export function ZtoModal({
   const generatedId = useId();
   const container = useZtoPortalContainer();
   const [modalElement, setModalElement] = useState<HTMLElement | null>(null);
+  const watchdog = useTransitionWatchdog();
   // .modal öğesine react-bootstrap 1.6 ref vermez; gövdeden yukarı çıkılarak bulunur.
   const bodyRef = useCallback((node: HTMLDivElement | null) => {
     setModalElement(node?.closest<HTMLElement>(".modal") ?? null);
@@ -211,8 +254,16 @@ export function ZtoModal({
       enforceFocus={enforceFocus}
       restoreFocus={restoreFocus}
       onShow={onShow}
-      onEntered={onEntered}
-      onExited={onExited}
+      onEntering={watchdog.arm}
+      onEntered={() => {
+        watchdog.clear();
+        onEntered?.();
+      }}
+      onExiting={watchdog.arm}
+      onExited={() => {
+        watchdog.clear();
+        onExited?.();
+      }}
       id={id}
       className={className}
       style={MODAL_STYLE}

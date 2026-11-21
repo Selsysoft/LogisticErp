@@ -55,6 +55,9 @@ public class UserAccount extends AuditableEntity {
 
   private UUID defaultBranchId;
 
+  /** Yönetici "ilk girişte değiştir" dediyse kullanıcı kendi şifresini değiştirene kadar açık. */
+  private boolean mustChangePassword;
+
   @ManyToMany(fetch = FetchType.EAGER)
   @JoinTable(
       name = "user_role",
@@ -95,11 +98,30 @@ public class UserAccount extends AuditableEntity {
    */
   public void setPassword(String hash, Instant now) {
     passwordHash = hash;
+    mustChangePassword = false;
     status = UserStatus.ACTIVE;
     if (emailVerifiedAt == null) {
       emailVerifiedAt = now;
     }
     loginLock.reset();
+  }
+
+  /**
+   * Yönetici şifre tanımlar ya da sıfırlar (DA 3.14): davetli hesap etkinleşir (INVITED → ACTIVE),
+   * giriş kilidi açılır. Devre dışı hesabı açmaz; buna çağıran izin vermez. Token'ları geçersiz
+   * kılmak çağıranın işidir.
+   */
+  public void assignPassword(String hash, boolean mustChange) {
+    passwordHash = hash;
+    mustChangePassword = mustChange;
+    if (status == UserStatus.INVITED) {
+      status = UserStatus.ACTIVE;
+    }
+    loginLock.reset();
+  }
+
+  public boolean isMustChangePassword() {
+    return mustChangePassword;
   }
 
   public void updateProfile(String fullName, Collection<Role> roles) {

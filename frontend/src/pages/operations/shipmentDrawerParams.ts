@@ -6,7 +6,15 @@ import { useSearchParams } from "react-router-dom";
  */
 export const DRAWER_PARAM = "sefer";
 export const DRAWER_TAB_PARAM = "sekme";
-export const DRAWER_TABS = ["genel", "etaplar", "yuk", "belgeler", "gunluk"] as const;
+export const DRAWER_TABS = [
+  "genel",
+  "duraklar",
+  "etaplar",
+  "yuk",
+  "teslim",
+  "belgeler",
+  "gunluk",
+] as const;
 export type DrawerTab = (typeof DRAWER_TABS)[number];
 
 export function drawerTabOf(value: string | null): DrawerTab {

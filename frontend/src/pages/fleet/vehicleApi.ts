@@ -1,7 +1,10 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { apiGet } from "../../api/client";
+import { CLIENT_LIMIT } from "../../components/filters/clientFacets";
+import { today } from "../finance/common";
 import { Page } from "../finance/types";
 import {
+  AvailabilityRow,
   Driver,
   DriverAssignment,
   FleetOptions,
@@ -33,33 +36,44 @@ export const VEHICLE_STATUS_COLORS: Record<string, "success" | "warning" | "erro
   OUT_OF_SERVICE: "error",
 };
 
-/** Liste süzgeci (istemci durumu; API tipi değil). */
-interface VehicleListFilter {
-  search: string;
-  kind: string;
-  status: string;
-  page: number;
-  size: number;
-}
-
-/** Araç listesi sorgu yolu: boş süzgeç gönderilmez (2.7). */
-export function vehicleListPath(filter: VehicleListFilter) {
-  const params = new URLSearchParams({
-    page: String(filter.page),
-    size: String(filter.size),
-    sort: "plate",
-  });
-  if (filter.search) params.set("search", filter.search);
-  if (filter.kind) params.set("kind", filter.kind);
-  if (filter.status) params.set("status", filter.status);
+/**
+ * Araç listesi sorgu yolu (P4-UI1b): tek istekte en çok `CLIENT_LIMIT` kayıt; süzgeç ve adetler
+ * istemcide. Serbest arama (plaka, marka, şasi…) sunucuda; boş arama gönderilmez.
+ */
+export function vehicleListPath(search: string) {
+  const params = new URLSearchParams({ page: "0", size: String(CLIENT_LIMIT), sort: "plate" });
+  if (search.trim()) params.set("search", search.trim());
   return `/fleet/vehicles?${params.toString()}`;
 }
 
-export function useVehicleList(filter: VehicleListFilter) {
+export function useVehicleList(search: string) {
   return useQuery({
-    queryKey: ["fleet", "vehicles", filter],
-    queryFn: () => apiGet<Page<Vehicle>>(vehicleListPath(filter)),
+    queryKey: ["fleet", "vehicles", "all", search],
+    queryFn: () => apiGet<Page<Vehicle>>(vehicleListPath(search)),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** "Eksik belge" süzgecinin adresteki değerleri (araç ve sürücü listesi). */
+export const DOCS_MISSING = "eksik";
+export const DOCS_COMPLETE = "tam";
+
+/** Belge sorunu kodu (`MISSING:K_CERTIFICATE`, `EXPIRED:INSPECTION`); diğer sorunlar sayılmaz. */
+export function documentIssues(issues: readonly string[]) {
+  return issues.filter((issue) => issue.startsWith("MISSING:") || issue.startsWith("EXPIRED:"));
+}
+
+/**
+ * Bugünkü uygunluktan kaynak başına belge sorunları (zorunlu belge eksik/süresi dolmuş). Liste
+ * ekranındaki "eksik belge" süzgeci ve rozeti bunu kullanır; yanıt iş yeri kapsamıyla süzülür.
+ */
+export function useDocumentIssues(type: "VEHICLE" | "DRIVER") {
+  const day = today();
+  return useQuery({
+    queryKey: ["fleet", "availability", type, "documents", day],
+    queryFn: () =>
+      apiGet<AvailabilityRow[]>(`/fleet/availability?type=${type}&from=${day}&to=${day}`),
+    select: (rows) => new Map(rows.map((row) => [row.subjectId, documentIssues(row.issues)])),
   });
 }
 

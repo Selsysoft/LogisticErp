@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 import { apiGet, apiRequest } from "../../api/client";
@@ -36,6 +37,7 @@ const user = (id: string, email: string, branchScope: User["branchScope"]): User
   roles: [ROLE],
   mailIssue: null,
   branchScope,
+  mustChangePassword: false,
 });
 const USERS: Page<User> = {
   content: [user("u1", "ben@acme.test", "ALL"), user("u2", "ayse@acme.test", "LIMITED")],
@@ -98,7 +100,9 @@ beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <UsersPage />
+      <MemoryRouter>
+        <UsersPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 });

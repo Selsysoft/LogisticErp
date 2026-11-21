@@ -32,6 +32,7 @@ import org.ece.blackrose.shipment.service.ShipmentDocumentService;
 import org.ece.blackrose.shipment.service.ShipmentDocumentService.RenderedPdf;
 import org.ece.blackrose.shipment.service.ShipmentListService;
 import org.ece.blackrose.shipment.service.ShipmentService;
+import org.ece.blackrose.shipment.service.ShipmentStopService;
 import org.ece.blackrose.shipment.service.ShipmentViews;
 import org.ece.blackrose.shipment.service.SubcontractCostService;
 import org.ece.blackrose.shipment.service.TripFinanceService;
@@ -41,6 +42,7 @@ import org.ece.blackrose.shipment.web.ShipmentDtos.AssignLegRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.AssignmentResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.BoardRow;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CancelInvoiceRequest;
+import org.ece.blackrose.shipment.web.ShipmentDtos.CancelWithCostsRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CandidatesResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CargoRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CargoResponse;
@@ -52,6 +54,7 @@ import org.ece.blackrose.shipment.web.ShipmentDtos.CreateShipmentRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.DocumentResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.EventResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.FacetValue;
+import org.ece.blackrose.shipment.web.ShipmentDtos.InvoiceLineResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.InvoiceResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.IssueInvoiceRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.LegResponse;
@@ -61,16 +64,23 @@ import org.ece.blackrose.shipment.web.ShipmentDtos.Option;
 import org.ece.blackrose.shipment.web.ShipmentDtos.PodResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ProfitResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.QuoteLineOption;
+import org.ece.blackrose.shipment.web.ShipmentDtos.ReorderStopsRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ReverseCostRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SaveCostRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SaveInternationalRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SaveLegRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SavePodRequest;
+import org.ece.blackrose.shipment.web.ShipmentDtos.SaveRebillRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SaveSubcontractCostRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ShipmentFacet;
+import org.ece.blackrose.shipment.web.ShipmentDtos.ShipmentListResponse;
+import org.ece.blackrose.shipment.web.ShipmentDtos.ShipmentListTotals;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ShipmentOptionsResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ShipmentResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ShipmentSummary;
+import org.ece.blackrose.shipment.web.ShipmentDtos.StopRequest;
+import org.ece.blackrose.shipment.web.ShipmentDtos.StopResponse;
+import org.ece.blackrose.shipment.web.ShipmentDtos.StopStatusRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SubcontractCarrierDetailResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SubcontractCostRowResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SubcontractSummaryResponse;
@@ -86,6 +96,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -122,6 +134,7 @@ public class ShipmentController {
   private final SubcontractCostService subcontracts;
   private final ShipmentChangeLogService changeLog;
   private final ShipmentListService shipmentList;
+  private final ShipmentStopService stops;
 
   @SuppressWarnings("java:S107")
   public ShipmentController(
@@ -140,7 +153,9 @@ public class ShipmentController {
       BranchScopeService scope,
       SubcontractCostService subcontracts,
       ShipmentChangeLogService changeLog,
-      ShipmentListService shipmentList) {
+      ShipmentListService shipmentList,
+      ShipmentStopService stops) {
+    this.stops = stops;
     this.shipmentList = shipmentList;
     this.changeLog = changeLog;
     this.subcontracts = subcontracts;
@@ -165,12 +180,15 @@ public class ShipmentController {
    * DA-1 1.14: sunucu taraflı sayfalı liste. Çoklu değerli süzgeçler aynı adla tekrarlanır ({@code
    * ?accountId=a&accountId=b}); alan içinde VEYA, alanlar arasında VE. Araç süzgeci dorseyi de
    * kapsar; tarih aralığı yükleme tarihine (kiracı günü) göredir. Sıralama alanları beyaz listeden,
-   * aksi 400 {@code SORT_INVALID}.
+   * aksi 400 {@code SORT_INVALID}. P4-B1b: {@code createdBy} (açan kullanıcının e-postası) ve
+   * {@code carrierPlate} (etaptaki taşeron plakası) süzgeçleri; arama fatura, irsaliye/CMR no ve
+   * taşeron plakasını da kapsar; {@code FINANCE_VIEW} izninde yanıt süzgecin tamamının gelir/gider/
+   * marj alt toplamını ({@code totals}) taşır.
    */
   @GetMapping("/shipments")
   @PreAuthorize(VIEW)
   @SuppressWarnings("java:S107")
-  PageResponse<ShipmentSummary> list(
+  ShipmentListResponse list(
       @RequestParam(required = false) ShipmentStatus status,
       @RequestParam(required = false) Set<StatusGroup> statusGroup,
       @RequestParam(required = false) String search,
@@ -182,32 +200,50 @@ public class ShipmentController {
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
       @RequestParam(required = false) Set<Ownership> ownership,
       @RequestParam(required = false) Set<ShipmentSource> source,
+      @RequestParam(required = false) List<String> createdBy,
+      @RequestParam(required = false) List<String> carrierPlate,
       Pageable pageable) {
-    Page<Shipment> page =
-        shipmentList.list(
-            new ShipmentListService.Filter(
-                status,
-                statusGroup,
-                search,
-                accountId,
-                vehicleId,
-                driverId,
-                branchId,
-                from,
-                to,
-                ownership,
-                source),
-            pageable);
-    return PageResponse.from(
-        new PageImpl<>(views.summaries(page.getContent()), pageable, page.getTotalElements()),
-        summary -> summary);
+    ShipmentListService.Filter filter =
+        new ShipmentListService.Filter(
+            status,
+            statusGroup,
+            search,
+            accountId,
+            vehicleId,
+            driverId,
+            branchId,
+            from,
+            to,
+            ownership,
+            source,
+            createdBy,
+            carrierPlate);
+    Page<Shipment> page = shipmentList.list(filter, pageable);
+    PageResponse<ShipmentSummary> body =
+        PageResponse.from(
+            new PageImpl<>(views.summaries(page.getContent()), pageable, page.getTotalElements()),
+            summary -> summary);
+    ShipmentListTotals totals = null;
+    if (hasAuthority("FINANCE_VIEW")) {
+      ShipmentListService.Totals t = shipmentList.totals(filter);
+      totals =
+          new ShipmentListTotals(t.revenueTl(), t.costTl(), t.marginTl(), t.unpricedShipments());
+    }
+    return new ShipmentListResponse(
+        body.content(), body.page(), body.size(), body.totalElements(), body.totalPages(), totals);
+  }
+
+  private static boolean hasAuthority(String authority) {
+    Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+    return auth != null
+        && auth.getAuthorities().stream().anyMatch(a -> authority.equals(a.getAuthority()));
   }
 
   /**
    * DA-1 1.14: süzgeç alanlarının değer + adetleri (statusGroup, account, plate, driver, branch,
-   * ownership, source). Her alanın adedi o alan hariç diğer etkin süzgeçlerle sayılır (kaskad).
-   * {@code facet} verilirse yalnız o alan döner ve {@code q} değer etiketinde aranır (plaka
-   * boşluksuz); alan başına en çok 50 değer.
+   * ownership, source, createdBy, carrierPlate). Her alanın adedi o alan hariç diğer etkin
+   * süzgeçlerle sayılır (kaskad). {@code facet} verilirse yalnız o alan döner ve {@code q} değer
+   * etiketinde aranır (plaka boşluksuz); alan başına en çok 50 değer.
    */
   @GetMapping("/shipments/facets")
   @PreAuthorize(VIEW)
@@ -224,6 +260,8 @@ public class ShipmentController {
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
       @RequestParam(required = false) Set<Ownership> ownership,
       @RequestParam(required = false) Set<ShipmentSource> source,
+      @RequestParam(required = false) List<String> createdBy,
+      @RequestParam(required = false) List<String> carrierPlate,
       @RequestParam(required = false) String facet,
       @RequestParam(required = false) String q) {
     return shipmentList
@@ -239,7 +277,9 @@ public class ShipmentController {
                 from,
                 to,
                 ownership,
-                source),
+                source,
+                createdBy,
+                carrierPlate),
             facet,
             q)
         .stream()
@@ -294,6 +334,51 @@ public class ShipmentController {
   @PreAuthorize(VIEW)
   List<NextStep> nextSteps(@PathVariable UUID id) {
     return views.nextSteps(shipments.get(id));
+  }
+
+  // Duraklar (DA-1 1.17, P4-B2a)
+
+  @GetMapping("/shipments/{id}/stops")
+  @PreAuthorize(VIEW)
+  List<StopResponse> stops(@PathVariable UUID id) {
+    return views.stopResponses(stops.list(id));
+  }
+
+  /** Durak ekler (sona); seferin çıkış/varışı duraklardan yeniden türetilir. */
+  @PostMapping("/shipments/{id}/stops")
+  @ResponseStatus(HttpStatus.CREATED)
+  @PreAuthorize(DISPATCH)
+  StopResponse addStop(@PathVariable UUID id, @Valid @RequestBody StopRequest request) {
+    return views.stopResponses(List.of(stops.add(id, request))).get(0);
+  }
+
+  @PutMapping("/stops/{id}")
+  @PreAuthorize(DISPATCH)
+  StopResponse updateStop(@PathVariable UUID id, @Valid @RequestBody StopRequest request) {
+    return views.stopResponses(List.of(stops.update(id, request))).get(0);
+  }
+
+  @DeleteMapping("/stops/{id}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  @PreAuthorize(DISPATCH)
+  void deleteStop(@PathVariable UUID id) {
+    stops.delete(id);
+  }
+
+  @PutMapping("/shipments/{id}/stops/order")
+  @PreAuthorize(DISPATCH)
+  List<StopResponse> reorderStops(
+      @PathVariable UUID id, @Valid @RequestBody ReorderStopsRequest request) {
+    return views.stopResponses(stops.reorder(id, request.stopIds()));
+  }
+
+  @PostMapping("/stops/{id}/status")
+  @PreAuthorize(DISPATCH)
+  StopResponse changeStopStatus(
+      @PathVariable UUID id, @Valid @RequestBody StopStatusRequest request) {
+    return views
+        .stopResponses(List.of(stops.changeStatus(id, request.status(), request.at())))
+        .get(0);
   }
 
   // Yük kalemleri (DA-1 1.3, 1.16)
@@ -449,6 +534,24 @@ public class ShipmentController {
     return mapper.toResponse(finance.cancelInvoice(id, request.date()));
   }
 
+  /** Faturanın ek kalemleri: müşteriye yansıtılan sefer giderleri (1.40). */
+  @GetMapping("/invoices/{id}/lines")
+  @PreAuthorize(VIEW)
+  List<InvoiceLineResponse> invoiceLines(@PathVariable UUID id) {
+    return finance.invoiceLines(id).stream()
+        .map(
+            line ->
+                new InvoiceLineResponse(
+                    line.getId(),
+                    line.getTripCostId(),
+                    line.getDescription(),
+                    line.getNet(),
+                    line.getVat(),
+                    line.getWithholding(),
+                    line.getTotal()))
+        .toList();
+  }
+
   @GetMapping("/invoices/{id}/pdf")
   @PreAuthorize(VIEW)
   ResponseEntity<byte[]> invoicePdf(@PathVariable UUID id) {
@@ -468,7 +571,10 @@ public class ShipmentController {
                 .map(TripCost::getAccountId)
                 .filter(java.util.Objects::nonNull)
                 .collect(Collectors.toSet()));
-    return list.stream().map(cost -> toResponse(cost, names.get(cost.getAccountId()))).toList();
+    Map<UUID, UUID> invoiced = finance.rebillInvoices(list.stream().map(TripCost::getId).toList());
+    return list.stream()
+        .map(cost -> toResponse(cost, names.get(cost.getAccountId()), invoiced.get(cost.getId())))
+        .toList();
   }
 
   @PostMapping("/shipments/{id}/costs")
@@ -477,7 +583,19 @@ public class ShipmentController {
   CostResponse addCost(@PathVariable UUID id, @Valid @RequestBody SaveCostRequest request) {
     TripCost cost = finance.addCost(id, request);
     return toResponse(
-        cost, cost.getAccountId() == null ? null : views.accountName(cost.getAccountId()));
+        cost, cost.getAccountId() == null ? null : views.accountName(cost.getAccountId()), null);
+  }
+
+  /**
+   * Masrafın sahibi (1.40): müşteriye yansıtılacak / bize ait. Faturaya eklenmiş gider 409;
+   * faturası kesilmiş sefere yansıtılacak yapılamaz (422).
+   */
+  @PutMapping("/costs/{id}/rebill")
+  @PreAuthorize(DISPATCH)
+  CostResponse updateRebill(@PathVariable UUID id, @Valid @RequestBody SaveRebillRequest request) {
+    TripCost cost = finance.updateRebill(id, request);
+    return toResponse(
+        cost, cost.getAccountId() == null ? null : views.accountName(cost.getAccountId()), null);
   }
 
   @GetMapping("/shipments/{id}/linkable-expenses")
@@ -497,6 +615,18 @@ public class ShipmentController {
   @PreAuthorize(INVOICE)
   ShipmentResponse close(@PathVariable UUID id, @Valid @RequestBody CloseShipmentRequest request) {
     return views.detail(finance.close(id, request));
+  }
+
+  /**
+   * Kısmi bedelle iptal (P4-B1a, D-15): gerçekleşen giderler cariye, isteğe bağlı iptal bedeli
+   * müşteriye faturalanır; cari yazımı olduğundan fatura izni ister. Tekrar çağrı aynı yanıtı
+   * döner.
+   */
+  @PostMapping("/shipments/{id}/cancel-with-costs")
+  @PreAuthorize(INVOICE)
+  ShipmentResponse cancelWithCosts(
+      @PathVariable UUID id, @Valid @RequestBody CancelWithCostsRequest request) {
+    return views.detail(finance.cancelWithCosts(id, request));
   }
 
   @GetMapping("/shipments/{id}/profit")
@@ -615,7 +745,7 @@ public class ShipmentController {
         lines);
   }
 
-  private static CostResponse toResponse(TripCost cost, String accountName) {
+  private static CostResponse toResponse(TripCost cost, String accountName, UUID invoiceId) {
     return new CostResponse(
         cost.getId(),
         cost.getLegId(),
@@ -634,7 +764,10 @@ public class ShipmentController {
         cost.payable(),
         cost.getDocumentNo(),
         cost.getDocumentType(),
-        cost.getCostDate());
+        cost.getCostDate(),
+        cost.getRebill(),
+        cost.getRebillAccountId(),
+        invoiceId);
   }
 
   private static ResponseEntity<byte[]> pdfResponse(String fileName, byte[] content) {

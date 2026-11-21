@@ -1727,6 +1727,19 @@
         "required" : [ "amount", "targetId", "targetType" ],
         "type" : "object"
       },
+      "ApprovedCost" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "costId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "costId" ],
+        "type" : "object"
+      },
       "AssignDriverRequest" : {
         "properties" : {
           "driverId" : {
@@ -2621,6 +2634,62 @@
         "required" : [ "date" ],
         "type" : "object"
       },
+      "CancelWithCostsRequest" : {
+        "properties" : {
+          "approvedCosts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ApprovedCost"
+            },
+            "type" : "array"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "discardedCostIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "fee" : {
+            "$ref" : "#/components/schemas/CancellationFee"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "approvedCosts", "date", "discardedCostIds", "dueDate", "reason" ],
+        "type" : "object"
+      },
+      "CancellationFee" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "net" : {
+            "type" : "number"
+          },
+          "taxRateId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "date", "dueDate", "net", "taxRateId" ],
+        "type" : "object"
+      },
       "CandidatesResponse" : {
         "properties" : {
           "drivers" : {
@@ -2849,7 +2918,7 @@
             "type" : "string"
           },
           "entity" : {
-            "enum" : [ "SHIPMENT", "CARGO", "LEG" ],
+            "enum" : [ "SHIPMENT", "CARGO", "LEG", "STOP" ],
             "type" : "string"
           },
           "entityId" : {
@@ -3327,7 +3396,7 @@
       "ComplianceDocumentResponse" : {
         "properties" : {
           "docType" : {
-            "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH" ],
+            "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION" ],
             "type" : "string"
           },
           "expiresOn" : {
@@ -3540,6 +3609,18 @@
           },
           "postedAt" : {
             "format" : "date-time",
+            "type" : "string"
+          },
+          "rebill" : {
+            "enum" : [ "CUSTOMER", "OURS" ],
+            "type" : "string"
+          },
+          "rebillAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "rebillInvoiceId" : {
+            "format" : "uuid",
             "type" : "string"
           },
           "status" : {
@@ -3982,6 +4063,14 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "stops" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StopRequest"
+            },
+            "maxItems" : 50,
+            "minItems" : 0,
+            "type" : "array"
+          },
           "tariffId" : {
             "format" : "uuid",
             "type" : "string"
@@ -4002,7 +4091,7 @@
             "type" : "number"
           }
         },
-        "required" : [ "accountId", "branchId", "destination", "origin", "plannedDelivery", "plannedPickup" ],
+        "required" : [ "accountId", "branchId", "plannedDelivery", "plannedPickup" ],
         "type" : "object"
       },
       "CreateTenantRequest" : {
@@ -5906,14 +5995,14 @@
           },
           "requiredDriverDocuments" : {
             "items" : {
-              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH" ],
+              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION" ],
               "type" : "string"
             },
             "type" : "array"
           },
           "requiredVehicleDocuments" : {
             "items" : {
-              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH" ],
+              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION" ],
               "type" : "string"
             },
             "type" : "array"
@@ -5978,6 +6067,10 @@
           },
           "invoiceDate" : {
             "format" : "date",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "FREIGHT", "CANCELLATION_FEE" ],
             "type" : "string"
           },
           "net" : {
@@ -8315,6 +8408,34 @@
         "required" : [ "email", "fullName", "roleIds" ],
         "type" : "object"
       },
+      "InvoiceLineResponse" : {
+        "properties" : {
+          "description" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "net" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "tripCostId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "vat" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "withholding" : {
+            "$ref" : "#/components/schemas/Money"
+          }
+        },
+        "type" : "object"
+      },
       "InvoicePreview" : {
         "properties" : {
           "from" : {
@@ -8360,6 +8481,19 @@
           },
           "invoiceDate" : {
             "format" : "date",
+            "type" : "string"
+          },
+          "rebillCostIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "maxItems" : 100,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "rebillTaxRateId" : {
+            "format" : "uuid",
             "type" : "string"
           }
         },
@@ -8750,12 +8884,20 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "planLimit" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "reached" : {
             "type" : "boolean"
           },
           "resource" : {
             "enum" : [ "USERS", "VEHICLES", "SHIPMENTS_MONTH", "COMPANIES", "BRANCHES" ],
             "type" : "string"
+          },
+          "tenantLimit" : {
+            "format" : "int32",
+            "type" : "integer"
           },
           "used" : {
             "format" : "int32",
@@ -8825,6 +8967,77 @@
             "$ref" : "#/components/schemas/Money"
           },
           "plate" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "LocationPointFacet" : {
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "values" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FacetValue"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "LocationPointResponse" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "accountName" : {
+            "type" : "string"
+          },
+          "active" : {
+            "type" : "boolean"
+          },
+          "address" : {
+            "type" : "string"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "branchName" : {
+            "type" : "string"
+          },
+          "city" : {
+            "type" : "string"
+          },
+          "contactName" : {
+            "type" : "string"
+          },
+          "contactPhone" : {
+            "type" : "string"
+          },
+          "district" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "latitude" : {
+            "type" : "number"
+          },
+          "longitude" : {
+            "type" : "number"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
             "type" : "string"
           }
         },
@@ -9040,6 +9253,9 @@
           },
           "landingPath" : {
             "type" : "string"
+          },
+          "mustChangePassword" : {
+            "type" : "boolean"
           },
           "permissions" : {
             "items" : {
@@ -9288,7 +9504,7 @@
       "NextStep" : {
         "properties" : {
           "action" : {
-            "enum" : [ "STATUS", "INVOICE", "CLOSE" ],
+            "enum" : [ "STATUS", "INVOICE", "CLOSE", "CANCEL_WITH_COSTS" ],
             "type" : "string"
           },
           "allowed" : {
@@ -10209,6 +10425,33 @@
         },
         "type" : "object"
       },
+      "PageResponseLocationPointResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LocationPointResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "PageResponseMovementResponse" : {
         "properties" : {
           "content" : {
@@ -10371,6 +10614,33 @@
         },
         "type" : "object"
       },
+      "PageResponseRebillCostResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RebillCostResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "PageResponseReviewExpenseResponse" : {
         "properties" : {
           "content" : {
@@ -10403,33 +10673,6 @@
           "content" : {
             "items" : {
               "$ref" : "#/components/schemas/SettlementListItemResponse"
-            },
-            "type" : "array"
-          },
-          "page" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "size" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "totalElements" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "totalPages" : {
-            "format" : "int32",
-            "type" : "integer"
-          }
-        },
-        "type" : "object"
-      },
-      "PageResponseShipmentSummary" : {
-        "properties" : {
-          "content" : {
-            "items" : {
-              "$ref" : "#/components/schemas/ShipmentSummary"
             },
             "type" : "array"
           },
@@ -11208,6 +11451,9 @@
           "accountName" : {
             "type" : "string"
           },
+          "cancellationLoss" : {
+            "type" : "boolean"
+          },
           "costTl" : {
             "type" : "number"
           },
@@ -11239,6 +11485,10 @@
       },
       "ProfitRow" : {
         "properties" : {
+          "cancelledShipments" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
           "costTl" : {
             "type" : "number"
           },
@@ -11548,6 +11798,122 @@
         },
         "type" : "object"
       },
+      "RebillAmount" : {
+        "properties" : {
+          "amount" : {
+            "format" : "decimal",
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "RebillCostResponse" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "accountName" : {
+            "type" : "string"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "branchName" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "invoiceable" : {
+            "type" : "boolean"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "money" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "paidOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "pendingDays" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "plate" : {
+            "type" : "string"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "shipmentNumber" : {
+            "type" : "string"
+          },
+          "shipmentStatus" : {
+            "enum" : [ "QUOTED", "PLANNED", "LOADED", "IN_TRANSIT", "DELIVERED", "INVOICED", "CLOSED", "CANCELLED" ],
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "tlAmount" : {
+            "format" : "decimal",
+            "type" : "string"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "RebillFacet" : {
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "values" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FacetValue"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "RebillSummary" : {
+        "properties" : {
+          "count" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalTl" : {
+            "format" : "decimal",
+            "type" : "string"
+          },
+          "totals" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RebillAmount"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
       "ReceiptRequest" : {
         "properties" : {
           "binId" : {
@@ -11637,7 +12003,7 @@
             "type" : "number"
           },
           "docType" : {
-            "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH" ],
+            "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION" ],
             "type" : "string"
           },
           "dueDate" : {
@@ -11666,6 +12032,21 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "ReorderStopsRequest" : {
+        "properties" : {
+          "stopIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "maxItems" : 50,
+            "minItems" : 1,
+            "type" : "array"
+          }
+        },
+        "required" : [ "stopIds" ],
         "type" : "object"
       },
       "ReplaceTransferRequest" : {
@@ -11738,6 +12119,22 @@
           }
         },
         "required" : [ "newPassword" ],
+        "type" : "object"
+      },
+      "ResetTenantUserPasswordRequest" : {
+        "properties" : {
+          "email" : {
+            "format" : "email",
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "newPassword" : {
+            "maxLength" : 72,
+            "minLength" : 10,
+            "type" : "string"
+          }
+        },
+        "required" : [ "email", "newPassword" ],
         "type" : "object"
       },
       "RetryProvisioningRequest" : {
@@ -11925,6 +12322,31 @@
             "maxLength" : 200,
             "minLength" : 0,
             "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "RouteSummary" : {
+        "properties" : {
+          "completedStops" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "deliveredStops" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "deliveryStops" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "pendingStops" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "stopCount" : {
+            "format" : "int32",
+            "type" : "integer"
           }
         },
         "type" : "object"
@@ -12729,6 +13151,14 @@
           "money" : {
             "$ref" : "#/components/schemas/Money"
           },
+          "rebill" : {
+            "enum" : [ "CUSTOMER", "OURS" ],
+            "type" : "string"
+          },
+          "rebillAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "vehicleExpenseId" : {
             "format" : "uuid",
             "type" : "string"
@@ -12868,7 +13298,7 @@
       "SaveDocumentRequest" : {
         "properties" : {
           "docType" : {
-            "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH" ],
+            "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION" ],
             "type" : "string"
           },
           "expiresOn" : {
@@ -12885,7 +13315,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "docType", "expiresOn" ],
+        "required" : [ "docType" ],
         "type" : "object"
       },
       "SaveDriverDocumentRequest" : {
@@ -13141,7 +13571,7 @@
           },
           "requiredDriverDocuments" : {
             "items" : {
-              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH" ],
+              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION" ],
               "type" : "string"
             },
             "maxItems" : 20,
@@ -13150,7 +13580,7 @@
           },
           "requiredVehicleDocuments" : {
             "items" : {
-              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH" ],
+              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION" ],
               "type" : "string"
             },
             "maxItems" : 20,
@@ -13295,6 +13725,63 @@
           }
         },
         "required" : [ "description", "hsCode", "value" ],
+        "type" : "object"
+      },
+      "SaveLocationPointRequest" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "active" : {
+            "type" : "boolean"
+          },
+          "address" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "city" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "contactName" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "contactPhone" : {
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "district" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "latitude" : {
+            "maximum" : 90,
+            "minimum" : -90,
+            "type" : "number"
+          },
+          "longitude" : {
+            "maximum" : 180,
+            "minimum" : -180,
+            "type" : "number"
+          },
+          "name" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "name" ],
         "type" : "object"
       },
       "SaveOpportunityRequest" : {
@@ -13481,6 +13968,20 @@
           }
         },
         "required" : [ "kind", "unitPrice" ],
+        "type" : "object"
+      },
+      "SaveRebillRequest" : {
+        "properties" : {
+          "rebill" : {
+            "enum" : [ "CUSTOMER", "OURS" ],
+            "type" : "string"
+          },
+          "rebillAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "rebill" ],
         "type" : "object"
       },
       "SaveRequest" : {
@@ -13825,6 +14326,14 @@
           "odometerKm" : {
             "type" : "number"
           },
+          "rebill" : {
+            "enum" : [ "CUSTOMER", "OURS" ],
+            "type" : "string"
+          },
+          "rebillAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "station" : {
             "maxLength" : 100,
             "minLength" : 0,
@@ -14055,6 +14564,20 @@
           }
         },
         "required" : [ "newPassword", "token" ],
+        "type" : "object"
+      },
+      "SetUserPasswordRequest" : {
+        "properties" : {
+          "mustChangePassword" : {
+            "type" : "boolean"
+          },
+          "newPassword" : {
+            "maxLength" : 72,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "newPassword" ],
         "type" : "object"
       },
       "SettlementAllocationResponse" : {
@@ -14651,6 +15174,54 @@
         },
         "type" : "object"
       },
+      "ShipmentListResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ShipmentSummary"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/ShipmentListTotals"
+          }
+        },
+        "type" : "object"
+      },
+      "ShipmentListTotals" : {
+        "properties" : {
+          "costTl" : {
+            "type" : "number"
+          },
+          "marginTl" : {
+            "type" : "number"
+          },
+          "revenueTl" : {
+            "type" : "number"
+          },
+          "unpricedShipments" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "ShipmentOptionsResponse" : {
         "properties" : {
           "acceptedQuoteLines" : {
@@ -14780,6 +15351,9 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "routeSummary" : {
+            "$ref" : "#/components/schemas/RouteSummary"
+          },
           "senderInstructions" : {
             "type" : "string"
           },
@@ -14793,6 +15367,12 @@
             "enum" : [ "QUOTED", "PLANNED", "LOADED", "IN_TRANSIT", "DELIVERED", "INVOICED", "CLOSED", "CANCELLED" ],
             "type" : "string"
           },
+          "stops" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StopResponse"
+            },
+            "type" : "array"
+          },
           "tonnage" : {
             "type" : "number"
           },
@@ -14801,6 +15381,9 @@
           },
           "totalWeightKg" : {
             "type" : "number"
+          },
+          "unbilledRebill" : {
+            "$ref" : "#/components/schemas/RebillSummary"
           },
           "vat" : {
             "$ref" : "#/components/schemas/Money"
@@ -14822,6 +15405,12 @@
           },
           "accountName" : {
             "type" : "string"
+          },
+          "carrierPlates" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "destination" : {
             "type" : "string"
@@ -14880,6 +15469,9 @@
               "type" : "string"
             },
             "type" : "array"
+          },
+          "vehicleType" : {
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -15131,6 +15723,172 @@
             "type" : "number"
           }
         },
+        "type" : "object"
+      },
+      "StopRequest" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "address" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "cargoIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "city" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "contactName" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "contactPhone" : {
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "district" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "PICKUP", "DELIVERY" ],
+            "type" : "string"
+          },
+          "latitude" : {
+            "maximum" : 90,
+            "minimum" : -90,
+            "type" : "number"
+          },
+          "locationPointId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "longitude" : {
+            "maximum" : 180,
+            "minimum" : -180,
+            "type" : "number"
+          },
+          "name" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "notes" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "plannedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "kind" ],
+        "type" : "object"
+      },
+      "StopResponse" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "accountName" : {
+            "type" : "string"
+          },
+          "address" : {
+            "type" : "string"
+          },
+          "arrivedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "cargoIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "city" : {
+            "type" : "string"
+          },
+          "completedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "contactName" : {
+            "type" : "string"
+          },
+          "contactPhone" : {
+            "type" : "string"
+          },
+          "district" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "PICKUP", "DELIVERY" ],
+            "type" : "string"
+          },
+          "latitude" : {
+            "type" : "number"
+          },
+          "locationPointId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "longitude" : {
+            "type" : "number"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "notes" : {
+            "type" : "string"
+          },
+          "plannedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "sequenceNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "enum" : [ "PENDING", "ARRIVED", "COMPLETED", "SKIPPED" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "StopStatusRequest" : {
+        "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDING", "ARRIVED", "COMPLETED", "SKIPPED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "status" ],
         "type" : "object"
       },
       "SubcontractCarrierDetailResponse" : {
@@ -15530,6 +16288,65 @@
           "withholdingNumerator" : {
             "format" : "int32",
             "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "TenantLimitsRequest" : {
+        "properties" : {
+          "maxBranches" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "maxCompanies" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "maxShipmentsMonth" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "maxUsers" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "maxVehicles" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "TenantLimitsResponse" : {
+        "properties" : {
+          "maxBranches" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "maxCompanies" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "maxShipmentsMonth" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "maxUsers" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "maxVehicles" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "tenantId" : {
+            "format" : "uuid",
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -16876,6 +17693,9 @@
           "mailIssue" : {
             "$ref" : "#/components/schemas/MailIssueResponse"
           },
+          "mustChangePassword" : {
+            "type" : "boolean"
+          },
           "roles" : {
             "items" : {
               "$ref" : "#/components/schemas/RoleResponse"
@@ -16979,6 +17799,14 @@
           },
           "odometerKm" : {
             "type" : "number"
+          },
+          "rebill" : {
+            "enum" : [ "CUSTOMER", "OURS" ],
+            "type" : "string"
+          },
+          "rebillAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
           },
           "settlementId" : {
             "format" : "uuid",
@@ -17703,7 +18531,7 @@
     },
     "/api/v1/admin/saas-admins" : {
       "get" : {
-        "operationId" : "list_8",
+        "operationId" : "list_9",
         "responses" : {
           "200" : {
             "content" : {
@@ -17722,7 +18550,7 @@
         "tags" : [ "admin-saas-admins-controller" ]
       },
       "post" : {
-        "operationId" : "create_10",
+        "operationId" : "create_11",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -17819,7 +18647,7 @@
         "tags" : [ "admin-saas-controller" ]
       },
       "post" : {
-        "operationId" : "create_9",
+        "operationId" : "create_10",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -17980,6 +18808,68 @@
         "tags" : [ "admin-saas-controller" ]
       }
     },
+    "/api/v1/admin/tenants/{id}/limits" : {
+      "get" : {
+        "operationId" : "tenantLimits",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TenantLimitsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-saas-controller" ]
+      },
+      "put" : {
+        "operationId" : "updateTenantLimits",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TenantLimitsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TenantLimitsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-saas-controller" ]
+      }
+    },
     "/api/v1/admin/tenants/{id}/plan" : {
       "put" : {
         "operationId" : "changePlan",
@@ -18042,6 +18932,36 @@
             "type" : "string"
           }
         } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "admin-saas-controller" ]
+      }
+    },
+    "/api/v1/admin/tenants/{id}/users/password" : {
+      "put" : {
+        "operationId" : "resetTenantUserPassword",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResetTenantUserPasswordRequest"
+              }
+            }
+          },
+          "required" : true
+        },
         "responses" : {
           "204" : {
             "description" : "No Content"
@@ -18501,6 +19421,37 @@
           }
         }, {
           "in" : "query",
+          "name" : "type",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "CUSTOMER", "CARRIER", "SUPPLIER", "EMPLOYEE", "BANK", "LEAD", "INTERCOMPANY" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "segment",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "tag",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
           "name" : "pageable",
           "required" : true,
           "schema" : {
@@ -18936,15 +19887,65 @@
           "name" : "status",
           "required" : false,
           "schema" : {
-            "enum" : [ "DRAFT", "SENT", "ACCEPTED", "REJECTED", "SUPERSEDED" ],
-            "type" : "string"
+            "items" : {
+              "enum" : [ "DRAFT", "SENT", "ACCEPTED", "REJECTED", "SUPERSEDED" ],
+              "type" : "string"
+            },
+            "type" : "array"
           }
         }, {
           "in" : "query",
           "name" : "accountId",
           "required" : false,
           "schema" : {
-            "format" : "uuid",
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "companyId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "currency",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
             "type" : "string"
           }
         }, {
@@ -20341,7 +21342,7 @@
     },
     "/api/v1/files" : {
       "get" : {
-        "operationId" : "list_7",
+        "operationId" : "list_8",
         "parameters" : [ {
           "in" : "query",
           "name" : "ownerType",
@@ -20426,7 +21427,7 @@
     },
     "/api/v1/files/{id}" : {
       "delete" : {
-        "operationId" : "delete_1",
+        "operationId" : "delete_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -20821,7 +21822,7 @@
         "tags" : [ "account-transfer-controller" ]
       },
       "post" : {
-        "operationId" : "create_8",
+        "operationId" : "create_9",
         "parameters" : [ {
           "in" : "header",
           "name" : "Idempotency-Key",
@@ -20859,7 +21860,7 @@
     },
     "/api/v1/finance/account-transfers/{id}" : {
       "get" : {
-        "operationId" : "get_6",
+        "operationId" : "get_7",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -21824,7 +22825,7 @@
     },
     "/api/v1/finance/accounts/{id}/rollovers" : {
       "get" : {
-        "operationId" : "list_6",
+        "operationId" : "list_7",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -21860,7 +22861,7 @@
         "tags" : [ "account-rollover-controller" ]
       },
       "post" : {
-        "operationId" : "create_7",
+        "operationId" : "create_8",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -22268,7 +23269,7 @@
         "tags" : [ "check-book-controller" ]
       },
       "post" : {
-        "operationId" : "create_6",
+        "operationId" : "create_7",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -23559,7 +24560,7 @@
     },
     "/api/v1/finance/funds/summary" : {
       "get" : {
-        "operationId" : "summary_1",
+        "operationId" : "summary_2",
         "parameters" : [ {
           "in" : "query",
           "name" : "companyId",
@@ -23942,7 +24943,7 @@
     },
     "/api/v1/finance/funds/transfers" : {
       "get" : {
-        "operationId" : "list_5",
+        "operationId" : "list_6",
         "parameters" : [ {
           "in" : "query",
           "name" : "companyId",
@@ -24034,7 +25035,7 @@
         "tags" : [ "fund-transfer-controller" ]
       },
       "post" : {
-        "operationId" : "create_5",
+        "operationId" : "create_6",
         "parameters" : [ {
           "in" : "header",
           "name" : "Idempotency-Key",
@@ -24202,7 +25203,7 @@
     },
     "/api/v1/finance/funds/transfers/summary" : {
       "get" : {
-        "operationId" : "summary",
+        "operationId" : "summary_1",
         "parameters" : [ {
           "in" : "query",
           "name" : "companyId",
@@ -24273,7 +25274,7 @@
     },
     "/api/v1/finance/funds/transfers/{id}" : {
       "get" : {
-        "operationId" : "get_5",
+        "operationId" : "get_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -24431,7 +25432,7 @@
         "tags" : [ "finance-controller" ]
       },
       "get" : {
-        "operationId" : "get_3",
+        "operationId" : "get_4",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -26037,6 +27038,73 @@
           }
         }, {
           "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "OPEN", "CANCELLED" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "accountId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "companyIds",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
           "name" : "pageable",
           "required" : true,
           "schema" : {
@@ -26882,7 +27950,7 @@
     },
     "/api/v1/finance/rollovers/{id}" : {
       "delete" : {
-        "operationId" : "delete",
+        "operationId" : "delete_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -26908,7 +27976,7 @@
         "tags" : [ "account-rollover-controller" ]
       },
       "put" : {
-        "operationId" : "update_3",
+        "operationId" : "update_4",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -27705,15 +28773,55 @@
           "name" : "vehicleId",
           "required" : false,
           "schema" : {
-            "format" : "uuid",
-            "type" : "string"
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
           }
         }, {
           "in" : "query",
           "name" : "kind",
           "required" : false,
           "schema" : {
-            "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL" ],
+            "items" : {
+              "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
             "type" : "string"
           }
         }, {
@@ -29292,6 +30400,36 @@
         "tags" : [ "identity-admin-controller" ]
       }
     },
+    "/api/v1/identity/users/{id}/password" : {
+      "put" : {
+        "operationId" : "setUserPassword",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SetUserPasswordRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "identity-admin-controller" ]
+      }
+    },
     "/api/v1/identity/users/{id}/resend-invite" : {
       "post" : {
         "operationId" : "resendInvite",
@@ -30244,7 +31382,7 @@
     },
     "/api/v1/organization/branch-groups" : {
       "get" : {
-        "operationId" : "list_4",
+        "operationId" : "list_5",
         "parameters" : [ {
           "in" : "query",
           "name" : "companyId",
@@ -30290,7 +31428,7 @@
         "tags" : [ "branch-group-controller" ]
       },
       "post" : {
-        "operationId" : "create_4",
+        "operationId" : "create_5",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -30318,7 +31456,7 @@
     },
     "/api/v1/organization/branch-groups/{id}" : {
       "get" : {
-        "operationId" : "get_2",
+        "operationId" : "get_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -30343,7 +31481,7 @@
         "tags" : [ "branch-group-controller" ]
       },
       "put" : {
-        "operationId" : "update_2",
+        "operationId" : "update_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -30472,7 +31610,7 @@
     },
     "/api/v1/organization/branches" : {
       "get" : {
-        "operationId" : "list_3",
+        "operationId" : "list_4",
         "parameters" : [ {
           "in" : "query",
           "name" : "companyId",
@@ -30526,7 +31664,7 @@
         "tags" : [ "branch-controller" ]
       },
       "post" : {
-        "operationId" : "create_3",
+        "operationId" : "create_4",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -30554,7 +31692,7 @@
     },
     "/api/v1/organization/branches/{id}" : {
       "get" : {
-        "operationId" : "get_1",
+        "operationId" : "get_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -30579,7 +31717,7 @@
         "tags" : [ "branch-controller" ]
       },
       "put" : {
-        "operationId" : "update_1",
+        "operationId" : "update_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -30670,7 +31808,7 @@
     },
     "/api/v1/organization/companies" : {
       "get" : {
-        "operationId" : "list_2",
+        "operationId" : "list_3",
         "parameters" : [ {
           "in" : "query",
           "name" : "active",
@@ -30708,7 +31846,7 @@
         "tags" : [ "company-controller" ]
       },
       "post" : {
-        "operationId" : "create_2",
+        "operationId" : "create_3",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -30736,7 +31874,7 @@
     },
     "/api/v1/organization/companies/{id}" : {
       "get" : {
-        "operationId" : "get",
+        "operationId" : "get_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -30761,7 +31899,7 @@
         "tags" : [ "company-controller" ]
       },
       "put" : {
-        "operationId" : "update",
+        "operationId" : "update_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -31581,6 +32719,43 @@
         "tags" : [ "shipment-controller" ]
       }
     },
+    "/api/v1/shipment/costs/{id}/rebill" : {
+      "put" : {
+        "operationId" : "updateRebill",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaveRebillRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CostResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      }
+    },
     "/api/v1/shipment/documents/{id}/issue" : {
       "post" : {
         "operationId" : "issueDocument",
@@ -31772,6 +32947,36 @@
         "tags" : [ "shipment-controller" ]
       }
     },
+    "/api/v1/shipment/invoices/{id}/lines" : {
+      "get" : {
+        "operationId" : "invoiceLines",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/InvoiceLineResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      }
+    },
     "/api/v1/shipment/invoices/{id}/pdf" : {
       "get" : {
         "operationId" : "invoicePdf_1",
@@ -31921,6 +33126,266 @@
         "tags" : [ "shipment-controller" ]
       }
     },
+    "/api/v1/shipment/location-points" : {
+      "get" : {
+        "operationId" : "list_2",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "city",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "accountId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "active",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "pageable",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/Pageable"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseLocationPointResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "location-point-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_2",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaveLocationPointRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationPointResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "location-point-controller" ]
+      }
+    },
+    "/api/v1/shipment/location-points/facets" : {
+      "get" : {
+        "operationId" : "facets_2",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "city",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "accountId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "active",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "facet",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/LocationPointFacet"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "location-point-controller" ]
+      }
+    },
+    "/api/v1/shipment/location-points/{id}" : {
+      "delete" : {
+        "operationId" : "delete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "location-point-controller" ]
+      },
+      "get" : {
+        "operationId" : "get",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationPointResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "location-point-controller" ]
+      },
+      "put" : {
+        "operationId" : "update",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaveLocationPointRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationPointResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "location-point-controller" ]
+      }
+    },
     "/api/v1/shipment/options" : {
       "get" : {
         "operationId" : "options_1",
@@ -31937,6 +33402,199 @@
           }
         },
         "tags" : [ "shipment-controller" ]
+      }
+    },
+    "/api/v1/shipment/rebill-costs" : {
+      "get" : {
+        "operationId" : "list_10",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "accountId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "vehicleId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "shipmentId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "pageable",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/Pageable"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseRebillCostResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "rebill-controller" ]
+      }
+    },
+    "/api/v1/shipment/rebill-costs/facets" : {
+      "get" : {
+        "operationId" : "facets_1",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "accountId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "vehicleId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "shipmentId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "facet",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/RebillFacet"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "rebill-controller" ]
+      }
+    },
+    "/api/v1/shipment/rebill-costs/summary" : {
+      "get" : {
+        "operationId" : "summary",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "shipmentId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "vehicleId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RebillSummary"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "rebill-controller" ]
       }
     },
     "/api/v1/shipment/reports/profit" : {
@@ -32093,6 +33751,26 @@
           }
         }, {
           "in" : "query",
+          "name" : "createdBy",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "carrierPlate",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
           "name" : "pageable",
           "required" : true,
           "schema" : {
@@ -32104,7 +33782,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/PageResponseShipmentSummary"
+                  "$ref" : "#/components/schemas/ShipmentListResponse"
                 }
               }
             },
@@ -32256,6 +33934,26 @@
           }
         }, {
           "in" : "query",
+          "name" : "createdBy",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "carrierPlate",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
           "name" : "facet",
           "required" : false,
           "schema" : {
@@ -32289,7 +33987,7 @@
     },
     "/api/v1/shipment/shipments/{id}" : {
       "get" : {
-        "operationId" : "get_4",
+        "operationId" : "get_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -32314,7 +34012,7 @@
         "tags" : [ "shipment-controller" ]
       },
       "patch" : {
-        "operationId" : "update_4",
+        "operationId" : "update_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -32329,6 +34027,43 @@
             "application/json" : {
               "schema" : {
                 "$ref" : "#/components/schemas/UpdateShipmentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShipmentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      }
+    },
+    "/api/v1/shipment/shipments/{id}/cancel-with-costs" : {
+      "post" : {
+        "operationId" : "cancelWithCosts",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CancelWithCostsRequest"
               }
             }
           },
@@ -32987,6 +34722,111 @@
         "tags" : [ "shipment-controller" ]
       }
     },
+    "/api/v1/shipment/shipments/{id}/stops" : {
+      "get" : {
+        "operationId" : "stops",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/StopResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      },
+      "post" : {
+        "operationId" : "addStop",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StopRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StopResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      }
+    },
+    "/api/v1/shipment/shipments/{id}/stops/order" : {
+      "put" : {
+        "operationId" : "reorderStops",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReorderStopsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/StopResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      }
+    },
     "/api/v1/shipment/shipments/{id}/timeline" : {
       "get" : {
         "operationId" : "timeline",
@@ -33085,6 +34925,98 @@
           }
         },
         "tags" : [ "shipment-tracking-controller" ]
+      }
+    },
+    "/api/v1/shipment/stops/{id}" : {
+      "delete" : {
+        "operationId" : "deleteStop",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      },
+      "put" : {
+        "operationId" : "updateStop",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StopRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StopResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      }
+    },
+    "/api/v1/shipment/stops/{id}/status" : {
+      "post" : {
+        "operationId" : "changeStopStatus",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StopStatusRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StopResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
       }
     },
     "/api/v1/shipment/subcontract-costs" : {

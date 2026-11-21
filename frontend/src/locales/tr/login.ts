@@ -8,6 +8,15 @@ export default {
   totpHint: "Doğrulayıcı uygulamanızdaki 6 haneli kodu girin.",
   submit: "Giriş yap",
   forgot: "Şifremi unuttum",
+  passwordChanged: "Şifreniz değişti. Yeni şifrenizle giriş yapın.",
+  // P4-UI3 (DA 3.14): yönetici "ilk girişte değiştir" dediyse giriş sonrası zorunlu ekran.
+  mustChange: {
+    title: "Şifrenizi değiştirin",
+    info: "Yöneticiniz ilk girişte şifrenizi değiştirmenizi istedi. Devam etmek için yeni bir şifre belirleyin; ardından yeni şifrenizle yeniden giriş yaparsınız.",
+    currentPassword: "Size verilen şifre",
+    submit: "Şifreyi değiştir",
+    logout: "Çıkış yap",
+  },
   showPassword: "Şifreyi göster",
   hidePassword: "Şifreyi gizle",
   tagline: "Nakliye ve Lojistik Yönetim Sistemi",

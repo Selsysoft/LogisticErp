@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -12,6 +13,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -38,7 +40,9 @@ public class ShipmentListQuery {
     DRIVER("driver"),
     BRANCH("branch"),
     OWNERSHIP("ownership"),
-    SOURCE("source");
+    SOURCE("source"),
+    CREATED_BY("createdBy"),
+    CARRIER_PLATE("carrierPlate");
 
     private final String key;
 
@@ -73,7 +77,22 @@ public class ShipmentListQuery {
       Instant from,
       Instant to,
       Set<Ownership> ownership,
-      Set<ShipmentSource> sources) {}
+      Set<ShipmentSource> sources,
+      Collection<String> createdBy,
+      Collection<String> carrierPlates) {}
+
+  /**
+   * Süzgecin tamamının mali alt toplamı (P4-B1b): {@code invoicedRevenueTl} fatura kesilmiş
+   * seferlerin fatura net TL'si artı faturasız, iptal edilmemiş seferlerin müşteriye yansıtılacak
+   * gider tahmini (1.40, sefer kâr hesabıyla aynı); iptal edilmiş faturasız seferler 0; navlun
+   * tahmini için girdi ({@code estimates}); gider sefer kâr hesabıyla aynı kaynaklardan (canlı
+   * sefer gideri + kayıtlı masraf net TL).
+   */
+  @Schema(name = "ShipmentListQueryTotals")
+  public record Totals(BigDecimal invoicedRevenueTl, BigDecimal costTl, List<Estimate> estimates) {}
+
+  /** Faturasız, iptal edilmemiş seferin tahmini gelir girdisi. */
+  public record Estimate(String currency, BigDecimal net, Instant plannedPickup) {}
 
   /** Süzgeç değeri: kimlik ya da enum adı, okunur etiket ve sefer adedi. */
   public record FacetRow(String value, String label, long count) {}
@@ -81,6 +100,8 @@ public class ShipmentListQuery {
   private static final String LEG_EXISTS =
       "exists (select 1 from shipment_leg l where l.shipment_id = s.id and l.deleted = false and ";
   private static final String CARRIER_LEG = LEG_EXISTS + "l.carrier_account_id is not null)";
+  private static final String USER_JOIN =
+      " left join app_user u on lower(u.email) = lower(s.created_by)";
 
   @PersistenceContext private EntityManager entityManager;
 
@@ -106,6 +127,68 @@ public class ShipmentListQuery {
         entityManager.createNativeQuery("select count(*) from shipment s where " + where.sql);
     where.bind(query);
     return ((Number) query.getSingleResult()).longValue();
+  }
+
+  /** Süzgecin tamamının mali alt toplamı (sayfalamadan bağımsız). */
+  public Totals totals(Criteria criteria) {
+    Where where = where(criteria, null);
+    String matched = "select s.id from shipment s where " + where.sql;
+    Query invoiced =
+        entityManager.createNativeQuery(
+            "select coalesce(sum(i.net_tl), 0) from freight_invoice i where i.status = 'ISSUED'"
+                + " and i.shipment_id in ("
+                + matched
+                + ")");
+    where.bind(invoiced);
+    Query cost =
+        entityManager.createNativeQuery(
+            "select coalesce(sum(c.tl_amount), 0) from trip_cost c where c.deleted = false"
+                + " and (c.vehicle_expense_id is null or exists (select 1 from vehicle_expense ve"
+                + " where ve.id = c.vehicle_expense_id and ve.deleted = false))"
+                + " and c.shipment_id in ("
+                + matched
+                + ")");
+    where.bind(cost);
+    Query rebill =
+        entityManager.createNativeQuery(
+            "select coalesce(sum(c.tl_amount), 0) from trip_cost c join shipment rs"
+                + " on rs.id = c.shipment_id where c.deleted = false and c.rebill = 'CUSTOMER'"
+                + " and (c.vehicle_expense_id is null or exists (select 1 from vehicle_expense ve"
+                + " where ve.id = c.vehicle_expense_id and ve.deleted = false))"
+                + " and rs.status <> 'CANCELLED' and not exists (select 1 from freight_invoice i"
+                + " where i.shipment_id = rs.id and i.status = 'ISSUED')"
+                + " and c.shipment_id in ("
+                + matched
+                + ")");
+    where.bind(rebill);
+    Query expense =
+        entityManager.createNativeQuery(
+            "select coalesce(sum(round(e.net_amount * e.exchange_rate, 2)), 0) from expense e"
+                + " where e.status = 'POSTED' and e.deleted = false and e.shipment_id in ("
+                + matched
+                + ")");
+    where.bind(expense);
+    Query estimates =
+        entityManager.createNativeQuery(
+            "select s.currency, s.net_amount, floor(extract(epoch from s.planned_pickup) * 1000)"
+                + " from shipment s where "
+                + where.sql
+                + " and s.status <> 'CANCELLED' and not exists (select 1 from freight_invoice i"
+                + " where i.shipment_id = s.id and i.status = 'ISSUED')");
+    where.bind(estimates);
+    List<Estimate> rows = new ArrayList<>();
+    for (Object row : estimates.getResultList()) {
+      Object[] columns = (Object[]) row;
+      rows.add(
+          new Estimate(
+              columns[0].toString().trim(),
+              decimal(columns[1]),
+              Instant.ofEpochMilli(((Number) columns[2]).longValue())));
+    }
+    return new Totals(
+        decimal(invoiced.getSingleResult()).add(decimal(rebill.getSingleResult())),
+        decimal(cost.getSingleResult()).add(decimal(expense.getSingleResult())),
+        rows);
   }
 
   /**
@@ -166,6 +249,27 @@ public class ShipmentListQuery {
               "v.plate",
               search,
               limit);
+      case CREATED_BY ->
+          grouped(
+              where,
+              "s.created_by, coalesce(max(u.full_name), s.created_by), count(distinct s.id)",
+              USER_JOIN,
+              "lower(coalesce(u.full_name, '') || ' ' || s.created_by)",
+              "s.created_by",
+              "2",
+              search,
+              limit);
+      case CARRIER_PLATE ->
+          grouped(
+              where,
+              "l.carrier_plate, l.carrier_plate, count(distinct s.id)",
+              " join shipment_leg l on l.shipment_id = s.id and l.deleted = false"
+                  + " and l.carrier_plate is not null",
+              "l.carrier_plate",
+              "l.carrier_plate",
+              "l.carrier_plate",
+              search,
+              limit);
       case DRIVER ->
           grouped(
               where,
@@ -183,7 +287,7 @@ public class ShipmentListQuery {
   private List<FacetRow> statusGroups(Where where) {
     Map<String, String> conditions = new LinkedHashMap<>();
     for (StatusGroup group : StatusGroup.values()) {
-      String param = "g_" + group.name().toLowerCase(java.util.Locale.ROOT);
+      String param = "g_" + group.name().toLowerCase(Locale.ROOT);
       conditions.put(group.name(), "s.status in (:" + param + ")");
       where.params.put(param, names(group.statuses()));
     }
@@ -245,7 +349,7 @@ public class ShipmentListQuery {
       Object[] columns = (Object[]) row;
       rows.add(
           new FacetRow(
-              uuid(columns[0]).toString(), (String) columns[1], ((Number) columns[2]).longValue()));
+              columns[0].toString(), (String) columns[1], ((Number) columns[2]).longValue()));
     }
     return rows;
   }
@@ -271,7 +375,15 @@ public class ShipmentListQuery {
     if (c.search() != null && !c.search().isEmpty()) {
       w.add(
           "(lower(s.number) like :search escape '\\' or lower(s.origin) like :search escape '\\'"
-              + " or lower(s.destination) like :search escape '\\')",
+              + " or lower(s.destination) like :search escape '\\'"
+              // P4-B1b: fatura no, belge (irsaliye) no ve taşeron plakası da aranır.
+              + " or exists (select 1 from freight_invoice fi where fi.shipment_id = s.id"
+              + " and lower(fi.number) like :search escape '\\')"
+              + " or exists (select 1 from shipment_document sd where sd.shipment_id = s.id"
+              + " and sd.deleted = false and lower(sd.number) like :search escape '\\')"
+              + " or "
+              + LEG_EXISTS
+              + "lower(l.carrier_plate) like :search escape '\\'))",
           "search",
           "%" + escapeLike(c.search()) + "%");
     }
@@ -299,6 +411,18 @@ public class ShipmentListQuery {
     if (except != FacetField.OWNERSHIP && single(c.ownership())) {
       w.add(c.ownership().contains(Ownership.OWN) ? "not " + CARRIER_LEG : CARRIER_LEG);
     }
+    if (except != FacetField.CREATED_BY && !isEmpty(c.createdBy())) {
+      w.add(
+          "lower(s.created_by) in (:createdBy)",
+          "createdBy",
+          c.createdBy().stream().map(v -> v.toLowerCase(Locale.ROOT)).toList());
+    }
+    if (except != FacetField.CARRIER_PLATE && !isEmpty(c.carrierPlates())) {
+      w.add(
+          LEG_EXISTS + "l.carrier_plate in (:carrierPlates))",
+          "carrierPlates",
+          List.copyOf(c.carrierPlates()));
+    }
     if (except != FacetField.SOURCE && single(c.sources())) {
       w.add(
           c.sources().contains(ShipmentSource.QUOTE)
@@ -323,6 +447,10 @@ public class ShipmentListQuery {
 
   static String escapeLike(String value) {
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+  }
+
+  private static BigDecimal decimal(Object value) {
+    return value instanceof BigDecimal d ? d : new BigDecimal(value.toString());
   }
 
   private static UUID uuid(Object value) {

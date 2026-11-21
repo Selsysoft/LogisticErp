@@ -1,14 +1,19 @@
 package org.ece.blackrose.fleet.service;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
+import org.ece.blackrose.common.ListFilters;
 import org.ece.blackrose.common.error.BusinessException;
+import org.ece.blackrose.common.money.RebillOwner;
 import org.ece.blackrose.finance.domain.ExpenseItem;
 import org.ece.blackrose.finance.domain.FinanceTypes.Direction;
 import org.ece.blackrose.finance.domain.FinanceTypes.SettlementMethod;
 import org.ece.blackrose.finance.domain.FinanceTypes.SettlementType;
 import org.ece.blackrose.finance.domain.FundAccount;
 import org.ece.blackrose.finance.domain.Settlement;
+import org.ece.blackrose.finance.repository.FinanceRepositories.AccountRepository;
 import org.ece.blackrose.finance.repository.FinanceRepositories.ExpenseItemRepository;
 import org.ece.blackrose.finance.repository.FinanceRepositories.FundAccountRepository;
 import org.ece.blackrose.finance.service.ExchangeRateService;
@@ -48,7 +53,10 @@ public class VehicleExpenseService {
   private final ExchangeRateService rates;
   private final CompanyResolver companies;
   private final BranchScopeService scope;
+  private final AccountRepository accounts;
+  private final List<VehicleExpenseReverseGuard> reverseGuards;
 
+  @SuppressWarnings("java:S107")
   public VehicleExpenseService(
       VehicleExpenseRepository expenses,
       VehicleRepository vehicles,
@@ -58,7 +66,11 @@ public class VehicleExpenseService {
       SettlementService settlements,
       ExchangeRateService rates,
       CompanyResolver companies,
-      BranchScopeService scope) {
+      BranchScopeService scope,
+      AccountRepository accounts,
+      List<VehicleExpenseReverseGuard> reverseGuards) {
+    this.reverseGuards = reverseGuards;
+    this.accounts = accounts;
     this.scope = scope;
     this.companies = companies;
     this.expenses = expenses;
@@ -71,8 +83,28 @@ public class VehicleExpenseService {
   }
 
   @Transactional(readOnly = true)
-  public Page<VehicleExpense> list(UUID vehicleId, ExpenseKind kind, Pageable pageable) {
-    return expenses.search(vehicleId, kind, scope.filter(null, null), pageable);
+  /**
+   * Masraf listesi süzgeci (Paket 4 düzeltmesi). Boş liste/tarih/arama süzmez; istenen iş yerleri
+   * kullanıcının kapsamında olmalıdır (aksi halde 403), verilmezse kapsamdaki tüm iş yerleri.
+   */
+  @Schema(name = "VehicleExpenseServiceListQuery")
+  public record ListQuery(
+      List<UUID> vehicleIds,
+      List<ExpenseKind> kinds,
+      List<UUID> branchIds,
+      LocalDate from,
+      LocalDate to,
+      String search) {}
+
+  public Page<VehicleExpense> list(ListQuery query, Pageable pageable) {
+    return expenses.search(
+        query.vehicleIds(),
+        query.kinds(),
+        scope.filter(null, query.branchIds()),
+        query.from(),
+        query.to(),
+        ListFilters.likeTerm(query.search()),
+        pageable);
   }
 
   @Transactional
@@ -86,6 +118,7 @@ public class VehicleExpenseService {
                         HttpStatus.NOT_FOUND, "VEHICLE_NOT_FOUND", "Araç bulunamadı."));
     scope.requireVisible(vehicle.getBranchId());
     validate(request);
+    validateRebill(request);
     var conversion = rates.convert(request.money(), request.date(), request.exchangeRate());
     UUID companyId = companies.companyOf(request.branchId());
     // Gider, fonuyla birlikte kaydedildiği için şirket uyumu kayıttan önce denetlenir (aksi halde
@@ -135,6 +168,7 @@ public class VehicleExpenseService {
                     new BusinessException(
                         HttpStatus.NOT_FOUND, "EXPENSE_NOT_FOUND", "Gider bulunamadı."));
     scope.requireVisible(expense.getBranchId());
+    reverseGuards.forEach(guard -> guard.ensureReversible(id));
     String description = "Araç gideri iptali";
     if (expense.getSettlementId() != null) {
       settlements.reverseManaged(expense.getSettlementId(), date, description);
@@ -208,6 +242,26 @@ public class VehicleExpenseService {
         && (request.liters() == null || request.odometerKm() == null)) {
       throw new BusinessException(
           HttpStatus.BAD_REQUEST, "FUEL_DATA_REQUIRED", "Yakıt kaydında litre ve km zorunludur.");
+    }
+  }
+
+  /**
+   * Müşteriye yansıtılacak masrafta müşteri zorunludur (araç masrafının seferi yoktur, varsayılan
+   * müşteri türetilemez; sefere bağlanınca sefer gideri bu müşteriyi alır).
+   */
+  private void validateRebill(SaveVehicleExpenseRequest request) {
+    if (request.rebill() != RebillOwner.CUSTOMER) {
+      return;
+    }
+    if (request.rebillAccountId() == null) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST,
+          "REBILL_ACCOUNT_REQUIRED",
+          "Müşteriye yansıtılacak masrafta müşteri seçilmelidir.");
+    }
+    if (!accounts.existsById(request.rebillAccountId())) {
+      throw new BusinessException(
+          HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Yansıtılacak müşteri bulunamadı.");
     }
   }
 

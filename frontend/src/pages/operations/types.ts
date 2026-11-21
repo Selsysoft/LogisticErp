@@ -59,7 +59,8 @@ export interface Leg {
 /** DA-1 1.2: sıradaki durum adımı (`ShipmentTransitions` kural tablosundan). */
 export interface NextStep {
   target: ShipmentStatus;
-  action: "STATUS" | "INVOICE" | "CLOSE";
+  /** P4-B1a: `CANCEL_WITH_COSTS` kısmi bedelle iptal (giderleri onayla/reddet, iptal bedeli). */
+  action: "STATUS" | "INVOICE" | "CLOSE" | "CANCEL_WITH_COSTS";
   primary: boolean;
   allowed: boolean;
   reasonCode: string | null;
@@ -69,7 +70,7 @@ export interface NextStep {
 /** DA-1 1.1: sefer değişiklik günlüğü satırı (eski → yeni). */
 export interface ChangeLog {
   id: string;
-  entity: "SHIPMENT" | "CARGO" | "LEG";
+  entity: "SHIPMENT" | "CARGO" | "LEG" | "STOP";
   entityId: string;
   field: string;
   oldValue: string | null;
@@ -108,6 +109,39 @@ export interface ShipmentListRow extends ShipmentSummary {
   tonnage: number | null;
   /** DA-1 1.14: sıradaki adımlar (toplu hesaplanır); satırda yalnız birincil adım düğmesi. */
   nextSteps: NextStep[];
+  /** P4-B1b: seferin araç tipi ve etaplardaki taşeron plakaları. */
+  vehicleType: string | null;
+  carrierPlates: string[];
+}
+
+/** P4-B1b: süzgecin tamamına ait gelir/gider/marj (TL); yalnız mali veri izninde gelir. */
+export interface ShipmentListTotals {
+  revenueTl: number;
+  costTl: number;
+  marginTl: number;
+  /** Kuru bulunamadığı için gelire katılmayan sefer sayısı. */
+  unpricedShipments: number;
+}
+
+/** `GET /shipment/shipments` yanıtı (şema `ShipmentListResponse`). */
+export interface ShipmentListResponse {
+  content: ShipmentListRow[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  totals?: ShipmentListTotals | null;
+}
+
+/** `POST /shipment/shipments/{id}/cancel-with-costs` gövdesi (P4-B1a). */
+export interface CancelWithCostsRequest {
+  reason: string;
+  date: string;
+  dueDate: string;
+  /** `amount` verilirse düzeltilmiş net tutar; KDV/tevkifat/kesinti aynı oranda ölçeklenir. */
+  approvedCosts: { costId: string; amount?: number }[];
+  discardedCostIds: string[];
+  fee?: { net: number; taxRateId: string; date: string; dueDate: string };
 }
 
 export interface Shipment extends ShipmentSummary {
@@ -136,6 +170,150 @@ export interface Shipment extends ShipmentSummary {
   tonnage: number | null;
   /** DA-1 1.2: sıradaki adımlar; izin verilmeyende neden dolu. */
   nextSteps: NextStep[];
+  /** P4-B2a (1.17): duraklar (sıra no'ya göre) ve rota özeti; durak yoksa boş/sıfır. */
+  stops?: Stop[];
+  routeSummary?: RouteSummary | null;
+  /** P4-B2b (1.40): faturalanmamış müşteriye yansıtılacak giderler (kapanış uyarısı). */
+  unbilledRebill?: RebillSummary | null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// P4-B2a (1.17/1.18) — sefer durakları ve yükleme/teslim noktası kartı.
+// ---------------------------------------------------------------------------------------------
+
+export type StopKind = "PICKUP" | "DELIVERY";
+export type StopStatus = "PENDING" | "ARRIVED" | "COMPLETED" | "SKIPPED";
+
+/** Şema `StopResponse`. */
+export interface Stop {
+  id: string;
+  sequenceNo: number;
+  kind: StopKind;
+  status: StopStatus;
+  locationPointId: string | null;
+  accountId: string | null;
+  accountName: string | null;
+  name: string | null;
+  address: string | null;
+  city: string | null;
+  district: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  plannedAt: string | null;
+  arrivedAt: string | null;
+  completedAt: string | null;
+  notes: string | null;
+  cargoIds: string[];
+}
+
+/** Şema `StopRequest` (`POST /shipments/{id}/stops`, `PUT /stops/{id}`). */
+export interface StopRequest {
+  kind: StopKind;
+  locationPointId: string | null;
+  accountId: string | null;
+  name: string | null;
+  address: string | null;
+  city: string | null;
+  district: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  plannedAt: string | null;
+  notes: string | null;
+  cargoIds: string[];
+}
+
+/** Şema `RouteSummary`; `pendingStops` = PENDING + ARRIVED. */
+export interface RouteSummary {
+  stopCount: number;
+  completedStops: number;
+  pendingStops: number;
+  deliveryStops: number;
+  deliveredStops: number;
+}
+
+/** Şema `LocationPointResponse`; `branchId` boşsa tüm iş yerlerinde geçerli. */
+export interface LocationPoint {
+  id: string;
+  name: string;
+  address: string | null;
+  city: string | null;
+  district: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  accountId: string | null;
+  accountName: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  branchId: string | null;
+  branchName: string | null;
+  active: boolean;
+  updatedAt: string;
+}
+
+/** Şema `SaveLocationPointRequest` (PUT tüm alanları değiştirir). */
+export interface SaveLocationPointRequest {
+  name: string;
+  address: string | null;
+  city: string | null;
+  district: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  accountId: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  branchId: string | null;
+  active: boolean;
+}
+
+// ---------------------------------------------------------------------------------------------
+// P4-B2b (1.40) — masrafın sahibi, müşteriden tahsil edilecekler, fatura kalemleri.
+// ---------------------------------------------------------------------------------------------
+
+export type RebillOwner = "CUSTOMER" | "OURS";
+
+/** Şema `RebillSummary`; tutarlar ondalık metin. */
+export interface RebillSummary {
+  count: number;
+  totals: { currency: string; amount: string }[];
+  totalTl: string;
+}
+
+/** Şema `RebillCostResponse` (müşteriden tahsil edilecekler satırı). */
+export interface RebillCost {
+  id: string;
+  source: "TRIP_COST" | "VEHICLE_EXPENSE";
+  shipmentId: string | null;
+  shipmentNumber: string | null;
+  shipmentStatus: ShipmentStatus | null;
+  accountId: string | null;
+  accountName: string | null;
+  branchId: string | null;
+  branchName: string | null;
+  vehicleId: string | null;
+  plate: string | null;
+  kind: string;
+  description: string | null;
+  money: Money;
+  tlAmount: string | null;
+  paidOn: string | null;
+  pendingDays: number;
+  /** Sefer DELIVERED: navlun faturasına eklenebilir. */
+  invoiceable: boolean;
+}
+
+/** Şema `InvoiceLineResponse`; `tripCostId` boşsa navlun satırı. */
+export interface InvoiceLine {
+  id: string;
+  tripCostId: string | null;
+  description: string;
+  net: Money;
+  vat: Money;
+  withholding: Money;
+  total: Money;
 }
 
 export interface ShipmentEvent {
@@ -186,11 +364,15 @@ export interface FreightInvoice {
   withholding: Money;
   total: Money;
   status: "ISSUED" | "CANCELLED";
+  /** P4-B1a: navlun ya da müşteri iptal bedeli faturası. */
+  kind: "FREIGHT" | "CANCELLATION_FEE";
 }
 
 export interface TripCost {
   id: string;
   kind: string;
+  /** Cari (tedarikçi); boşsa gider cariye yazılmaz. */
+  accountId: string | null;
   accountName: string | null;
   vehicleExpenseId: string | null;
   money: Money;
@@ -208,6 +390,10 @@ export interface TripCost {
   documentType: string | null;
   /** Takvim tarihi `"YYYY-MM-DD"`. */
   costDate: string | null;
+  /** P4-B2b (1.40): masrafın sahibi, yansıtılacak müşteri ve (faturadaysa) fatura kimliği. */
+  rebill?: RebillOwner | null;
+  rebillAccountId?: string | null;
+  rebillInvoiceId?: string | null;
 }
 
 export interface LinkableExpense {
@@ -228,6 +414,8 @@ export interface Profit {
   marginTl: number | null;
   marginPercent: number | null;
   invoiced: boolean;
+  /** P4-B1a: iptal edilen seferin gideri ya da iptal bedeli var ("iptal zararı"). */
+  cancellationLoss: boolean;
 }
 
 export interface ShipmentOptions {

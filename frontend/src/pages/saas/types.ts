@@ -9,6 +9,19 @@ export interface LimitUsage {
   limit: number | null;
   warning: boolean;
   reached: boolean;
+  /** DA 3.15: planın değeri ve kiracıya özel değer; `limit` etkin sınırdır (kiracı değeri planı ezer). */
+  planLimit: number | null;
+  tenantLimit: number | null;
+}
+
+/** Kiracıya özel sınırlar (DA 3.15); null = planın değeri geçerli. */
+export interface TenantLimits {
+  tenantId: string;
+  maxUsers: number | null;
+  maxVehicles: number | null;
+  maxShipmentsMonth: number | null;
+  maxCompanies: number | null;
+  maxBranches: number | null;
 }
 
 export interface TenantOverview {

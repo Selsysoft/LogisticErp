@@ -257,7 +257,9 @@ public class CustomsService {
                   fee,
                   request.exchangeRate(),
                   request.date(),
-                  "Sınır geçişi: " + request.gate()));
+                  "Sınır geçişi: " + request.gate(),
+                  null,
+                  null));
       costId = cost.getId();
     }
     return crossings.save(

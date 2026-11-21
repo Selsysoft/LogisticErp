@@ -17,11 +17,13 @@ import java.math.BigDecimal;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.organization.CompanyIdentityService.CompanyIdentity;
 import org.ece.blackrose.organization.CompanyPdfHeader;
 import org.ece.blackrose.shipment.domain.FreightInvoice;
+import org.ece.blackrose.shipment.domain.FreightInvoiceLine;
 import org.ece.blackrose.shipment.domain.ShipmentDocument;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentType;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CargoResponse;
@@ -36,6 +38,7 @@ final class ShipmentPdf {
   private static final int BODY_SIZE = 10;
   private static final float SPACING = 10f;
   private static final float[] GOODS_WIDTHS = {6, 2, 2, 2, 2};
+  private static final float[] INVOICE_LINE_WIDTHS = {6, 2, 2, 2};
   private static final float[] INTERNATIONAL_GOODS_WIDTHS = {5, 2, 2, 2, 3};
   private static final int SMALL_SIZE = 7;
   private static final String CMR_CONVENTION_TR =
@@ -72,9 +75,13 @@ final class ShipmentPdf {
     }
   }
 
-  static byte[] invoice(FreightInvoice invoice, CompanyIdentity company, String customerName) {
+  static byte[] invoice(
+      FreightInvoice invoice,
+      List<FreightInvoiceLine> lines,
+      CompanyIdentity company,
+      String customerName) {
     try {
-      return new ShipmentPdf().renderInvoice(invoice, company, customerName);
+      return new ShipmentPdf().renderInvoice(invoice, lines, company, customerName);
     } catch (DocumentException | IOException ex) {
       throw new IllegalStateException("Fatura belgesi oluşturulamadı", ex);
     }
@@ -215,16 +222,23 @@ final class ShipmentPdf {
     table.addCell(cell);
   }
 
-  private byte[] renderInvoice(FreightInvoice invoice, CompanyIdentity company, String customerName)
+  private byte[] renderInvoice(
+      FreightInvoice invoice,
+      List<FreightInvoiceLine> lines,
+      CompanyIdentity company,
+      String customerName)
       throws DocumentException {
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     Document pdf = open(out);
     pdf.add(CompanyPdfHeader.render(company));
-    pdf.add(new Paragraph("Navlun Faturası " + invoice.getNumber(), strong));
+    pdf.add(new Paragraph(invoice.getKind().title() + " " + invoice.getNumber(), strong));
     pdf.add(new Paragraph("Bu belge yasal e-Fatura yerine geçmez.", body));
     pdf.add(new Paragraph("Müşteri: " + customerName, body));
     pdf.add(new Paragraph("Fatura tarihi: " + invoice.getInvoiceDate().format(DATE), body));
     pdf.add(new Paragraph("Vade: " + invoice.getDueDate().format(DATE), body));
+    if (!lines.isEmpty()) {
+      pdf.add(invoiceLines(invoice, lines));
+    }
     Paragraph net = new Paragraph("Net: " + money(invoice.getNet()), body);
     net.setSpacingBefore(SPACING);
     pdf.add(net);
@@ -235,6 +249,42 @@ final class ShipmentPdf {
     pdf.add(new Paragraph("Ödenecek toplam: " + money(invoice.getTotal()), strong));
     pdf.close();
     return out.toByteArray();
+  }
+
+  /** Kalem dökümü (1.40): navlun (başlık − kalemler) ve yansıtılan her gider. */
+  private PdfPTable invoiceLines(FreightInvoice invoice, List<FreightInvoiceLine> lines) {
+    PdfPTable table = new PdfPTable(INVOICE_LINE_WIDTHS);
+    table.setWidthPercentage(100);
+    table.setSpacingBefore(SPACING);
+    for (String header : new String[] {"Kalem", "Net", "KDV", "Toplam"}) {
+      table.addCell(new Phrase(header, strong));
+    }
+    BigDecimal net = invoice.getNet().amount();
+    BigDecimal vat = invoice.getVat().amount();
+    BigDecimal total = invoice.getTotal().amount();
+    for (FreightInvoiceLine line : lines) {
+      net = net.subtract(line.getNet().amount());
+      vat = vat.subtract(line.getVat().amount());
+      total = total.subtract(line.getTotal().amount());
+    }
+    invoiceRow(table, invoice.getKind().lineName(), net, vat, total);
+    for (FreightInvoiceLine line : lines) {
+      invoiceRow(
+          table,
+          line.getDescription(),
+          line.getNet().amount(),
+          line.getVat().amount(),
+          line.getTotal().amount());
+    }
+    return table;
+  }
+
+  private void invoiceRow(
+      PdfPTable table, String name, BigDecimal net, BigDecimal vat, BigDecimal total) {
+    table.addCell(new Phrase(name, body));
+    table.addCell(right(net));
+    table.addCell(right(vat));
+    table.addCell(right(total));
   }
 
   private static Document open(ByteArrayOutputStream out) throws DocumentException {

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.ece.blackrose.common.ListFilters;
 import org.ece.blackrose.finance.domain.Account;
 import org.ece.blackrose.finance.domain.AccountTransaction;
 import org.ece.blackrose.finance.domain.CheckBook;
@@ -24,6 +25,7 @@ import org.ece.blackrose.finance.domain.FinanceTypes.FundKind;
 import org.ece.blackrose.finance.domain.FinanceTypes.InstrumentDirection;
 import org.ece.blackrose.finance.domain.FinanceTypes.InstrumentKind;
 import org.ece.blackrose.finance.domain.FinanceTypes.InvoiceSide;
+import org.ece.blackrose.finance.domain.FinanceTypes.InvoiceStatus;
 import org.ece.blackrose.finance.domain.FinanceTypes.PlanStatus;
 import org.ece.blackrose.finance.domain.FundAccount;
 import org.ece.blackrose.finance.domain.FundTransaction;
@@ -2010,21 +2012,67 @@ public final class FinanceRepositories {
 
     Optional<PurchaseInvoice> findByAccountIdAndNumber(UUID accountId, String number);
 
+    /**
+     * Alış faturası listesi (Paket 4 düzeltmesi): {@code allBranches}/{@code branchIds}
+     * kullanıcının iş yeri kapsamı ya da istenen iş yerleridir; diğer boş liste bayrakları "hepsi"
+     * demektir. Fatura tarihi {@code ListFilters} nöbetçileriyle, {@code term} küçük harfli LIKE
+     * deseni ya da "" gelir (numara, açıklama, cari adı).
+     */
     @Query(
         """
         select i from PurchaseInvoice i
         where 1 = 1
           and (:companyId is null or i.companyId = :companyId)
           and (:allBranches = true or i.branchId in :branchIds)
+          and (:allStatuses = true or i.status in :statuses)
+          and (:allAccounts = true or i.accountId in :accountIds)
+          and (:allCompanies = true or i.companyId in :companyIds)
+          and i.invoiceDate >= :from and i.invoiceDate <= :to
+          and (:term = ''
+               or lower(i.number) like :term escape '\\'
+               or lower(coalesce(i.description, '')) like :term escape '\\'
+               or exists (select 1 from Account a
+                          where a.id = i.accountId and lower(a.name) like :term escape '\\'))
         """)
     Page<PurchaseInvoice> search(
         @Param("companyId") UUID companyId,
         @Param("allBranches") boolean allBranches,
         @Param("branchIds") Collection<UUID> branchIds,
+        @Param("allStatuses") boolean allStatuses,
+        @Param("statuses") Collection<InvoiceStatus> statuses,
+        @Param("allAccounts") boolean allAccounts,
+        @Param("accountIds") Collection<UUID> accountIds,
+        @Param("allCompanies") boolean allCompanies,
+        @Param("companyIds") Collection<UUID> companyIds,
+        @Param("from") LocalDate from,
+        @Param("to") LocalDate to,
+        @Param("term") String term,
         Pageable pageable);
 
-    default Page<PurchaseInvoice> search(BranchFilter filter, Pageable pageable) {
-      return search(filter.companyId(), filter.allBranches(), filter.branchIds(), pageable);
+    /** Süzgeçli alış faturası listesi; {@code filter} aktif şirket ve iş yeri kapsamını taşır. */
+    default Page<PurchaseInvoice> search(
+        BranchFilter filter,
+        Collection<InvoiceStatus> statuses,
+        Collection<UUID> accountIds,
+        Collection<UUID> companyIds,
+        LocalDate from,
+        LocalDate to,
+        String term,
+        Pageable pageable) {
+      return search(
+          filter.companyId(),
+          filter.allBranches(),
+          filter.branchIds(),
+          ListFilters.all(statuses),
+          ListFilters.orPlaceholder(statuses, InvoiceStatus.OPEN),
+          ListFilters.all(accountIds),
+          ListFilters.orPlaceholder(accountIds, BranchFilter.NONE),
+          ListFilters.all(companyIds),
+          ListFilters.orPlaceholder(companyIds, BranchFilter.NONE),
+          ListFilters.fromOrMin(from),
+          ListFilters.toOrMax(to),
+          term == null ? "" : term,
+          pageable);
     }
   }
 

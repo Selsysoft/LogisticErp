@@ -3,6 +3,7 @@ package org.ece.blackrose.integration.service;
 import java.io.StringWriter;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
@@ -35,7 +36,11 @@ final class UblWriter {
       Money net,
       Money vat,
       Money withholding,
-      Money total) {}
+      Money total,
+      List<InvoiceLine> lines) {}
+
+  /** Fatura kalemi: navlun ya da yansıtılan gider (1.40). Boş listede tek navlun kalemi basılır. */
+  record InvoiceLine(String name, Money net) {}
 
   record WaybillData(
       String number,
@@ -71,13 +76,20 @@ final class UblWriter {
           money(xml, "LineExtensionAmount", data.net());
           money(xml, "PayableAmount", data.total());
           xml.writeEndElement();
-          xml.writeStartElement(CAC, "InvoiceLine");
-          text(xml, "ID", "1");
-          money(xml, "LineExtensionAmount", data.net());
-          xml.writeStartElement(CAC, "Item");
-          text(xml, "Name", "Navlun bedeli");
-          xml.writeEndElement();
-          xml.writeEndElement();
+          List<InvoiceLine> lines =
+              data.lines() == null || data.lines().isEmpty()
+                  ? List.of(new InvoiceLine("Navlun bedeli", data.net()))
+                  : data.lines();
+          int index = 1;
+          for (InvoiceLine line : lines) {
+            xml.writeStartElement(CAC, "InvoiceLine");
+            text(xml, "ID", Integer.toString(index++));
+            money(xml, "LineExtensionAmount", line.net());
+            xml.writeStartElement(CAC, "Item");
+            text(xml, "Name", line.name());
+            xml.writeEndElement();
+            xml.writeEndElement();
+          }
         });
   }
 

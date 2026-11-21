@@ -36,6 +36,13 @@ public final class ShipmentTransitions {
 
   private record Rule(ShipmentStatus to, StepAction action, boolean primary, Guard guard) {}
 
+  /**
+   * Kısmi bedelle iptal (P4-B1a, D-15): gerçekleşen gider onaylanıp cariye yazılır; işlenmiş ya da
+   * açık gider engel değildir. Durum ucunun iptal satırından sonra gelir.
+   */
+  private static final Rule CANCEL_WITH_COSTS =
+      new Rule(ShipmentStatus.CANCELLED, StepAction.CANCEL_WITH_COSTS, false, Guard.NONE);
+
   private static final Map<ShipmentStatus, List<Rule>> RULES =
       Map.of(
           ShipmentStatus.QUOTED,
@@ -45,15 +52,18 @@ public final class ShipmentTransitions {
           ShipmentStatus.PLANNED,
           List.of(
               new Rule(ShipmentStatus.LOADED, StepAction.STATUS, true, Guard.NONE),
-              new Rule(ShipmentStatus.CANCELLED, StepAction.STATUS, false, Guard.NO_POSTED_COST)),
+              new Rule(ShipmentStatus.CANCELLED, StepAction.STATUS, false, Guard.NO_POSTED_COST),
+              CANCEL_WITH_COSTS),
           ShipmentStatus.LOADED,
           List.of(
               new Rule(ShipmentStatus.IN_TRANSIT, StepAction.STATUS, true, Guard.NONE),
-              new Rule(ShipmentStatus.CANCELLED, StepAction.STATUS, false, Guard.NO_POSTED_COST)),
+              new Rule(ShipmentStatus.CANCELLED, StepAction.STATUS, false, Guard.NO_POSTED_COST),
+              CANCEL_WITH_COSTS),
           ShipmentStatus.IN_TRANSIT,
           List.of(
               new Rule(ShipmentStatus.DELIVERED, StepAction.STATUS, true, Guard.POD),
-              new Rule(ShipmentStatus.CANCELLED, StepAction.STATUS, false, Guard.NO_COST_ON_ROAD)),
+              new Rule(ShipmentStatus.CANCELLED, StepAction.STATUS, false, Guard.NO_COST_ON_ROAD),
+              CANCEL_WITH_COSTS),
           ShipmentStatus.DELIVERED,
           List.of(new Rule(ShipmentStatus.INVOICED, StepAction.INVOICE, true, Guard.NONE)),
           ShipmentStatus.INVOICED,
@@ -100,6 +110,19 @@ public final class ShipmentTransitions {
     BusinessException blocked = check(rule.guard(), facts);
     if (blocked != null) {
       throw blocked;
+    }
+  }
+
+  /** Kısmi bedelle iptal yalnız planlı, yüklenmiş ve yoldaki seferde; aksi 409. */
+  public static void requireCancelWithCosts(ShipmentStatus from) {
+    boolean allowed =
+        RULES.getOrDefault(from, List.of()).stream()
+            .anyMatch(rule -> rule.action() == StepAction.CANCEL_WITH_COSTS);
+    if (!allowed) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "SHIPMENT_INVALID_TRANSITION",
+          "Sefer " + from + " durumunda kısmi bedelle iptal edilemez.");
     }
   }
 

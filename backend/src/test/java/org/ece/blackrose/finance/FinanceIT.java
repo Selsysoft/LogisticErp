@@ -1428,4 +1428,50 @@ class FinanceIT extends AbstractIntegrationTest {
     }
     throw new AssertionError("Para birimi yok: " + currency);
   }
+
+  @Test
+  void purchaseInvoiceListFiltersByStatusAccountBranchDateAndSearch() throws Exception {
+    String t = tenantCode("pilf");
+    String north = branch(t);
+    String south = branch(t);
+    String demir = account(t, "TD", "SUPPLIER");
+    String yildiz = account(t, "TY", "CARRIER");
+    String first = invoice(t, demir, north, "F-100", "100", "20");
+    Map<String, Object> laterBody = new HashMap<>(invoiceBody(yildiz, south, "F_200", "50", "10"));
+    laterBody.put("invoiceDate", "2026-11-20");
+    laterBody.put("description", "Mazot %50");
+    String later = created(post(t, "/api/v1/finance/purchase-invoices", laterBody));
+    String cancelled = invoice(t, demir, south, "F-300", "10", "2");
+    reverse(t, "/api/v1/finance/purchase-invoices/" + cancelled + "/cancel")
+        .andExpect(status().isOk());
+
+    String list = "/api/v1/finance/purchase-invoices";
+    assertThat(invoiceIds(t, get(list))).containsExactlyInAnyOrder(first, later, cancelled);
+    assertThat(invoiceIds(t, get(list).param("status", "CANCELLED"))).containsExactly(cancelled);
+    assertThat(invoiceIds(t, get(list).param("accountId", demir)))
+        .containsExactlyInAnyOrder(first, cancelled);
+    assertThat(invoiceIds(t, get(list).param("branchId", south).param("status", "OPEN")))
+        .containsExactly(later);
+    assertThat(invoiceIds(t, get(list).param("branchId", north, south))).hasSize(3);
+    assertThat(invoiceIds(t, get(list).param("from", "2026-11-10"))).containsExactly(later);
+    assertThat(invoiceIds(t, get(list).param("to", "2026-11-10")))
+        .containsExactlyInAnyOrder(first, cancelled);
+    // Arama: numara, açıklama, cari adı; LIKE özel karakterleri kaçışlanır.
+    assertThat(invoiceIds(t, get(list).param("search", "mazot %5"))).containsExactly(later);
+    assertThat(invoiceIds(t, get(list).param("search", "f_1"))).isEmpty();
+    assertThat(invoiceIds(t, get(list).param("search", "TY LTD"))).containsExactly(later);
+    String company = body(send(t, get(list))).get("content").get(0).get("companyId").asText();
+    assertThat(invoiceIds(t, get(list).param("companyIds", company))).hasSize(3);
+    assertThat(invoiceIds(t, get(list).param("companyIds", java.util.UUID.randomUUID().toString())))
+        .isEmpty();
+  }
+
+  private List<String> invoiceIds(String t, MockHttpServletRequestBuilder request)
+      throws Exception {
+    List<String> ids = new ArrayList<>();
+    body(send(t, request).andExpect(status().isOk()))
+        .get("content")
+        .forEach(row -> ids.add(row.get("id").asText()));
+    return ids;
+  }
 }

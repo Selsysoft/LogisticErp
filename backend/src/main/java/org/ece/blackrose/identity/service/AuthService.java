@@ -139,7 +139,8 @@ public class AuthService {
         allowed == null ? BranchScope.ALL : BranchScope.LIMITED,
         allowed == null ? null : allowed.stream().sorted().toList(),
         user.getDefaultBranchId(),
-        companies.meCompanies());
+        companies.meCompanies(),
+        user.isMustChangePassword());
   }
 
   /** E-postanın kayıtlı olup olmadığı yanıttan anlaşılmaz. */

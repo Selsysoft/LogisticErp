@@ -25,6 +25,7 @@ public enum AuditEvent {
   TENANT_RESUMED,
   TENANT_CLOSED,
   TENANT_DATA_EXPORTED,
+  TENANT_USER_PASSWORD_RESET,
   SUBSCRIPTION_CHANGED,
   SAAS_INVOICE_PAID,
   SAAS_ADMIN_ACCESS,
@@ -121,6 +122,20 @@ public enum AuditEvent {
   FLEET_ASSIGNMENT_CANCELLED,
   /** Seferin yük kalemi silindi (DA-1 1.3); ayrıntı sefer değişiklik günlüğünde. */
   SHIPMENT_CARGO_DELETED,
+  /** Seferin durağı silindi (DA-1 1.17); ayrıntı sefer değişiklik günlüğünde. */
+  SHIPMENT_STOP_DELETED,
+  /** Yükleme/teslim noktası kartı silindi (DA-1 1.18). */
+  LOCATION_POINT_DELETED,
   /** Yoldaki seferde araç/dorse/sürücü değişti (DA-1 1.2). */
-  SHIPMENT_RESOURCE_SWAPPED
+  SHIPMENT_RESOURCE_SWAPPED,
+  /** Kısmi bedelle iptalde onaylanmayan açık sefer gideri iptal edildi (P4-B1a, D-15). */
+  TRIP_COST_DISCARDED,
+  /** Yönetici kullanıcının şifresini tanımladı ya da sıfırladı (DA 3.14); ayrıntıda şifre yok. */
+  USER_PASSWORD_SET,
+  /** Kullanıcı devre dışı bırakıldı; oturumları düştü (DA 3.14). */
+  USER_DISABLED,
+  /** Kullanıcı yeniden etkinleştirildi (DA 3.14). */
+  USER_ENABLED,
+  /** SaaS konsolunda kiracıya özel sınırlar değişti (DA 3.15). */
+  TENANT_LIMITS_CHANGED
 }

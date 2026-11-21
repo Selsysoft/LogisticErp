@@ -34,6 +34,7 @@ public interface FleetMapper {
 
   TrackingProviderResponse toResponse(TrackingProvider provider);
 
+  @Mapping(target = "expiresOn", source = "displayExpiresOn")
   DocumentResponse toResponse(ComplianceDocument document);
 
   BlockResponse toResponse(ResourceBlock block);

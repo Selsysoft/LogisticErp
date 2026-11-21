@@ -42,12 +42,15 @@ public abstract class AbstractIntegrationTest {
   /**
    * Testlerin koştuğu PostgreSQL görüntüsü. Geliştirme 16 ile yapılır; üretim sunucusu 15
    * kullandığı için {@code -Dit.postgres.image=postgres:15-alpine} ile aynı testler 15'te koşar.
+   * Docker'ın varsayılan 64 MB /dev/shm'i yüzlerce kiracı şemasıyla tam koşuda tükeniyordu (GUNLUK
+   * D-18); 512 MB verilir.
    */
   @ServiceConnection
   static final PostgreSQLContainer<?> POSTGRES =
       new PostgreSQLContainer<>(
-          DockerImageName.parse(System.getProperty("it.postgres.image", "postgres:16-alpine"))
-              .asCompatibleSubstituteFor("postgres"));
+              DockerImageName.parse(System.getProperty("it.postgres.image", "postgres:16-alpine"))
+                  .asCompatibleSubstituteFor("postgres"))
+          .withSharedMemorySize(512L * 1024 * 1024);
 
   /** E-posta adresine giden son bağlantının token'ı. */
   protected static final Map<String, String> SENT_TOKENS = new ConcurrentHashMap<>();

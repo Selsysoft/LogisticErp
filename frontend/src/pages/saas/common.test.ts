@@ -8,6 +8,8 @@ const row = (over: Partial<LimitUsage>): LimitUsage => ({
   limit: 5,
   warning: false,
   reached: false,
+  planLimit: 5,
+  tenantLimit: null,
   ...over,
 });
 

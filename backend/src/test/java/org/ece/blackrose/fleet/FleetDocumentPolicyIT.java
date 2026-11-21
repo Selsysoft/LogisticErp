@@ -99,6 +99,57 @@ class FleetDocumentPolicyIT extends AbstractIntegrationTest {
     assertThat(texts(warned.get("warnings"))).containsExactly("34KB01 · EXPIRED:K_CERTIFICATE");
   }
 
+  /** P4-B1b (karar 43): ruhsat araç belgesidir, süresiz olabilir, zorunlu kümede seçilebilir. */
+  @Test
+  void expiredRegistrationBlocksWith422AndOpenEndedRegistrationIsValid() throws Exception {
+    Ctx c = ctx("prg");
+    String truck = compliantVehicle(c.t(), "34RG01");
+    document(c.t(), "VEHICLE", truck, "REGISTRATION", tenantToday().minusDays(1));
+    String driver = compliantDriver(c.t(), "S1");
+    String leg = legOf(createShipment(c));
+
+    saveSettings(c.t(), "BLOCK", List.of("INSPECTION", "TRAFFIC_INSURANCE", "REGISTRATION"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.requiredVehicleDocuments[2]").value("REGISTRATION"));
+    assign(c.t(), leg, Map.of("vehicleId", truck, "driverId", driver))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("DOCUMENTS_INVALID"))
+        .andExpect(jsonPath("$.details[0]").value("34RG01 · EXPIRED:REGISTRATION"));
+
+    // Ruhsat sürücü belgesi değildir.
+    Map<String, Object> wrongDriver = settingsBody("BLOCK", null);
+    wrongDriver.put("requiredDriverDocuments", List.of("REGISTRATION"));
+    send(c.t(), null, json(MockMvcRequestBuilders.put(SETTINGS), wrongDriver))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("DOCUMENT_TYPE_INVALID"));
+
+    // Süresiz ruhsat (bitiş boş) geçerlidir; yanıtta bitiş boş döner.
+    Map<String, Object> openEnded = new HashMap<>();
+    openEnded.put("docType", "REGISTRATION");
+    openEnded.put("number", "RS-1");
+    JsonNode saved =
+        body(
+            post(c.t(), "/api/v1/fleet/VEHICLE/" + truck + "/documents", openEnded)
+                .andExpect(status().isCreated()));
+    assertThat(saved.get("expiresOn").isNull()).isTrue();
+    JsonNode ok =
+        body(
+            assign(c.t(), leg, Map.of("vehicleId", truck, "driverId", driver))
+                .andExpect(status().isOk()));
+    assertThat(ok.get("warnings")).isEmpty();
+    JsonNode listed =
+        body(
+            send(c.t(), null, get("/api/v1/fleet/VEHICLE/" + truck + "/documents"))
+                .andExpect(status().isOk()));
+    assertThat(listed.findValuesAsText("docType")).contains("REGISTRATION");
+
+    // Süreli belge tipinde bitiş zorunlu kalır.
+    Map<String, Object> noExpiry = new HashMap<>();
+    noExpiry.put("docType", "INSPECTION");
+    post(c.t(), "/api/v1/fleet/VEHICLE/" + truck + "/documents", noExpiry)
+        .andExpect(status().isBadRequest());
+  }
+
   @Test
   void requiredPersonnelDocumentTypesBlockDriverWhenEnabled() throws Exception {
     Ctx c = ctx("pps");

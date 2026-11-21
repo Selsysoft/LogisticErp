@@ -1,8 +1,12 @@
 package org.ece.blackrose.shipment.web;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -14,6 +18,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.ece.blackrose.common.money.Money;
+import org.ece.blackrose.common.money.RebillOwner;
 import org.ece.blackrose.crm.web.CrmDtos.PriceBreakdown;
 import org.ece.blackrose.fleet.web.FleetDtos.AvailabilityResponse;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ChangeEntity;
@@ -21,9 +26,12 @@ import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentType;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.EventType;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.StepAction;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.StopKind;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.StopStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.TransportMode;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.TripCostStatus;
 
@@ -140,8 +148,8 @@ public final class ShipmentDtos {
       @Size(max = 500) String shipperAddress,
       @Size(max = 200) String consigneeName,
       @Size(max = 500) String consigneeAddress,
-      @NotBlank @Size(max = 100) String origin,
-      @NotBlank @Size(max = 100) String destination,
+      @Size(max = 100) String origin,
+      @Size(max = 100) String destination,
       @NotNull Instant plannedPickup,
       @NotNull Instant plannedDelivery,
       @Size(max = 50) String vehicleType,
@@ -157,7 +165,98 @@ public final class ShipmentDtos {
       @PositiveOrZero BigDecimal manualNet,
       @Size(min = 3, max = 3) String currency,
       @Size(max = 1000) String notes,
-      List<@Valid CargoRequest> cargo) {}
+      List<@Valid CargoRequest> cargo,
+      @Size(max = 50) List<@Valid StopRequest> stops) {
+
+    /** Duraklardan türetilen güzergâhla aynı istek (P4-B2a). */
+    public CreateShipmentRequest withRoute(String origin, String destination) {
+      return new CreateShipmentRequest(
+          accountId,
+          branchId,
+          shipperName,
+          shipperAddress,
+          consigneeName,
+          consigneeAddress,
+          origin,
+          destination,
+          plannedPickup,
+          plannedDelivery,
+          vehicleType,
+          distanceKm,
+          waitingHours,
+          extraStops,
+          pallets,
+          tollAmount,
+          adr,
+          quoteLineId,
+          tariffId,
+          taxRateId,
+          manualNet,
+          currency,
+          notes,
+          cargo,
+          stops);
+    }
+  }
+
+  /**
+   * Sefer durağı (DA-1 1.17, P4-B2a). {@code locationPointId} verilirse yer, cari ve irtibat
+   * bilgisi nokta kartından kopyalanır (istekte dolu alan kartın önüne geçer); verilmezse {@code
+   * name} zorunludur (400 {@code STOP_PLACE_REQUIRED}). Koordinat birlikte verilir. {@code
+   * cargoIds} yalnız bu seferin yük kalemleri (422 {@code CARGO_NOT_IN_SHIPMENT}).
+   */
+  public record StopRequest(
+      @NotNull StopKind kind,
+      UUID locationPointId,
+      UUID accountId,
+      @Size(max = 200) String name,
+      @Size(max = 500) String address,
+      @Size(max = 100) String city,
+      @Size(max = 100) String district,
+      @DecimalMin("-90") @DecimalMax("90") @Digits(integer = 3, fraction = 6) BigDecimal latitude,
+      @DecimalMin("-180") @DecimalMax("180") @Digits(integer = 3, fraction = 6)
+          BigDecimal longitude,
+      @Size(max = 200) String contactName,
+      @Size(max = 50) String contactPhone,
+      Instant plannedAt,
+      @Size(max = 1000) String notes,
+      List<UUID> cargoIds) {}
+
+  public record StopResponse(
+      UUID id,
+      int sequenceNo,
+      StopKind kind,
+      StopStatus status,
+      UUID locationPointId,
+      UUID accountId,
+      String accountName,
+      String name,
+      String address,
+      String city,
+      String district,
+      BigDecimal latitude,
+      BigDecimal longitude,
+      String contactName,
+      String contactPhone,
+      Instant plannedAt,
+      Instant arrivedAt,
+      Instant completedAt,
+      String notes,
+      List<UUID> cargoIds) {}
+
+  /** Durakların yeni sırası: seferin tüm etkin durakları, her biri bir kez. */
+  public record ReorderStopsRequest(
+      @NotNull @Size(min = 1, max = 50) List<@NotNull UUID> stopIds) {}
+
+  /** Durak durumu; {@code at} boşsa şimdi. */
+  public record StopStatusRequest(@NotNull StopStatus status, Instant at) {}
+
+  /**
+   * Rota özeti: durak sayısı, tamamlanan/bekleyen (atlanan bekleyen sayılmaz), teslim durağı sayısı
+   * ve tamamlanan teslim durakları.
+   */
+  public record RouteSummary(
+      int stopCount, int completedStops, int pendingStops, int deliveryStops, int deliveredStops) {}
 
   public record LegResponse(
       UUID id,
@@ -199,7 +298,32 @@ public final class ShipmentDtos {
       List<String> trailerPlates,
       List<String> driverNames,
       BigDecimal tonnage,
-      List<NextStep> nextSteps) {}
+      List<NextStep> nextSteps,
+      String vehicleType,
+      List<String> carrierPlates) {}
+
+  /**
+   * Sefer listesi sayfası (P4-B1b): {@code PageResponse} alanları + süzgecin tamamının mali alt
+   * toplamı. {@code totals} yalnız {@code FINANCE_VIEW} izninde döner; izin yoksa alan yanıtta yer
+   * almaz.
+   */
+  public record ShipmentListResponse(
+      List<ShipmentSummary> content,
+      int page,
+      int size,
+      long totalElements,
+      int totalPages,
+      @JsonInclude(JsonInclude.Include.NON_NULL)
+          @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+          ShipmentListTotals totals) {}
+
+  /**
+   * Süzgecin tamamının gelir/gider/marj alt toplamı (TL), sefer kâr hesabıyla aynı kurallar:
+   * faturalı seferde fatura net TL'si, iptal edilmiş faturasız seferde 0, diğerlerinde tahmin; kuru
+   * bulunamayan sefer gelire katılmaz ve {@code unpricedShipments}'ta sayılır.
+   */
+  public record ShipmentListTotals(
+      BigDecimal revenueTl, BigDecimal costTl, BigDecimal marginTl, long unpricedShipments) {}
 
   /** Sefer listesi süzgeç alanı (DA-1 1.14); adetler alanın kendi süzgeci hariç sayılır. */
   public record ShipmentFacet(String field, List<FacetValue> values, boolean truncated) {}
@@ -241,7 +365,11 @@ public final class ShipmentDtos {
       String attachedDocuments,
       BigDecimal totalWeightKg,
       BigDecimal tonnage,
-      List<NextStep> nextSteps) {}
+      List<NextStep> nextSteps,
+      List<StopResponse> stops,
+      RouteSummary routeSummary,
+      /** Faturalanmamış müşteriye yansıtılacak giderler (1.40): kapanışta uyarı. */
+      RebillSummary unbilledRebill) {}
 
   public record SaveInternationalRequest(
       @NotBlank @Size(min = 2, max = 2) String originCountry,
@@ -351,10 +479,26 @@ public final class ShipmentDtos {
       DocumentStatus status,
       DocumentContent content) {}
 
+  /**
+   * Navlun faturası. {@code rebillCostIds}: faturaya kalem olarak eklenecek müşteriye yansıtılacak
+   * sefer giderleri (1.40); KDV {@code rebillTaxRateId} ile, boşsa seferin KDV yüzdesiyle.
+   */
   public record IssueInvoiceRequest(
       @NotNull LocalDate invoiceDate,
       @NotNull LocalDate dueDate,
-      @Positive BigDecimal exchangeRate) {}
+      @Positive BigDecimal exchangeRate,
+      @Size(max = 100) List<@NotNull UUID> rebillCostIds,
+      UUID rebillTaxRateId) {}
+
+  /** Fatura kalemi: müşteriye yansıtılan sefer gideri (P4-B2b). */
+  public record InvoiceLineResponse(
+      UUID id,
+      UUID tripCostId,
+      String description,
+      Money net,
+      Money vat,
+      Money withholding,
+      Money total) {}
 
   public record CancelInvoiceRequest(@NotNull LocalDate date) {}
 
@@ -371,7 +515,8 @@ public final class ShipmentDtos {
       Money vat,
       Money withholding,
       Money total,
-      InvoiceStatus status) {}
+      InvoiceStatus status,
+      InvoiceKind kind) {}
 
   /** Cari seçilirse kapanışta borç yazılır; araç gideri seçilirse yalnız kârlılıkta sayılır. */
   public record SaveCostRequest(
@@ -382,7 +527,14 @@ public final class ShipmentDtos {
       @Valid Money money,
       @Positive BigDecimal exchangeRate,
       LocalDate date,
-      @Size(max = 500) String description) {}
+      @Size(max = 500) String description,
+      /** Masrafın sahibi (1.40); boş = bize ait (araç giderinde araç giderininki). */
+      RebillOwner rebill,
+      /** Yansıtılacak müşteri; boşsa seferin müşterisi. */
+      UUID rebillAccountId) {}
+
+  /** Sefer giderinin sahibini değiştirir (faturaya eklenmemiş giderde). */
+  public record SaveRebillRequest(@NotNull RebillOwner rebill, UUID rebillAccountId) {}
 
   public record CostResponse(
       UUID id,
@@ -406,7 +558,53 @@ public final class ShipmentDtos {
           BigDecimal payableAmount,
       String documentNo,
       String documentType,
-      LocalDate costDate) {}
+      LocalDate costDate,
+      RebillOwner rebill,
+      UUID rebillAccountId,
+      /** Gider bir faturanın geçerli kalemindeyse o fatura. */
+      UUID rebillInvoiceId) {}
+
+  /** Para birimi başına tutar. */
+  public record RebillAmount(
+      String currency,
+      @JsonFormat(shape = JsonFormat.Shape.STRING) @Schema(type = "string", format = "decimal")
+          BigDecimal amount) {}
+
+  /** Faturalanmamış müşteriye yansıtılacak giderlerin sayısı ve tutarı (uyarı alanı). */
+  public record RebillSummary(
+      long count,
+      List<RebillAmount> totals,
+      @JsonFormat(shape = JsonFormat.Shape.STRING) @Schema(type = "string", format = "decimal")
+          BigDecimal totalTl) {}
+
+  /**
+   * "Müşteriden tahsil edilecekler" satırı. {@code source}: TRIP_COST (sefer gideri) ya da
+   * VEHICLE_EXPENSE (sefere bağlanmamış araç masrafı; faturalanmak için sefere bağlanmalı). {@code
+   * paidOn}: gider tarihi; {@code pendingDays}: o günden bugüne. {@code invoiceable}: seferi teslim
+   * edilmiş, faturası kesilebilir.
+   */
+  public record RebillCostResponse(
+      UUID id,
+      String source,
+      UUID shipmentId,
+      String shipmentNumber,
+      ShipmentStatus shipmentStatus,
+      UUID accountId,
+      String accountName,
+      UUID branchId,
+      String branchName,
+      UUID vehicleId,
+      String plate,
+      String kind,
+      String description,
+      Money money,
+      @JsonFormat(shape = JsonFormat.Shape.STRING) @Schema(type = "string", format = "decimal")
+          BigDecimal tlAmount,
+      LocalDate paidOn,
+      long pendingDays,
+      boolean invoiceable) {}
+
+  public record RebillFacet(String field, List<FacetValue> values, boolean truncated) {}
 
   public record LinkableExpense(UUID id, String plate, LocalDate date, String kind, Money money) {}
 
@@ -421,7 +619,33 @@ public final class ShipmentDtos {
       BigDecimal costTl,
       BigDecimal marginTl,
       BigDecimal marginPercent,
-      boolean invoiced) {}
+      boolean invoiced,
+      /** İptal edilmiş sefer: gelir yalnız iptal bedeli (yoksa 0), gider gerçekleşen (P4-B1a). */
+      boolean cancellationLoss) {}
+
+  /**
+   * Kısmi bedelle iptal (P4-B1a, D-15). Seferin cariye bağlı her açık gideri ya onaylanır ({@code
+   * approvedCosts}, isteğe bağlı düzeltilmiş net tutarla) ya da reddedilir ({@code
+   * discardedCostIds}); onaylananlar {@code date} tarihinde cariye ve {@code dueDate} vadeli ödeme
+   * planına yazılır. {@code fee} doluysa müşteriye iptal bedeli faturası kesilir.
+   */
+  public record CancelWithCostsRequest(
+      @NotBlank @Size(max = 500) String reason,
+      @NotNull LocalDate date,
+      @NotNull LocalDate dueDate,
+      @NotNull List<@Valid @NotNull ApprovedCost> approvedCosts,
+      @NotNull List<@NotNull UUID> discardedCostIds,
+      @Valid CancellationFee fee) {}
+
+  /** Onaylanan gider; {@code amount} boşsa kayıtlı net tutar yazılır. */
+  public record ApprovedCost(@NotNull UUID costId, @Positive BigDecimal amount) {}
+
+  /** Müşteri iptal bedeli: net tutar seferin para biriminde, KDV oranı kullanıcı seçer. */
+  public record CancellationFee(
+      @NotNull @Positive BigDecimal net,
+      @NotNull UUID taxRateId,
+      @NotNull LocalDate date,
+      @NotNull LocalDate dueDate) {}
 
   public record Option(UUID id, String label) {}
 

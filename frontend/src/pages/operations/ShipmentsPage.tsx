@@ -17,6 +17,7 @@ import {
   TableBody,
   TableCell,
   TableContainer,
+  TableFooter,
   TableHead,
   TablePagination,
   TableRow,
@@ -40,13 +41,24 @@ import {
   filterApiParams,
 } from "../../components/filters/FacetFilterBar";
 import { Facet } from "../../components/filters/FacetFilterCard";
-import { FormDialog, formatMoney, QueryState, SectionHeader, useCan } from "../finance/common";
-import { Page } from "../finance/types";
+import { formatAmount, formatMoney, QueryState, SectionHeader, useCan } from "../finance/common";
+import {
+  CancelMode,
+  cancelModeOf,
+  CancelShipmentDialog,
+  hasCancelStep,
+} from "./CancelShipmentDialog";
 import { formatDateTime, STATUS_COLORS } from "./common";
 import { NewShipmentDialog } from "./NewShipmentDialog";
 import { ShipmentDrawer } from "./ShipmentDrawer";
 import { DrawerTab, useShipmentDrawer } from "./shipmentDrawerParams";
-import { NextStep, Shipment, ShipmentListRow } from "./types";
+import {
+  NextStep,
+  Shipment,
+  ShipmentListResponse,
+  ShipmentListRow,
+  ShipmentListTotals,
+} from "./types";
 /** Ekranda görünmeyen, ekran okuyucunun okuduğu metin. */
 const visuallyHidden = {
   position: "absolute",
@@ -110,6 +122,21 @@ function useShipmentFilterConfig(): FacetFilterConfig {
       },
       { field: "ownership", urlKey: "sahiplik", apiParam: "ownership", label: label("ownership") },
       { field: "source", urlKey: "kaynak", apiParam: "source", label: label("source") },
+      // P4-UI2a: açan kullanıcı (e-posta) ve taşeron plakası (D-16).
+      {
+        field: "createdBy",
+        urlKey: "acan",
+        apiParam: "createdBy",
+        label: t("operations.listExtra.createdBy"),
+        searchable: true,
+      },
+      {
+        field: "carrierPlate",
+        urlKey: "tasplaka",
+        apiParam: "carrierPlate",
+        label: t("operations.listExtra.carrierPlate"),
+        searchable: true,
+      },
     ],
     dateRange: {
       label: label("dateRange"),
@@ -189,23 +216,66 @@ function StepButton({
   );
 }
 
+/** Alt toplam satırı (P4-B1b): süzgecin tamamına ait gelir/gider/marj; alan yoksa çizilmez. */
+function TotalsRow({ totals, colSpan }: { totals: ShipmentListTotals; colSpan: number }) {
+  const { t } = useTranslation();
+  const label = t("operations.listExtra.totals");
+  return (
+    <TableFooter>
+      <TableRow>
+        <TableCell colSpan={colSpan}>
+          <Box
+            role="group"
+            aria-label={label}
+            sx={{ display: "flex", flexWrap: "wrap", gap: 2, alignItems: "baseline" }}
+          >
+            <Typography component="span" variant="body2" sx={{ fontWeight: 600 }}>
+              {label}
+            </Typography>
+            <span>
+              {t("operations.listExtra.totalsLine", {
+                revenue: formatAmount(totals.revenueTl),
+                cost: formatAmount(totals.costTl),
+                margin: formatAmount(totals.marginTl),
+              })}
+            </span>
+            {totals.unpricedShipments > 0 && (
+              <Typography component="span" variant="caption" color="text.secondary">
+                {t("operations.listExtra.unpriced", { count: totals.unpricedShipments })}
+              </Typography>
+            )}
+          </Box>
+        </TableCell>
+      </TableRow>
+    </TableFooter>
+  );
+}
+
 function RowMenu({
   row,
   canDispatch,
+  canInvoice,
   onDrawer,
   onCancel,
 }: {
   row: ShipmentListRow;
   canDispatch: boolean;
+  canInvoice: boolean;
   onDrawer: (tab: DrawerTab) => void;
-  onCancel: () => void;
+  onCancel: (mode: CancelMode) => void;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const close = () => setAnchor(null);
   const menuId = `islem-menu-${row.id}`;
-  const cancel = (row.nextSteps ?? []).find((step) => step.target === "CANCELLED");
+  const steps = row.nextSteps ?? [];
+  const cancelMode = cancelModeOf(steps, canDispatch, canInvoice);
+  const plainCancel = steps.find((step) => step.action === "STATUS" && step.target === "CANCELLED");
+  const cancelBlocked =
+    plainCancel && !plainCancel.allowed
+      ? (plainCancel.reason ?? plainCancel.reasonCode ?? undefined)
+      : t("operations.cancelDialog.needsInvoice");
   const drawerItems: [DrawerTab, string][] = [
     ["genel", "edit"],
     ["etaplar", "legs"],
@@ -245,17 +315,19 @@ function RowMenu({
         >
           {t("operations.list.detailPage")}
         </MenuItem>
-        {canDispatch && cancel && (
+        {(canDispatch || canInvoice) && hasCancelStep(steps) && (
           <MenuItem
-            disabled={!cancel.allowed}
+            disabled={cancelMode === null}
             onClick={() => {
               close();
-              onCancel();
+              if (cancelMode) {
+                onCancel(cancelMode);
+              }
             }}
           >
             <ListItemText
               primary={t("operations.action.cancel")}
-              secondary={cancel.allowed ? undefined : (cancel.reason ?? cancel.reasonCode)}
+              secondary={cancelMode ? undefined : cancelBlocked}
             />
           </MenuItem>
         )}
@@ -391,6 +463,7 @@ export function ShipmentsPage() {
   const client = useQueryClient();
   const navigate = useNavigate();
   const canDispatch = useCan("SHIPMENT_DISPATCH");
+  const canInvoice = useCan("SHIPMENT_INVOICE");
   const config = useShipmentFilterConfig();
   const drawer = useShipmentDrawer();
   const [search, setSearch] = useSearchParams();
@@ -399,7 +472,9 @@ export function ShipmentsPage() {
     null,
   );
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [cancelling, setCancelling] = useState<ShipmentListRow | null>(null);
+  const [cancelling, setCancelling] = useState<{ row: ShipmentListRow; mode: CancelMode } | null>(
+    null,
+  );
 
   const page = Math.max(0, Number(search.get(PAGE_KEY) ?? 0) || 0);
   const sizeParam = Number(search.get(SIZE_KEY) ?? 20);
@@ -437,7 +512,7 @@ export function ShipmentsPage() {
       params.set("page", String(page));
       params.set("size", String(size));
       params.set("sort", `${sort.field},${sort.direction}`);
-      return apiGet<Page<ShipmentListRow>>(`/shipment/shipments?${params}`);
+      return apiGet<ShipmentListResponse>(`/shipment/shipments?${params}`);
     },
     placeholderData: keepPreviousData,
   });
@@ -499,7 +574,15 @@ export function ShipmentsPage() {
     {
       id: "vehicle",
       header: field("vehicle"),
-      render: (r) => [...(r.vehiclePlates ?? []), ...(r.trailerPlates ?? [])].join(" / ") || "—",
+      render: (r) =>
+        [...(r.vehiclePlates ?? []), ...(r.trailerPlates ?? []), ...(r.carrierPlates ?? [])].join(
+          " / ",
+        ) || "—",
+    },
+    {
+      id: "vehicleType",
+      header: t("operations.listExtra.vehicleType"),
+      render: (r) => r.vehicleType || "—",
     },
     {
       id: "driver",
@@ -553,7 +636,7 @@ export function ShipmentsPage() {
       <SectionHeader title={t("operations.tabs.shipments")}>
         <TextField
           id="sefer-ara"
-          label={t("operations.list.search")}
+          label={t("operations.listExtra.search")}
           value={search.get(SEARCH_KEY) ?? ""}
           onChange={(event) =>
             setParams({ [SEARCH_KEY]: event.target.value, [PAGE_KEY]: null }, true)
@@ -673,8 +756,9 @@ export function ShipmentsPage() {
                         <RowMenu
                           row={row}
                           canDispatch={canDispatch}
+                          canInvoice={canInvoice}
                           onDrawer={(tab) => drawer.open(row.id, tab)}
-                          onCancel={() => setCancelling(row)}
+                          onCancel={(mode) => setCancelling({ row, mode })}
                         />
                       </TableCell>
                     </TableRow>
@@ -692,6 +776,9 @@ export function ShipmentsPage() {
                   ];
                 })}
               </TableBody>
+              {shipments.data.totals && (
+                <TotalsRow totals={shipments.data.totals} colSpan={colSpan} />
+              )}
             </Table>
           </TableContainer>
           <TablePagination
@@ -746,20 +833,10 @@ export function ShipmentsPage() {
       )}
       <ShipmentDrawer />
       {cancelling && (
-        <FormDialog
-          title={`${cancelling.number} · ${t("operations.action.cancel")}`}
-          fields={[{ name: "message", label: field("message"), required: true }]}
+        <CancelShipmentDialog
+          shipment={cancelling.row}
+          mode={cancelling.mode}
           onClose={() => setCancelling(null)}
-          onSubmit={(values) =>
-            apiRequest("POST", `/shipment/shipments/${cancelling.id}/status`, {
-              status: "CANCELLED",
-              message: values.message,
-            })
-          }
-          onSaved={() => {
-            setCancelling(null);
-            void refresh();
-          }}
         />
       )}
     </>

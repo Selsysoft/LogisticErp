@@ -7,8 +7,10 @@ import java.util.List;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.saas.domain.Plan;
 import org.ece.blackrose.saas.domain.SaasTypes.LimitedResource;
+import org.ece.blackrose.saas.domain.TenantLimit;
 import org.ece.blackrose.saas.repository.SaasRepositories.PlanRepository;
 import org.ece.blackrose.saas.repository.SaasRepositories.SubscriptionRepository;
+import org.ece.blackrose.saas.repository.SaasRepositories.TenantLimitRepository;
 import org.ece.blackrose.saas.web.SaasDtos.LimitUsage;
 import org.ece.blackrose.saas.web.SaasDtos.Usage;
 import org.ece.blackrose.tenant.TenantContext;
@@ -32,26 +34,28 @@ public class PlanLimitService {
   private final SubscriptionRepository subscriptions;
   private final PlanRepository plans;
   private final JdbcTemplate jdbc;
+  private final TenantLimitRepository tenantLimits;
 
   public PlanLimitService(
       TenantRepository tenants,
       SubscriptionRepository subscriptions,
       PlanRepository plans,
-      JdbcTemplate jdbc) {
+      JdbcTemplate jdbc,
+      TenantLimitRepository tenantLimits) {
+    this.tenantLimits = tenantLimits;
     this.tenants = tenants;
     this.subscriptions = subscriptions;
     this.plans = plans;
     this.jdbc = jdbc;
   }
 
-  /** Yeni kayıttan önce çağrılır. Sınıra ulaşıldıysa kayıt reddedilir. */
+  /** Yeni kayıttan önce çağrılır. Etkin sınıra ulaşıldıysa kayıt reddedilir. */
   public void require(LimitedResource resource) {
     Tenant tenant = tenants.findByCode(TenantContext.currentCode().orElseThrow()).orElseThrow();
-    Plan plan = planOf(tenant);
-    if (plan == null || plan.limitOf(resource) == null) {
+    Integer limit = effectiveLimit(tenant, planOf(tenant), resource);
+    if (limit == null) {
       return;
     }
-    int limit = plan.limitOf(resource);
     if (usedOf(count(tenant), resource) >= limit) {
       throw new BusinessException(
           HttpStatus.CONFLICT,
@@ -61,22 +65,45 @@ public class PlanLimitService {
     }
   }
 
-  public List<LimitUsage> usageOf(Tenant tenant, Plan plan) {
-    return limits(count(tenant), plan);
+  /**
+   * Kiracının etkin sınırı (DA 3.15): kiracıya özel değer planınkini ezer; boşsa planın değeri,
+   * plan da yoksa ya da plan sınırsızsa {@code null} (sınırsız). Tüm sınır kararları buradan geçer.
+   */
+  public Integer effectiveLimit(Tenant tenant, Plan plan, LimitedResource resource) {
+    return effectiveLimit(overrideOf(tenant), plan, resource);
   }
 
-  public static List<LimitUsage> limits(Usage usage, Plan plan) {
+  static Integer effectiveLimit(TenantLimit override, Plan plan, LimitedResource resource) {
+    Integer own = override == null ? null : override.limitOf(resource);
+    if (own != null) {
+      return own;
+    }
+    return plan == null ? null : plan.limitOf(resource);
+  }
+
+  /** Kullanım satırları; plan boş olabilir (plansız kiracıda yalnız kiracı sınırı geçerlidir). */
+  public List<LimitUsage> usageOf(Tenant tenant, Plan plan) {
+    return limits(count(tenant), tenant, plan);
+  }
+
+  public List<LimitUsage> limits(Usage usage, Tenant tenant, Plan plan) {
+    return limits(usage, overrideOf(tenant), plan);
+  }
+
+  static List<LimitUsage> limits(Usage usage, TenantLimit override, Plan plan) {
     List<LimitUsage> rows = new ArrayList<>();
     for (LimitedResource resource : LimitedResource.values()) {
       int used = usedOf(usage, resource);
-      Integer limit = plan.limitOf(resource);
+      Integer limit = effectiveLimit(override, plan, resource);
       rows.add(
           new LimitUsage(
               resource,
               used,
               limit,
               limit != null && used * HUNDRED >= limit * WARNING_PERCENT,
-              limit != null && used >= limit));
+              limit != null && used >= limit,
+              plan == null ? null : plan.limitOf(resource),
+              override == null ? null : override.limitOf(resource)));
     }
     return rows;
   }
@@ -98,6 +125,10 @@ public class PlanLimitService {
         (row, index) ->
             new Usage(row.getInt(1), row.getInt(2), row.getInt(3), row.getInt(4), row.getInt(5)),
         monthStart);
+  }
+
+  private TenantLimit overrideOf(Tenant tenant) {
+    return tenantLimits.findById(tenant.getId()).orElse(null);
   }
 
   private Plan planOf(Tenant tenant) {

@@ -1,5 +1,6 @@
 package org.ece.blackrose.crm.service;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -7,6 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.ece.blackrose.common.ListFilters;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.web.PageResponse;
 import org.ece.blackrose.crm.domain.CrmProfile;
@@ -49,11 +51,28 @@ public class CustomerService {
     this.protector = protector;
   }
 
+  /** CRM cari listesi süzgeci (Paket 4 düzeltmesi): boş liste "hepsi" demektir. */
+  @Schema(name = "CustomerServiceListQuery")
+  public record ListQuery(
+      String search, List<AccountType> types, List<String> segments, List<String> tags) {}
+
   @Transactional(readOnly = true)
-  public PageResponse<CustomerResponse> list(String search, Pageable pageable) {
-    String term = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
+  public PageResponse<CustomerResponse> list(ListQuery query, Pageable pageable) {
+    String term = query.search() == null ? "" : query.search().trim().toLowerCase(Locale.ROOT);
+    boolean employeeVisible = access.employeeVisible();
     Page<Account> page =
-        accounts.searchFiltered(term, null, null, null, access.employeeVisible(), pageable);
+        ListFilters.all(query.segments()) && ListFilters.all(query.tags())
+            ? accounts.searchFiltered(term, query.types(), null, null, employeeVisible, pageable)
+            : profiles.searchCustomers(
+                term,
+                ListFilters.all(query.types()),
+                ListFilters.orPlaceholder(query.types(), AccountType.CUSTOMER),
+                employeeVisible,
+                ListFilters.all(query.segments()),
+                ListFilters.orPlaceholder(query.segments(), ""),
+                ListFilters.all(query.tags()),
+                ListFilters.orPlaceholder(query.tags(), ""),
+                pageable);
     Map<UUID, CrmProfile> byAccount =
         profiles.findAllById(page.getContent().stream().map(Account::getId).toList()).stream()
             .collect(Collectors.toMap(CrmProfile::getAccountId, Function.identity()));

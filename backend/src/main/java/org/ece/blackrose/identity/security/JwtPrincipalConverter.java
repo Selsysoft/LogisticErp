@@ -98,7 +98,12 @@ public class JwtPrincipalConverter implements Converter<Jwt, AbstractAuthenticat
             .filter(candidate -> candidate.getTokenVersion() == tokenVersion(jwt))
             .orElseThrow(JwtPrincipalConverter::invalid);
     presence.touch(claimedTenant, user.getId());
-    List<String> authorities = user.getEffectivePermissions().stream().map(Enum::name).toList();
+    // DA 3.14: şifresini değiştirmesi gereken kullanıcıya hiçbir izin verilmez; yalnız kimlik
+    // uçları açıktır (PasswordChangeGateFilter).
+    List<String> authorities =
+        user.isMustChangePassword()
+            ? List.of(PasswordChangeGateFilter.AUTHORITY)
+            : user.getEffectivePermissions().stream().map(Enum::name).toList();
     // İş yeri kapsamı istek başına bir kez okunur (ALL'da sorgu yok); değişiklik bir sonraki
     // istekte geçerlidir, token geçersizleşmez.
     Set<UUID> allowed =

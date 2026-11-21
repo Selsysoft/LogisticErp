@@ -71,7 +71,9 @@ public final class FleetTypes {
     SRC,
     PSYCHOTECHNIC,
     DRIVER_ADR,
-    HEALTH
+    HEALTH,
+    /** Araç ruhsatı (P4-B1b, karar 43); süresiz olabilir. */
+    REGISTRATION
   }
 
   /** Araca ait belge tipleri; diğerleri sürücüye aittir. */
@@ -83,7 +85,11 @@ public final class FleetTypes {
           DocumentType.K_CERTIFICATE,
           DocumentType.U_ETT,
           DocumentType.EXHAUST,
-          DocumentType.VEHICLE_ADR);
+          DocumentType.VEHICLE_ADR,
+          DocumentType.REGISTRATION);
+
+  /** Bitiş tarihi boş bırakılabilen (süresiz) belge tipleri. */
+  public static final Set<DocumentType> OPEN_ENDED_DOCUMENTS = Set.of(DocumentType.REGISTRATION);
 
   /** Belge tipinin konusu (araç ya da sürücü). */
   public static SubjectType subjectOf(DocumentType type) {

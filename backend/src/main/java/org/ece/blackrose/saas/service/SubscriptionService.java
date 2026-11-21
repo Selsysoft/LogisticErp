@@ -13,11 +13,14 @@ import org.ece.blackrose.saas.domain.SaasTypes.SaasInvoiceStatus;
 import org.ece.blackrose.saas.domain.SaasTypes.SubscriptionStatus;
 import org.ece.blackrose.saas.domain.SaasTypes.SuspendReason;
 import org.ece.blackrose.saas.domain.Subscription;
+import org.ece.blackrose.saas.domain.TenantLimit;
 import org.ece.blackrose.saas.repository.SaasRepositories.PlanRepository;
 import org.ece.blackrose.saas.repository.SaasRepositories.SaasInvoiceRepository;
 import org.ece.blackrose.saas.repository.SaasRepositories.SubscriptionRepository;
+import org.ece.blackrose.saas.repository.SaasRepositories.TenantLimitRepository;
 import org.ece.blackrose.saas.web.SaasDtos.LimitUsage;
 import org.ece.blackrose.saas.web.SaasDtos.SavePlanRequest;
+import org.ece.blackrose.saas.web.SaasDtos.TenantLimitsRequest;
 import org.ece.blackrose.tenant.domain.Tenant;
 import org.ece.blackrose.tenant.domain.TenantStatus;
 import org.ece.blackrose.tenant.repository.TenantRepository;
@@ -39,6 +42,7 @@ public class SubscriptionService {
   private final PlanLimitService limits;
   private final TenantMigrator migrator;
   private final AuditService audit;
+  private final TenantLimitRepository tenantLimits;
 
   public SubscriptionService(
       PlanRepository plans,
@@ -47,7 +51,9 @@ public class SubscriptionService {
       TenantRepository tenants,
       PlanLimitService limits,
       TenantMigrator migrator,
-      AuditService audit) {
+      AuditService audit,
+      TenantLimitRepository tenantLimits) {
+    this.tenantLimits = tenantLimits;
     this.plans = plans;
     this.subscriptions = subscriptions;
     this.invoices = invoices;
@@ -129,14 +135,12 @@ public class SubscriptionService {
     if (!plan.isActive()) {
       throw conflict("PLAN_INACTIVE", "Bu plan artık seçilemez.");
     }
-    List<LimitUsage> usage = limits.usageOf(tenant, plan);
-    for (LimitUsage row : usage) {
-      if (row.limit() != null && row.used() > row.limit()) {
-        throw conflict(
-            "PLAN_USAGE_EXCEEDED",
-            "Mevcut %s kullanımı (%d) bu planın sınırını (%d) aşıyor."
-                .formatted(row.resource().label(), row.used(), row.limit()));
-      }
+    LimitUsage exceeded = planUsageConflict(limits.usageOf(tenant, plan));
+    if (exceeded != null) {
+      throw conflict(
+          "PLAN_USAGE_EXCEEDED",
+          "Mevcut %s kullanımı (%d) bu planın sınırını (%d) aşıyor."
+              .formatted(exceeded.resource().label(), exceeded.used(), exceeded.planLimit()));
     }
     subscription.changePlan(planId);
     boolean billable =
@@ -146,6 +150,57 @@ public class SubscriptionService {
       subscription.setNextBillingOn(todayOf(tenant));
     }
     audit.record(AuditEvent.SUBSCRIPTION_CHANGED, tenant.getCode(), plan.getCode());
+  }
+
+  /**
+   * Plan değişimini engelleyen ilk kaynak; yoksa null. Kiracıya özel sınırı olan kaynak plandan
+   * bağımsızdır, atlanır (DA 3.15: kiracı sınırı planı ezer); diğerleri planın kendi sınırıyla
+   * karşılaştırılır.
+   */
+  static LimitUsage planUsageConflict(List<LimitUsage> usage) {
+    for (LimitUsage row : usage) {
+      if (row.tenantLimit() == null && row.planLimit() != null && row.used() > row.planLimit()) {
+        return row;
+      }
+    }
+    return null;
+  }
+
+  /** Kiracıya özel sınırlar; kayıt yoksa hepsi boş (planın değeri) döner (DA 3.15). */
+  @Transactional(readOnly = true)
+  public TenantLimit tenantLimits(UUID tenantId) {
+    Tenant tenant = tenant(tenantId);
+    return tenantLimits.findById(tenant.getId()).orElseGet(() -> new TenantLimit(tenant.getId()));
+  }
+
+  /**
+   * Kiracıya özel sınırları yazar; boş değer planın değerine döner. Kullanımın altına inen sınır
+   * kabul edilir: mevcut kayıtlar kalır, yalnız yeni kayıt engellenir ({@link
+   * PlanLimitService#require}).
+   */
+  @Transactional
+  public TenantLimit updateTenantLimits(UUID tenantId, TenantLimitsRequest request) {
+    Tenant tenant = tenant(tenantId);
+    TenantLimit limit =
+        tenantLimits.findById(tenant.getId()).orElseGet(() -> new TenantLimit(tenant.getId()));
+    limit.update(
+        request.maxUsers(),
+        request.maxVehicles(),
+        request.maxShipmentsMonth(),
+        request.maxCompanies(),
+        request.maxBranches());
+    TenantLimit saved = tenantLimits.save(limit);
+    audit.record(
+        AuditEvent.TENANT_LIMITS_CHANGED,
+        tenant.getCode(),
+        "users=%s vehicles=%s shipmentsMonth=%s companies=%s branches=%s"
+            .formatted(
+                request.maxUsers(),
+                request.maxVehicles(),
+                request.maxShipmentsMonth(),
+                request.maxCompanies(),
+                request.maxBranches()));
+    return saved;
   }
 
   @Transactional

@@ -48,6 +48,7 @@ import org.ece.blackrose.crm.web.CrmDtos.SaveTaxRateRequest;
 import org.ece.blackrose.crm.web.CrmDtos.TariffLineResponse;
 import org.ece.blackrose.crm.web.CrmDtos.TariffResponse;
 import org.ece.blackrose.crm.web.CrmDtos.TaxRateResponse;
+import org.ece.blackrose.finance.domain.FinanceTypes.AccountType;
 import org.ece.blackrose.tenant.TenantClock;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -114,8 +115,12 @@ public class CrmController {
   @GetMapping("/customers")
   @PreAuthorize(VIEW)
   PageResponse<CustomerResponse> listCustomers(
-      @RequestParam(required = false) String search, Pageable pageable) {
-    return customers.list(search, pageable);
+      @RequestParam(required = false) String search,
+      @RequestParam(required = false) List<AccountType> type,
+      @RequestParam(required = false) List<String> segment,
+      @RequestParam(required = false) List<String> tag,
+      Pageable pageable) {
+    return customers.list(new CustomerService.ListQuery(search, type, segment, tag), pageable);
   }
 
   @GetMapping("/customers/{id}")
@@ -336,10 +341,17 @@ public class CrmController {
   @GetMapping("/quotes")
   @PreAuthorize(VIEW)
   PageResponse<QuoteResponse> listQuotes(
-      @RequestParam(required = false) QuoteStatus status,
-      @RequestParam(required = false) UUID accountId,
+      @RequestParam(required = false) List<QuoteStatus> status,
+      @RequestParam(required = false) List<UUID> accountId,
+      @RequestParam(required = false) List<UUID> companyId,
+      @RequestParam(required = false) List<String> currency,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      @RequestParam(required = false) String search,
       Pageable pageable) {
-    return PageResponse.from(quotes.list(status, accountId, pageable), quote -> quote);
+    var query =
+        new QuoteService.ListQuery(status, accountId, companyId, currency, from, to, search);
+    return PageResponse.from(quotes.list(query, pageable), quote -> quote);
   }
 
   @GetMapping("/quotes/{id}")

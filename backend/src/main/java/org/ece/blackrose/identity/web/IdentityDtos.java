@@ -61,7 +61,9 @@ public final class IdentityDtos {
       BranchScope branchScope,
       List<UUID> allowedBranchIds,
       UUID defaultBranchId,
-      List<MeCompanyResponse> companies) {}
+      List<MeCompanyResponse> companies,
+      // Doluysa yalnız kimlik ve şifre uçları açıktır; ekran şifre değiştirme formunu açar (3.14).
+      boolean mustChangePassword) {}
 
   public record InviteUserRequest(
       @NotBlank @Email String email,
@@ -90,7 +92,16 @@ public final class IdentityDtos {
       boolean twoFactorEnabled,
       Set<RoleResponse> roles,
       MailIssueResponse mailIssue,
-      BranchScope branchScope) {}
+      BranchScope branchScope,
+      boolean mustChangePassword) {}
+
+  /**
+   * Yönetici kullanıcıya şifre tanımlar/sıfırlar (DA 3.14). Parola kuralı sunucuda {@code
+   * PASSWORD_POLICY} ile denetlenir; {@code mustChangePassword} ilk girişte değiştirmeyi zorunlu
+   * kılar.
+   */
+  public record SetUserPasswordRequest(
+      @NotBlank @Size(max = 72) String newPassword, boolean mustChangePassword) {}
 
   /** {@code branchIds} ALL'da yok sayılır. */
   public record BranchScopeRequest(

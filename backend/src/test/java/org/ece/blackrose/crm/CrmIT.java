@@ -1037,4 +1037,115 @@ class CrmIT extends AbstractIntegrationTest {
         .andExpect(status().isCreated());
     return acceptInviteAndLogin(t, email);
   }
+
+  @Test
+  void quoteListFiltersByStatusAccountCurrencyValidityAndSearch() throws Exception {
+    String t = tenantCode("qlf");
+    String alfa = customer(t, "QA", "CUSTOMER");
+    String beta = customer(t, "QB", "CUSTOMER");
+    String early = quoteWith(t, alfa, "TRY", TODAY.plusDays(5), "Mersin_%hattı");
+    String late = quoteWith(t, alfa, "EUR", TODAY.plusDays(40), null);
+    String other = quoteWith(t, beta, "TRY", TODAY.plusDays(20), "İzmir");
+    addLine(t, other, manualLine("100")).andExpect(status().isCreated());
+    post(t, "/api/v1/crm/quotes/" + other + "/send", null).andExpect(status().isOk());
+
+    assertThat(quoteIds(t, get("/api/v1/crm/quotes")))
+        .containsExactlyInAnyOrder(early, late, other);
+    assertThat(quoteIds(t, get("/api/v1/crm/quotes").param("status", "DRAFT", "SENT")))
+        .containsExactlyInAnyOrder(early, late, other);
+    assertThat(quoteIds(t, get("/api/v1/crm/quotes").param("status", "SENT")))
+        .containsExactly(other);
+    assertThat(quoteIds(t, get("/api/v1/crm/quotes").param("accountId", alfa)))
+        .containsExactlyInAnyOrder(early, late);
+    assertThat(quoteIds(t, get("/api/v1/crm/quotes").param("currency", "EUR")))
+        .containsExactly(late);
+    assertThat(
+            quoteIds(
+                t,
+                get("/api/v1/crm/quotes")
+                    .param("from", TODAY.plusDays(10).toString())
+                    .param("to", TODAY.plusDays(30).toString())))
+        .containsExactly(other);
+    assertThat(quoteIds(t, get("/api/v1/crm/quotes").param("to", TODAY.plusDays(5).toString())))
+        .containsExactly(early);
+    // Arama: not, numara ve cari adı; LIKE özel karakterleri kaçışlanır.
+    assertThat(quoteIds(t, get("/api/v1/crm/quotes").param("search", "_%HAT")))
+        .containsExactly(early);
+    assertThat(quoteIds(t, get("/api/v1/crm/quotes").param("search", "ersi_"))).isEmpty();
+    assertThat(quoteIds(t, get("/api/v1/crm/quotes").param("search", "qb a.ş")))
+        .containsExactly(other);
+    assertThat(quoteIds(t, get("/api/v1/crm/quotes").param("search", number(t, late))))
+        .containsExactly(late);
+    // Şirket süzgeci: varsayılan şirketin teklifleri; bilinmeyen şirket boş liste.
+    String company = body(send(t, get("/api/v1/crm/quotes/" + early))).get("companyId").asText();
+    assertThat(quoteIds(t, get("/api/v1/crm/quotes").param("companyId", company))).hasSize(3);
+    assertThat(
+            quoteIds(
+                t,
+                get("/api/v1/crm/quotes")
+                    .param("companyId", java.util.UUID.randomUUID().toString())))
+        .isEmpty();
+  }
+
+  @Test
+  void customerListFiltersByTypeSegmentAndTag() throws Exception {
+    String t = tenantCode("clf");
+    String vip = customerWith(t, "C1", "CUSTOMER", "Gıda", List.of("vip", "ihracat"));
+    String lead = customerWith(t, "C2", "LEAD", "Gıda", List.of());
+    String carrier = customerWith(t, "C3", "CARRIER", null, List.of("vip"));
+
+    assertThat(customerIds(t, get("/api/v1/crm/customers").param("type", "LEAD", "CARRIER")))
+        .containsExactlyInAnyOrder(lead, carrier);
+    assertThat(customerIds(t, get("/api/v1/crm/customers").param("segment", "Gıda")))
+        .containsExactlyInAnyOrder(vip, lead);
+    assertThat(customerIds(t, get("/api/v1/crm/customers").param("tag", "vip")))
+        .containsExactlyInAnyOrder(vip, carrier);
+    assertThat(
+            customerIds(
+                t,
+                get("/api/v1/crm/customers")
+                    .param("tag", "vip")
+                    .param("segment", "Gıda")
+                    .param("type", "CUSTOMER")
+                    .param("search", "c1")))
+        .containsExactly(vip);
+    assertThat(customerIds(t, get("/api/v1/crm/customers").param("tag", "yok"))).isEmpty();
+  }
+
+  private String quoteWith(
+      String t, String account, String currency, LocalDate validUntil, String notes)
+      throws Exception {
+    Map<String, Object> body = new HashMap<>();
+    body.put("accountId", account);
+    body.put("currency", currency);
+    body.put("validUntil", validUntil.toString());
+    body.put("notes", notes);
+    return created(post(t, "/api/v1/crm/quotes", body));
+  }
+
+  private List<String> quoteIds(String t, MockHttpServletRequestBuilder request) throws Exception {
+    return ids(body(send(t, request).andExpect(status().isOk())));
+  }
+
+  private String customerWith(String t, String code, String type, String segment, List<String> tags)
+      throws Exception {
+    Map<String, Object> body = new HashMap<>();
+    body.put("code", code);
+    body.put("name", code + " A.Ş.");
+    body.put("type", type);
+    body.put("segment", segment);
+    body.put("tags", tags);
+    return created(post(t, "/api/v1/crm/customers", body));
+  }
+
+  private List<String> customerIds(String t, MockHttpServletRequestBuilder request)
+      throws Exception {
+    return ids(body(send(t, request).andExpect(status().isOk())));
+  }
+
+  private static List<String> ids(JsonNode page) {
+    List<String> ids = new ArrayList<>();
+    page.get("content").forEach(row -> ids.add(row.get("id").asText()));
+    return ids;
+  }
 }

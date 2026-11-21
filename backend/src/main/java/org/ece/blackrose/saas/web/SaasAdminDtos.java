@@ -19,6 +19,9 @@ public final class SaasAdminDtos {
   public record ResetSaasAdminPasswordRequest(
       @NotBlank @Size(min = 10, max = 72) String newPassword) {}
 
+  public record ResetTenantUserPasswordRequest(
+      @NotBlank @Email String email, @NotBlank @Size(min = 10, max = 72) String newPassword) {}
+
   public record SaasAdminResponse(
       UUID id,
       String email,

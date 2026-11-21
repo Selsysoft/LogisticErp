@@ -1,8 +1,9 @@
-import { Box, Button, Chip, Paper, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, Paper, Stack, TextField, Typography } from "@mui/material";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
+import { CLIENT_LIMIT, type ClientFacetState } from "./clientFacets";
 import { Facet, FacetFilterCard, FacetValue } from "./FacetFilterCard";
 
 /** Sunucu süzgeç alanı ↔ URL anahtarı ↔ liste ucu parametresi. */
@@ -69,40 +70,50 @@ export function filterApiParams(search: URLSearchParams, config: FacetFilterConf
  * Ortak dinamik süzgeç çubuğu (DA-1 1.14; Paket 4'te araç, sürücü, cari listelerine yayılır).
  * Üstte sayaçlı çipler, altında alan kartları ve tarih aralığı, en altta etkin süzgeç özeti +
  * "Temizle". Tüm durum adreste tutulur: bağlantı paylaşılabilir, geri tuşu önceki süzgece döner.
- * Adetler `fetchFacets`'ten gelir; sunucu her alanı kendi süzgeci hariç sayar (kaskad).
+ * Sunucu modunda adetler `fetchFacets`'ten gelir; sunucu her alanı kendi süzgeci hariç sayar (kaskad).
+ * İstemci modunda (P4-UI1a, `client`) adetler sayfanın `useClientFacets` hesabından gelir, kart içi
+ * arama da istemcide yapılır; liste tam yüklenmediyse uyarı gösterilir.
  */
 export function FacetFilterBar({
   id,
   config,
-  queryKey,
+  queryKey = [],
   fetchFacets,
+  client,
 }: {
   id: string;
   config: FacetFilterConfig;
-  queryKey: readonly unknown[];
-  /** `params` uç parametreleridir; kart araması için `facet` ve `q` eklenmiş olarak gelir. */
-  fetchFacets: (params: URLSearchParams) => Promise<Facet[]>;
-}) {
+} & (
+  | {
+      queryKey: readonly unknown[];
+      /** `params` uç parametreleridir; kart araması için `facet` ve `q` eklenmiş olarak gelir. */
+      fetchFacets: (params: URLSearchParams) => Promise<Facet[]>;
+      client?: undefined;
+    }
+  | { client: ClientFacetState; queryKey?: undefined; fetchFacets?: undefined }
+)) {
   const { t } = useTranslation();
   const [search, setSearch] = useSearchParams();
   const apiParams = filterApiParams(search, config);
   const filterKey = apiParams.toString();
   const facets = useQuery({
     queryKey: [...queryKey, "facets", filterKey],
-    queryFn: () => fetchFacets(apiParams),
+    queryFn: () => fetchFacets!(apiParams),
     placeholderData: keepPreviousData,
+    enabled: client === undefined,
   });
-  const byField = new Map((facets.data ?? []).map((facet) => [facet.field, facet]));
+  const byField = new Map((client?.facets ?? facets.data ?? []).map((f) => [f.field, f]));
 
   // Seçili değerin etiketi, sonraki yanıtlarda (arama, kesilme) görünmese de özette kalır.
   const labels = useRef(new Map<string, string>());
+  const facetList = client?.facets ?? facets.data;
   useEffect(() => {
-    for (const facet of facets.data ?? []) {
+    for (const facet of facetList ?? []) {
       for (const value of facet.values) {
         labels.current.set(`${facet.field}:${value.value}`, value.label);
       }
     }
-  }, [facets.data]);
+  }, [facetList]);
   const labelOf = (field: string) => (value: string) =>
     byField.get(field)?.values.find((v) => v.value === value)?.label ??
     labels.current.get(`${field}:${value}`) ??
@@ -141,7 +152,8 @@ export function FacetFilterBar({
     const params = new URLSearchParams(apiParams);
     params.set("facet", def.field);
     params.set("q", q);
-    const result = await fetchFacets(params);
+    // Yalnız sunucu modunda çağrılır (istemci modunda kart araması yerelde).
+    const result = await fetchFacets!(params);
     const values: FacetValue[] = result.find((facet) => facet.field === def.field)?.values ?? [];
     values.forEach((v) => labels.current.set(`${def.field}:${v.value}`, v.label));
     return values;
@@ -234,8 +246,9 @@ export function FacetFilterBar({
             selected={search.getAll(def.urlKey)}
             onToggle={(value, checked) => toggle(def.urlKey, value, checked)}
             labelOf={labelOf(def.field)}
-            search={def.searchable ? facetSearch(def) : undefined}
+            search={def.searchable && !client ? facetSearch(def) : undefined}
             searchKey={[...queryKey, "facets", filterKey]}
+            clientSearch={client !== undefined}
           />
         ))}
         {range && (
@@ -271,6 +284,15 @@ export function FacetFilterBar({
           </Paper>
         )}
       </Box>
+      {client && !client.complete && (
+        <Alert severity="info" variant="outlined" role="note" data-testid={`${id}-kismi`}>
+          {client.serverPaged
+            ? t(range ? "common.filters.partialServerDate" : "common.filters.partialServer", {
+                limit: CLIENT_LIMIT,
+              })
+            : t("common.filters.partial", { limit: CLIENT_LIMIT })}
+        </Alert>
+      )}
       {active.length > 0 && (
         <Box
           role="group"

@@ -28,6 +28,7 @@ import org.ece.blackrose.shipment.domain.ShipmentLeg;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
 import org.ece.blackrose.shipment.domain.TripCost;
+import org.ece.blackrose.shipment.repository.ShipmentRepositories.FreightInvoiceLineRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentLegRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.SubcontractQueryRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.TripCostRepository;
@@ -51,6 +52,7 @@ class SubcontractCostServiceTest {
   private final SubcontractQueryRepository queries = mock(SubcontractQueryRepository.class);
   private final AccountRepository accounts = mock(AccountRepository.class);
   private final LedgerService ledger = mock(LedgerService.class);
+  private final FreightInvoiceLineRepository lines = mock(FreightInvoiceLineRepository.class);
   private final Shipment shipment = mock(Shipment.class);
   private final ShipmentLeg leg = mock(ShipmentLeg.class);
 
@@ -72,7 +74,8 @@ class SubcontractCostServiceTest {
             mock(ExchangeRateService.class),
             ledger,
             mock(AuditService.class),
-            mock(TenantClock.class));
+            mock(TenantClock.class),
+            lines);
     when(shipments.lock(SHIPMENT)).thenReturn(shipment);
     when(shipment.getStatus()).thenReturn(ShipmentStatus.PLANNED);
     when(shipment.getBranchId()).thenReturn(BRANCH);
@@ -182,5 +185,26 @@ class SubcontractCostServiceTest {
     UUID missing = UUID.randomUUID();
     when(queries.shipmentIdOf(missing)).thenReturn(Optional.empty());
     expectCode(() -> service.reverse(missing, reverse), "COST_NOT_FOUND");
+  }
+
+  /** Faturaya kalem olmuş gider (1.40) bu ekrandan düzeltilmez, ters çevrilmez, silinmez. */
+  @Test
+  void faturayaEklenmisGiderDegistirilemez() {
+    TripCost open = cost(CARRIER);
+    UUID id = open.getId();
+    when(queries.shipmentIdOf(id)).thenReturn(Optional.of(SHIPMENT));
+    when(costs.lockById(id)).thenReturn(Optional.of(open));
+    when(lines.existsByTripCostId(id)).thenReturn(true);
+    ReverseCostRequest reverse = new ReverseCostRequest(LocalDate.of(2026, 11, 16), "x");
+
+    expectCode(() -> service.remove(id), "REBILL_ALREADY_INVOICED");
+    when(costs.findByLegIdAndKindOrderByCreatedAt(LEG, CostKind.SUBCONTRACTOR))
+        .thenReturn(List.of(open));
+    expectCode(() -> service.save(SHIPMENT, LEG, request("200", "40")), "REBILL_ALREADY_INVOICED");
+
+    open.markPosted(java.time.Instant.now());
+    expectCode(() -> service.reverse(id, reverse), "REBILL_ALREADY_INVOICED");
+    expectCode(() -> service.save(SHIPMENT, LEG, request("200", "40")), "REBILL_ALREADY_INVOICED");
+    verify(ledger, never()).reverseSource(any(), any(), any(), any());
   }
 }

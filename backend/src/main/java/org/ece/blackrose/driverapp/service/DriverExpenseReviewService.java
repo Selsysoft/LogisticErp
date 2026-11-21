@@ -79,7 +79,9 @@ public class DriverExpenseReviewService {
                 expense.getExpenseDate(),
                 expense.getDescription() == null
                     ? "Sürücü masrafı: " + driver.getFullName()
-                    : expense.getDescription()));
+                    : expense.getDescription(),
+                null,
+                null));
     expense.approve(cost.getId());
     publish(expense);
     return expense;
