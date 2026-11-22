@@ -15,6 +15,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.ece.blackrose.common.completeness.CompletenessService;
+import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
+import org.ece.blackrose.common.completeness.CompletenessTypes.Subject;
+import org.ece.blackrose.common.security.FinancialMask;
 import org.ece.blackrose.crm.web.CrmDtos.PriceBreakdown;
 import org.ece.blackrose.finance.domain.Account;
 import org.ece.blackrose.finance.repository.FinanceRepositories.AccountRepository;
@@ -63,6 +67,8 @@ public class ShipmentViews {
   private final RebillService rebills;
 
   @SuppressWarnings("java:S107")
+  private final CompletenessService completeness;
+
   public ShipmentViews(
       ShipmentLegRepository legs,
       ShipmentCargoRepository cargo,
@@ -73,7 +79,9 @@ public class ShipmentViews {
       ProofOfDeliveryRepository pods,
       TripCostRepository costs,
       ShipmentStopRepository stops,
-      RebillService rebills) {
+      RebillService rebills,
+      CompletenessService completeness) {
+    this.completeness = completeness;
     this.rebills = rebills;
     this.stops = stops;
     this.pods = pods;
@@ -86,7 +94,12 @@ public class ShipmentViews {
     this.json = json;
   }
 
+  /**
+   * Sefer detayı. P5-B1: {@code FINANCIAL_VIEW} yoksa fiyat (net, KDV, tevkifat, toplam, fiyat
+   * dökümü) ve yansıtılacak gider özeti boş döner.
+   */
   public ShipmentResponse detail(Shipment shipment) {
+    boolean financial = FinancialMask.visible();
     List<ShipmentCargo> items = cargo.findByShipmentIdOrderByCreatedAt(shipment.getId());
     BigDecimal weightKg = totalWeightKg(items);
     List<ShipmentStop> stopList = stops.findByShipmentIdOrderBySequenceNo(shipment.getId());
@@ -107,11 +120,11 @@ public class ShipmentViews {
         shipment.getPlannedDelivery(),
         shipment.getVehicleType(),
         shipment.getDistanceKm(),
-        shipment.getNet(),
-        shipment.getVat(),
-        shipment.getWithholding(),
-        shipment.getTotal(),
-        readBreakdown(shipment.getBreakdown()),
+        financial ? shipment.getNet() : null,
+        financial ? shipment.getVat() : null,
+        financial ? shipment.getWithholding() : null,
+        financial ? shipment.getTotal() : null,
+        financial ? readBreakdown(shipment.getBreakdown()) : null,
         shipment.getNotes(),
         items.stream().map(ShipmentViews::cargoResponse).toList(),
         legResponses(legs.findByShipmentIdOrderBySequenceNo(shipment.getId())),
@@ -127,7 +140,7 @@ public class ShipmentViews {
         nextSteps(shipment),
         stopResponses(stopList),
         routeSummary(stopList),
-        rebills.ofShipment(shipment.getId()));
+        financial ? rebills.ofShipment(shipment.getId()) : null);
   }
 
   /** Durak yanıtları; cari adları tek sorguda. */
@@ -257,7 +270,9 @@ public class ShipmentViews {
     return list != null && !list.isEmpty() && list.stream().allMatch(ShipmentLeg::isAssigned);
   }
 
+  /** Liste satırları. P5-B1: {@code FINANCIAL_VIEW} yoksa net ve toplam boş döner. */
   public List<ShipmentSummary> summaries(List<Shipment> shipments) {
+    boolean financial = FinancialMask.visible();
     Map<UUID, String> names =
         accountNames(shipments.stream().map(Shipment::getAccountId).collect(Collectors.toSet()));
     // DA-2 2.7: liste satırında etaplardaki araç, dorse ve sürücü (etap sırasıyla, tekrarsız).
@@ -288,6 +303,9 @@ public class ShipmentViews {
             : drivers.findAllById(driverIds).stream()
                 .collect(Collectors.toMap(Driver::getId, Driver::getFullName));
     Map<UUID, List<NextStep>> steps = nextSteps(shipments, legsByShipment);
+    // P5-B5: eksikler sayfa kimlikleri için tek sorguda.
+    Map<UUID, List<MissingItem>> missing =
+        completeness.missing(Subject.SHIPMENT, shipments.stream().map(Shipment::getId).toList());
     Map<UUID, List<ShipmentCargo>> cargoOf = new HashMap<>();
     if (!shipments.isEmpty()) {
       cargo
@@ -311,8 +329,8 @@ public class ShipmentViews {
                     shipment.getDestination(),
                     shipment.getPlannedPickup(),
                     shipment.getPlannedDelivery(),
-                    shipment.getNet(),
-                    shipment.getTotal(),
+                    financial ? shipment.getNet() : null,
+                    financial ? shipment.getTotal() : null,
                     distinct(
                         legsByShipment.get(shipment.getId()), ShipmentLeg::getVehicleId, plates),
                     distinct(
@@ -324,7 +342,8 @@ public class ShipmentViews {
                     tonnage(totalWeightKg(cargoOf.getOrDefault(shipment.getId(), List.of()))),
                     steps.get(shipment.getId()),
                     shipment.getVehicleType(),
-                    carrierPlates(legsByShipment.get(shipment.getId()))))
+                    carrierPlates(legsByShipment.get(shipment.getId())),
+                    missing.getOrDefault(shipment.getId(), List.of())))
         .toList();
   }
 

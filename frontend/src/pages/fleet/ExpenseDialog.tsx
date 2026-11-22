@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, apiGet, apiRequest } from "../../api/client";
 import { useDriverOptions } from "../../components/costs/costsApi";
 import { orNull } from "../crm/common";
+import { DailyRateNotice } from "../finance/DailyRateNotice";
 import { companyOfBranch, fundsOfCompany } from "../finance/branchOptions";
 import {
   FieldDef,
@@ -305,11 +306,19 @@ export function ExpenseDialog({
         fields={fields}
         onClose={onClose}
         notice={(values) => (
-          <DriverSuggestion
-            vehicleId={String(values.vehicleId ?? "")}
-            date={String(values.date ?? "")}
-            driverId={String(values.driverId ?? "")}
-          />
+          <>
+            <DriverSuggestion
+              vehicleId={String(values.vehicleId ?? "")}
+              date={String(values.date ?? "")}
+              driverId={String(values.driverId ?? "")}
+            />
+            <DailyRateNotice
+              date={String(values.date ?? "")}
+              currency={String(values.currency ?? "")}
+              amount={String(values.amount ?? "")}
+              enteredRate={String(values.exchangeRate ?? "")}
+            />
+          </>
         )}
         onSubmit={async (values, flags) => {
           if (values.paidBy === "DRIVER" && !values.driverId) {

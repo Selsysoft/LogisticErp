@@ -27,7 +27,7 @@ test("finans ödeme planı girer, patron onaylar, finans bankadan öder", async 
   const create = page.getByRole("dialog");
   await create.getByRole("combobox", { name: /^Cari/ }).click();
   await page.getByRole("option", { name: new RegExp(supplierName) }).click();
-  await create.getByRole("combobox", { name: /^Şube/ }).click();
+  await create.getByRole("combobox", { name: /^İş yeri/ }).click();
   await page.getByRole("option", { name: new RegExp(`${branchName}$`) }).click();
   await create.getByLabel(/^Tutar/).fill("12500");
   await create.getByLabel(/^Açıklama/).fill(description);

@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyboardEvent, ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
+import { MissingStatusIcon } from "../../components/completeness/MissingStatusIcon";
 import { SIDE_DRAWER_PAPER_OFFSET } from "../../components/sideDrawer";
 import { apiGet, apiRequest } from "../../api/client";
 import { orNull } from "../crm/common";
@@ -308,6 +309,7 @@ export function DriverCard({
               : t("fleet.card.driverTitle")}
           </Typography>
           {data && <MissingDocumentsBadge codes={data.missingDocumentTypes ?? []} />}
+          <MissingStatusIcon missing={data?.missing} />
         </Stack>
         {actions}
       </Stack>

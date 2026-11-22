@@ -174,7 +174,7 @@ test("İş Yeri Yetkisi: sınırlı kullanıcı ödeme formunda yalnız izinli i
   await other.goto("/finance/settlements");
   await other.getByRole("button", { name: "Ödeme · Banka" }).click();
   const form = other.getByRole("dialog");
-  await form.getByRole("combobox", { name: /^Şube/ }).click();
+  await form.getByRole("combobox", { name: /^İş yeri/ }).click();
   const options = other.getByRole("option");
   await expect(options.filter({ hasText: setup.branchAName })).toHaveCount(1);
   await expect(options.filter({ hasText: setup.branchBName })).toHaveCount(0);

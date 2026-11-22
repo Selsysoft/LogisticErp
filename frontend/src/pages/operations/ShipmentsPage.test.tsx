@@ -67,6 +67,10 @@ const ROW = {
   tonnage: 12.5,
   vehicleType: "Tır",
   carrierPlates: [],
+  missing: [{ code: "POD_MISSING", severity: "WARNING" }] as {
+    code: string;
+    severity: "WARNING" | "CRITICAL";
+  }[],
   nextSteps: [STEP_LOAD, STEP_CANCEL, { ...STEP_CANCEL, action: "CANCEL_WITH_COSTS" }],
 };
 const QUOTED_ROW = {
@@ -504,5 +508,37 @@ describe("Sefer listesi P4b-F1", { timeout: 30_000 }, () => {
     const cell = screen.getByText("Bu süzgece uyan kayıt yok.").closest("td")!;
     fireEvent.click(within(cell).getByRole("button", { name: "Temizle" }));
     await waitFor(() => expect(location).not.toContain("plaka="));
+  });
+});
+
+describe("Sefer eksik durumu (P5-F4)", { timeout: 30_000 }, () => {
+  it("eksiği olan satırda ikon + tooltip metni; Durum ve Eksik türü sunucu süzgeci olarak gider", async () => {
+    renderPage("/operations?eksik=MISSING&eksikTuru=POD_MISSING");
+    const table = await screen.findByRole("table", { name: "Seferler" });
+    expect(
+      within(table).getAllByRole("img", { name: "1 eksik bilgi: Teslim belgesi yok" }).length,
+    ).toBeGreaterThan(0);
+    expect(lastList().get("completeness")).toBe("MISSING");
+    expect(lastList().getAll("missingCode")).toEqual(["POD_MISSING"]);
+    expect(table.querySelector("th[data-column-id='completeness']")?.textContent).toBe("Eksik");
+  });
+});
+
+describe("Sefer listesi P5-F2b yeni katman", { timeout: 30_000 }, () => {
+  it("sayfa başlığı + kırıntı, süzgeç kutusu, tablo kutusu; kaydırma kabı konumlu", async () => {
+    renderPage();
+    const table = await screen.findByRole("table", { name: "Seferler" });
+    expect(screen.getByRole("heading", { level: 1, name: "Seferler" })).toBeTruthy();
+    const crumbs = screen.getByRole("navigation", { name: "Kırıntı yolu" });
+    expect(within(crumbs).queryByRole("link")).toBeNull();
+    expect(within(crumbs).getByText("Operasyon")).toBeTruthy();
+    const filters = screen.getByRole("region", { name: "Süzgeç" });
+    expect(within(filters).getByLabelText("Ara")).toBeTruthy();
+    expect(within(filters).getByTestId("facet-filter-bar")).toBeTruthy();
+    expect(within(filters).queryByRole("table")).toBeNull();
+    // Önceki taşma düzeltmesi: gizli başlık metinleri kaydırma kabına göre konumlanır.
+    const scroller = screen.getByRole("region", { name: "Seferler" });
+    expect(scroller.contains(table)).toBe(true);
+    expect(getComputedStyle(scroller).position).toBe("relative");
   });
 });

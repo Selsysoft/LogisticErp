@@ -1,0 +1,72 @@
+// "translation" ad alanı: completeness.* anahtarları (P5 eksikler raporu).
+export default {
+  title: "Eksikler",
+  empty: "Eksik bilgi bulunamadı.",
+  emptyHint: "Eksik kayıtlar bu raporda listelenecek.",
+  // Eksik kodları (P5-B5 ile ortak). Burada olmayan kod ekranda kodun kendisiyle görünür.
+  codes: {
+    POD_MISSING: "Teslim belgesi yok",
+    INVOICE_MISSING: "Teslim edildi, fatura kesilmedi",
+    INVOICE_DOCUMENT_MISSING: "Fatura belgesi yok",
+    EXPENSE_DOCUMENT_MISSING: "Gider belgesi yok",
+    LEG_RESOURCE_MISSING: "Etapta araç ya da sürücü yok",
+    KM_MISSING: "Km girilmedi",
+    EXPENSE_APPROVAL_PENDING: "Onay bekleyen masraf var",
+    VEHICLE_DOCUMENT_MISSING: "Zorunlu belge eksik ya da süresi dolmuş",
+    REGISTRATION_IMAGE_MISSING: "Ruhsat görseli yok",
+    ODOMETER_MISSING: "Km kaydı yok",
+    FIXED_DRIVER_MISSING: "Sabit sürücü yok",
+    DRIVER_DOCUMENT_MISSING: "Zorunlu belge eksik ya da süresi dolmuş",
+    DRIVER_NATIONAL_ID_MISSING: "T.C. kimlik no yok",
+    PERSONNEL_CARD_MISSING: "Personel kartı bağı yok",
+    NATIONAL_ID_MISSING: "T.C. kimlik no yok",
+    TAX_NUMBER_MISSING: "Vergi no yok",
+    TAX_OFFICE_MISSING: "Vergi dairesi yok",
+    RECEIPT_MISSING: "Fiş ya da fatura belgesi yok",
+  },
+  column: "Eksik",
+  pod: {
+    chooseDocument: "Teslim belgesi seç (isteğe bağlı)",
+    documentHint:
+      'Belge yüklemezseniz teslim yine tamamlanır; sefer "Teslim belgesi yok" uyarısı taşır.',
+    uploadFailed:
+      "Teslim kaydedildi ancak belge yüklenemedi. Belgeyi sefer kartının Belgeler sekmesinden ekleyebilirsiniz.",
+  },
+  report: {
+    title: "Eksik bilgi ve belgeler",
+    subtitle: "Eksikler uyarıdır, işlemi engellemez; kayda gidip giderebilirsiniz.",
+    search: "Ara (ad, plaka, numara)",
+    type: "Varlık türü",
+    code: "Eksik türü",
+    reset: "Süzgeci temizle",
+    open: "Kartı aç",
+    total: "{{count}} kayıt",
+    truncated: "İlk kayıtlar gösteriliyor; süzgeçle daraltın.",
+    name: "Kayıt",
+    missing: "Eksikler",
+    emptyFiltered: "Süzgece uyan eksik yok.",
+    emptyFilteredHint: "Süzgeci gevşetin ya da temizleyin.",
+    region: "Eksik kayıtlar: {{subject}}",
+  },
+  subject: {
+    SHIPMENT: "Seferler",
+    VEHICLE: "Araçlar",
+    DRIVER: "Sürücüler",
+    PERSONNEL: "Personel",
+    ACCOUNT: "Cariler",
+    EXPENSE: "Masraflar",
+  },
+  severity: {
+    WARNING: "Uyarı",
+    CRITICAL: "Kritik",
+  },
+  icon: {
+    label: "{{count}} eksik bilgi: {{list}}",
+  },
+  filter: {
+    status: "Durum",
+    missing: "Eksik var",
+    complete: "Tam",
+    type: "Eksik türü",
+  },
+};

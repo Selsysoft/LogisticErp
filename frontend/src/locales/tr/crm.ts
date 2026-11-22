@@ -8,6 +8,7 @@ export default {
     contracts: "Sözleşmeler",
     tariffs: "Tarifeler",
     pricing: "Fiyat Hesapla",
+    import: "İçe aktarma",
   },
   field: {
     company: "Şirket",

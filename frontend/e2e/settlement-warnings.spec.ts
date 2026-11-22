@@ -194,7 +194,7 @@ test("ödeme şirket dağılımını aşınca kırmızı uyarı ve onay; eksik f
   await page.getByRole("button", { name: "Ödeme · Nakit" }).click();
   const form = page.getByRole("dialog", { name: /Ödeme · Nakit/ });
   await choose(page, /^Cari/, new RegExp(s.supplierName));
-  await choose(page, /^Şube/, new RegExp(s.branchBName));
+  await choose(page, /^İş yeri/, new RegExp(s.branchBName));
   await choose(page, /Banka\/kasa hesabı/, new RegExp(s.cashBName));
   await form.getByRole("textbox", { name: /Tutar/ }).fill("150");
 
@@ -236,7 +236,7 @@ test("ödeme şirket dağılımını aşınca kırmızı uyarı ve onay; eksik f
   await page.getByRole("button", { name: "Ödeme · Banka" }).click();
   const bankForm = page.getByRole("dialog", { name: /Ödeme · Banka/ });
   await choose(page, /^Cari/, new RegExp(freshName));
-  await choose(page, /^Şube/, new RegExp(s.branchAName));
+  await choose(page, /^İş yeri/, new RegExp(s.branchAName));
   await choose(page, /Banka\/kasa hesabı/, new RegExp(s.bankAName));
   await bankForm.getByRole("textbox", { name: /Tutar/ }).fill("10");
   await expect(

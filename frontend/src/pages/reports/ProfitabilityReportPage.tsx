@@ -3,7 +3,9 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet } from "../../api/client";
-import { DataTable, formatAmount, QueryState, SectionHeader, usePaging } from "../finance/common";
+import { PageHeader } from "../../components/PageHeader";
+import { SectionBox } from "../../components/SectionBox";
+import { DataTable, formatAmount, QueryState, usePaging } from "../finance/common";
 import { formatPercent, reportQuery } from "./common";
 import { defaultPeriod, ExportButtons, PeriodFilter, StatGrid, StatTile } from "./components";
 import { ProfitGroup, ProfitReport } from "./types";
@@ -34,98 +36,113 @@ export function ProfitabilityReportPage() {
   const splitAcrossLegs = group === "VEHICLE" || group === "OWNERSHIP";
 
   return (
-    <Stack spacing={2}>
-      <SectionHeader title={t("reports.tabs.profitability")}>
-        <TextField
-          size="small"
-          select
-          label={t("reports.field.group")}
-          value={group}
-          onChange={(event) => resetAnd(() => setGroup(event.target.value as ProfitGroup))}
-          sx={{ minWidth: 150 }}
-        >
-          {GROUPS.map((value) => (
-            <MenuItem key={value} value={value}>
-              {t(`reports.group.${value}`)}
-            </MenuItem>
-          ))}
-        </TextField>
-        <PeriodFilter
-          from={from}
-          to={to}
-          branchId={branchId}
-          onFrom={(value) => resetAnd(() => setFrom(value))}
-          onTo={(value) => resetAnd(() => setTo(value))}
-          onBranch={(value) => resetAnd(() => setBranchId(value))}
-        />
-        <ExportButtons report="PROFITABILITY" params={filters} />
-      </SectionHeader>
-      <Alert severity="info">
-        {t("reports.profitNote")}
-        {splitAcrossLegs && ` ${t("reports.legSplitNote")}`}
-      </Alert>
-      <QueryState isPending={report.isPending} error={report.error} />
-      {report.data && (
-        <>
-          <StatGrid>
-            <StatTile
-              label={t("reports.field.revenue")}
-              value={`${formatAmount(report.data.revenueTl)} TL`}
+    <>
+      {/* P5-F2b (T3): sayfa başlığı + kırıntı → süzgeç kutusu → göstergeler → tablo kutusu. */}
+      <PageHeader
+        title={t("reports.tabs.profitability")}
+        module={t("nav.reports")}
+        trail={[{ label: t("reports.tabs.profitability") }]}
+        actions={<ExportButtons report="PROFITABILITY" params={filters} />}
+      />
+      <Stack spacing={2}>
+        <SectionBox title={t("reports.filterTitle")}>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+            <TextField
+              size="small"
+              select
+              label={t("reports.field.group")}
+              value={group}
+              onChange={(event) => resetAnd(() => setGroup(event.target.value as ProfitGroup))}
+              sx={{ minWidth: 150 }}
+            >
+              {GROUPS.map((value) => (
+                <MenuItem key={value} value={value}>
+                  {t(`reports.group.${value}`)}
+                </MenuItem>
+              ))}
+            </TextField>
+            <PeriodFilter
+              from={from}
+              to={to}
+              branchId={branchId}
+              onFrom={(value) => resetAnd(() => setFrom(value))}
+              onTo={(value) => resetAnd(() => setTo(value))}
+              onBranch={(value) => resetAnd(() => setBranchId(value))}
             />
-            <StatTile
-              label={t("reports.field.cost")}
-              value={`${formatAmount(report.data.costTl)} TL`}
-            />
-            <StatTile
-              label={t("reports.field.margin")}
-              value={`${formatAmount(report.data.marginTl)} TL`}
-            />
-            <StatTile
-              label={t("reports.field.marginPercent")}
-              value={formatPercent(report.data.marginPercent)}
-            />
-          </StatGrid>
-          <DataTable
-            rows={report.data.rows}
-            rowKey={(row) => row.key}
-            pagination={{
-              count: report.data.totalElements,
-              page: paging.page,
-              size: paging.size,
-              onPage: paging.setPage,
-              onSize: paging.setSize,
-            }}
-            columns={[
-              { header: t(`reports.group.${group}`), render: (row) => row.label },
-              {
-                header: t("reports.field.shipments"),
-                align: "right",
-                render: (row) => row.shipments,
-              },
-              {
-                header: t("reports.field.revenue"),
-                align: "right",
-                render: (row) => formatAmount(row.revenueTl),
-              },
-              {
-                header: t("reports.field.cost"),
-                align: "right",
-                render: (row) => formatAmount(row.costTl),
-              },
-              {
-                header: t("reports.field.margin"),
-                align: "right",
-                render: (row) => formatAmount(row.marginTl),
-              },
-              {
-                header: t("reports.field.marginPercent"),
-                align: "right",
-                render: (row) => formatPercent(row.marginPercent),
-              },
-            ]}
-          />
-        </>
-      )}
-    </Stack>
+          </Stack>
+        </SectionBox>
+        <Alert severity="info">
+          {t("reports.profitNote")}
+          {splitAcrossLegs && ` ${t("reports.legSplitNote")}`}
+        </Alert>
+        <QueryState isPending={report.isPending} error={report.error} />
+        {report.data && (
+          <>
+            <StatGrid>
+              <StatTile
+                label={t("reports.field.revenue")}
+                value={`${formatAmount(report.data.revenueTl)} TL`}
+              />
+              <StatTile
+                label={t("reports.field.cost")}
+                value={`${formatAmount(report.data.costTl)} TL`}
+              />
+              <StatTile
+                label={t("reports.field.margin")}
+                value={`${formatAmount(report.data.marginTl)} TL`}
+              />
+              <StatTile
+                label={t("reports.field.marginPercent")}
+                value={formatPercent(report.data.marginPercent)}
+              />
+            </StatGrid>
+            <SectionBox
+              title={t("reports.profitTable", { group: t(`reports.group.${group}`) })}
+              disablePadding
+            >
+              <DataTable
+                rows={report.data.rows}
+                rowKey={(row) => row.key}
+                pagination={{
+                  count: report.data.totalElements,
+                  page: paging.page,
+                  size: paging.size,
+                  onPage: paging.setPage,
+                  onSize: paging.setSize,
+                }}
+                columns={[
+                  { header: t(`reports.group.${group}`), render: (row) => row.label },
+                  {
+                    header: t("reports.field.shipments"),
+                    align: "right",
+                    render: (row) => row.shipments,
+                  },
+                  {
+                    header: t("reports.field.revenue"),
+                    align: "right",
+                    render: (row) => formatAmount(row.revenueTl),
+                  },
+                  {
+                    header: t("reports.field.cost"),
+                    align: "right",
+                    render: (row) => formatAmount(row.costTl),
+                  },
+                  {
+                    header: t("reports.field.margin"),
+                    align: "right",
+                    render: (row) => formatAmount(row.marginTl),
+                  },
+                  {
+                    header: t("reports.field.marginPercent"),
+                    align: "right",
+                    render: (row) => formatPercent(row.marginPercent),
+                  },
+                ]}
+              />
+            </SectionBox>
+          </>
+        )}
+      </Stack>
+    </>
   );
 }

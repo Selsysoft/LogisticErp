@@ -9,6 +9,13 @@ import {
   useClientFacets,
   useClientPaging,
 } from "../../components/filters/clientFacets";
+import {
+  completenessStatusDef,
+  completenessStatusField,
+  missingTypeDef,
+  missingTypeField,
+} from "../../components/completeness/completenessFacets";
+import { MissingStatusIcon } from "../../components/completeness/MissingStatusIcon";
 import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
 import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import {
@@ -68,6 +75,8 @@ function useVehicleFilter(): FacetFilterConfig {
         apiParam: "documents",
         label: t("fleet.card.documents"),
       },
+      completenessStatusDef(t),
+      missingTypeDef(t),
     ],
     extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
   };
@@ -144,6 +153,8 @@ export function VehiclesPage() {
         label: (v) => t(`fleet.card.docsFacet.${v}`),
         options: [DOCS_MISSING, DOCS_COMPLETE],
       },
+      completeness: completenessStatusField<Vehicle>((r) => r.missing, t),
+      missingCode: missingTypeField<Vehicle>((r) => r.missing, t),
     },
   };
   const filter = useClientFacets(
@@ -258,6 +269,11 @@ export function VehiclesPage() {
                 render: (r) => <VehicleDocumentsBadge issues={issues.data?.get(r.id)} />,
               },
               {
+                id: "completeness",
+                header: t("completeness.column"),
+                render: (r) => <MissingStatusIcon missing={r.missing} />,
+              },
+              {
                 id: "capacityTon",
                 header: t("fleet.field.capacityTon"),
                 align: "right",
@@ -274,7 +290,9 @@ export function VehiclesPage() {
           />
         )}
       </FleetBox>
-      <VehicleDrawer />
+      <VehicleDrawer
+        missing={vehicles.data?.content.find((row) => row.id === drawer.id)?.missing}
+      />
       {adding && (
         <FormDialog
           title={t("fleet.action.newVehicle")}

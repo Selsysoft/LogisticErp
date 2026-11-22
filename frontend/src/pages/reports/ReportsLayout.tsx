@@ -12,6 +12,7 @@ const TABS = [
   { path: `${ROOT}/operations`, label: "reports.tabs.operations", permission: "SHIPMENT_VIEW" },
   { path: `${ROOT}/finance`, label: "reports.tabs.finance", permission: "FINANCE_VIEW" },
   { path: `${ROOT}/fleet`, label: "reports.tabs.fleet", permission: "FLEET_VIEW" },
+  { path: `${ROOT}/completeness`, label: "reports.tabs.completeness", permission: "REPORT_VIEW" },
 ];
 
 export function ReportsLayout() {
@@ -31,7 +32,8 @@ export function ReportsLayout() {
 
   return (
     <>
-      <Typography variant="h5" component="h1" sx={{ mb: 1 }}>
+      {/* Kârlılık raporu kendi PageHeader h1'ini çizer (T3); sayfada tek h1 kalsın. */}
+      <Typography variant="h5" component={current.path === ROOT ? "p" : "h1"} sx={{ mb: 1 }}>
         {t("nav.reports")}
       </Typography>
       <ModuleTabs tabs={visible} value={current.path} label={t("nav.reports")} />

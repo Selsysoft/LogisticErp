@@ -17,6 +17,7 @@ import HubIcon from "@mui/icons-material/Hub";
 import LocalShippingIcon from "@mui/icons-material/LocalShipping";
 import LogoutIcon from "@mui/icons-material/Logout";
 import MenuIcon from "@mui/icons-material/Menu";
+import PeopleAltIcon from "@mui/icons-material/PeopleAlt";
 import PersonIcon from "@mui/icons-material/Person";
 import PublicIcon from "@mui/icons-material/Public";
 import SmartphoneIcon from "@mui/icons-material/Smartphone";
@@ -111,6 +112,13 @@ export const MODULE_ITEMS: NavItem[] = [
     label: "nav.fleet",
     permission: "FLEET_VIEW",
     Icon: DirectionsCarIcon,
+    section: "logistics",
+  },
+  {
+    path: "/personnel",
+    label: "nav.personnel",
+    permission: "PERSONNEL_VIEW",
+    Icon: PeopleAltIcon,
     section: "logistics",
   },
   {

@@ -7,11 +7,15 @@ export default {
     "Birden çok etaplı seferin geliri ve gideri etaplara eşit bölünür; gerçek km'ye göre bölünmez.",
   kpiNote:
     "Zamanında teslim, teslim tutanağındaki tarihin planlanan teslim tarihiyle karşılaştırılmasıdır. Eksiksiz teslim, boş km ve bekleme süresi için veri tutulmadığından gösterilmez.",
+  // P5-F2b: kârlılık raporu süzgeç ve tablo kutusu başlıkları.
+  filterTitle: "Süzgeç",
+  profitTable: "{{group}} kırılımı",
   tabs: {
     profitability: "Kârlılık",
     operations: "Operasyon",
     finance: "Finans",
     fleet: "Filo",
+    completeness: "Eksikler",
   },
   group: {
     SHIPMENT: "Sefer",
@@ -22,8 +26,8 @@ export default {
   },
   field: {
     group: "Kırılım",
-    branch: "Şube",
-    allBranches: "Tüm şubeler",
+    branch: "İş yeri",
+    allBranches: "Tüm iş yerleri",
     shipments: "Sefer",
     revenue: "Gelir (TL)",
     cost: "Gider (TL)",

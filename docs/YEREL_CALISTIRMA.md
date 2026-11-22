@@ -23,6 +23,9 @@ Uygulama: http://localhost:5173. `-Djava.version=17` yalnız JDK 21 kurulu deği
 ## Yüklenen dosyalar
 `FILES_ROOT` klasöründe tutulur (varsayılan `./data/files`). Container'da kalıcı olması için `/app/data/files` yoluna birim bağlanmalıdır.
 
+## Şifreleme anahtarları
+`dev` profilinde `JWT_SECRET`, `TOTP_ENCRYPTION_KEY` ve `PII_ENCRYPTION_KEY` için yalnız yerelde geçerli varsayılanlar vardır (`application-dev.yml`, `dev-only-...`); test profilinin kendi değerleri `application-test.yml`'dedir. Kişisel veri anahtarı (`PII_ENCRYPTION_KEY`) 2FA anahtarından ayrıdır; P5-B3 öncesi yerel veritabanındaki kişisel veriler ilk açılışta `PersonalDataRekeyRunner` ile yeni anahtara taşınır (günlükte `Kişisel veri yeniden şifreleme`). `prod`/`stage` profilinde varsayılan yoktur, anahtar verilmezse uygulama açılmaz (`docs/URETIM_KURULUM.md`).
+
 ## Davet ve şifre bağlantıları
 `dev` profilinde e-posta gönderilmez; bağlantı backend günlüğüne `[DEV]` önekiyle yazılır.
 
@@ -37,7 +40,7 @@ Uygulama: http://localhost:5173. `-Djava.version=17` yalnız JDK 21 kurulu deği
 
 `mvn -f backend/pom.xml verify` birim ve entegrasyon testlerinin kapsamını JaCoCo ile ölçer; rapor `backend/target/site/jacoco/index.html`'dedir. Alt sınır (satır %93, dal %76) yalnız `-Pcoverage` ile uygulanır; CI bu profille çalışır. Yerelde yalnız bazı testler çalıştırıldığında (`-Dit.test=...`) kapsam doğal olarak düşük çıkar, bu yüzden varsayılan derlemede uygulanmaz. Yeni kod eklerken sınırı korumak için tam takımı `-Pcoverage` ile çalıştırın.
 
-Entegrasyon testleri varsayılan olarak `postgres:16-alpine` ile koşar. Üretim sunucusu PostgreSQL 15 kullandığından aynı testler 15 ile de koşulabilir: `mvn -f backend/pom.xml verify -Dit.postgres.image=postgres:15-alpine` (gerekirse `-Dit.test=AuthenticationIT,ShipmentIT,AccountLedgerQueryIT,FundTransferIT` ile daraltın). GitHub Actions'taki "PostgreSQL 15 uyumu" işi (`.github/workflows/pg15.yml`) tam takımı haftada bir ve elle tetiklendiğinde 15 ile koşar.
+Geliştirme veritabanı, entegrasyon testleri, uçtan uca yığın ve CI `postgres:15-alpine` ile koşar; üretim sunucusu da PostgreSQL 15 kullanır (ZTO Fabrika ve ZTO HAL ile ortak). Başka bir görüntüyle denemek için `-Dit.postgres.image=...` verilebilir. 16'dan 15'e geçişte eski geliştirme veri klasörü açılmaz: `pg_dumpall` ile yedek alınıp birim silinir ve 15 ile yeniden kurulur.
 
 Frontend'de `npm run test:coverage` birim testlerinin kapsamını ölçer; rapor `frontend/coverage/index.html`'dedir. Ekranlar (`.tsx`) uçtan uca testlerle sınandığı için yalnız ekrandan bağımsız mantık dosyaları (`.ts`: API istemcisi, oturum, çevrimdışı sürücü kuyruğu, durum kuralları) ölçülür. Alt sınır satır %75, dal %85'tir (`vite.config.ts`); CI bu komutla çalışır.
 

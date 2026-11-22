@@ -28,6 +28,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 public final class CrmRepositories {
@@ -148,6 +149,14 @@ public final class CrmRepositories {
   public interface TaxRateRepository extends JpaRepository<TaxRate, UUID> {
 
     Optional<TaxRate> findByCode(String code);
+  }
+
+  /** Müşteri içe aktarmada vergi numarasıyla eşleştirme (VKN düz, TCKN hash). */
+  public interface AccountTaxLookupRepository extends Repository<Account, UUID> {
+
+    Optional<Account> findFirstByTaxNumberOrderByCodeAsc(String taxNumber);
+
+    Optional<Account> findFirstByTaxNumberHashOrderByCodeAsc(String taxNumberHash);
   }
 
   public interface TariffRepository extends JpaRepository<Tariff, UUID> {

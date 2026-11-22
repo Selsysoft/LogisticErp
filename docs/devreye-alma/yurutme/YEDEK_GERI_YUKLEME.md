@@ -27,6 +27,8 @@ Veritabanı yedeği tek başına **yeterli değildir**. `TOTP_ENCRYPTION_KEY` (`
 
 Anahtarsız (ya da farklı anahtarla) geri yüklenen veritabanında bu alanlar **çözülemez**: 2FA'lı herkes kilitlenir (her hesap tek tek sıfırlanmak zorunda), e-belge gönderimi durur, kişisel veri okunamaz ve özetler tutmadığı için T.C. no ile arama/tekillik bozulur. Kayıp anahtar geri getirilemez.
 
+**Paket 5 (P5-B3) sonrası:** kişisel veriler (`*_enc`) artık ayrı `PII_ENCRYPTION_KEY` ile şifrelenir; arama/tekillik özetleri (`*_hash`) hâlâ `TOTP_ENCRYPTION_KEY`'e bağlıdır. İki anahtar da (döndürme sürüyorsa `PII_ENCRYPTION_KEY_PREVIOUS` de) kasada ayrı ayrı saklanır. `PII_ENCRYPTION_KEY` döndürülebilir (yordam: `docs/URETIM_KURULUM.md` "Kişisel veri anahtarı"); `TOTP_ENCRYPTION_KEY` döndürülemez.
+
 Bu yüzden:
 
 1. Servisin **WinSW XML'i** (`C:\blackrose\app\blackrose.xml`: `TOTP_ENCRYPTION_KEY`, `JWT_SECRET`, `DB_PASSWORD`, posta/S3/e-belge sağlayıcı anahtarları) ve `pgpass.conf` **sunucu dışında** ayrıca saklanır: parola yöneticisi (kasa) ya da şifreli arşiv; erişim en az iki kişide. Yedek sunucusuyla aynı yerde düz metin tutulmaz.

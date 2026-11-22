@@ -1,6 +1,10 @@
 package org.ece.blackrose.identity.domain;
 
-/** Sabit izin listesi. Yeni izin eklemek PATRON rolüne otomatik yansır. */
+/**
+ * Sabit izin listesi. Yeni izin eklemek PATRON rolüne otomatik yansır. {@link #isProtectedGrant()}
+ * olan izni (maaş) yalnız sahip (PATRON rolündeki kullanıcı) bir role ya da kullanıcıya verebilir;
+ * {@code ROLE_MANAGE} tek başına yetmez (P5-B1).
+ */
 public enum Permission {
   USER_VIEW("identity"),
   USER_MANAGE("identity"),
@@ -30,12 +34,33 @@ public enum Permission {
   DRIVER_APP("driver"),
   INTEGRATION_VIEW("integration"),
   REPORT_VIEW("report"),
-  SUBSCRIPTION_VIEW("subscription");
+  SUBSCRIPTION_VIEW("subscription"),
+  /** Fiyat, maliyet ve kâr alanlarını görme (1.25); yoksa sunucu bu alanları boş döner. */
+  FINANCIAL_VIEW("finance"),
+  /** Maaş/bordro tutarlarını görme (9.23); korumalı. */
+  PAYROLL_VIEW("payroll", true),
+  /** Maaş/bordro girme ve düzeltme (9.23); korumalı. */
+  PAYROLL_MANAGE("payroll", true),
+  /** Personel kartını görme (P5-B4). */
+  PERSONNEL_VIEW("personnel"),
+  /** Personel kartını düzenleme (P5-B4). */
+  PERSONNEL_EDIT("personnel");
 
   private final String module;
+  private final boolean protectedGrant;
 
   Permission(String module) {
+    this(module, false);
+  }
+
+  Permission(String module, boolean protectedGrant) {
     this.module = module;
+    this.protectedGrant = protectedGrant;
+  }
+
+  /** Yalnız sahibin verebileceği izin; rol kopyalamada da taşınmaz. */
+  public boolean isProtectedGrant() {
+    return protectedGrant;
   }
 
   public String getModule() {

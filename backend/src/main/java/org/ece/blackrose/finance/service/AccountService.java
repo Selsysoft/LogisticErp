@@ -331,6 +331,97 @@ public class AccountService {
   }
 
   /**
+   * Personel kartının carisi (P5-B4): EMPLOYEE türünde, verilen şirkete bağlı, kod hesap grubunun
+   * sayacından. Yalnız personel servisi çağırır (kart izni {@code PERSONNEL_EDIT}; ayrı personel
+   * carisi açma izni istenmez, sürücü carisi gibi türetilmiş kayıttır).
+   */
+  @Transactional
+  public UUID openEmployeeAccount(String name, UUID branchId, UUID companyId) {
+    AccountGroup group =
+        groups
+            .findForUpdate(AccountType.EMPLOYEE.defaultSubGroup())
+            .orElseThrow(this::groupInvalid);
+    Account account =
+        new Account(
+            new AccountProfile(
+                issueCode(group),
+                name,
+                AccountType.EMPLOYEE,
+                group.getCode(),
+                branchId,
+                companyId,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null),
+            null,
+            null);
+    accounts.saveAndFlush(account);
+    audit.record(AuditEvent.ACCOUNT_CREATED, TARGET + account.getId(), account.getCode());
+    return account.getId();
+  }
+
+  /**
+   * Mevcut personel (sürücü) carisini şirkete bağlar (P5-B4): şirketsiz kart bağlanır, aynı şirket
+   * değişmez. Kart yoksa, personel carisi değilse, başka şirkete bağlıysa ya da başka şirkette
+   * hareketi varsa {@code false} döner (çağıran kartı atlar). Bağ hemen yazılır; aynı işlemdeki
+   * kilitli okumalar güncel şirketi görür.
+   */
+  @Transactional
+  public boolean bindEmployeeAccount(UUID accountId, UUID companyId) {
+    Account account = accounts.findForUpdate(accountId).orElse(null);
+    if (account == null || account.getType() != AccountType.EMPLOYEE) {
+      return false;
+    }
+    if (account.getCompanyId() != null) {
+      return account.getCompanyId().equals(companyId);
+    }
+    if (accounts.hasOtherCompanyRecords(accountId, companyId)) {
+      // Elle bağlamadaki ACCOUNT_COMPANY_LOCKED değişmezi: başka şirkette hareketi olan cari
+      // bağlanmaz; kart atlanır.
+      return false;
+    }
+    account.updateProfile(
+        new AccountProfile(
+            account.getCode(),
+            account.getName(),
+            account.getType(),
+            account.getSubGroup(),
+            account.getBranchId(),
+            companyId,
+            account.getDefaultCurrency(),
+            account.getTaxOffice(),
+            account.getCompanyType(),
+            account.getPhone(),
+            account.getEmail(),
+            account.getWebsite(),
+            account.getContactName(),
+            account.getContactTitle(),
+            account.getContactMobile(),
+            account.getAddressEnc(),
+            account.getCity(),
+            account.getDistrict(),
+            account.getCountry(),
+            account.getPostalCode(),
+            account.getPaymentTerms(),
+            account.getNotes()));
+    accounts.saveAndFlush(account);
+    return true;
+  }
+
+  /**
    * Eski MUI düzenlemesi: yalnız ad, tür, vergi no ve iş yeri; profil alanlarına dokunmaz. Tür
    * değişim kuralı ve kart yazım kapsamı ZTO formuyla aynıdır.
    */

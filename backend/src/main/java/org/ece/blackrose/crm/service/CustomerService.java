@@ -9,6 +9,9 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.ece.blackrose.common.ListFilters;
+import org.ece.blackrose.common.completeness.CompletenessService;
+import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
+import org.ece.blackrose.common.completeness.CompletenessTypes.Subject;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.web.PageResponse;
 import org.ece.blackrose.crm.domain.CrmProfile;
@@ -40,11 +43,15 @@ public class CustomerService {
   private final AccountAccess access;
   private final PersonalDataProtector protector;
 
+  private final CompletenessService completeness;
+
   public CustomerService(
       AccountRepository accounts,
       CrmProfileRepository profiles,
       AccountAccess access,
-      PersonalDataProtector protector) {
+      PersonalDataProtector protector,
+      CompletenessService completeness) {
+    this.completeness = completeness;
     this.accounts = accounts;
     this.profiles = profiles;
     this.access = access;
@@ -76,13 +83,28 @@ public class CustomerService {
     Map<UUID, CrmProfile> byAccount =
         profiles.findAllById(page.getContent().stream().map(Account::getId).toList()).stream()
             .collect(Collectors.toMap(CrmProfile::getAccountId, Function.identity()));
+    // P5-B5: eksikler sayfa kimlikleri için tek sorguda.
+    Map<UUID, List<MissingItem>> missing =
+        completeness.missing(
+            Subject.ACCOUNT, page.getContent().stream().map(Account::getId).toList());
     return PageResponse.from(
-        page, account -> toResponse(account, byAccount.get(account.getId()), false));
+        page,
+        account ->
+            toResponse(
+                account,
+                byAccount.get(account.getId()),
+                false,
+                missing.getOrDefault(account.getId(), List.of())));
   }
 
   @Transactional(readOnly = true)
   public CustomerResponse get(UUID id) {
-    return toResponse(access.readable(id), profiles.findById(id).orElse(null), true);
+    Account account = access.readable(id);
+    return toResponse(
+        account,
+        profiles.findById(id).orElse(null),
+        true,
+        completeness.missing(Subject.ACCOUNT, List.of(id)).getOrDefault(id, List.of()));
   }
 
   @Transactional
@@ -98,7 +120,7 @@ public class CustomerService {
         new Account(request.code(), request.name(), request.type(), tax.plain(), null);
     account.applyTaxIdentity(tax);
     accounts.save(account);
-    return toResponse(account, saveProfile(account.getId(), request), true);
+    return toResponse(account, saveProfile(account.getId(), request), true, List.of());
   }
 
   @Transactional
@@ -110,7 +132,7 @@ public class CustomerService {
     TaxIdentity tax = taxIdentity(account, request.taxNumber());
     account.update(request.name(), request.type(), tax.plain(), account.getBranchId());
     account.applyTaxIdentity(tax);
-    return toResponse(account, saveProfile(id, request), true);
+    return toResponse(account, saveProfile(id, request), true, List.of());
   }
 
   /**
@@ -156,7 +178,8 @@ public class CustomerService {
   }
 
   /** TCKN listede maskeli; detayda yalnız CRM_EDIT sahibine açık. */
-  private CustomerResponse toResponse(Account account, CrmProfile profile, boolean detail) {
+  private CustomerResponse toResponse(
+      Account account, CrmProfile profile, boolean detail, List<MissingItem> missing) {
     String taxNumber = account.getTaxNumber();
     boolean masked = false;
     if (taxNumber == null && account.getTaxNumberEnc() != null) {
@@ -175,6 +198,7 @@ public class CustomerService {
         taxNumber,
         masked,
         profile == null ? null : profile.getSegment(),
-        profile == null ? Set.of() : Set.copyOf(profile.getTags()));
+        profile == null ? Set.of() : Set.copyOf(profile.getTags()),
+        missing);
   }
 }

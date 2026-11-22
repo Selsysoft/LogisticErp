@@ -1924,6 +1924,20 @@
         },
         "type" : "object"
       },
+      "ApproveTripCostRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "date", "dueDate" ],
+        "type" : "object"
+      },
       "ApprovedCost" : {
         "properties" : {
           "amount" : {
@@ -3637,6 +3651,98 @@
         },
         "type" : "object"
       },
+      "CompletenessMissingItem" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "severity" : {
+            "enum" : [ "WARNING", "CRITICAL" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "CompletenessReportGroup" : {
+        "properties" : {
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CompletenessReportRow"
+            },
+            "type" : "array"
+          },
+          "subject" : {
+            "enum" : [ "SHIPMENT", "VEHICLE", "DRIVER", "PERSONNEL", "ACCOUNT", "EXPENSE" ],
+            "type" : "string"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "CompletenessReportRow" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "missing" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CompletenessMissingItem"
+            },
+            "type" : "array"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "CompletenessRuleSettingResponse" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "defaultEnabled" : {
+            "type" : "boolean"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "severity" : {
+            "enum" : [ "WARNING", "CRITICAL" ],
+            "type" : "string"
+          },
+          "subject" : {
+            "enum" : [ "SHIPMENT", "VEHICLE", "DRIVER", "PERSONNEL", "ACCOUNT", "EXPENSE" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "CompletenessRuleToggleRequest" : {
+        "properties" : {
+          "code" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "pattern" : "^[A-Z0-9_]{1,60}$",
+            "type" : "string"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "code", "enabled" ],
+        "type" : "object"
+      },
       "ComplianceDocumentResponse" : {
         "properties" : {
           "docType" : {
@@ -4576,6 +4682,65 @@
         },
         "type" : "object"
       },
+      "CrmImportResult" : {
+        "properties" : {
+          "applied" : {
+            "type" : "boolean"
+          },
+          "created" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "errors" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CrmImportRow"
+            },
+            "type" : "array"
+          },
+          "skipped" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "type" : {
+            "enum" : [ "CUSTOMERS", "TARIFFS" ],
+            "type" : "string"
+          },
+          "updateExisting" : {
+            "type" : "boolean"
+          },
+          "updated" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "CrmImportRow" : {
+        "properties" : {
+          "action" : {
+            "enum" : [ "CREATE", "UPDATE", "SKIPPED", "ERROR" ],
+            "type" : "string"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "line" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "CrossingResponse" : {
         "properties" : {
           "accountName" : {
@@ -4719,6 +4884,12 @@
           "id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "missing" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CompletenessMissingItem"
+            },
+            "type" : "array"
           },
           "name" : {
             "type" : "string"
@@ -4870,6 +5041,42 @@
           "total" : {
             "example" : "1500.00",
             "format" : "decimal",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "DailyRateResponse" : {
+        "properties" : {
+          "currency" : {
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "effectiveRate" : {
+            "type" : "number"
+          },
+          "effectiveSource" : {
+            "enum" : [ "TCMB", "DAILY_OVERRIDE", "MANUAL_LINE" ],
+            "type" : "string"
+          },
+          "overrideRate" : {
+            "type" : "number"
+          },
+          "setAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "setBy" : {
+            "type" : "string"
+          },
+          "tcmbRate" : {
+            "type" : "number"
+          },
+          "tcmbRateDate" : {
+            "format" : "date",
             "type" : "string"
           }
         },
@@ -5582,6 +5789,12 @@
           },
           "licenseClass" : {
             "type" : "string"
+          },
+          "missing" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CompletenessMissingItem"
+            },
+            "type" : "array"
           },
           "missingDocumentTypes" : {
             "items" : {
@@ -10199,7 +10412,7 @@
           },
           "permissions" : {
             "items" : {
-              "enum" : [ "USER_VIEW", "USER_MANAGE", "ROLE_MANAGE", "AUDIT_VIEW", "BRANCH_VIEW", "BRANCH_MANAGE", "COMPANY_MANAGE", "FINANCE_VIEW", "FINANCE_MANAGE", "FINANCE_PAYMENT_CREATE", "FINANCE_APPROVE", "FINANCE_EMPLOYEE_VIEW", "CRM_VIEW", "CRM_EDIT", "SHIPMENT_VIEW", "SHIPMENT_DISPATCH", "SHIPMENT_INVOICE", "FLEET_VIEW", "FLEET_EDIT", "WAREHOUSE_VIEW", "WAREHOUSE_EDIT", "WAREHOUSE_INVOICE", "CUSTOMS_VIEW", "CUSTOMS_EDIT", "DRIVER_APP", "INTEGRATION_VIEW", "REPORT_VIEW", "SUBSCRIPTION_VIEW" ],
+              "enum" : [ "USER_VIEW", "USER_MANAGE", "ROLE_MANAGE", "AUDIT_VIEW", "BRANCH_VIEW", "BRANCH_MANAGE", "COMPANY_MANAGE", "FINANCE_VIEW", "FINANCE_MANAGE", "FINANCE_PAYMENT_CREATE", "FINANCE_APPROVE", "FINANCE_EMPLOYEE_VIEW", "CRM_VIEW", "CRM_EDIT", "SHIPMENT_VIEW", "SHIPMENT_DISPATCH", "SHIPMENT_INVOICE", "FLEET_VIEW", "FLEET_EDIT", "WAREHOUSE_VIEW", "WAREHOUSE_EDIT", "WAREHOUSE_INVOICE", "CUSTOMS_VIEW", "CUSTOMS_EDIT", "DRIVER_APP", "INTEGRATION_VIEW", "REPORT_VIEW", "SUBSCRIPTION_VIEW", "FINANCIAL_VIEW", "PAYROLL_VIEW", "PAYROLL_MANAGE", "PERSONNEL_VIEW", "PERSONNEL_EDIT" ],
               "type" : "string"
             },
             "type" : "array",
@@ -11764,6 +11977,33 @@
         },
         "type" : "object"
       },
+      "PageResponsePersonnelResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PersonnelResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "PageResponsePlanResponse" : {
         "properties" : {
           "content" : {
@@ -12117,7 +12357,7 @@
       "PermissionResponse" : {
         "properties" : {
           "code" : {
-            "enum" : [ "USER_VIEW", "USER_MANAGE", "ROLE_MANAGE", "AUDIT_VIEW", "BRANCH_VIEW", "BRANCH_MANAGE", "COMPANY_MANAGE", "FINANCE_VIEW", "FINANCE_MANAGE", "FINANCE_PAYMENT_CREATE", "FINANCE_APPROVE", "FINANCE_EMPLOYEE_VIEW", "CRM_VIEW", "CRM_EDIT", "SHIPMENT_VIEW", "SHIPMENT_DISPATCH", "SHIPMENT_INVOICE", "FLEET_VIEW", "FLEET_EDIT", "WAREHOUSE_VIEW", "WAREHOUSE_EDIT", "WAREHOUSE_INVOICE", "CUSTOMS_VIEW", "CUSTOMS_EDIT", "DRIVER_APP", "INTEGRATION_VIEW", "REPORT_VIEW", "SUBSCRIPTION_VIEW" ],
+            "enum" : [ "USER_VIEW", "USER_MANAGE", "ROLE_MANAGE", "AUDIT_VIEW", "BRANCH_VIEW", "BRANCH_MANAGE", "COMPANY_MANAGE", "FINANCE_VIEW", "FINANCE_MANAGE", "FINANCE_PAYMENT_CREATE", "FINANCE_APPROVE", "FINANCE_EMPLOYEE_VIEW", "CRM_VIEW", "CRM_EDIT", "SHIPMENT_VIEW", "SHIPMENT_DISPATCH", "SHIPMENT_INVOICE", "FLEET_VIEW", "FLEET_EDIT", "WAREHOUSE_VIEW", "WAREHOUSE_EDIT", "WAREHOUSE_INVOICE", "CUSTOMS_VIEW", "CUSTOMS_EDIT", "DRIVER_APP", "INTEGRATION_VIEW", "REPORT_VIEW", "SUBSCRIPTION_VIEW", "FINANCIAL_VIEW", "PAYROLL_VIEW", "PAYROLL_MANAGE", "PERSONNEL_VIEW", "PERSONNEL_EDIT" ],
             "type" : "string"
           },
           "module" : {
@@ -12187,6 +12427,53 @@
         },
         "type" : "object"
       },
+      "PersonnelCreateRequest" : {
+        "properties" : {
+          "address" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "fullName" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "hireDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "iban" : {
+            "maxLength" : 42,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "nationalId" : {
+            "maxLength" : 20,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "position" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "userId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "branchId", "fullName" ],
+        "type" : "object"
+      },
       "PersonnelDocumentTypeResponse" : {
         "properties" : {
           "active" : {
@@ -12216,6 +12503,197 @@
             "type" : "integer"
           }
         },
+        "type" : "object"
+      },
+      "PersonnelFacet" : {
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "values" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PersonnelFacetValue"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "PersonnelFacetValue" : {
+        "properties" : {
+          "count" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PersonnelFromDriversResponse" : {
+        "properties" : {
+          "created" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "existing" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "skippedDriverCodes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "PersonnelPersonalDataResponse" : {
+        "properties" : {
+          "address" : {
+            "type" : "string"
+          },
+          "iban" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "nationalId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PersonnelResponse" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "branchName" : {
+            "type" : "string"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "companyName" : {
+            "type" : "string"
+          },
+          "driver" : {
+            "type" : "boolean"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "exitDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "fullName" : {
+            "type" : "string"
+          },
+          "hasAddress" : {
+            "type" : "boolean"
+          },
+          "hireDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "ibanMasked" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "missing" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CompletenessMissingItem"
+            },
+            "type" : "array"
+          },
+          "nationalIdMasked" : {
+            "type" : "string"
+          },
+          "position" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVE", "LEFT" ],
+            "type" : "string"
+          },
+          "userId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PersonnelUpdateRequest" : {
+        "properties" : {
+          "address" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "exitDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "fullName" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "hireDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "iban" : {
+            "maxLength" : 42,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "nationalId" : {
+            "maxLength" : 20,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "position" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVE", "LEFT" ],
+            "type" : "string"
+          },
+          "userId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "branchId", "fullName", "status" ],
         "type" : "object"
       },
       "PlanEventResponse" : {
@@ -13564,7 +14042,7 @@
           },
           "permissions" : {
             "items" : {
-              "enum" : [ "USER_VIEW", "USER_MANAGE", "ROLE_MANAGE", "AUDIT_VIEW", "BRANCH_VIEW", "BRANCH_MANAGE", "COMPANY_MANAGE", "FINANCE_VIEW", "FINANCE_MANAGE", "FINANCE_PAYMENT_CREATE", "FINANCE_APPROVE", "FINANCE_EMPLOYEE_VIEW", "CRM_VIEW", "CRM_EDIT", "SHIPMENT_VIEW", "SHIPMENT_DISPATCH", "SHIPMENT_INVOICE", "FLEET_VIEW", "FLEET_EDIT", "WAREHOUSE_VIEW", "WAREHOUSE_EDIT", "WAREHOUSE_INVOICE", "CUSTOMS_VIEW", "CUSTOMS_EDIT", "DRIVER_APP", "INTEGRATION_VIEW", "REPORT_VIEW", "SUBSCRIPTION_VIEW" ],
+              "enum" : [ "USER_VIEW", "USER_MANAGE", "ROLE_MANAGE", "AUDIT_VIEW", "BRANCH_VIEW", "BRANCH_MANAGE", "COMPANY_MANAGE", "FINANCE_VIEW", "FINANCE_MANAGE", "FINANCE_PAYMENT_CREATE", "FINANCE_APPROVE", "FINANCE_EMPLOYEE_VIEW", "CRM_VIEW", "CRM_EDIT", "SHIPMENT_VIEW", "SHIPMENT_DISPATCH", "SHIPMENT_INVOICE", "FLEET_VIEW", "FLEET_EDIT", "WAREHOUSE_VIEW", "WAREHOUSE_EDIT", "WAREHOUSE_INVOICE", "CUSTOMS_VIEW", "CUSTOMS_EDIT", "DRIVER_APP", "INTEGRATION_VIEW", "REPORT_VIEW", "SUBSCRIPTION_VIEW", "FINANCIAL_VIEW", "PAYROLL_VIEW", "PAYROLL_MANAGE", "PERSONNEL_VIEW", "PERSONNEL_EDIT" ],
               "type" : "string"
             },
             "type" : "array",
@@ -15306,7 +15784,7 @@
           },
           "permissions" : {
             "items" : {
-              "enum" : [ "USER_VIEW", "USER_MANAGE", "ROLE_MANAGE", "AUDIT_VIEW", "BRANCH_VIEW", "BRANCH_MANAGE", "COMPANY_MANAGE", "FINANCE_VIEW", "FINANCE_MANAGE", "FINANCE_PAYMENT_CREATE", "FINANCE_APPROVE", "FINANCE_EMPLOYEE_VIEW", "CRM_VIEW", "CRM_EDIT", "SHIPMENT_VIEW", "SHIPMENT_DISPATCH", "SHIPMENT_INVOICE", "FLEET_VIEW", "FLEET_EDIT", "WAREHOUSE_VIEW", "WAREHOUSE_EDIT", "WAREHOUSE_INVOICE", "CUSTOMS_VIEW", "CUSTOMS_EDIT", "DRIVER_APP", "INTEGRATION_VIEW", "REPORT_VIEW", "SUBSCRIPTION_VIEW" ],
+              "enum" : [ "USER_VIEW", "USER_MANAGE", "ROLE_MANAGE", "AUDIT_VIEW", "BRANCH_VIEW", "BRANCH_MANAGE", "COMPANY_MANAGE", "FINANCE_VIEW", "FINANCE_MANAGE", "FINANCE_PAYMENT_CREATE", "FINANCE_APPROVE", "FINANCE_EMPLOYEE_VIEW", "CRM_VIEW", "CRM_EDIT", "SHIPMENT_VIEW", "SHIPMENT_DISPATCH", "SHIPMENT_INVOICE", "FLEET_VIEW", "FLEET_EDIT", "WAREHOUSE_VIEW", "WAREHOUSE_EDIT", "WAREHOUSE_INVOICE", "CUSTOMS_VIEW", "CUSTOMS_EDIT", "DRIVER_APP", "INTEGRATION_VIEW", "REPORT_VIEW", "SUBSCRIPTION_VIEW", "FINANCIAL_VIEW", "PAYROLL_VIEW", "PAYROLL_MANAGE", "PERSONNEL_VIEW", "PERSONNEL_EDIT" ],
               "type" : "string"
             },
             "type" : "array",
@@ -15870,6 +16348,25 @@
           }
         },
         "required" : [ "kind", "sourceId", "sourceType" ],
+        "type" : "object"
+      },
+      "SetDailyRateRequest" : {
+        "properties" : {
+          "currency" : {
+            "maxLength" : 3,
+            "minLength" : 3,
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "rate" : {
+            "minimum" : 0,
+            "type" : "number"
+          }
+        },
+        "required" : [ "currency", "date", "rate" ],
         "type" : "object"
       },
       "SetPasswordRequest" : {
@@ -16777,6 +17274,12 @@
           "id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "missing" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CompletenessMissingItem"
+            },
+            "type" : "array"
           },
           "net" : {
             "$ref" : "#/components/schemas/Money"
@@ -18754,6 +19257,20 @@
         },
         "type" : "object"
       },
+      "UpdateCompletenessRulesRequest" : {
+        "properties" : {
+          "rules" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CompletenessRuleToggleRequest"
+            },
+            "maxItems" : 100,
+            "minItems" : 0,
+            "type" : "array"
+          }
+        },
+        "required" : [ "rules" ],
+        "type" : "object"
+      },
       "UpdateDocumentSeriesRequest" : {
         "properties" : {
           "nextValue" : {
@@ -19273,6 +19790,12 @@
           },
           "marketDriverPhone" : {
             "type" : "string"
+          },
+          "missing" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CompletenessMissingItem"
+            },
+            "type" : "array"
           },
           "model" : {
             "type" : "string"
@@ -19920,7 +20443,7 @@
     },
     "/api/v1/admin/saas-admins" : {
       "get" : {
-        "operationId" : "list_9",
+        "operationId" : "list_11",
         "responses" : {
           "200" : {
             "content" : {
@@ -19939,7 +20462,7 @@
         "tags" : [ "admin-saas-admins-controller" ]
       },
       "post" : {
-        "operationId" : "create_11",
+        "operationId" : "create_12",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -20036,7 +20559,7 @@
         "tags" : [ "admin-saas-controller" ]
       },
       "post" : {
-        "operationId" : "create_10",
+        "operationId" : "create_11",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -20593,7 +21116,7 @@
     },
     "/api/v1/costs/shares" : {
       "get" : {
-        "operationId" : "get_5",
+        "operationId" : "get_6",
         "parameters" : [ {
           "in" : "query",
           "name" : "sourceType",
@@ -21209,6 +21732,133 @@
           }
         },
         "tags" : [ "crm-controller" ]
+      }
+    },
+    "/api/v1/crm/import/{type}/commit" : {
+      "post" : {
+        "operationId" : "commit",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "type",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "updateExisting",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "format" : "binary",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "file" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CrmImportResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "crm-import-controller" ]
+      }
+    },
+    "/api/v1/crm/import/{type}/preview" : {
+      "post" : {
+        "operationId" : "preview_4",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "type",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "updateExisting",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "format" : "binary",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "file" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CrmImportResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "crm-import-controller" ]
+      }
+    },
+    "/api/v1/crm/import/{type}/template" : {
+      "get" : {
+        "operationId" : "template_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "type",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "crm-import-controller" ]
       }
     },
     "/api/v1/crm/opportunities" : {
@@ -23118,7 +23768,7 @@
     },
     "/api/v1/files" : {
       "get" : {
-        "operationId" : "list_8",
+        "operationId" : "list_10",
         "parameters" : [ {
           "in" : "query",
           "name" : "ownerType",
@@ -23598,7 +24248,7 @@
         "tags" : [ "account-transfer-controller" ]
       },
       "post" : {
-        "operationId" : "create_9",
+        "operationId" : "create_10",
         "parameters" : [ {
           "in" : "header",
           "name" : "Idempotency-Key",
@@ -23636,7 +24286,7 @@
     },
     "/api/v1/finance/account-transfers/{id}" : {
       "get" : {
-        "operationId" : "get_10",
+        "operationId" : "get_11",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -24601,7 +25251,7 @@
     },
     "/api/v1/finance/accounts/{id}/rollovers" : {
       "get" : {
-        "operationId" : "list_7",
+        "operationId" : "list_9",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -24637,7 +25287,7 @@
         "tags" : [ "account-rollover-controller" ]
       },
       "post" : {
-        "operationId" : "create_8",
+        "operationId" : "create_9",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -25045,7 +25695,7 @@
         "tags" : [ "check-book-controller" ]
       },
       "post" : {
-        "operationId" : "create_7",
+        "operationId" : "create_8",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -25580,6 +26230,66 @@
           }
         },
         "tags" : [ "finance-controller" ]
+      }
+    },
+    "/api/v1/finance/exchange-rates/daily" : {
+      "get" : {
+        "operationId" : "getDailyRate",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "date",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "currency",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DailyRateResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "daily-rate-controller" ]
+      },
+      "put" : {
+        "operationId" : "setDailyRate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SetDailyRateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DailyRateResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "daily-rate-controller" ]
       }
     },
     "/api/v1/finance/exchange-rates/refresh" : {
@@ -26719,7 +27429,7 @@
     },
     "/api/v1/finance/funds/transfers" : {
       "get" : {
-        "operationId" : "list_6",
+        "operationId" : "list_8",
         "parameters" : [ {
           "in" : "query",
           "name" : "companyId",
@@ -26811,7 +27521,7 @@
         "tags" : [ "fund-transfer-controller" ]
       },
       "post" : {
-        "operationId" : "create_6",
+        "operationId" : "create_7",
         "parameters" : [ {
           "in" : "header",
           "name" : "Idempotency-Key",
@@ -27050,7 +27760,7 @@
     },
     "/api/v1/finance/funds/transfers/{id}" : {
       "get" : {
-        "operationId" : "get_9",
+        "operationId" : "get_10",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -27208,7 +27918,7 @@
         "tags" : [ "finance-controller" ]
       },
       "get" : {
-        "operationId" : "get_4",
+        "operationId" : "get_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -29752,7 +30462,7 @@
         "tags" : [ "account-rollover-controller" ]
       },
       "put" : {
-        "operationId" : "update_4",
+        "operationId" : "update_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -30101,7 +30811,7 @@
     },
     "/api/v1/fleet/advance-requests" : {
       "get" : {
-        "operationId" : "list_12",
+        "operationId" : "list_14",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -30183,7 +30893,7 @@
     },
     "/api/v1/fleet/advance-requests/facets" : {
       "get" : {
-        "operationId" : "facets_4",
+        "operationId" : "facets_5",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -30275,7 +30985,7 @@
     },
     "/api/v1/fleet/advance-requests/{id}" : {
       "get" : {
-        "operationId" : "get_8",
+        "operationId" : "get_9",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -31340,7 +32050,7 @@
     },
     "/api/v1/fleet/leave-requests" : {
       "get" : {
-        "operationId" : "list_11",
+        "operationId" : "list_13",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -31433,7 +32143,7 @@
     },
     "/api/v1/fleet/leave-requests/facets" : {
       "get" : {
-        "operationId" : "facets_3",
+        "operationId" : "facets_4",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -31536,7 +32246,7 @@
     },
     "/api/v1/fleet/leave-requests/{id}" : {
       "get" : {
-        "operationId" : "get_7",
+        "operationId" : "get_8",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -34115,7 +34825,7 @@
     },
     "/api/v1/notifications/preferences" : {
       "get" : {
-        "operationId" : "list",
+        "operationId" : "list_1",
         "responses" : {
           "200" : {
             "content" : {
@@ -34165,7 +34875,7 @@
     },
     "/api/v1/organization/branch-groups" : {
       "get" : {
-        "operationId" : "list_5",
+        "operationId" : "list_7",
         "parameters" : [ {
           "in" : "query",
           "name" : "companyId",
@@ -34211,7 +34921,7 @@
         "tags" : [ "branch-group-controller" ]
       },
       "post" : {
-        "operationId" : "create_5",
+        "operationId" : "create_6",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -34239,7 +34949,7 @@
     },
     "/api/v1/organization/branch-groups/{id}" : {
       "get" : {
-        "operationId" : "get_3",
+        "operationId" : "get_4",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -34264,7 +34974,7 @@
         "tags" : [ "branch-group-controller" ]
       },
       "put" : {
-        "operationId" : "update_3",
+        "operationId" : "update_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -34393,7 +35103,7 @@
     },
     "/api/v1/organization/branches" : {
       "get" : {
-        "operationId" : "list_4",
+        "operationId" : "list_6",
         "parameters" : [ {
           "in" : "query",
           "name" : "companyId",
@@ -34447,7 +35157,7 @@
         "tags" : [ "branch-controller" ]
       },
       "post" : {
-        "operationId" : "create_4",
+        "operationId" : "create_5",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -34475,7 +35185,7 @@
     },
     "/api/v1/organization/branches/{id}" : {
       "get" : {
-        "operationId" : "get_2",
+        "operationId" : "get_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -34500,7 +35210,7 @@
         "tags" : [ "branch-controller" ]
       },
       "put" : {
-        "operationId" : "update_2",
+        "operationId" : "update_4",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -34591,7 +35301,7 @@
     },
     "/api/v1/organization/companies" : {
       "get" : {
-        "operationId" : "list_3",
+        "operationId" : "list_5",
         "parameters" : [ {
           "in" : "query",
           "name" : "active",
@@ -34629,7 +35339,7 @@
         "tags" : [ "company-controller" ]
       },
       "post" : {
-        "operationId" : "create_3",
+        "operationId" : "create_4",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -34657,7 +35367,7 @@
     },
     "/api/v1/organization/companies/{id}" : {
       "get" : {
-        "operationId" : "get_1",
+        "operationId" : "get_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -34682,7 +35392,7 @@
         "tags" : [ "company-controller" ]
       },
       "put" : {
-        "operationId" : "update_1",
+        "operationId" : "update_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -34969,6 +35679,315 @@
         "tags" : [ "company-controller" ]
       }
     },
+    "/api/v1/personnel" : {
+      "get" : {
+        "operationId" : "list_4",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "companyId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "position",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "ACTIVE", "LEFT" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "driver",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "pageable",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/Pageable"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponsePersonnelResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "personnel-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_3",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PersonnelCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PersonnelResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "personnel-controller" ]
+      }
+    },
+    "/api/v1/personnel/facets" : {
+      "get" : {
+        "operationId" : "facets_3",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "companyId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "position",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "ACTIVE", "LEFT" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "driver",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "facet",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/PersonnelFacet"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "personnel-controller" ]
+      }
+    },
+    "/api/v1/personnel/from-drivers" : {
+      "post" : {
+        "operationId" : "fromDrivers",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PersonnelFromDriversResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "personnel-controller" ]
+      }
+    },
+    "/api/v1/personnel/{id}" : {
+      "get" : {
+        "operationId" : "get_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PersonnelResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "personnel-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PersonnelUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PersonnelResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "personnel-controller" ]
+      }
+    },
+    "/api/v1/personnel/{id}/personal-data" : {
+      "get" : {
+        "operationId" : "personalData",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PersonnelPersonalDataResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "personnel-controller" ]
+      }
+    },
     "/api/v1/ping" : {
       "get" : {
         "operationId" : "ping",
@@ -35021,6 +36040,56 @@
           }
         },
         "tags" : [ "public-tracking-controller" ]
+      }
+    },
+    "/api/v1/reports/completeness" : {
+      "get" : {
+        "operationId" : "completeness",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "subject",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "SHIPMENT", "VEHICLE", "DRIVER", "PERSONNEL", "ACCOUNT", "EXPENSE" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "code",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/CompletenessReportGroup"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "completeness-report-controller" ]
       }
     },
     "/api/v1/reports/dashboard" : {
@@ -35389,6 +36458,56 @@
         "tags" : [ "report-controller" ]
       }
     },
+    "/api/v1/settings/completeness-rules" : {
+      "get" : {
+        "operationId" : "list",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/CompletenessRuleSettingResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "completeness-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateCompletenessRulesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/CompletenessRuleSettingResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "completeness-controller" ]
+      }
+    },
     "/api/v1/shipment/board" : {
       "get" : {
         "operationId" : "board",
@@ -35502,6 +36621,43 @@
         "tags" : [ "shipment-controller" ]
       }
     },
+    "/api/v1/shipment/costs/{id}/approve" : {
+      "post" : {
+        "operationId" : "approveCost",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ApproveTripCostRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CostResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      }
+    },
     "/api/v1/shipment/costs/{id}/rebill" : {
       "put" : {
         "operationId" : "updateRebill",
@@ -35534,6 +36690,36 @@
               }
             },
             "description" : "OK"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      }
+    },
+    "/api/v1/shipment/costs/{id}/reverse" : {
+      "post" : {
+        "operationId" : "reverseCost",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReverseCostRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
           }
         },
         "tags" : [ "shipment-controller" ]
@@ -36129,7 +37315,7 @@
     },
     "/api/v1/shipment/location-points" : {
       "get" : {
-        "operationId" : "list_2",
+        "operationId" : "list_3",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -36407,7 +37593,7 @@
     },
     "/api/v1/shipment/rebill-costs" : {
       "get" : {
-        "operationId" : "list_10",
+        "operationId" : "list_12",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -36638,7 +37824,7 @@
     },
     "/api/v1/shipment/shipments" : {
       "get" : {
-        "operationId" : "list_1",
+        "operationId" : "list_2",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -36763,6 +37949,24 @@
         }, {
           "in" : "query",
           "name" : "carrierPlate",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "completeness",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "MISSING", "COMPLETE" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "missingCode",
           "required" : false,
           "schema" : {
             "items" : {
@@ -36955,6 +38159,24 @@
           }
         }, {
           "in" : "query",
+          "name" : "completeness",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "MISSING", "COMPLETE" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "missingCode",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
           "name" : "facet",
           "required" : false,
           "schema" : {
@@ -36988,7 +38210,7 @@
     },
     "/api/v1/shipment/shipments/{id}" : {
       "get" : {
-        "operationId" : "get_6",
+        "operationId" : "get_7",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -37013,7 +38235,7 @@
         "tags" : [ "shipment-controller" ]
       },
       "patch" : {
-        "operationId" : "update_5",
+        "operationId" : "update_7",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -38449,7 +39671,7 @@
     },
     "/api/v1/warehouse/contracts/{id}/invoice-preview" : {
       "get" : {
-        "operationId" : "preview_4",
+        "operationId" : "preview_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",

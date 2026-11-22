@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import org.ece.blackrose.common.completeness.CompletenessService;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.finance.service.ExchangeRateService;
 import org.ece.blackrose.finance.service.ExchangeRateService.Conversion;
@@ -35,7 +36,13 @@ class ShipmentListServiceTest {
   private final TenantClock clock = mock(TenantClock.class);
   private final ExchangeRateService rates = mock(ExchangeRateService.class);
   private final ShipmentListService service =
-      new ShipmentListService(query, mock(ShipmentRepository.class), scope, clock, rates);
+      new ShipmentListService(
+          query,
+          mock(ShipmentRepository.class),
+          scope,
+          clock,
+          rates,
+          mock(CompletenessService.class));
 
   @Test
   void estimatesForeignCurrencyAtPickupDayRateAndCountsUnpriced() {

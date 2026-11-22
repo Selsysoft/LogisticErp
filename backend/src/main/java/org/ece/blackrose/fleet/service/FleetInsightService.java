@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -15,6 +16,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.ece.blackrose.common.completeness.CompletenessService;
+import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
+import org.ece.blackrose.common.completeness.CompletenessTypes.Subject;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.finance.repository.ExpenseRepositories.ExpenseRepository;
 import org.ece.blackrose.fleet.domain.ComplianceDocument;
@@ -78,6 +82,7 @@ public class FleetInsightService {
   private final PersonnelDocumentTypeRepository personnelTypes;
   private final DriverDocumentRepository driverDocuments;
   private final VehicleCostQuery costQuery;
+  private final CompletenessService completeness;
 
   public FleetInsightService(
       VehicleRepository vehicles,
@@ -91,7 +96,9 @@ public class FleetInsightService {
       ExpenseRepository generalExpenses,
       PersonnelDocumentTypeRepository personnelTypes,
       DriverDocumentRepository driverDocuments,
-      VehicleCostQuery costQuery) {
+      VehicleCostQuery costQuery,
+      CompletenessService completeness) {
+    this.completeness = completeness;
     this.costQuery = costQuery;
     this.generalExpenses = generalExpenses;
     this.personnelTypes = personnelTypes;
@@ -104,6 +111,12 @@ public class FleetInsightService {
     this.blocks = blocks;
     this.expenses = expenses;
     this.settings = settings;
+  }
+
+  /** Araç listesi satırlarının eksikleri (P5-B5); sayfa kimlikleri için tek sorgu. */
+  @Transactional(readOnly = true)
+  public Map<UUID, List<MissingItem>> vehicleMissing(Collection<Vehicle> list) {
+    return completeness.missing(Subject.VEHICLE, list.stream().map(Vehicle::getId).toList());
   }
 
   /**

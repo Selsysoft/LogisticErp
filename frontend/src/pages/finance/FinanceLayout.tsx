@@ -11,7 +11,8 @@ const TABS = [
   { path: "/finance/settlements", label: "finance.tabs.settlements" },
   { path: "/finance/instruments", label: "finance.tabs.instruments" },
   { path: "/finance/invoices", label: "finance.tabs.invoices" },
-  { path: "/finance/plans", label: "finance.tabs.plans" },
+  // P5-F0 (08 karar 8): "Ödeme Planı" sekmesi gizli; /finance/plans rotası ve kod durur.
+  { path: "/finance/daily-rates", label: "finance.tabs.dailyRates" },
   { path: "/finance/reports", label: "finance.tabs.reports" },
   { path: "/finance/definitions", label: "finance.tabs.definitions" },
 ];

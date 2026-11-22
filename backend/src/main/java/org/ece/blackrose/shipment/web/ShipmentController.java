@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.ece.blackrose.common.completeness.CompletenessTypes;
+import org.ece.blackrose.common.security.FinancialMask;
 import org.ece.blackrose.common.web.PageResponse;
 import org.ece.blackrose.crm.domain.CrmTypes.QuoteStatus;
 import org.ece.blackrose.crm.domain.Quote;
@@ -38,6 +40,7 @@ import org.ece.blackrose.shipment.service.SubcontractCostService;
 import org.ece.blackrose.shipment.service.TripFinanceService;
 import org.ece.blackrose.shipment.service.TripFinanceService.InvoicePdf;
 import org.ece.blackrose.shipment.web.ShipmentDtos.AddEventRequest;
+import org.ece.blackrose.shipment.web.ShipmentDtos.ApproveCostRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.AssignLegRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.AssignmentResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.BoardRow;
@@ -118,6 +121,10 @@ public class ShipmentController {
   private static final String VIEW = "hasAuthority('SHIPMENT_VIEW')";
   private static final String DISPATCH = "hasAuthority('SHIPMENT_DISPATCH')";
   private static final String INVOICE = "hasAuthority('SHIPMENT_INVOICE')";
+
+  /** P5-B1: tamamen mali içerikli uçlar (fatura PDF'i, taşeron gideri) mali görme izni ister. */
+  private static final String VIEW_FINANCIAL =
+      "hasAuthority('SHIPMENT_VIEW') and hasAuthority('FINANCIAL_VIEW')";
 
   private final ShipmentService shipments;
   private final DispatchService dispatch;
@@ -203,6 +210,8 @@ public class ShipmentController {
       @RequestParam(required = false) Set<ShipmentSource> source,
       @RequestParam(required = false) List<String> createdBy,
       @RequestParam(required = false) List<String> carrierPlate,
+      @RequestParam(required = false) CompletenessTypes.Status completeness,
+      @RequestParam(required = false) List<String> missingCode,
       Pageable pageable) {
     ShipmentListService.Filter filter =
         new ShipmentListService.Filter(
@@ -218,14 +227,16 @@ public class ShipmentController {
             ownership,
             source,
             createdBy,
-            carrierPlate);
+            carrierPlate,
+            completeness,
+            missingCode);
     Page<Shipment> page = shipmentList.list(filter, pageable);
     PageResponse<ShipmentSummary> body =
         PageResponse.from(
             new PageImpl<>(views.summaries(page.getContent()), pageable, page.getTotalElements()),
             summary -> summary);
     ShipmentListTotals totals = null;
-    if (hasAuthority("FINANCE_VIEW")) {
+    if (hasAuthority("FINANCE_VIEW") && FinancialMask.visible()) {
       ShipmentListService.Totals t = shipmentList.totals(filter);
       totals =
           new ShipmentListTotals(t.revenueTl(), t.costTl(), t.marginTl(), t.unpricedShipments());
@@ -263,6 +274,8 @@ public class ShipmentController {
       @RequestParam(required = false) Set<ShipmentSource> source,
       @RequestParam(required = false) List<String> createdBy,
       @RequestParam(required = false) List<String> carrierPlate,
+      @RequestParam(required = false) CompletenessTypes.Status completeness,
+      @RequestParam(required = false) List<String> missingCode,
       @RequestParam(required = false) String facet,
       @RequestParam(required = false) String q) {
     return shipmentList
@@ -280,7 +293,9 @@ public class ShipmentController {
                 ownership,
                 source,
                 createdBy,
-                carrierPlate),
+                carrierPlate,
+                completeness,
+                missingCode),
             facet,
             q)
         .stream()
@@ -517,7 +532,7 @@ public class ShipmentController {
     var invoice = finance.invoiceOf(id);
     return invoice == null
         ? ResponseEntity.noContent().build()
-        : ResponseEntity.ok(mapper.toResponse(invoice));
+        : ResponseEntity.ok(masked(mapper.toResponse(invoice)));
   }
 
   @PostMapping("/shipments/{id}/invoice")
@@ -532,7 +547,10 @@ public class ShipmentController {
   @GetMapping("/shipments/{id}/invoices")
   @PreAuthorize(VIEW)
   List<InvoiceResponse> invoices(@PathVariable UUID id) {
-    return finance.invoicesOf(id).stream().map(mapper::toResponse).toList();
+    return finance.invoicesOf(id).stream()
+        .map(mapper::toResponse)
+        .map(ShipmentController::masked)
+        .toList();
   }
 
   /**
@@ -565,15 +583,15 @@ public class ShipmentController {
                     line.getId(),
                     line.getTripCostId(),
                     line.getDescription(),
-                    line.getNet(),
-                    line.getVat(),
-                    line.getWithholding(),
-                    line.getTotal()))
+                    FinancialMask.value(line.getNet()),
+                    FinancialMask.value(line.getVat()),
+                    FinancialMask.value(line.getWithholding()),
+                    FinancialMask.value(line.getTotal())))
         .toList();
   }
 
   @GetMapping("/invoices/{id}/pdf")
-  @PreAuthorize(VIEW)
+  @PreAuthorize(VIEW_FINANCIAL)
   ResponseEntity<byte[]> invoicePdf(@PathVariable UUID id) {
     InvoicePdf pdf = finance.invoicePdf(id);
     return pdfResponse(pdf.fileName(), pdf.content());
@@ -631,6 +649,25 @@ public class ShipmentController {
     finance.removeCost(id);
   }
 
+  /**
+   * Sefer giderini onaylar (P5-B6, DA 1.10): onay anında tedarikçi/taşeron carisine yazılır; fatura
+   * ya da kapanış beklenmez. Tekrar çağrı çift kayıt üretmez.
+   */
+  @PostMapping("/costs/{id}/approve")
+  @PreAuthorize(INVOICE)
+  CostResponse approveCost(@PathVariable UUID id, @Valid @RequestBody ApproveCostRequest request) {
+    TripCost cost = finance.approveCost(id, request);
+    return toResponse(cost, views.accountName(cost.getAccountId()), null);
+  }
+
+  /** Sefer giderini reddeder (onaysız) ya da ters kayıtla iptal eder (onaylı); silme yok. */
+  @PostMapping("/costs/{id}/reverse")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  @PreAuthorize(INVOICE)
+  void reverseCost(@PathVariable UUID id, @Valid @RequestBody ReverseCostRequest request) {
+    finance.reverseCost(id, request);
+  }
+
   @PostMapping("/shipments/{id}/close")
   @PreAuthorize(INVOICE)
   ShipmentResponse close(@PathVariable UUID id, @Valid @RequestBody CloseShipmentRequest request) {
@@ -653,7 +690,7 @@ public class ShipmentController {
   @PreAuthorize(VIEW)
   ProfitResponse profit(@PathVariable UUID id) {
     shipments.get(id);
-    return finance.profit(id);
+    return masked(finance.profit(id));
   }
 
   @GetMapping("/reports/profit")
@@ -661,13 +698,52 @@ public class ShipmentController {
   List<ProfitResponse> profitReport(
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-    return finance.profitBetween(from, to);
+    return finance.profitBetween(from, to).stream().map(ShipmentController::masked).toList();
+  }
+
+  /** P5-B1: {@code FINANCIAL_VIEW} yoksa fatura tutarları boş; numara, tarih ve durum kalır. */
+  private static InvoiceResponse masked(InvoiceResponse invoice) {
+    if (FinancialMask.visible()) {
+      return invoice;
+    }
+    return new InvoiceResponse(
+        invoice.id(),
+        invoice.number(),
+        invoice.shipmentId(),
+        invoice.accountId(),
+        invoice.companyId(),
+        invoice.invoiceDate(),
+        invoice.dueDate(),
+        null,
+        null,
+        null,
+        null,
+        invoice.status(),
+        invoice.kind());
+  }
+
+  /** P5-B1: {@code FINANCIAL_VIEW} yoksa gelir, gider ve kâr alanları boş. */
+  private static ProfitResponse masked(ProfitResponse row) {
+    if (FinancialMask.visible()) {
+      return row;
+    }
+    return new ProfitResponse(
+        row.shipmentId(),
+        row.number(),
+        row.accountName(),
+        row.status(),
+        null,
+        null,
+        null,
+        null,
+        row.invoiced(),
+        row.cancellationLoss());
   }
 
   // Sevk Nakliye Masrafları: taşeron gideri (12.7 §4.2)
 
   @GetMapping("/subcontract-costs/summary")
-  @PreAuthorize(VIEW)
+  @PreAuthorize(VIEW_FINANCIAL)
   SubcontractSummaryResponse subcontractSummary(
       @RequestParam(required = false) Integer days,
       @RequestParam(required = false) UUID companyId,
@@ -676,7 +752,7 @@ public class ShipmentController {
   }
 
   @GetMapping("/subcontract-costs")
-  @PreAuthorize(VIEW)
+  @PreAuthorize(VIEW_FINANCIAL)
   SubcontractCarrierDetailResponse subcontractDetail(
       @RequestParam UUID carrierAccountId,
       @RequestParam(required = false) Integer days,
@@ -765,7 +841,9 @@ public class ShipmentController {
         lines);
   }
 
+  /** P5-B1: {@code FINANCIAL_VIEW} yoksa tutar alanları boş; tür, cari ve durum kalır. */
   private static CostResponse toResponse(TripCost cost, String accountName, UUID invoiceId) {
+    boolean financial = FinancialMask.visible();
     return new CostResponse(
         cost.getId(),
         cost.getLegId(),
@@ -773,15 +851,15 @@ public class ShipmentController {
         cost.getAccountId(),
         accountName,
         cost.getVehicleExpenseId(),
-        cost.getMoney(),
-        cost.getTlAmount(),
+        financial ? cost.getMoney() : null,
+        financial ? cost.getTlAmount() : null,
         cost.getDescription(),
         cost.getPostedAt(),
         cost.getStatus(),
-        cost.getVatAmount(),
-        cost.getWithholdingAmount(),
-        cost.getDeductionAmount(),
-        cost.payable(),
+        financial ? cost.getVatAmount() : null,
+        financial ? cost.getWithholdingAmount() : null,
+        financial ? cost.getDeductionAmount() : null,
+        financial ? cost.payable() : null,
         cost.getDocumentNo(),
         cost.getDocumentType(),
         cost.getCostDate(),

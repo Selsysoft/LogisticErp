@@ -9,7 +9,9 @@ Bu belge, uygulamanın üretim profilinde çalışması için gerekenleri anlat�
 | Ayar | Not |
 |---|---|
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL 16 |
-| `JWT_SECRET`, `TOTP_ENCRYPTION_KEY` | En az 32 bayt. Eksikse uygulama açılmaz. `TOTP_ENCRYPTION_KEY` değişirse kayıtlı 2FA anahtarları çözülemez. |
+| `JWT_SECRET`, `TOTP_ENCRYPTION_KEY` | En az 32 bayt. Eksikse uygulama açılmaz. `TOTP_ENCRYPTION_KEY` değişirse kayıtlı 2FA anahtarları, e-belge şifreleri ve kişisel veri arama hash'leri (T.C. no, IBAN tekilliği) çözülemez/eşleşmez; değiştirilmez. |
+| `PII_ENCRYPTION_KEY` | Kişisel veri (T.C. no, adres, IBAN, hesap no) şifreleme anahtarı; en az 32 bayt, `TOTP_ENCRYPTION_KEY`'den farklı. Eksik, kısa ya da 2FA anahtarıyla aynıysa uygulama açılmaz. Yalnız `dev` ve test profilinde varsayılanı vardır. Döndürme: [Kişisel veri anahtarı](#kişisel-veri-anahtarı-pii_encryption_key). |
+| `PII_ENCRYPTION_KEY_PREVIOUS` | Yalnız anahtar döndürme sırasında verilir (eski anahtar); döndürme bitince kaldırılır. |
 | `TENANCY_BASE_DOMAIN`, `FRONTEND_BASE_URL` | Firma alt alan adları ve e-posta bağlantıları |
 | `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_PASSWORD` | İlk SaaS yöneticisi |
 | `BULKMAIL_API_KEY` veya `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`; ayrıca `MAIL_FROM` | İkisi de boşsa uygulama açılmaz. BulkMail anahtarı verilirse SMTP ayarları kullanılmaz (bkz. [E-posta](#e-posta)). SMTP'de STARTTLS varsayılan olarak zorunludur. |
@@ -18,6 +20,33 @@ Bu belge, uygulamanın üretim profilinde çalışması için gerekenleri anlat�
 | `FORWARD_HEADERS_STRATEGY=native` | **Ters vekil arkasında zorunludur.** Yapılmazsa bütün kullanıcılar vekilin IP'sinden gelmiş sayılır ve IP sınırı herkesi birlikte kilitler; denetim günlüğündeki IP de yanlış olur. |
 | `METRICS_TOKEN` | İsteğe bağlı, en az 32 bayt. Prometheus `/actuator/prometheus` ucunu `Authorization: Bearer <token>` ile okur (`authorization.credentials`). Boşsa uç kapalıdır. Uç web sunucusu imajından geçmez; Prometheus backend'e iç ağdan bağlanır. |
 | HTTPS ve aynı alan adı | Yenileme token'ı `HttpOnly`, `Secure`, `SameSite=Strict` çerezle verilir (`/api/v1/auth` yolu). Frontend ve API aynı alan adından (ters vekil üzerinden) sunulmalı, site HTTPS olmalıdır. `REFRESH_COOKIE_SECURE=false` yalnız HTTPS'siz yerel denemede kullanılır. |
+
+## Kişisel veri anahtarı (`PII_ENCRYPTION_KEY`)
+
+Kişisel veri şifreli alanları (`*_enc`: cari adres ve T.C. no, cari banka hesabı IBAN ve hesap no, banka hesabı no, sürücü T.C. no ve adres) 2FA anahtarından ayrı `PII_ENCRYPTION_KEY` ile şifrelenir. Şifreli metin `pii:<anahtar kimliği>:` önekiyle yazılır; kimlik anahtardan türetilen 8 karakterdir, anahtarın kendisi değildir. Arama/tekillik hash'leri (`*_hash`) bu anahtara bağlı değildir ve hiçbir adımda değişmez.
+
+Açılışta, şema göçlerinden sonra `PersonalDataRekeyRunner` etkin ve askıdaki her firmada güncel anahtarla yazılmamış alanları yeniden şifreler. İdempotenttir: güncel önekli satırlara dokunmaz, ikinci açılışta bir şey değiştirmez. Günlükte yalnız sayılar yazılır (`Kişisel veri yeniden şifreleme: N alan (şema)`); hata alan firma kapanmaz, sonraki açılışta yeniden denenir (`Kişisel veri yeniden şifreleme başarısız`).
+
+**İlk geçiş (P5-B3 öncesi kurulum):** Bu sürümden önce kişisel veriler `TOTP_ENCRYPTION_KEY` ile şifreleniyordu.
+
+1. Veritabanı yedeği alınır (`docs/devreye-alma/yurutme/YEDEK_GERI_YUKLEME.md`).
+2. Yeni anahtar üretilir ([4. adımdaki](#4-java-21-klasörler-anahtarlar) komutla), parola yöneticisine kaydedilir, servis XML'ine `PII_ENCRYPTION_KEY` olarak eklenir. `TOTP_ENCRYPTION_KEY` değiştirilmez: eski şifreli metinler ve hash'ler onunla okunur.
+3. Servis yeniden başlatılır; günlükte yeniden şifreleme satırları ve hatasız "Started" görülür.
+
+**Anahtar döndürme (eski anahtar → yeni anahtar):**
+
+1. Veritabanı yedeği alınır; eski anahtar parola yöneticisinde durur.
+2. Yeni anahtar üretilir ve parola yöneticisine kaydedilir.
+3. Servis XML'inde `PII_ENCRYPTION_KEY_PREVIOUS` = eski anahtar, `PII_ENCRYPTION_KEY` = yeni anahtar yapılır; servis yeniden başlatılır.
+4. Günlükte `Kişisel veri yeniden şifreleme: N alan` satırları görülür, `başarısız` satırı olmamalıdır. Denetim: aşağıdaki sorgu her firma şemasında 0 dönmelidir (`<onek>` = günlükte değil, yeni bir kayıt açıp `*_enc` alanının ilk 13 karakterine bakılarak bulunur, ör. `pii:1a2b3c4d:`):
+
+   ```sql
+   select count(*) from <sema>.account where address_enc not like '<onek>%' or tax_number_enc not like '<onek>%';
+   ```
+
+5. Servis bir kez daha yeniden başlatılır (ikinci koşu bir şey değiştirmez), sonra `PII_ENCRYPTION_KEY_PREVIOUS` XML'den kaldırılır ve servis yeniden başlatılır. Kasadaki XML kopyası güncellenir; eski anahtar bir yedek dönemi boyunca saklanır (eski yedek geri yüklenirse gerekir).
+
+Eski anahtar verilmeden döndürülürse eski şifreli alanlar okunamaz; uygulama açılır ama ilgili kayıtların detayında hata alınır ve günlükte "tanınmayan bir anahtarla şifrelenmiş" yazar. Bu durumda 3. adım eski anahtarla tekrarlanır.
 
 ## Web sunucusu (frontend)
 
@@ -187,8 +216,8 @@ S3 taklidi kimlik bilgisi denetlemez. Gerçek AWS'de yetki ve bölge ayarları, 
 Bu bölümdeki bütün parola ve anahtarlar `<...>` yer tutucudur; gerçek değerler yalnız sunucuda ve parola yöneticisinde tutulur, depoya yazılmaz. Geliştirme ortamının hesapları (`docs/YEREL_CALISTIRMA.md`) sunucuda kullanılmaz.
 
 **Kurulum öncesi:**
-- `TOTP_ENCRYPTION_KEY` TC kimlik no, IBAN gibi kişisel verileri şifreler. Sunucu kendi anahtarını kullanır; geliştirme veritabanı sunucuya taşınmaz, firma sunucuda temiz kurulumla açılır.
-- Bu anahtar kaybolur ya da değişirse şifreli veriler açılamaz; kasada ya da parola yöneticisinde yedeklenir.
+- `PII_ENCRYPTION_KEY` TC kimlik no, IBAN gibi kişisel verileri şifreler; `TOTP_ENCRYPTION_KEY` 2FA anahtarlarını ve kişisel veri arama hash'lerini korur. Sunucu kendi anahtarlarını kullanır; geliştirme veritabanı sunucuya taşınmaz, firma sunucuda temiz kurulumla açılır.
+- Bu anahtarlar kaybolursa şifreli veriler açılamaz; kasada ya da parola yöneticisinde yedeklenir. `PII_ENCRYPTION_KEY` yalnız [döndürme yordamıyla](#kişisel-veri-anahtarı-pii_encryption_key) değiştirilir.
 
 ### 1. PostgreSQL 15
 
@@ -263,7 +292,7 @@ cd frontend; npm ci; npm run build        # frontend\dist\
 
 - Eclipse Temurin JDK 21 (Windows x64 MSI), "Set JAVA_HOME" işaretli; `java -version` 21 göstermeli.
 - Klasörler: `D:\Blackrose\app` (jar, servis), `D:\Blackrose\files` (belgeler), `D:\Blackrose\logs`.
-- PowerShell'de iki kez çalıştırılan komutla iki anahtar üretilir; birincisi `JWT_SECRET`, ikincisi `TOTP_ENCRYPTION_KEY`:
+- PowerShell'de üç kez çalıştırılan komutla üç ayrı anahtar üretilir: `JWT_SECRET`, `TOTP_ENCRYPTION_KEY`, `PII_ENCRYPTION_KEY`:
 
 ```powershell
 $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
@@ -294,6 +323,8 @@ WinSW v2.12.0 `WinSW-x64.exe` → `D:\Blackrose\app\blackrose-backend.exe`; jar 
   <env name="DB_PASSWORD" value="<veritabani-parolasi>"/>
   <env name="JWT_SECRET" value="<jwt-secret>"/>
   <env name="TOTP_ENCRYPTION_KEY" value="<totp-encryption-key>"/>
+  <env name="PII_ENCRYPTION_KEY" value="<pii-encryption-key>"/>
+  <!-- Yalnız anahtar döndürme sırasında: <env name="PII_ENCRYPTION_KEY_PREVIOUS" value="<eski-pii-encryption-key>"/> -->
 
   <env name="FRONTEND_BASE_URL" value="https://erp.firmaniz.com"/>
   <env name="TENANCY_BASE_DOMAIN" value="erp.firmaniz.com"/>

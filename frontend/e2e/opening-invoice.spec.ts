@@ -38,7 +38,7 @@ test("açık faturalar içe aktarılır; tedarikçi faturası ödeme planı, mü
   await page.goto("/finance/accounts");
   await page.getByRole("button", { name: "Açık faturaları içe aktar" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("combobox", { name: "Şube" }).click();
+  await dialog.getByRole("combobox", { name: "İş yeri" }).click();
   await page.getByRole("option", { name: new RegExp(`${branchName}$`) }).click();
   await dialog
     .locator('input[type="file"]')

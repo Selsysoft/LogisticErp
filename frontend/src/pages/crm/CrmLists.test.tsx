@@ -41,7 +41,15 @@ import { PriceBreakdownTable } from "./PriceBreakdownTable";
 import { TariffsPage } from "./TariffsPage";
 
 const CUSTOMERS = [
-  { id: "a1", code: "C1", name: "Acme", type: "CUSTOMER", segment: null, tags: [] },
+  {
+    id: "a1",
+    code: "C1",
+    name: "Acme",
+    type: "CUSTOMER",
+    segment: null,
+    tags: [],
+    missing: [{ code: "TAX_NUMBER_MISSING", severity: "WARNING" }],
+  },
   { id: "a2", code: "C2", name: "Beta", type: "CUSTOMER", segment: null, tags: [] },
 ];
 
@@ -256,6 +264,27 @@ describe("Müşteriler (P4b-F1)", { timeout: 30_000 }, () => {
     expect(await screen.findByRole("dialog")).toBeTruthy();
     expect(screen.getByLabelText("Müşteri ara")).toBeTruthy();
     await waitFor(() => expect(location).not.toContain("yeni="));
+  });
+});
+
+describe("Müşteri eksik durumu (P5-F4)", { timeout: 30_000 }, () => {
+  it("eksiği olan satırda ikon, tam satırda yok; Durum ve Eksik türü süzgeci", async () => {
+    renderAt(<CustomersPage />, "/crm/customers");
+    const acme = await screen.findByRole("link", { name: "Acme" });
+    expect(
+      within(acme.closest("tr") as HTMLElement).getByRole("img", {
+        name: "1 eksik bilgi: Vergi no yok",
+      }),
+    ).toBeTruthy();
+    const beta = screen.getByRole("link", { name: "Beta" });
+    expect(within(beta.closest("tr") as HTMLElement).queryByRole("img")).toBeNull();
+    const status = screen.getByRole("region", { name: "Durum" });
+    fireEvent.click(await within(status).findByLabelText("Eksik var (1)"));
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Beta" })).toBeNull());
+    expect(location).toContain("eksik=MISSING");
+    expect(
+      within(screen.getByRole("region", { name: "Eksik türü" })).getByLabelText("Vergi no yok (1)"),
+    ).toBeTruthy();
   });
 });
 

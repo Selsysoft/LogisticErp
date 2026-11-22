@@ -20,9 +20,11 @@ import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
 import { SIDE_DRAWER_PAPER_OFFSET } from "../../components/sideDrawer";
 import { apiGet, apiRequest } from "../../api/client";
+import { MissingStatusIcon } from "../../components/completeness/MissingStatusIcon";
 import { ErrorState } from "../../components/ErrorState";
 import { FilesSection } from "../crm/FilesSection";
 import { DataTable, formatMoney, QueryState, useCan } from "../finance/common";
+import { Page } from "../finance/types";
 import { CancelMode, CancelShipmentDialog } from "./CancelShipmentDialog";
 import { CargoSection } from "./CargoSection";
 import { formatDateTime, STATUS_COLORS, toInstant, useShipmentOptions } from "./common";
@@ -31,7 +33,7 @@ import { PodSection } from "./PodSection";
 import { DRAWER_TABS, DrawerTab, useShipmentDrawer } from "./shipmentDrawerParams";
 import { lockReason, ShipmentField, toLocalInput } from "./shipmentEdit";
 import { StopsSection } from "./StopsSection";
-import { ChangeLog, NextStep, Shipment } from "./types";
+import { ChangeLog, NextStep, Shipment, ShipmentListRow } from "./types";
 
 type FieldKind = "text" | "select" | "datetime" | "number";
 
@@ -437,6 +439,23 @@ function DrawerBody({ shipment, tab }: { shipment: UseQueryResult<Shipment>; tab
 }
 
 /**
+ * Çekmece başlığındaki eksik ikonu için seferin eksikleri: ayrıntı yanıtı eksik taşımaz, liste
+ * ucu taşır; sefer numarasıyla aranır. Anahtar `["shipment", ...]` altında olduğundan her yazma
+ * (belge yükleme, teslim kaydı, fatura…) sonrası yenilenir ve eksik giderilince ikon kaybolur.
+ */
+export function useShipmentMissing(number: string | undefined, id: string | null) {
+  const found = useQuery({
+    queryKey: ["shipment", "list", "missing", id, number],
+    queryFn: () =>
+      apiGet<Page<ShipmentListRow>>(
+        `/shipment/shipments?page=0&size=5&search=${encodeURIComponent(number ?? "")}`,
+      ),
+    enabled: !!id && !!number,
+  });
+  return found.data?.content.find((row) => row.id === id)?.missing ?? [];
+}
+
+/**
  * Sefer çekmecesi (DA-1 1.15 + D-10): `?sefer=<id>&sekme=genel|duraklar|etaplar|yuk|teslim|belgeler|gunluk`.
  * Düzenleme, araç değişimi, etap km'si, taşeron bilgisi, yük kalemleri, ekler ve değişiklik günlüğü
  * ayrı sayfa açılmadan tek sağ çekmecede.
@@ -449,6 +468,7 @@ export function ShipmentDrawer() {
     queryFn: () => apiGet<Shipment>(`/shipment/shipments/${shipmentId}`),
     enabled: !!shipmentId,
   });
+  const missing = useShipmentMissing(shipment.data?.number, shipmentId);
 
   return (
     // Kalıcı (modal olmayan) çekmece: liste etkin kalır, başka satır seçilince çekmece o sefere geçer.
@@ -472,9 +492,12 @@ export function ShipmentDrawer() {
       {shipmentId && (
         <>
           <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
-            <Typography id="sefer-cekmece-baslik" variant="h6" component="h2">
-              {t("operations.drawer.title", { number: shipment.data?.number ?? "" })}
-            </Typography>
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center", minWidth: 0 }}>
+              <Typography id="sefer-cekmece-baslik" variant="h6" component="h2">
+                {t("operations.drawer.title", { number: shipment.data?.number ?? "" })}
+              </Typography>
+              <MissingStatusIcon missing={missing} />
+            </Stack>
             <IconButton aria-label={t("operations.drawer.close")} onClick={close}>
               <CloseIcon />
             </IconButton>

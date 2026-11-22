@@ -276,11 +276,15 @@ class ShipmentListFilterIT extends AbstractIntegrationTest {
     assertThat(subcontracted.get("revenueTl").decimalValue()).isEqualByComparingTo("1000");
     assertThat(subcontracted.get("costTl").decimalValue()).isEqualByComparingTo("3000");
 
-    // Mali veri izni (FINANCE_VIEW) yoksa alan yok; LIMITED yalnız kendi iş yerini toplar.
+    // Mali veri izni (FINANCE_VIEW + P5-B1 FINANCIAL_VIEW) yoksa alan yok; LIMITED yalnız kendi
+    // iş yerini toplar.
     String noFinance = limitedUser(w.t, w.branchA, List.of("SHIPMENT_VIEW", "BRANCH_VIEW"));
     assertThat(page(w, noFinance, "").has("totals")).isFalse();
     String finance =
-        limitedUser(w.t, w.branchA, List.of("SHIPMENT_VIEW", "BRANCH_VIEW", "FINANCE_VIEW"));
+        limitedUser(
+            w.t,
+            w.branchA,
+            List.of("SHIPMENT_VIEW", "BRANCH_VIEW", "FINANCE_VIEW", "FINANCIAL_VIEW"));
     JsonNode limitedTotals = page(w, finance, "").get("totals");
     assertThat(limitedTotals.get("revenueTl").decimalValue()).isEqualByComparingTo("3000");
     assertThat(limitedTotals.get("costTl").decimalValue()).isZero();

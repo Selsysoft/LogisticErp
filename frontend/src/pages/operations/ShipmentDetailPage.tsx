@@ -1,10 +1,12 @@
-import { Alert, Box, Button, Chip, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, Stack, Tab, Tabs, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { apiDownload, apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
+import { PageHeader } from "../../components/PageHeader";
+import { SectionBox } from "../../components/SectionBox";
 import { orNull } from "../crm/common";
 import { FilesSection } from "../crm/FilesSection";
 import { PriceBreakdownTable } from "../crm/PriceBreakdownTable";
@@ -295,6 +297,30 @@ function TimelineSection({ shipmentId }: { shipmentId: string }) {
   );
 }
 
+/** Sağdaki sekmeler; adresteki `bolum` anahtarı (çekmecenin `sekme` anahtarıyla çakışmaz). */
+const DETAIL_TABS = ["ilerleyis", "yuk", "gider", "belgeler"] as const;
+type DetailTab = (typeof DETAIL_TABS)[number];
+const TAB_KEY = "bolum";
+const TAB_LABEL: Record<DetailTab, string> = {
+  ilerleyis: "operations.detail.tabs.flow",
+  yuk: "operations.detail.tabs.cargo",
+  gider: "operations.detail.tabs.costs",
+  belgeler: "operations.detail.tabs.documents",
+};
+
+function SummaryRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Box>
+      <Typography component="dt" variant="body2" color="text.secondary">
+        {label}
+      </Typography>
+      <Typography component="dd" variant="body2" sx={{ m: 0, overflowWrap: "anywhere" }}>
+        {children}
+      </Typography>
+    </Box>
+  );
+}
+
 export function ShipmentDetailPage() {
   const { t } = useTranslation();
   const { id = "" } = useParams();
@@ -303,6 +329,7 @@ export function ShipmentDetailPage() {
   const canInvoice = useCan("SHIPMENT_INVOICE");
   const [cancelling, setCancelling] = useState(false);
   const [tracking, setTracking] = useState(false);
+  const [search, setSearch] = useSearchParams();
   const drawer = useShipmentDrawer();
   const shipment = useQuery({
     queryKey: ["shipment", "detail", id],
@@ -324,62 +351,158 @@ export function ShipmentDetailPage() {
   const primary = steps.find((step) => step.primary && step.action === "STATUS");
   // P4-UI2a: fatura yetkisiyle kısmi bedelle iptal, yoksa durum ucundaki yalın iptal.
   const cancelMode = cancelModeOf(steps, canDispatch, canInvoice);
+  const requested = search.get(TAB_KEY);
+  const tab: DetailTab = DETAIL_TABS.find((value) => value === requested) ?? "ilerleyis";
+  const selectTab = (next: DetailTab) =>
+    setSearch(
+      (current) => {
+        const params = new URLSearchParams(current);
+        if (next === "ilerleyis") {
+          params.delete(TAB_KEY);
+        } else {
+          params.set(TAB_KEY, next);
+        }
+        return params;
+      },
+      { replace: true },
+    );
 
+  // P5-F2b (T3): sayfa başlığı + kırıntı; solda özet kutusu, sağda sekmeli kutu (05 §5 detay kalıbı).
+  // İlerleyiş sekmesi (varsayılan) seferin yürütüldüğü bölümleri bir arada tutar: atama → teslim
+  // kanıtı → fatura → zaman çizelgesi; e2e akışı sekme değiştirmeden ilerler.
   return (
-    <Stack spacing={4}>
-      <Box>
-        <SectionHeader title={`${data.number} · ${data.accountName}`}>
-          <Chip color={STATUS_COLORS[data.status]} label={t(`operations.status.${data.status}`)} />
-          {canDispatch && primary && (
-            <Button
-              variant="contained"
-              disabled={!primary.allowed || move.isPending}
-              onClick={() => move.mutate(primary.target)}
-            >
-              {t(`operations.action.to.${primary.target}`)}
-            </Button>
-          )}
-          <Button variant="outlined" onClick={() => drawer.open(id, "genel")}>
-            {t("operations.action.edit")}
-          </Button>
-          <Button variant="outlined" onClick={() => setTracking(true)}>
-            {t("tracking.link.open")}
-          </Button>
-          {cancelMode && (
-            <Button color="error" onClick={() => setCancelling(true)}>
-              {t("operations.action.cancel")}
-            </Button>
-          )}
-        </SectionHeader>
-        {canDispatch && primary && !primary.allowed && primary.reason && (
-          <Typography variant="body2" color="text.secondary">
-            {primary.reason}
-          </Typography>
-        )}
-        {move.isError && <ErrorState error={move.error} />}
-        <Typography variant="body2">
-          {data.origin} → {data.destination} · {formatDateTime(data.plannedPickup)} –{" "}
-          {formatDateTime(data.plannedDelivery)}
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          {t("operations.field.shipperName")}: {data.shipperName ?? "—"} ·{" "}
-          {t("operations.field.consigneeName")}: {data.consigneeName ?? "—"}
-        </Typography>
+    <>
+      <PageHeader
+        title={`${data.number} · ${data.accountName}`}
+        module={t("nav.operations")}
+        trail={[
+          { label: t("operations.tabs.shipments"), to: "/operations" },
+          { label: data.number },
+        ]}
+      />
+      <Box
+        sx={{
+          display: "grid",
+          gap: 2,
+          alignItems: "start",
+          gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) minmax(0, 3fr)" },
+        }}
+      >
+        <SectionBox title={t("operations.detail.summary")} tone="primary">
+          <Stack spacing={2}>
+            <Box>
+              <Chip
+                color={STATUS_COLORS[data.status]}
+                label={t(`operations.status.${data.status}`)}
+              />
+            </Box>
+            {canDispatch && primary && (
+              <Stack spacing={0.5}>
+                <Button
+                  variant="contained"
+                  disabled={!primary.allowed || move.isPending}
+                  onClick={() => move.mutate(primary.target)}
+                >
+                  {t(`operations.action.to.${primary.target}`)}
+                </Button>
+                {!primary.allowed && primary.reason && (
+                  <Typography variant="body2" color="text.secondary">
+                    {primary.reason}
+                  </Typography>
+                )}
+              </Stack>
+            )}
+            {move.isError && <ErrorState error={move.error} />}
+            <Box component="dl" sx={{ display: "grid", gap: 1.5, m: 0 }}>
+              <SummaryRow label={t("operations.detail.customer")}>{data.accountName}</SummaryRow>
+              <SummaryRow label={t("operations.detail.route")}>
+                {data.origin} → {data.destination}
+              </SummaryRow>
+              <SummaryRow label={t("operations.detail.period")}>
+                {formatDateTime(data.plannedPickup)} – {formatDateTime(data.plannedDelivery)}
+              </SummaryRow>
+              <SummaryRow label={t("operations.field.shipperName")}>
+                {data.shipperName ?? "—"}
+              </SummaryRow>
+              <SummaryRow label={t("operations.field.consigneeName")}>
+                {data.consigneeName ?? "—"}
+              </SummaryRow>
+            </Box>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+              <Button variant="outlined" onClick={() => drawer.open(id, "genel")}>
+                {t("operations.action.edit")}
+              </Button>
+              <Button variant="outlined" onClick={() => setTracking(true)}>
+                {t("tracking.link.open")}
+              </Button>
+              {cancelMode && (
+                <Button color="error" onClick={() => setCancelling(true)}>
+                  {t("operations.action.cancel")}
+                </Button>
+              )}
+            </Stack>
+          </Stack>
+        </SectionBox>
+        <SectionBox disablePadding>
+          <Tabs
+            value={tab}
+            onChange={(_, next: DetailTab) => selectTab(next)}
+            aria-label={t("operations.detail.tabsLabel")}
+            variant="scrollable"
+            allowScrollButtonsMobile
+            sx={{ borderBottom: 1, borderColor: "divider", px: 1 }}
+          >
+            {DETAIL_TABS.map((value) => (
+              <Tab
+                key={value}
+                value={value}
+                id={`sefer-bolum-${value}`}
+                aria-controls={`sefer-bolum-panel-${value}`}
+                label={t(TAB_LABEL[value])}
+              />
+            ))}
+          </Tabs>
+          <Box
+            role="tabpanel"
+            id={`sefer-bolum-panel-${tab}`}
+            aria-labelledby={`sefer-bolum-${tab}`}
+            sx={{ p: 2 }}
+          >
+            <Stack spacing={4}>
+              {tab === "ilerleyis" && (
+                <>
+                  <LegsSection shipment={data} />
+                  <LocationSection shipmentId={data.id} />
+                  <PodSection shipment={data} />
+                  <InvoiceSection shipment={data} />
+                  <TimelineSection shipmentId={id} />
+                </>
+              )}
+              {tab === "yuk" && (
+                <>
+                  <CargoSection shipment={data} />
+                  <Box>
+                    <SectionHeader title={t("operations.sections.price")} />
+                    <PriceBreakdownTable price={data.breakdown} />
+                  </Box>
+                  <InternationalSection shipment={data} />
+                </>
+              )}
+              {tab === "gider" && <CostsSection shipment={data} />}
+              {tab === "belgeler" && (
+                <>
+                  <DocumentsSection shipment={data} />
+                  <FilesSection
+                    ownerType="SHIPMENT"
+                    ownerId={id}
+                    editPermission="SHIPMENT_DISPATCH"
+                  />
+                </>
+              )}
+            </Stack>
+          </Box>
+        </SectionBox>
       </Box>
-      <CargoSection shipment={data} />
-      <Box>
-        <SectionHeader title={t("operations.sections.price")} />
-        <PriceBreakdownTable price={data.breakdown} />
-      </Box>
-      <LegsSection shipment={data} />
-      <InternationalSection shipment={data} />
-      <LocationSection shipmentId={data.id} />
-      <PodSection shipment={data} />
-      <DocumentsSection shipment={data} />
-      <CostsSection shipment={data} />
-      <InvoiceSection shipment={data} />
-      <FilesSection ownerType="SHIPMENT" ownerId={id} editPermission="SHIPMENT_DISPATCH" />
-      <TimelineSection shipmentId={id} />
       <ShipmentDrawer />
       {tracking && (
         <TrackingLinkDialog
@@ -395,6 +518,6 @@ export function ShipmentDetailPage() {
           onClose={() => setCancelling(false)}
         />
       )}
-    </Stack>
+    </>
   );
 }

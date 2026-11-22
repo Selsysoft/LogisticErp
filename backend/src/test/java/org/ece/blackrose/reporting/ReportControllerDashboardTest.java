@@ -99,6 +99,24 @@ class ReportControllerDashboardTest {
     assertThat(controller.dashboard().finance().position()).isNotEmpty();
   }
 
+  @Test
+  void maliIzinOnbellekAnahtarinaGirer() {
+    ReportController controller = controller();
+    when(scope.allowedOrNull()).thenReturn(null);
+
+    SecurityContextHolder.getContext()
+        .setAuthentication(new TestingAuthenticationToken("ops", null, "SHIPMENT_VIEW"));
+    controller.dashboard();
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            new TestingAuthenticationToken("ops2", null, "SHIPMENT_VIEW", "FINANCIAL_VIEW"));
+    controller.dashboard();
+    controller.dashboard();
+
+    // P5-B1: mali izni olmayan kullanıcının (maskeli) KPI'si mali izinliye sızmaz.
+    verify(reports, times(2)).kpi(any(LocalDate.class), any(LocalDate.class), isNull());
+  }
+
   private ReportController controller() {
     return new ReportController(
         new DashboardCache(Duration.ofMinutes(1)),

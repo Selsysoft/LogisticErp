@@ -299,6 +299,11 @@ public class DriverExpenseReviewService {
             : expense.getDescription();
     Money money = new Money(expense.getAmount(), expense.getCurrency());
     boolean onTrip = expense.getShipmentId() != null && !(withoutTrip && tripLocked(expense));
+    // Kabul 4 (P5-B4): masraf sürücünün şirketindeki carisine yazılır. Sefersiz yazımın iş yeri
+    // sürücününkidir; başka şirketin seferine bağlı masraf şirketler arası olur ve reddedilir.
+    UUID postingBranch =
+        !onTrip && driver.getBranchId() != null ? driver.getBranchId() : expense.getBranchId();
+    requireDriverCompany(driver, postingBranch);
     if (onTrip) {
       var cost =
           tripFinance.addCost(
@@ -322,7 +327,7 @@ public class DriverExpenseReviewService {
       ledger.post(
           new Posting(
               driver.getAccountId(),
-              expense.getBranchId(),
+              postingBranch,
               Direction.CREDIT,
               money,
               expense.getExpenseDate(),
@@ -333,8 +338,7 @@ public class DriverExpenseReviewService {
       LocalDate today = clock.today();
       LocalDate due = expense.getExpenseDate().isBefore(today) ? today : expense.getExpenseDate();
       plans.create(
-          new CreatePlanRequest(driver.getAccountId(), expense.getBranchId(), money, due, text),
-          null);
+          new CreatePlanRequest(driver.getAccountId(), postingBranch, money, due, text), null);
       expense.approve(null);
     }
     publish(expense);
@@ -347,6 +351,21 @@ public class DriverExpenseReviewService {
     expense.reject(note.trim());
     publish(expense);
     return response(expense);
+  }
+
+  private void requireDriverCompany(Driver driver, UUID postingBranch) {
+    if (driver.getBranchId() == null || postingBranch == null) {
+      return;
+    }
+    UUID driverCompany = companies.companyOf(driver.getBranchId());
+    UUID postingCompany = companies.companyOf(postingBranch);
+    if (driverCompany != null && postingCompany != null && !driverCompany.equals(postingCompany)) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "COMPANY_MISMATCH",
+          "Sürücü başka şirketin personeli; masraf bu şirketin seferine yazılamaz. Masrafı"
+              + " reddedip sürücünün şirketinde sefersiz girin.");
+    }
   }
 
   /** Seferi kapalı ya da iptal edilmiş mi (sefersiz onayın tek geçerli durumu). */

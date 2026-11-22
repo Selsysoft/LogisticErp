@@ -10,6 +10,13 @@ import {
   useClientFacets,
   useClientPaging,
 } from "../../components/filters/clientFacets";
+import {
+  completenessStatusDef,
+  completenessStatusField,
+  missingTypeDef,
+  missingTypeField,
+} from "../../components/completeness/completenessFacets";
+import { MissingStatusIcon } from "../../components/completeness/MissingStatusIcon";
 import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
 import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import {
@@ -83,6 +90,8 @@ function useDriverFilter(): FacetFilterConfig {
         apiParam: "status",
         label: t(`${D}.field.recordStatus`),
       },
+      completenessStatusDef(t),
+      missingTypeDef(t),
     ],
     extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
   };
@@ -167,6 +176,8 @@ export function DriversPage() {
         label: (v) => t(`fleet.driverStatus.${v}`),
         options: DRIVER_STATUSES,
       },
+      completeness: completenessStatusField<Driver>((r) => r.missing, t),
+      missingCode: missingTypeField<Driver>((r) => r.missing, t),
     },
   };
   const filter = useClientFacets(
@@ -260,6 +271,11 @@ export function DriversPage() {
                 id: "signals",
                 header: t(`${D}.field.signals`),
                 render: (r) => <DriverSignals driver={r} documentIssues={issuesOf(r)} />,
+              },
+              {
+                id: "completeness",
+                header: t("completeness.column"),
+                render: (r) => <MissingStatusIcon missing={r.missing} />,
               },
               { id: "phone", header: t("crm.field.phone"), render: (r) => r.phone || "—" },
               {

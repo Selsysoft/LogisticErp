@@ -143,6 +143,33 @@ describe("InvoiceSection — iptal edilmiş sefer (P4b-F4, K-2)", { timeout: 30_
     );
   });
 
+  it("mali görme izni yoksa tutar sütunları ve PDF düğmesi çizilmez (sunucu null döner)", async () => {
+    invoices = [
+      {
+        ...invoice("3", "FREIGHT", "ISSUED"),
+        net: null,
+        vat: null,
+        withholding: null,
+        total: null,
+      },
+    ];
+    renderSection();
+    const table = await screen.findByRole("table");
+    expect(table.textContent).toContain("NF-3");
+    expect(within(table).queryByRole("columnheader", { name: "Net" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /PDF/ })).toBeNull();
+  });
+
+  it("mali görme izniyle tutar sütunları ve PDF düğmesi görünür", async () => {
+    const me = useAuthStore.getState().me!;
+    useAuthStore.setState({ me: { ...me, permissions: [...me.permissions, "FINANCIAL_VIEW"] } });
+    invoices = [invoice("4", "FREIGHT", "ISSUED")];
+    renderSection();
+    const table = await screen.findByRole("table");
+    expect(within(table).getByRole("columnheader", { name: "Net" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /PDF/ })).toBeTruthy();
+  });
+
   it("izin yoksa iptal bedeli düğmeleri görünmez", async () => {
     const me = useAuthStore.getState().me!;
     useAuthStore.setState({ me: { ...me, permissions: ["SHIPMENT_VIEW"] } });

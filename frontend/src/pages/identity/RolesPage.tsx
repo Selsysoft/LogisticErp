@@ -36,6 +36,10 @@ import { PermissionInfo, Role } from "./types";
 
 const SEARCH_KEY = "ara";
 
+/** Maaş izinleri (P5-B1): yalnız firma sahibi (PATRON) verebilir; sunucu 403 PROTECTED_PERMISSION döner. */
+export const PROTECTED_PERMISSIONS: readonly string[] = ["PAYROLL_VIEW", "PAYROLL_MANAGE"];
+const OWNER_ROLE = "PATRON";
+
 /**
  * İzinleri modüle göre gruplar (sunucu sırası korunur) ve aramaya göre süzer; arama izin adında,
  * kodunda ve modül adında Türkçe büyük/küçük harf duyarsızdır. Boş grup çıkmaz.
@@ -86,6 +90,7 @@ export function RolesPage() {
   const { t, i18n } = useTranslation();
   const client = useQueryClient();
   const reloadMe = useAuthStore((state) => state.reloadMe);
+  const isOwner = useAuthStore((state) => state.me?.roles.includes(OWNER_ROLE) ?? false);
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<Role | null>(null);
   const [saved, setSaved] = useState(false);
@@ -212,16 +217,34 @@ export function RolesPage() {
                   <TableRow key={permission.code} hover>
                     <TableCell component="th" scope="row" sx={STICKY_COLUMN}>
                       {t(`permissions.${permission.code}`)}
+                      {!isOwner && PROTECTED_PERMISSIONS.includes(permission.code) && (
+                        <Typography
+                          id={`koruma-${permission.code}`}
+                          variant="caption"
+                          color="text.secondary"
+                          component="div"
+                        >
+                          {t("roles.protectedHint")}
+                        </Typography>
+                      )}
                     </TableCell>
                     {roles.data.map((role) => (
                       <TableCell key={role.id} align="center">
                         <Checkbox
                           size="small"
                           checked={role.permissions.includes(permission.code)}
-                          disabled={role.locked || toggle.isPending}
+                          disabled={
+                            role.locked ||
+                            toggle.isPending ||
+                            (!isOwner && PROTECTED_PERMISSIONS.includes(permission.code))
+                          }
                           slotProps={{
                             input: {
                               "aria-label": `${role.name}: ${t(`permissions.${permission.code}`)}`,
+                              "aria-describedby":
+                                !isOwner && PROTECTED_PERMISSIONS.includes(permission.code)
+                                  ? `koruma-${permission.code}`
+                                  : undefined,
                             },
                           }}
                           onChange={(event) =>

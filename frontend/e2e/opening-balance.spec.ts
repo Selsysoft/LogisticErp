@@ -23,7 +23,7 @@ test("açılış bakiyeleri önizlenir; hatalı dosya yazılmaz, düzeltilen dos
   await page.goto("/finance/accounts");
   await page.getByRole("button", { name: "Açılış bakiyesi içe aktar" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("combobox", { name: "Şube" }).click();
+  await dialog.getByRole("combobox", { name: "İş yeri" }).click();
   await page.getByRole("option", { name: new RegExp(`${branchName}$`) }).click();
 
   // Belirsiz tutar: 1.500 hem 1,5 hem 1500 okunabilir.

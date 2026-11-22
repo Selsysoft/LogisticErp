@@ -1,18 +1,29 @@
 package org.ece.blackrose.identity.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.time.Duration;
+import java.util.HexFormat;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.ece.blackrose.identity.security.PersonalDataProtector.TaxIdentity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.security.crypto.encrypt.Encryptors;
 
 class PersonalDataProtectorTest {
 
   private static final String KEY = "test-totp-anahtari-en-az-32-bayt-uzunlukta";
 
-  private final PersonalDataProtector protector = new PersonalDataProtector(properties(KEY));
+  private static final String PII_KEY = "test-kisisel-veri-anahtari-en-az-32-bayt";
+  private static final String OLD_PII_KEY = "eski-kisisel-veri-anahtari-en-az-32-bayt";
+
+  private final PersonalDataProtector protector =
+      new PersonalDataProtector(properties(KEY), keys(PII_KEY, null));
 
   @Test
   void sifreleVeCozGidisDonus() {
@@ -53,8 +64,77 @@ class PersonalDataProtectorTest {
     assertThat(protector.hash("TR330006100519786457841326")).isEqualTo(hash);
     assertThat(protector.hash("TR330006100519786457841327")).isNotEqualTo(hash);
     PersonalDataProtector other =
-        new PersonalDataProtector(properties("baska-bir-anahtar-en-az-32-bayt-uzunlukta"));
+        new PersonalDataProtector(
+            properties("baska-bir-anahtar-en-az-32-bayt-uzunlukta"), keys(PII_KEY, null));
     assertThat(other.hash("TR330006100519786457841326")).isNotEqualTo(hash);
+  }
+
+  @Test
+  void hashKisiselVeriAnahtarindanBagimsizdir() {
+    // "blackrose:pii-hash:v1" bağlamı ve totp anahtarı korunur: T.C. araması anahtar
+    // ayrıldıktan ve döndürüldükten sonra da aynı hash'i bulur.
+    PersonalDataProtector rotated =
+        new PersonalDataProtector(properties(KEY), keys(OLD_PII_KEY, PII_KEY));
+
+    assertThat(rotated.hash("10000000146")).isEqualTo(protector.hash("10000000146"));
+    assertThat(protector.hash("10000000146")).isEqualTo(expectedHash(KEY, "10000000146"));
+  }
+
+  @Test
+  void yeniSifreliMetinAnahtarKimligiOnekiTasir() {
+    String cipher = protector.encrypt("Bağdat Cad.");
+
+    assertThat(cipher).startsWith(protector.currentPrefix());
+    assertThat(protector.currentPrefix()).matches("pii:[0-9a-f]{8}:");
+    assertThat(protector.needsRekey(cipher)).isFalse();
+    assertThat(protector.needsRekey(null)).isFalse();
+  }
+
+  @Test
+  void eskiTotpAnahtarliSifreliMetinCozulurVeYenidenSifrelenir() {
+    String legacy = Encryptors.delux(KEY, PersonalDataProtector.PII_SALT_HEX).encrypt("Adres 1");
+
+    assertThat(protector.needsRekey(legacy)).isTrue();
+    assertThat(protector.decrypt(legacy)).isEqualTo("Adres 1");
+    String rekeyed = protector.rekey(legacy);
+    assertThat(rekeyed).startsWith(protector.currentPrefix());
+    assertThat(protector.decrypt(rekeyed)).isEqualTo("Adres 1");
+    assertThat(protector.rekey(null)).isNull();
+  }
+
+  @Test
+  void anahtarDondurmeOncekiAnahtarlaSifreliMetniCozer() {
+    PersonalDataProtector old = new PersonalDataProtector(properties(KEY), keys(OLD_PII_KEY, null));
+    String cipher = old.encrypt("TR330006100519786457841326");
+    PersonalDataProtector rotated =
+        new PersonalDataProtector(properties(KEY), keys(PII_KEY, OLD_PII_KEY));
+
+    assertThat(rotated.currentPrefix()).isEqualTo(protector.currentPrefix());
+    assertThat(rotated.needsRekey(cipher)).isTrue();
+    assertThat(rotated.decrypt(cipher)).isEqualTo("TR330006100519786457841326");
+    assertThat(protector.decrypt(rotated.rekey(cipher))).isEqualTo("TR330006100519786457841326");
+  }
+
+  @Test
+  void bilinmeyenAnahtarKimligiAcikHataVerir() {
+    String cipher =
+        new PersonalDataProtector(properties(KEY), keys(OLD_PII_KEY, null)).encrypt("Adres");
+
+    assertThatThrownBy(() -> protector.decrypt(cipher))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("PII_ENCRYPTION_KEY_PREVIOUS")
+        .hasMessageNotContaining("Adres");
+    assertThatThrownBy(() -> protector.decrypt("pii:bozuk"))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void kisiselVeriAnahtari2faAnahtariylaAyniOlamaz() {
+    assertThatThrownBy(() -> new PersonalDataProtector(properties(KEY), keys(KEY, null)))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("TOTP_ENCRYPTION_KEY");
+    assertThatThrownBy(() -> new PersonalDataProtector(properties(KEY), keys(PII_KEY, KEY)))
+        .isInstanceOf(IllegalStateException.class);
   }
 
   @ParameterizedTest
@@ -129,6 +209,22 @@ class PersonalDataProtectorTest {
   void bosVergiNoHepsiNull() {
     assertThat(protector.taxIdentity(null)).isEqualTo(new TaxIdentity(null, null, null, null));
     assertThat(protector.taxIdentity("   ")).isEqualTo(new TaxIdentity(null, null, null, null));
+  }
+
+  private static PersonalDataKeyProperties keys(String key, String previous) {
+    return new PersonalDataKeyProperties(key, previous);
+  }
+
+  private static String expectedHash(String totpKey, String value) {
+    try {
+      Mac mac = Mac.getInstance("HmacSHA256");
+      mac.init(new SecretKeySpec(totpKey.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+      byte[] derived = mac.doFinal("blackrose:pii-hash:v1".getBytes(StandardCharsets.UTF_8));
+      mac.init(new SecretKeySpec(derived, "HmacSHA256"));
+      return HexFormat.of().formatHex(mac.doFinal(value.getBytes(StandardCharsets.UTF_8)));
+    } catch (GeneralSecurityException ex) {
+      throw new IllegalStateException(ex);
+    }
   }
 
   private static SecurityProperties properties(String totpKey) {

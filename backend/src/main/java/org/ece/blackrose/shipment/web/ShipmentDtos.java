@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.common.money.RebillOwner;
 import org.ece.blackrose.crm.web.CrmDtos.PriceBreakdown;
@@ -300,12 +301,14 @@ public final class ShipmentDtos {
       BigDecimal tonnage,
       List<NextStep> nextSteps,
       String vehicleType,
-      List<String> carrierPlates) {}
+      List<String> carrierPlates,
+      // P5-B5: etkin kurallara göre eksikler (kod + ciddiyet); eksik yoksa boş.
+      List<MissingItem> missing) {}
 
   /**
    * Sefer listesi sayfası (P4-B1b): {@code PageResponse} alanları + süzgecin tamamının mali alt
-   * toplamı. {@code totals} yalnız {@code FINANCE_VIEW} izninde döner; izin yoksa alan yanıtta yer
-   * almaz.
+   * toplamı. {@code totals} yalnız {@code FINANCE_VIEW} ve {@code FINANCIAL_VIEW} izninde döner;
+   * izin yoksa alan yanıtta yer almaz.
    */
   public record ShipmentListResponse(
       List<ShipmentSummary> content,
@@ -686,6 +689,13 @@ public final class ShipmentDtos {
 
   public record ReverseCostRequest(
       @NotNull LocalDate date, @NotBlank @Size(max = 500) String reason) {}
+
+  /**
+   * Sefer giderinin onayı (P5-B6, DA 1.10): gider {@code date} tarihinde cariye, {@code dueDate}
+   * vadeli taslak ödeme planına yazılır.
+   */
+  @Schema(name = "ApproveTripCostRequest")
+  public record ApproveCostRequest(@NotNull LocalDate date, @NotNull LocalDate dueDate) {}
 
   public record SubcontractCurrencyAmountResponse(
       String currency,

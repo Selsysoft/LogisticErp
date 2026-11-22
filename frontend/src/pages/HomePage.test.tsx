@@ -60,6 +60,22 @@ describe("Ana sayfa hızlı işlemleri (P4b-F1)", () => {
     expect(href("Sürücüler")).toBe("/fleet/drivers");
   });
 
+  it("yeni katman (P5-F2b): h1 karşılama, metinli sistem durumu, kutularda hızlı işlem ve modüller", async () => {
+    login(["SHIPMENT_VIEW", "SHIPMENT_DISPATCH", "FLEET_VIEW"]);
+    renderHome();
+    expect(screen.getByRole("heading", { level: 1, name: "Hoş geldiniz, X" })).toBeTruthy();
+    expect(await screen.findByText("Sistem çalışıyor")).toBeTruthy();
+    const quick = screen.getByRole("region", { name: "Hızlı işlemler" });
+    expect(within(quick).getByRole("heading", { level: 2, name: "Hızlı işlemler" })).toBeTruthy();
+    const modules = screen.getByRole("region", { name: "Modüller" });
+    expect(within(modules).getByRole("heading", { level: 3, name: "Operasyon" })).toBeTruthy();
+    expect(
+      within(modules)
+        .getByRole("link", { name: /Operasyon/ })
+        .getAttribute("href"),
+    ).toBe("/operations");
+  });
+
   it("yetki yoksa hızlı işlem çizilmez", () => {
     login(["SHIPMENT_VIEW", "CRM_VIEW"]);
     renderHome();

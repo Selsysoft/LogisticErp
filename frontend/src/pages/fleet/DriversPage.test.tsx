@@ -65,6 +65,10 @@ const DRIVER = {
   pendingExpenseApprovals: 0,
   pendingLeaveRequests: 1,
   drivingDays: 12,
+  missing: [{ code: "DRIVER_NATIONAL_ID_MISSING", severity: "WARNING" }] as {
+    code: string;
+    severity: "WARNING" | "CRITICAL";
+  }[],
 };
 
 const TYPES = [
@@ -310,7 +314,7 @@ describe("Sürücü listesi (DA-2 2.4, 2.9, 2.10)", { timeout: 30_000 }, () => {
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
 
-    const branch = within(dialog).getByRole("combobox", { name: /Şube/ });
+    const branch = within(dialog).getByRole("combobox", { name: /İş yeri/ });
     await waitFor(() => expect(branch.getAttribute("aria-invalid")).toBe("true"));
     expect(calls.some((c) => c.method === "POST")).toBe(false);
 
@@ -327,6 +331,24 @@ describe("Sürücü listesi (DA-2 2.4, 2.9, 2.10)", { timeout: 30_000 }, () => {
       nationalId: "10000000146",
       address: null,
     });
+  });
+});
+
+describe("Sürücü eksik durumu (P5-F4)", { timeout: 30_000 }, () => {
+  it("satırda eksik ikonu; Durum süzgeci eksik olanı bırakır", async () => {
+    renderAt("/fleet/drivers");
+    const table = await screen.findByRole("table");
+    expect(
+      within(table).getAllByRole("img", { name: "1 eksik bilgi: T.C. kimlik no yok" }).length,
+    ).toBeGreaterThan(0);
+    const status = screen.getByRole("region", { name: "Durum" });
+    fireEvent.click(await within(status).findByLabelText(/Eksik var \(\d+\)/));
+    await waitFor(() => expect(address()).toContain("eksik=MISSING"));
+    expect(
+      within(screen.getByRole("region", { name: "Eksik türü" })).getByLabelText(
+        /T.C. kimlik no yok \(\d+\)/,
+      ),
+    ).toBeTruthy();
   });
 });
 
@@ -347,7 +369,7 @@ describe("Sürücü listesi süzgeci ve çekmecesi (P4-UI1b)", { timeout: 30_000
     expect(address()).toContain("durum=ON_LEAVE");
     // Kaskad: eşlenmiş araç kartı durum süzgeciyle sayılır (izindeki sürücünün aracı yok).
     expect(screen.queryByRole("region", { name: "Eşlenmiş araç" })).toBeNull();
-    const branch = screen.getByRole("region", { name: /Şube/ });
+    const branch = screen.getByRole("region", { name: /İş yeri/ });
     await waitFor(() => expect(within(branch).getByLabelText("Merkez (1)")).toBeTruthy());
     // "Ad soyad" kartı kalktı.
     expect(screen.queryByRole("region", { name: "Ad soyad" })).toBeNull();
@@ -541,7 +563,7 @@ describe("Sürücü satırı ⋮ menüsü (P4b-F2, karar 8)", { timeout: 30_000 
     grant("FLEET_VIEW", "FINANCE_PAYMENT_CREATE");
     renderAt("/fleet/drivers");
     const dialog = await openMenuItem("Ali Veli", "Avans öde");
-    expect(within(dialog).queryByRole("combobox", { name: /Şube/ })).toBeNull();
+    expect(within(dialog).queryByRole("combobox", { name: /İş yeri/ })).toBeNull();
     pick(dialog, /Banka\/Kasa/, "Kasa TL");
     fireEvent.change(within(dialog).getByRole("textbox", { name: /Tutar/ }), {
       target: { value: "500" },

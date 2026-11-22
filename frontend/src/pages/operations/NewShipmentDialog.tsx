@@ -18,7 +18,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FormEvent, useState } from "react";
+import { FormEvent, ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
@@ -31,6 +31,36 @@ import { Vehicle } from "../fleet/types";
 import { localDateTime, toInstant, useShipmentOptions } from "./common";
 import { DrawerTab } from "./shipmentDrawerParams";
 import { Shipment } from "./types";
+
+/**
+ * P5-F2b (T3): formun alan grubu — başlıklı (`h3`) ve adlı `group`; gruplar arasında ayırıcı çizgi.
+ * Diyalog içinde kutu (`Paper`) yerine hafif bölüm; ortak bileşen açılmadı (05 §5).
+ */
+function FieldGroup({
+  title,
+  first = false,
+  children,
+}: {
+  title: string;
+  /** İlk grubun üstünde ayırıcı çizgi yok. */
+  first?: boolean;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <Stack
+      role="group"
+      aria-labelledby={id}
+      spacing={2}
+      sx={first ? undefined : { borderTop: 1, borderColor: "divider", pt: 2 }}
+    >
+      <Typography id={id} component="h3" variant="subtitle1" sx={{ m: 0 }}>
+        {title}
+      </Typography>
+      {children}
+    </Stack>
+  );
+}
 
 const REQUIRED = [
   "accountId",
@@ -335,43 +365,49 @@ export function NewShipmentDialog({
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
             {create.isError && <ErrorState error={create.error} />}
-            {input("accountId", "select")}
-            {input("branchId", "select")}
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-              {input("origin")}
-              {input("destination")}
-            </Stack>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-              {input("plannedPickup", "datetime")}
-              {input("plannedDelivery", "datetime")}
-            </Stack>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-              {input("cargoDescription")}
-              {input("weightKg")}
-            </Stack>
-            {canSeeFleet && (
-              <Autocomplete
-                size="small"
-                options={vehicles.data ?? []}
-                value={vehicle}
-                onChange={(_, next) => setVehicle(next)}
-                onInputChange={(_, next) => setPlateQuery(next.toUpperCase().replace(/\s+/g, ""))}
-                filterOptions={(list) => list}
-                isOptionEqualToValue={(option, selected) => option.id === selected.id}
-                getOptionLabel={(option) => option.plate}
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    label={t("operations.field.vehicle")}
-                    helperText={
-                      vehicle
-                        ? defaultText || t("operations.newShipment.noDefaults")
-                        : t("operations.newShipment.vehicleHelp")
-                    }
-                  />
-                )}
-              />
-            )}
+            <FieldGroup first title={t("operations.newShipment.groups.party")}>
+              {input("accountId", "select")}
+              {input("branchId", "select")}
+            </FieldGroup>
+            <FieldGroup title={t("operations.newShipment.groups.route")}>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                {input("origin")}
+                {input("destination")}
+              </Stack>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                {input("plannedPickup", "datetime")}
+                {input("plannedDelivery", "datetime")}
+              </Stack>
+            </FieldGroup>
+            <FieldGroup title={t("operations.newShipment.groups.cargo")}>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                {input("cargoDescription")}
+                {input("weightKg")}
+              </Stack>
+              {canSeeFleet && (
+                <Autocomplete
+                  size="small"
+                  options={vehicles.data ?? []}
+                  value={vehicle}
+                  onChange={(_, next) => setVehicle(next)}
+                  onInputChange={(_, next) => setPlateQuery(next.toUpperCase().replace(/\s+/g, ""))}
+                  filterOptions={(list) => list}
+                  isOptionEqualToValue={(option, selected) => option.id === selected.id}
+                  getOptionLabel={(option) => option.plate}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      label={t("operations.field.vehicle")}
+                      helperText={
+                        vehicle
+                          ? defaultText || t("operations.newShipment.noDefaults")
+                          : t("operations.newShipment.vehicleHelp")
+                      }
+                    />
+                  )}
+                />
+              )}
+            </FieldGroup>
             <Accordion
               disableGutters
               variant="outlined"

@@ -26,6 +26,7 @@ import org.ece.blackrose.identity.repository.IdentityRepositories.UserAccountRep
 import org.ece.blackrose.identity.security.AuthenticatedUser;
 import org.ece.blackrose.organization.BranchScopeService;
 import org.ece.blackrose.organization.CompanyResolver;
+import org.ece.blackrose.personnel.service.PersonnelService;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -36,7 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Sürücüye basit ödeme (P4b-B2a, karar 8, K-3): maaş (resmi/elden), prim, harcırah. Ödeme {@link
  * SettlementService} ile (cari BORÇ, kasa/banka ÇIKIŞ), aynı tutarda tahakkuk {@link LedgerService}
  * ile (cari ALACAK, kaynak {@code DRIVER_PAYMENT}/id) yazılır; sürücü carisi sıfır kalır. Bordro
- * motoru değildir (DA-9). Ödemenin ters kaydı tahakkuku da ters çevirir.
+ * motoru değildir (DA-9). Ödemenin ters kaydı tahakkuku da ters çevirir. P5-B4: ödeme ve tahakkuk
+ * sürücünün personel kartının, sürücünün şirketine bağlı carisine yazılır (kart yoksa açılır).
  */
 @Service
 public class DriverPaymentService {
@@ -56,6 +58,7 @@ public class DriverPaymentService {
   private final FundAccountRepository fundAccounts;
   private final SettlementService settlements;
   private final LedgerService ledger;
+  private final PersonnelService personnel;
 
   @SuppressWarnings("java:S107")
   public DriverPaymentService(
@@ -67,7 +70,8 @@ public class DriverPaymentService {
       FundService funds,
       FundAccountRepository fundAccounts,
       SettlementService settlements,
-      LedgerService ledger) {
+      LedgerService ledger,
+      PersonnelService personnel) {
     this.payments = payments;
     this.drivers = drivers;
     this.users = users;
@@ -77,6 +81,7 @@ public class DriverPaymentService {
     this.fundAccounts = fundAccounts;
     this.settlements = settlements;
     this.ledger = ledger;
+    this.personnel = personnel;
   }
 
   /**
@@ -111,6 +116,7 @@ public class DriverPaymentService {
       throw new BusinessException(
           HttpStatus.BAD_REQUEST, "AMOUNT_INVALID", "Tutar sıfırdan büyük olmalıdır.");
     }
+    UUID accountId = personnel.accountForDriver(driverId);
     FundAccount fund = funds.findVisible(body.fundAccountId());
     FundService.requireActive(fund);
     fundAccounts.lockAll(List.of(fund.getId()));
@@ -146,7 +152,7 @@ public class DriverPaymentService {
             SettlementType.PAYMENT,
             new SettlementRequest(
                 SettlementMethod.valueOf(fund.getKind().name()),
-                driver.getAccountId(),
+                accountId,
                 driver.getBranchId(),
                 fund.getId(),
                 null,
@@ -162,7 +168,7 @@ public class DriverPaymentService {
     payments.save(payment);
     ledger.post(
         new Posting(
-            driver.getAccountId(),
+            accountId,
             driver.getBranchId(),
             Direction.CREDIT,
             body.money(),

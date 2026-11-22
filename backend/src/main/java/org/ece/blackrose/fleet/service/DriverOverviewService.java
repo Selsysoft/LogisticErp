@@ -8,6 +8,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.ece.blackrose.common.completeness.CompletenessService;
+import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
+import org.ece.blackrose.common.completeness.CompletenessTypes.Subject;
 import org.ece.blackrose.fleet.domain.Driver;
 import org.ece.blackrose.fleet.domain.DriverAdvanceTypes.DriverActivity;
 import org.ece.blackrose.fleet.domain.FleetTypes.DriverStatus;
@@ -34,17 +37,23 @@ public class DriverOverviewService {
       int pendingAdvanceRequests,
       int pendingExpenseApprovals,
       int pendingLeaveRequests,
-      int drivingDays) {
+      int drivingDays,
+      List<MissingItem> missing) {
 
-    static final DriverStats EMPTY = new DriverStats(null, null, null, 0, 0, 0, 0);
+    static final DriverStats EMPTY = new DriverStats(null, null, null, 0, 0, 0, 0, List.of());
   }
 
   private final DriverOverviewQuery query;
   private final TenantClock clock;
   private final TenantRepository tenants;
+  private final CompletenessService completeness;
 
   public DriverOverviewService(
-      DriverOverviewQuery query, TenantClock clock, TenantRepository tenants) {
+      DriverOverviewQuery query,
+      TenantClock clock,
+      TenantRepository tenants,
+      CompletenessService completeness) {
+    this.completeness = completeness;
     this.query = query;
     this.clock = clock;
     this.tenants = tenants;
@@ -68,6 +77,8 @@ public class DriverOverviewService {
     Set<UUID> onLeave = query.onApprovedLeave(ids, today);
     Map<UUID, Integer> days =
         query.drivingDays(ids, period.atDay(1), period.atEndOfMonth(), zone());
+    // P5-B5: eksikler tek sorguda.
+    Map<UUID, List<MissingItem>> missing = completeness.missing(Subject.DRIVER, ids);
     for (Driver driver : drivers) {
       UUID id = driver.getId();
       CurrentVehicle vehicle = vehicles.get(id);
@@ -80,7 +91,8 @@ public class DriverOverviewService {
               advances.getOrDefault(id, 0),
               expenses.getOrDefault(id, 0),
               leaves.getOrDefault(id, 0),
-              days.getOrDefault(id, 0)));
+              days.getOrDefault(id, 0),
+              missing.getOrDefault(id, List.of())));
     }
     return result;
   }

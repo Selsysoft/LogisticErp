@@ -4,6 +4,13 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
+import {
+  completenessStatusDef,
+  completenessStatusField,
+  missingTypeDef,
+  missingTypeField,
+} from "../../components/completeness/completenessFacets";
+import { MissingStatusIcon } from "../../components/completeness/MissingStatusIcon";
 import { ErrorState } from "../../components/ErrorState";
 import { ClientFacetAccessors } from "../../components/filters/clientFacets";
 import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
@@ -45,6 +52,8 @@ function useCustomerFilter(): FacetFilterConfig {
     cards: [
       { field: "segment", urlKey: "segment", apiParam: "segment", label: t("crm.field.segment") },
       { field: "tag", urlKey: "etiket", apiParam: "tag", label: t("crm.field.tags") },
+      completenessStatusDef(t),
+      missingTypeDef(t),
     ],
     extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
   };
@@ -80,6 +89,8 @@ export function CustomersPage() {
       type: { value: (r) => r.type, label: (v) => t(`finance.accountType.${v}`), options: TYPES },
       segment: { value: (r) => r.segment },
       tag: { value: (r) => r.tags },
+      completeness: completenessStatusField<Customer>((r) => r.missing, t),
+      missingCode: missingTypeField<Customer>((r) => r.missing, t),
     },
   };
   const list = useHybridList({
@@ -124,6 +135,11 @@ export function CustomersPage() {
             },
             { header: t("finance.field.type"), render: (r) => t(`finance.accountType.${r.type}`) },
             { header: t("crm.field.segment"), render: (r) => r.segment },
+            {
+              id: "completeness",
+              header: t("completeness.column"),
+              render: (r) => <MissingStatusIcon missing={r.missing} />,
+            },
             {
               header: t("crm.field.tags"),
               render: (r) => (
@@ -216,10 +232,13 @@ export function CustomerDetailPage() {
     <Stack spacing={4}>
       <QueryState isPending={customer.isPending} error={customer.error} />
       {customer.data && (
-        <Typography variant="h6" component="h2">
-          {customer.data.code} · {customer.data.name} ·{" "}
-          {t(`finance.accountType.${customer.data.type}`)}
-        </Typography>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          <Typography variant="h6" component="h2">
+            {customer.data.code} · {customer.data.name} ·{" "}
+            {t(`finance.accountType.${customer.data.type}`)}
+          </Typography>
+          <MissingStatusIcon missing={customer.data.missing} />
+        </Stack>
       )}
       <Box>
         <SectionHeader title={t("crm.sections.contacts")}>

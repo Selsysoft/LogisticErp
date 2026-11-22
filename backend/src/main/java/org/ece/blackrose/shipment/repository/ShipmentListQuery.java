@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.ece.blackrose.common.completeness.CompletenessCriteria;
 import org.ece.blackrose.organization.BranchFilter;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.Ownership;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentSource;
@@ -42,7 +43,11 @@ public class ShipmentListQuery {
     OWNERSHIP("ownership"),
     SOURCE("source"),
     CREATED_BY("createdBy"),
-    CARRIER_PLATE("carrierPlate");
+    CARRIER_PLATE("carrierPlate"),
+    /** P5-B5: eksik var / tam. */
+    COMPLETENESS("completeness"),
+    /** P5-B5: eksik türü (kural kodu). */
+    MISSING_CODE("missingCode");
 
     private final String key;
 
@@ -79,7 +84,13 @@ public class ShipmentListQuery {
       Set<Ownership> ownership,
       Set<ShipmentSource> sources,
       Collection<String> createdBy,
-      Collection<String> carrierPlates) {}
+      Collection<String> carrierPlates,
+      CompletenessCriteria completeness) {
+
+    public Criteria {
+      completeness = completeness == null ? CompletenessCriteria.none() : completeness;
+    }
+  }
 
   /**
    * Süzgecin tamamının mali alt toplamı (P4-B1b): {@code invoicedRevenueTl} fatura kesilmiş
@@ -199,6 +210,23 @@ public class ShipmentListQuery {
     Where where = where(criteria, field);
     return switch (field) {
       case STATUS_GROUP -> statusGroups(where);
+      case COMPLETENESS ->
+          completenessCounts(
+              where,
+              criteria.completeness().statusFacetConditions(),
+              Map.of(
+                  "MISSING", "Eksik var",
+                  "COMPLETE", "Tam"),
+              criteria.completeness());
+      case MISSING_CODE ->
+          completenessCounts(
+                  where,
+                  criteria.completeness().codeFacetConditions(),
+                  criteria.completeness().labels(),
+                  criteria.completeness())
+              .stream()
+              .filter(row -> row.count() > 0)
+              .toList();
       case OWNERSHIP ->
           counted(
               where,
@@ -300,6 +328,19 @@ public class ShipmentListQuery {
             StatusGroup.NOT_DELIVERED.name(), "Teslim edilmedi",
             StatusGroup.DELIVERED.name(), "Teslim edildi",
             StatusGroup.CANCELLED.name(), "İptal"));
+  }
+
+  /** Eksik süzgeç adetleri: koşullar kural kaydından (sabit metin); kural yoksa boş. */
+  private List<FacetRow> completenessCounts(
+      Where where,
+      Map<String, String> conditions,
+      Map<String, String> labels,
+      CompletenessCriteria completeness) {
+    if (conditions.isEmpty()) {
+      return List.of();
+    }
+    completeness.params(String.join(" ", conditions.values())).forEach(where.params::put);
+    return counted(where, new LinkedHashMap<>(conditions), labels);
   }
 
   /** Sabit değerli alan: her değer için {@code count(*) filter (where ...)} tek sorguda. */
@@ -423,6 +464,13 @@ public class ShipmentListQuery {
           "carrierPlates",
           List.copyOf(c.carrierPlates()));
     }
+    CompletenessCriteria completeness = c.completeness();
+    if (except != FacetField.COMPLETENESS) {
+      w.addWithParams(completeness.statusClause(), completeness);
+    }
+    if (except != FacetField.MISSING_CODE) {
+      w.addWithParams(completeness.codesClause(), completeness);
+    }
     if (except != FacetField.SOURCE && single(c.sources())) {
       w.add(
           c.sources().contains(ShipmentSource.QUOTE)
@@ -471,6 +519,14 @@ public class ShipmentListQuery {
     void add(String clause, String name, Object value) {
       add(clause);
       params.put(name, value);
+    }
+
+    /** Eksik süzgeci parçası (null = yok) ve gerektirdiği bağlı parametreler. */
+    void addWithParams(String clause, CompletenessCriteria completeness) {
+      if (clause != null) {
+        add(clause);
+        params.putAll(completeness.params(clause));
+      }
     }
 
     void bind(Query query) {

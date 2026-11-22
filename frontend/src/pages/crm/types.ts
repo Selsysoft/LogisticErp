@@ -1,7 +1,10 @@
+import type { MissingItem } from "../../components/completeness/MissingStatusIcon";
 import { Money } from "../finance/types";
 
 export interface Customer {
   id: string;
+  /** P5-B5: etkin kurallara göre eksikler. */
+  missing?: MissingItem[];
   code: string;
   name: string;
   type: string;

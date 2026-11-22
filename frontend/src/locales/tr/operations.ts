@@ -22,6 +22,20 @@ export default {
     location: "Araç konumu",
     changeLog: "Değişiklik günlüğü",
   },
+  // P5-F2b: sefer detayı — solda özet, sağda sekmeler.
+  detail: {
+    summary: "Özet",
+    route: "Güzergâh",
+    period: "Planlanan tarih",
+    customer: "Müşteri",
+    tabsLabel: "Sefer bölümleri",
+    tabs: {
+      flow: "İlerleyiş",
+      cargo: "Yük ve fiyat",
+      costs: "Giderler",
+      documents: "Belgeler",
+    },
+  },
   drawer: {
     title: "Sefer {{number}}",
     close: "Çekmeceyi kapat",
@@ -40,6 +54,12 @@ export default {
     saved: "Sefer kaydedildi.",
   },
   newShipment: {
+    // P5-F2b: yeni sefer formunun alan grupları.
+    groups: {
+      party: "Müşteri ve iş yeri",
+      route: "Güzergâh ve tarih",
+      cargo: "Yük ve araç",
+    },
     vehicleHelp: "İsteğe bağlı. Plaka yazarak arayın; sürücü ve dorse araç eşlemesinden gelir.",
     noDefaults: "Bu araç için geçerli sürücü/dorse eşlemesi yok; Etaplar sekmesinden atayın.",
     assignNotice: "Sefer açılınca {{plate}} ilk etaba atanır.",
@@ -445,6 +465,8 @@ export default {
   },
   // P4b-F1: operasyon listeleri (arama + süzgeç adreste, boş durum, kısa başlıklar, pano ataması).
   lists: {
+    // P5-F2b: sefer listesinin süzgeç kutusu başlığı.
+    filterTitle: "Süzgeç",
     emptyFiltered: "Bu süzgece uyan kayıt yok.",
     emptyFilteredHint: "Süzgeçleri temizleyip yeniden deneyin.",
     search: "Ara",

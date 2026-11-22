@@ -11,6 +11,7 @@ import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/Face
 import { useHybridList } from "../../components/filters/hybridList";
 import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import {
+  Column,
   DataTable,
   formatAmount,
   formatDate,
@@ -75,6 +76,7 @@ export function ExpensesPage() {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canEdit = useCan("FLEET_EDIT");
+  const canFinancial = useCan("FINANCIAL_VIEW");
   const branches = useBranches();
   const [search, setSearch] = useSearchParams();
   const [adding, setAdding] = useState<string | null>(null);
@@ -247,12 +249,17 @@ export function ExpensesPage() {
               align: "right",
               render: (r) => (r.odometerKm ? formatAmount(r.odometerKm) : ""),
             },
-            {
-              id: "amount",
-              header: t("finance.field.amount"),
-              align: "right",
-              render: (r) => formatMoney(r.money),
-            },
+            // P5-F3: FINANCIAL_VIEW yoksa tutar null gelir; sütun hiç çizilmez.
+            ...(canFinancial
+              ? ([
+                  {
+                    id: "amount",
+                    header: t("finance.field.amount"),
+                    align: "right",
+                    render: (r) => formatMoney(r.money),
+                  },
+                ] as Column<ExpenseRow>[])
+              : []),
             {
               id: "actions",
               header: t("common.actions"),
@@ -323,7 +330,7 @@ export function ExpensesPage() {
               {t(`${C}.reverseBody`, {
                 plate: plate(reversing.vehicleId),
                 date: formatDate(reversing.expenseDate),
-                amount: formatMoney(reversing.money),
+                amount: reversing.money ? formatMoney(reversing.money) : "",
               })}
             </Typography>
           )}

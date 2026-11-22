@@ -7,6 +7,8 @@ import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
+import org.ece.blackrose.common.security.FinancialMask;
 import org.ece.blackrose.common.web.PageResponse;
 import org.ece.blackrose.finance.domain.Account;
 import org.ece.blackrose.finance.domain.FinanceTypes.AccountType;
@@ -18,6 +20,7 @@ import org.ece.blackrose.fleet.domain.FleetTypes.ExpenseKind;
 import org.ece.blackrose.fleet.domain.FleetTypes.SubjectType;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleKind;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleStatus;
+import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.service.AssignmentService;
 import org.ece.blackrose.fleet.service.DriverAdvanceRequestService.DirectAdvance;
 import org.ece.blackrose.fleet.service.DriverAdvanceService;
@@ -92,6 +95,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class FleetController {
 
   private static final String VIEW = "hasAuthority('FLEET_VIEW')";
+
+  /** P5-B1: araç maliyet raporu tamamen mali içeriklidir; mali görme izni ister. */
+  private static final String VIEW_FINANCIAL =
+      "hasAuthority('FLEET_VIEW') and hasAuthority('FINANCIAL_VIEW')";
+
   private static final String EDIT = "hasAuthority('FLEET_EDIT')";
   private static final String DISPATCH = "hasAuthority('SHIPMENT_DISPATCH')";
 
@@ -148,8 +156,11 @@ public class FleetController {
       @RequestParam(required = false) VehicleKind kind,
       @RequestParam(required = false) VehicleStatus status,
       Pageable pageable) {
+    Page<Vehicle> page = registry.listVehicles(search, kind, status, pageable);
+    Map<UUID, List<MissingItem>> missing = insights.vehicleMissing(page.getContent());
     return PageResponse.from(
-        registry.listVehicles(search, kind, status, pageable), mapper::toResponse);
+        page,
+        vehicle -> mapper.toResponse(vehicle, missing.getOrDefault(vehicle.getId(), List.of())));
   }
 
   @GetMapping("/vehicles/{id}")
@@ -479,7 +490,8 @@ public class FleetController {
       @RequestParam(required = false) String search,
       Pageable pageable) {
     var query = new VehicleExpenseService.ListQuery(vehicleId, kind, branchId, from, to, search);
-    return PageResponse.from(expenses.list(query, pageable), mapper::toResponse);
+    return PageResponse.from(
+        expenses.list(query, pageable), expense -> masked(mapper.toResponse(expense)));
   }
 
   @PostMapping("/vehicles/{id}/expenses")
@@ -548,7 +560,7 @@ public class FleetController {
   }
 
   @GetMapping("/reports/vehicle-costs")
-  @PreAuthorize(VIEW)
+  @PreAuthorize(VIEW_FINANCIAL)
   List<VehicleCostRow> vehicleCosts(
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
@@ -585,5 +597,39 @@ public class FleetController {
         settings.isPersonnelDocumentsRequired(),
         settings.getReminderDays(),
         settings.isReminderEmail());
+  }
+
+  /** P5-B1: {@code FINANCIAL_VIEW} yoksa masraf tutarları (tutar, TL, net) boş. */
+  static VehicleExpenseResponse masked(VehicleExpenseResponse e) {
+    if (FinancialMask.visible()) {
+      return e;
+    }
+    return new VehicleExpenseResponse(
+        e.id(),
+        e.vehicleId(),
+        e.kind(),
+        e.expenseDate(),
+        e.odometerKm(),
+        e.description(),
+        null,
+        null,
+        e.branchId(),
+        e.companyId(),
+        e.supplierAccountId(),
+        e.fundAccountId(),
+        e.settlementId(),
+        e.liters(),
+        e.station(),
+        e.tirePosition(),
+        e.nextDueDate(),
+        e.nextDueKm(),
+        e.rebill(),
+        e.rebillAccountId(),
+        e.paidBy(),
+        e.driverId(),
+        e.receiptNo(),
+        e.vatRate(),
+        null,
+        e.tripCostId());
   }
 }

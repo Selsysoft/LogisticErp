@@ -8,6 +8,7 @@ export default {
     settlements: "Ödeme ve Tahsilat",
     invoices: "Faturalar",
     plans: "Ödeme Planı",
+    dailyRates: "Günlük Kur",
     reports: "Raporlar",
     definitions: "Tanımlar",
   },
@@ -17,7 +18,7 @@ export default {
     name: "Ad",
     type: "Tür",
     taxNumber: "Vergi no",
-    branch: "Şube",
+    branch: "İş yeri",
     account: "Cari",
     fund: "Banka/kasa hesabı",
     fromFund: "Kaynak hesap",
@@ -173,7 +174,7 @@ export default {
     SETTLEMENT_USED_IN_FX_EXCHANGE:
       "Döviz bozumunda kaynak olarak kullanılan tahsilat iptal edilemez; önce bozumu iptal edin.",
   },
-  noBranch: "İşlem yapmak için önce Tanımlar sekmesinden şube ekleyin.",
+  noBranch: "İşlem yapmak için önce Tanımlar sekmesinden iş yeri ekleyin.",
   openingBalance: "Dönem başı bakiye",
   openingInvoice: {
     open: "Açık faturaları içe aktar",
@@ -296,7 +297,7 @@ export default {
     branchGroup: "İş yeri",
   },
   definitions: {
-    branches: "Şubeler",
+    branches: "İş yerleri",
     settings: "Onay ayarları",
     allowSelfApproval: "Kullanıcı kendi oluşturduğu ödeme planını onaylayabilsin",
     thresholds: "Yoğunluk eşikleri",

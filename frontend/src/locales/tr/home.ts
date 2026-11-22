@@ -20,4 +20,6 @@ export default {
   },
   // P4b-F1: ana sayfa hızlı işlemleri.
   quickActions: "Hızlı işlemler",
+  // P5-F2b: modül kartları kutusu.
+  moduleList: "Modüller",
 };

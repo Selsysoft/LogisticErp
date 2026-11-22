@@ -169,4 +169,36 @@ describe("Araç masrafları (P4b-F4)", { timeout: 30_000 }, () => {
       expect(calls.find((c) => c.method === "POST")?.path).toBe("/fleet/expenses/x1/reverse"),
     );
   });
+
+  it("FINANCIAL_VIEW yoksa tutar sütunu hiç çizilmez; izin varsa çizilir (P5-F3)", async () => {
+    const row = {
+      id: "x2",
+      vehicleId: "v1",
+      kind: "TOLL",
+      expenseDate: "2026-11-20",
+      odometerKm: null,
+      description: null,
+      money: null,
+      tlAmount: null,
+      branchId: "b1",
+      paidBy: "SUPPLIER",
+      driverId: null,
+      receiptNo: "F-1",
+    };
+    expenses = [row];
+    const first = renderAt("/fleet/expenses");
+    const table = await screen.findByRole("table");
+    await waitFor(() => expect(table.textContent).toContain("F-1"));
+    expect(within(table).queryByRole("columnheader", { name: "Tutar" })).toBeNull();
+    first.unmount();
+    expenses = [{ ...row, money: { amount: "100.00", currency: "TRY" }, tlAmount: 100 }];
+    useAuthStore.setState({
+      me: { ...useAuthStore.getState().me!, permissions: ["FLEET_VIEW", "FINANCIAL_VIEW"] },
+    });
+    renderAt("/fleet/expenses");
+    const second = await screen.findByRole("table");
+    await waitFor(() =>
+      expect(within(second).getByRole("columnheader", { name: "Tutar" })).toBeTruthy(),
+    );
+  });
 });

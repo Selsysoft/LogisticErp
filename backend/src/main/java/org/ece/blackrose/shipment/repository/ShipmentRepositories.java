@@ -391,7 +391,8 @@ public final class ShipmentRepositories {
     /**
      * Gidere bağlı açık ödeme planı var mı ({@code FinanceRepositories.OPEN_PLAN} TRIP_COST dalıyla
      * aynı koşul: kapanışta açılan taslak plan hareketle aynı cari, iş yeri, tutar ve açıklamayı
-     * taşır).
+     * taşır). Taşerondan düşülen pay (DEDUCT) varsa plan "ödenecek − pay" tutarıyla açılmıştır; o
+     * tutar da eşleşir.
      */
     @Query(
         value =
@@ -399,7 +400,10 @@ public final class ShipmentRepositories {
             select exists (
               select 1 from account_transaction t
                 join payment_plan p on p.account_id = t.account_id
-                 and p.branch_id = t.branch_id and p.amount = t.amount
+                 and p.branch_id = t.branch_id
+                 and (p.amount = t.amount or p.amount = t.amount - (
+                   select coalesce(sum(cs.amount), 0) from cost_share cs
+                    where cs.offset_cost_id = :costId and cs.status <> 'REVERSED'))
                  and p.currency = t.currency
                  and p.description is not distinct from t.description
                where t.source_type = 'TRIP_COST' and t.source_id = :costId

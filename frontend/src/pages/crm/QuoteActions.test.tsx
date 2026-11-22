@@ -131,7 +131,7 @@ describe("Tekliften sefer (DA-1 1.5)", { timeout: 30_000 }, () => {
     const dialog = await screen.findByRole("dialog");
 
     // İş yeri yalnız teklifin şirketinden.
-    fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: /Şube/ }));
+    fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: /İş yeri/ }));
     const listbox = await screen.findByRole("listbox");
     expect(within(listbox).queryByRole("option", { name: "Başka şirket" })).toBeNull();
     fireEvent.click(within(listbox).getByRole("option", { name: "Merkez" }));
@@ -151,7 +151,7 @@ describe("Tekliften sefer (DA-1 1.5)", { timeout: 30_000 }, () => {
     renderWith(<QuoteConvertAction quote={quote("ACCEPTED")} />);
     fireEvent.click(screen.getByRole("button", { name: "Sefere dönüştür" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: /Şube/ }));
+    fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: /İş yeri/ }));
     fireEvent.click(await screen.findByRole("option", { name: "Merkez" }));
     fireEvent.click(within(dialog).getByRole("checkbox", { name: /İstanbul → Ankara/ }));
     fireEvent.click(within(dialog).getByRole("checkbox", { name: /İzmir → Bursa/ }));

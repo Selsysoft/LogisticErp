@@ -61,6 +61,16 @@ class CostShareCarrierIT extends CostShareSupport {
     assertThat(accountNet(w, deduct.carrier())).isEqualByComparingTo("-300");
     // Plan açıldıktan sonra düşülen pay değiştirilemez.
     expect(save(w, fuel, List.of(share("OURS"))), 409, "OFFSET_PLAN_OPEN");
+    // Plan (300) cari hareketinden (400) farklı tutarda: ters kayıt yine açık planı görür.
+    expect(
+        sendJson(
+            w.t(),
+            null,
+            post(SHIPMENT + "/costs/" + deduct.subcontractCost() + "/reverse"),
+            Map.of("date", TODAY.toString(), "reason", "Hatalı giriş")),
+        409,
+        "COST_PLAN_OPEN");
+    assertThat(accountNet(w, deduct.carrier())).isEqualByComparingTo("-300");
 
     // SEPARATE: plan taşeron giderinin tamamı, yansıtma ayrı açık kalem.
     Trip separate = trip(w, customer);

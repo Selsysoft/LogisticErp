@@ -21,8 +21,14 @@ public class RoleService {
   private final RoleRepository roles;
   private final UserAccountRepository users;
   private final AuditService audit;
+  private final ProtectedPermissionGuard protectedGrants;
 
-  public RoleService(RoleRepository roles, UserAccountRepository users, AuditService audit) {
+  public RoleService(
+      RoleRepository roles,
+      UserAccountRepository users,
+      AuditService audit,
+      ProtectedPermissionGuard protectedGrants) {
+    this.protectedGrants = protectedGrants;
     this.roles = roles;
     this.users = users;
     this.audit = audit;
@@ -41,6 +47,7 @@ public class RoleService {
       throw new BusinessException(
           HttpStatus.CONFLICT, "ROLE_CODE_TAKEN", "Bu rol kodu kullanımda.");
     }
+    protectedGrants.requireOwnerFor(request.permissions());
     UserService.ensureActorHolds(request.permissions());
     Role role =
         roles.save(
@@ -60,6 +67,7 @@ public class RoleService {
     ensureUnlocked(role);
     Set<Permission> added = new HashSet<>(request.permissions());
     added.removeAll(role.getEffectivePermissions());
+    protectedGrants.requireOwnerFor(added);
     UserService.ensureActorHolds(added);
     role.update(request.name(), request.priority(), request.landingPath(), request.permissions());
     audit.record(AuditEvent.ROLE_UPDATED, role.getCode(), request.permissions().toString());

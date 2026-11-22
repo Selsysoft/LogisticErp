@@ -8,6 +8,7 @@ export default {
   reports: "Raporlar",
   crm: "Satış/CRM",
   fleet: "Filo",
+  personnel: "Personel",
   warehouse: "Depo",
   customs: "Gümrük",
   // P4b-F0: sürücü PWA'sı ofis menüsünde değil, kullanıcı menüsünde (DRIVER_APP).

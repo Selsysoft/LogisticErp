@@ -41,6 +41,7 @@ import org.ece.blackrose.identity.domain.AuditEvent;
 import org.ece.blackrose.identity.security.PersonalDataProtector;
 import org.ece.blackrose.identity.service.AuditService;
 import org.ece.blackrose.organization.BranchScopeService;
+import org.ece.blackrose.organization.CompanyResolver;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -67,6 +68,7 @@ public class FleetRegistryService {
   private final TrackingProviderRepository trackingProviders;
   private final PersonalDataProtector protector;
   private final AuditService audit;
+  private final CompanyResolver companies;
 
   @SuppressWarnings("java:S107")
   public FleetRegistryService(
@@ -80,7 +82,9 @@ public class FleetRegistryService {
       BranchScopeService scope,
       TrackingProviderRepository trackingProviders,
       PersonalDataProtector protector,
-      AuditService audit) {
+      AuditService audit,
+      CompanyResolver companies) {
+    this.companies = companies;
     this.scope = scope;
     this.trackingProviders = trackingProviders;
     this.protector = protector;
@@ -303,6 +307,7 @@ public class FleetRegistryService {
     Driver driver = findDriver(id);
     scope.requireVisible(driver.getBranchId());
     scope.requireForUpdate(request.branchId(), driver.getBranchId());
+    requireSameEmployeeCompany(driver, request.branchId());
     driver.update(
         request.fullName(),
         request.phone(),
@@ -319,6 +324,26 @@ public class FleetRegistryService {
       driver.changeAddress(protector.encrypt(blankToNull(request.address())));
     }
     return driver;
+  }
+
+  /**
+   * P5-B4: personel carisi bir şirkete bağlı sürücü başka şirketin iş yerine taşınamaz; aksi halde
+   * ödeme ve avanslar 422 COMPANY_MISMATCH ile kilitlenirdi. Şirket değişimi yeni personel kartı
+   * (ve carisi) gerektirir.
+   */
+  private void requireSameEmployeeCompany(Driver driver, UUID newBranchId) {
+    if (newBranchId == null
+        || newBranchId.equals(driver.getBranchId())
+        || driver.getAccountId() == null) {
+      return;
+    }
+    UUID bound = accounts.findById(driver.getAccountId()).map(Account::getCompanyId).orElse(null);
+    if (bound != null && !bound.equals(companies.companyOf(newBranchId))) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "DRIVER_COMPANY_LOCKED",
+          "Sürücünün personel carisi başka şirkete bağlı; sürücü bu şirketin iş yerine taşınamaz.");
+    }
   }
 
   /** Boş metin → null; dolu değer T.C./YKN algoritmasıyla denetlenir. */

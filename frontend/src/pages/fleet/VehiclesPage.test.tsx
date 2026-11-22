@@ -105,9 +105,14 @@ const VEHICLE = {
   carrierAccountId: null,
   marketDriverName: null,
   marketDriverPhone: null,
+  missing: [{ code: "ODOMETER_MISSING", severity: "WARNING" }] as {
+    code: string;
+    severity: "WARNING" | "CRITICAL";
+  }[],
 };
 const TRAILER = {
   ...VEHICLE,
+  missing: [],
   id: "v2",
   plate: "06DRS02",
   kind: "TRAILER",
@@ -219,6 +224,33 @@ describe("vehicleListPath", () => {
   });
 });
 
+describe("VehiclesPage eksik durumu (P5-F4)", { timeout: 30_000 }, () => {
+  it("eksiği olan satırda ikon, tam satırda yok; Durum süzgeci eksik olanı ayırır; çekmece başlığında ikon", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "34ABC01" });
+    const first = rows().find((row) => within(row).queryByText("34ABC01"));
+    const second = rows().find((row) => within(row).queryByText("06DRS02"));
+    expect(within(first!).getByRole("img", { name: "1 eksik bilgi: Km kaydı yok" })).toBeTruthy();
+    expect(within(second!).queryByRole("img", { name: /eksik bilgi/ })).toBeNull();
+
+    const status = screen.getByRole("region", { name: "Durum" });
+    await waitFor(() => expect(within(status).getByLabelText("Eksik var (1)")).toBeTruthy());
+    fireEvent.click(within(status).getByLabelText("Eksik var (1)"));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(address()).toContain("eksik=MISSING");
+    const type = screen.getByRole("region", { name: "Eksik türü" });
+    expect(within(type).getByLabelText("Km kaydı yok (1)")).toBeTruthy();
+
+    fireEvent.click(within(rows()[0]).getByText("34ABC01"));
+    const title = await screen.findByRole("heading", { name: /34ABC01/ });
+    expect(
+      within(title.parentElement as HTMLElement).getByRole("img", {
+        name: "1 eksik bilgi: Km kaydı yok",
+      }),
+    ).toBeTruthy();
+  });
+});
+
 describe("VehiclesPage süzgeç (P4-UI1b)", { timeout: 30_000 }, () => {
   it("durum çipi, tür ve belge kartı istemcide süzer; adetler kaskad; süzgeç adreste", async () => {
     renderPage();
@@ -254,7 +286,7 @@ describe("VehiclesPage süzgeç (P4-UI1b)", { timeout: 30_000 }, () => {
     renderPage("/fleet/vehicles?isyeri=b2");
     await screen.findByRole("button", { name: "06DRS02" });
     expect(rows()).toHaveLength(1);
-    const branch = screen.getByRole("region", { name: /Şube/ });
+    const branch = screen.getByRole("region", { name: /İş yeri/ });
     await waitFor(() => expect(within(branch).getByLabelText("Mersin (1)")).toBeTruthy());
     const ownership = screen.getByRole("region", { name: "Sahiplik" });
     expect(within(ownership).getByLabelText("Taşeron (1)")).toBeTruthy();

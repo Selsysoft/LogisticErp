@@ -174,9 +174,11 @@ public class VehicleExpenseService {
         request.date(),
         ExpenseReceiptGuard.party(request.supplierAccountId(), request.station()),
         request.allowDuplicate());
-    VehicleExpense expense =
-        expenses.save(
-            new VehicleExpense(vehicleId, request, payer, conversion.tlAmount(), companyId));
+    VehicleExpense created =
+        new VehicleExpense(vehicleId, request, payer, conversion.tlAmount(), companyId);
+    // Giriş anındaki kur ve kaynağı saklanır; cari kaydı da bu kurla yazılır (P5-B2).
+    created.fixRate(conversion.rate(), conversion.origin());
+    VehicleExpense expense = expenses.save(created);
     String description = describe(vehicle, request);
     switch (payer) {
       case SUPPLIER -> post(request.supplierAccountId(), expense, request, description);
@@ -220,7 +222,7 @@ public class VehicleExpenseService {
             description,
             SOURCE_VEHICLE_EXPENSE,
             expense.getId(),
-            request.exchangeRate()));
+            expense.getExchangeRate()));
   }
 
   /**

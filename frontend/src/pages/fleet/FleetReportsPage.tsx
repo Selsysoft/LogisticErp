@@ -11,6 +11,7 @@ import {
   SectionHeader,
   shiftDays,
   today,
+  useCan,
 } from "../finance/common";
 import { VehicleCost } from "./types";
 
@@ -18,13 +19,26 @@ export function FleetReportsPage() {
   const { t } = useTranslation();
   const [from, setFrom] = useState(shiftDays(today(), -30));
   const [to, setTo] = useState(today());
+  // P5-B1: rapor tamamen mali içeriklidir; sunucu FINANCIAL_VIEW yoksa 403 döner.
+  const canFinancial = useCan("FINANCIAL_VIEW");
 
   const costs = useQuery({
     queryKey: ["fleet", "costs", from, to],
     queryFn: () => apiGet<VehicleCost[]>(`/fleet/reports/vehicle-costs?from=${from}&to=${to}`),
-    enabled: !!from && !!to,
+    enabled: canFinancial && !!from && !!to,
   });
   const amount = (value: number) => formatAmount(value);
+
+  if (!canFinancial) {
+    return (
+      <>
+        <SectionHeader title={t("fleet.sections.costReport")} />
+        <Alert severity="warning">
+          <strong>{t("forbidden.title")}</strong> {t("forbidden.description")}
+        </Alert>
+      </>
+    );
+  }
 
   return (
     <>

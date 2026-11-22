@@ -21,9 +21,13 @@ export function OperationsLayout() {
   const { pathname } = useLocation();
   const current = TABS.slice(1).find((tab) => pathname === tab.path)?.path ?? "/operations";
 
+  // Sefer listesi ve detayı kendi PageHeader h1'ini çizer (T3); sayfada tek h1 kalsın.
+  const pageOwnsHeading =
+    pathname === "/operations" || pathname.startsWith("/operations/shipments/");
+
   return (
     <>
-      <Typography variant="h5" component="h1" sx={{ mb: 1 }}>
+      <Typography variant="h5" component={pageOwnsHeading ? "p" : "h1"} sx={{ mb: 1 }}>
         {t("nav.operations")}
       </Typography>
       <ModuleTabs tabs={TABS} value={current} label={t("nav.operations")} />

@@ -16,6 +16,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.ece.blackrose.common.completeness.CompletenessRule;
+import org.ece.blackrose.common.completeness.CompletenessRules;
+import org.ece.blackrose.common.completeness.CompletenessService;
+import org.ece.blackrose.common.completeness.CompletenessTypes.Subject;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.common.money.RebillOwner;
@@ -55,13 +59,16 @@ import org.ece.blackrose.shipment.domain.TripCost;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.FreightInvoiceLineRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.FreightInvoiceRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
+import org.ece.blackrose.shipment.repository.ShipmentRepositories.SubcontractQueryRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.TripCostRepository;
+import org.ece.blackrose.shipment.web.ShipmentDtos.ApproveCostRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ApprovedCost;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CancelWithCostsRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CancellationFee;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CloseShipmentRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.IssueInvoiceRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ProfitResponse;
+import org.ece.blackrose.shipment.web.ShipmentDtos.ReverseCostRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SaveCostRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SaveRebillRequest;
 import org.ece.blackrose.tenant.TenantClock;
@@ -71,8 +78,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Operasyondan finansa geçiş. Gelir yalnız fatura kesilince, giderler yalnız sefer kapanınca
- * yazılır. Kayıtlar kaynak belgeye bağlı olduğu için tekrar denemede çoğalmaz.
+ * Operasyondan finansa geçiş. Gelir yalnız fatura kesilince yazılır. Cariye bağlı sefer gideri
+ * ONAYLANDIĞI ANDA tedarikçi/taşeron carisine yazılır (P5-B6, DA 1.10); kapanış yalnız o ana dek
+ * onaylanmamış açık giderleri yazar ve eksikleri kayda geçirir, engellemez. Kayıtlar kaynak belgeye
+ * bağlı olduğu için tekrar denemede çoğalmaz; iptal ters kayıttır.
  */
 @Service
 public class TripFinanceService {
@@ -105,6 +114,8 @@ public class TripFinanceService {
   private final FreightInvoiceLineRepository lines;
   private final AccountRepository accounts;
   private final CostShareService costShares;
+  private final SubcontractQueryRepository queries;
+  private final CompletenessService completeness;
 
   @SuppressWarnings("java:S107")
   public TripFinanceService(
@@ -128,8 +139,12 @@ public class TripFinanceService {
       AuditService audit,
       FreightInvoiceLineRepository lines,
       AccountRepository accounts,
-      CostShareService costShares) {
+      CostShareService costShares,
+      SubcontractQueryRepository queries,
+      CompletenessService completeness) {
     this.costShares = costShares;
+    this.queries = queries;
+    this.completeness = completeness;
     this.lines = lines;
     this.accounts = accounts;
     this.pricing = pricing;
@@ -568,6 +583,7 @@ public class TripFinanceService {
             expense.getTlAmount(),
             request.description() != null ? request.description() : expense.getDescription());
     cost.dateOn(expense.getExpenseDate());
+    cost.fixRate(expense.getExchangeRate(), expense.getRateSource());
     return costs.save(cost);
   }
 
@@ -590,6 +606,8 @@ public class TripFinanceService {
             conversion.tlAmount(),
             request.description());
     cost.dateOn(date);
+    // Giriş anındaki kur saklanır; kapanışta cariye aynı kurla yazılır (P5-B2).
+    cost.fixRate(conversion.rate(), conversion.origin());
     return costs.save(cost);
   }
 
@@ -636,13 +654,115 @@ public class TripFinanceService {
           HttpStatus.CONFLICT, "CLOSE_NOT_ALLOWED", "Yalnız faturalanmış sefer kapatılır.");
     }
     Instant now = Instant.now();
+    // Onaylanmış (POSTED) gider atlanır: kapanış aynı gideri ikinci kez yazmaz (P5-B6).
     for (TripCost cost : costs.findByShipmentIdOrderByCreatedAt(shipmentId)) {
       if (isOpenAccountCost(cost)) {
         postOpenCost(shipment, cost, request.date(), request.dueDate(), now);
       }
     }
-    shipmentService.move(shipment, ShipmentStatus.CLOSED, null);
+    // Eksik denetimi (P5-B5 kuralları) kapanışı engellemez; eksikler kapanış kaydına yazılır.
+    shipmentService.move(
+        shipment, ShipmentStatus.CLOSED, ShipmentTransitions.closeNote(missingLabels(shipmentId)));
     return shipment;
+  }
+
+  /** Seferin etkin kurallara göre eksiklerinin adları (kural sırasıyla). */
+  private List<String> missingLabels(UUID shipmentId) {
+    return completeness
+        .missing(Subject.SHIPMENT, List.of(shipmentId))
+        .getOrDefault(shipmentId, List.of())
+        .stream()
+        .map(
+            item ->
+                CompletenessRules.byCode(item.code())
+                    .map(CompletenessRule::label)
+                    .orElse(item.code()))
+        .toList();
+  }
+
+  /**
+   * Sefer giderini onaylar (P5-B6, DA 1.10): cariye bağlı açık gider onay anında ödenecek tutarla
+   * tedarikçi/taşeron carisine ve taslak ödeme planına yazılır (kapanıştaki yol); müşteri faturası
+   * ya da sefer kapanışı beklenmez. Zaten yazılmış gider olduğu gibi döner (kaynak {@code
+   * TRIP_COST}/gider kimliği: çift kayıt yok). Araç giderine bağlı satır zaten finanstadır (409).
+   */
+  @Transactional
+  public TripCost approveCost(UUID costId, ApproveCostRequest request) {
+    if (request.dueDate().isBefore(request.date())) {
+      throw datesInvalid();
+    }
+    TripCost cost = lockCost(costId);
+    if (cost.isDeleted()) {
+      throw costNotFound();
+    }
+    requireAccountCost(cost);
+    if (isOpenAccountCost(cost)) {
+      Shipment shipment = shipments.findById(cost.getShipmentId()).orElseThrow();
+      postOpenCost(shipment, cost, request.date(), request.dueDate(), Instant.now());
+      audit.record(AuditEvent.TRIP_COST_POSTED, SOURCE_COST + ":" + cost.getId(), "approved");
+    }
+    return cost;
+  }
+
+  /**
+   * Sefer giderini reddeder ya da iptal eder (P5-B6); silme yoktur. Onaylanmamış (OPEN) gider
+   * reddedilir: defter etkisi olmadığından silinmiş işaretlenir, payları kapanır, denetim yazılır.
+   * Onaylanmış (POSTED) gider cari hareketinin ters kaydıyla iptal edilir; açık ödeme planı varken
+   * 409 {@code COST_PLAN_OPEN}, faturaya eklenmişse 409. Zaten iptal edilmişse bir şey yapmaz.
+   */
+  @Transactional
+  public void reverseCost(UUID costId, ReverseCostRequest request) {
+    TripCost cost = lockCost(costId);
+    if (cost.isDeleted()) {
+      return;
+    }
+    requireAccountCost(cost);
+    if (lines.existsByTripCostId(costId)) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "REBILL_ALREADY_INVOICED",
+          "Faturaya eklenmiş gider iptal edilemez; önce faturayı iptal edin.");
+    }
+    String reason = request.reason().strip();
+    if (isOpenAccountCost(cost)) {
+      costShares.reverseAllFor(SourceType.TRIP_COST, costId, request.date());
+      cost.markDeleted();
+      audit.record(
+          AuditEvent.TRIP_COST_DISCARDED,
+          costId.toString(),
+          costLabel(cost.getKind()) + " (ret: " + reason + ")");
+      return;
+    }
+    if (queries.existsOpenPlanForTripCost(costId)) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "COST_PLAN_OPEN",
+          "Bu gidere bağlı açık ödeme planı var; önce planı iptal edin.");
+    }
+    costShares.reverseAllFor(SourceType.TRIP_COST, costId, request.date());
+    ledger.reverseSource(SOURCE_COST, costId, request.date(), "İptal: " + reason);
+    cost.reverse(request.date(), reason, null);
+    audit.record(AuditEvent.TRIP_COST_REVERSED, SOURCE_COST + ":" + costId, "reversed");
+  }
+
+  /** Önce sefer (kapsam denetimi), sonra gider kilitlenir; silinmiş/ters çevrilmiş dahil. */
+  private TripCost lockCost(UUID costId) {
+    UUID shipmentId = queries.shipmentIdOf(costId).orElseThrow(TripFinanceService::costNotFound);
+    shipmentService.lock(shipmentId);
+    return costs.lockById(costId).orElseThrow(TripFinanceService::costNotFound);
+  }
+
+  private static void requireAccountCost(TripCost cost) {
+    if (cost.getAccountId() == null) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "COST_NOT_ACCOUNT",
+          "Araç giderine bağlı gider zaten finansa yazılmıştır; araç gideri ekranından yönetin.");
+    }
+  }
+
+  private static BusinessException costNotFound() {
+    return new BusinessException(HttpStatus.NOT_FOUND, "COST_NOT_FOUND", "Gider bulunamadı.");
   }
 
   /**
@@ -692,7 +812,8 @@ public class TripFinanceService {
             description,
             SOURCE_COST,
             cost.getId(),
-            null));
+            // Saklı kur (P5-B2): kârlılıktaki TL ile cari hareketi aynı kurla; eski satırda boş.
+            cost.getExchangeRate()));
     // Taşerona yansıtılıp bakiyesinden düşülen paylar (P4b-B4, DEDUCT) plandan düşer; cari hareketi
     // ödenecek tutarın tamamıdır (yansıtma faturası ayrıca borç yazar).
     BigDecimal planned = payable.amount().subtract(costShares.deductedFrom(cost.getId()));

@@ -1,6 +1,7 @@
 package org.ece.blackrose.fleet.web;
 
 import java.util.List;
+import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
 import org.ece.blackrose.fleet.domain.ComplianceDocument;
 import org.ece.blackrose.fleet.domain.Driver;
 import org.ece.blackrose.fleet.domain.PersonnelDocumentType;
@@ -24,7 +25,12 @@ import org.mapstruct.Mapping;
 @Mapper
 public interface FleetMapper {
 
+  @Mapping(target = "missing", expression = "java(java.util.List.of())")
   VehicleResponse toResponse(Vehicle vehicle);
+
+  /** Liste satırı: eksiklerle (P5-B5). */
+  @Mapping(target = "missing", source = "missing")
+  VehicleResponse toResponse(Vehicle vehicle, List<MissingItem> missing);
 
   /** Kimlik no yalnız maskeli; adres yalnız "var" bayrağı (2.10). */
   @Mapping(target = "hasAddress", expression = "java(driver.getAddressEnc() != null)")
@@ -36,6 +42,7 @@ public interface FleetMapper {
   @Mapping(target = "pendingExpenseApprovals", source = "stats.pendingExpenseApprovals")
   @Mapping(target = "pendingLeaveRequests", source = "stats.pendingLeaveRequests")
   @Mapping(target = "drivingDays", source = "stats.drivingDays")
+  @Mapping(target = "missing", source = "stats.missing")
   DriverResponse toResponse(Driver driver, List<String> missingDocumentTypes, DriverStats stats);
 
   PersonnelDocumentTypeResponse toResponse(PersonnelDocumentType type);

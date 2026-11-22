@@ -13,6 +13,7 @@ import java.util.UUID;
 import org.ece.blackrose.common.audit.AuditableEntity;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.common.money.RebillOwner;
+import org.ece.blackrose.finance.domain.RateOrigin;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.TripCostStatus;
 import org.hibernate.annotations.SQLRestriction;
@@ -52,6 +53,10 @@ public class TripCost extends AuditableEntity {
   private LocalDate costDate;
   private BigDecimal exchangeRate;
 
+  /** Giriş anındaki kurun kaynağı (P5-B2); TL satırında ve eski satırlarda boş. */
+  @Enumerated(EnumType.STRING)
+  private RateOrigin rateSource;
+
   @Enumerated(EnumType.STRING)
   private TripCostStatus status = TripCostStatus.OPEN;
 
@@ -85,6 +90,22 @@ public class TripCost extends AuditableEntity {
     this.currency = money.currency();
     this.tlAmount = tlAmount;
     this.description = description;
+  }
+
+  /**
+   * Giriş anındaki kuru ve kaynağını saklar (P5-B2); kârlılık ve cari kaydı bu kuru kullanır,
+   * günlük kur sonradan değişse satır değişmez. Kaynak boşsa (TL) bir şey yapmaz.
+   */
+  public void fixRate(BigDecimal rate, RateOrigin origin) {
+    if (origin == null) {
+      return;
+    }
+    this.exchangeRate = rate;
+    this.rateSource = origin;
+  }
+
+  public RateOrigin getRateSource() {
+    return rateSource;
   }
 
   public void markPosted(Instant now) {

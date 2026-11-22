@@ -56,6 +56,13 @@ public class TariffLine extends AuditableEntity {
     this.minAmount = minAmount;
   }
 
+  /** İçe aktarma güncellemesi: güzergâh anahtarı aynı kalır, fiyat bilgisi değişir. */
+  public void reprice(PriceUnit unit, BigDecimal unitPrice, BigDecimal minAmount) {
+    this.unit = unit;
+    this.unitPrice = unitPrice;
+    this.minAmount = minAmount;
+  }
+
   public UUID getId() {
     return id;
   }

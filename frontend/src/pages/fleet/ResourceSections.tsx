@@ -104,7 +104,13 @@ function DocumentFiles({ document }: { document: ComplianceDocument }) {
   });
   const upload = useMutation({
     mutationFn: (file: File) => apiUpload(uploadPath(document.id), uploadForm(file)),
-    onSuccess: () => client.invalidateQueries({ queryKey: filesKey(document.id) }),
+    // Ruhsat görseli eksiği (P5-F4) giderilince liste/çekmece ikonu da yenilensin.
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: filesKey(document.id) }),
+        client.invalidateQueries({ queryKey: ["fleet"] }),
+        client.invalidateQueries({ queryKey: ["reports", "completeness"] }),
+      ]),
   });
   const download = useMutation({
     mutationFn: (file: StoredFile) => apiDownload(`/files/${file.id}/content`, file.fileName),

@@ -1,0 +1,109 @@
+package org.ece.blackrose.common.completeness;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+
+/** Eksik durum çatısının (P5-B5, DA 1.10/1.12/R.68/R.17) türleri. */
+public final class CompletenessTypes {
+
+  private CompletenessTypes() {}
+
+  /** Eksik ciddiyeti: uyarı (sarı) ya da kritik (kırmızı). */
+  public enum Severity {
+    WARNING,
+    CRITICAL
+  }
+
+  /** Liste süzgecinin "Durum" değeri: eksik var / tam. */
+  public enum Status {
+    MISSING,
+    COMPLETE
+  }
+
+  /**
+   * Kuralların uygulandığı varlık türü. SQL parçaları sabit metindir: tablo, takma ad (kural
+   * koşulları bu takma adı kullanır), görünen ad ifadesi, iş yeri sütunu ve temel koşul
+   * (silinmemiş, etkin kayıt). {@code branchOptional} = iş yeri boş kayıt herkese açık.
+   */
+  public enum Subject {
+    SHIPMENT("shipment", "s", "s.number", "s.branch_id", false, "s.deleted = false"),
+    VEHICLE("vehicle", "v", "v.plate", "v.branch_id", true, "v.deleted = false"),
+    DRIVER(
+        "driver",
+        "d",
+        "d.full_name",
+        "d.branch_id",
+        false,
+        "d.deleted = false and d.status <> 'LEFT'"),
+    PERSONNEL(
+        "personnel",
+        "p",
+        "p.full_name",
+        "p.branch_id",
+        false,
+        "p.deleted = false and p.status = 'ACTIVE'"),
+    ACCOUNT(
+        "account",
+        "a",
+        "a.name",
+        "a.branch_id",
+        true,
+        "a.deleted = false and a.active = true and a.type in ('CUSTOMER', 'SUPPLIER', 'CARRIER')"),
+    EXPENSE(
+        "expense",
+        "e",
+        "coalesce(e.invoice_number, to_char(e.invoice_date, 'DD.MM.YYYY'))",
+        "e.branch_id",
+        false,
+        "e.deleted = false and e.status = 'POSTED'");
+
+    private final String table;
+    private final String alias;
+    private final String nameExpression;
+    private final String branchColumn;
+    private final boolean branchOptional;
+    private final String base;
+
+    Subject(
+        String table,
+        String alias,
+        String nameExpression,
+        String branchColumn,
+        boolean branchOptional,
+        String base) {
+      this.table = table;
+      this.alias = alias;
+      this.nameExpression = nameExpression;
+      this.branchColumn = branchColumn;
+      this.branchOptional = branchOptional;
+      this.base = base;
+    }
+
+    public String table() {
+      return table;
+    }
+
+    public String alias() {
+      return alias;
+    }
+
+    public String nameExpression() {
+      return nameExpression;
+    }
+
+    public String branchColumn() {
+      return branchColumn;
+    }
+
+    public boolean branchOptional() {
+      return branchOptional;
+    }
+
+    public String base() {
+      return base;
+    }
+  }
+
+  /** Liste satırındaki tek eksik: kod ve ciddiyet. */
+  @Schema(name = "CompletenessMissingItem")
+  public record MissingItem(String code, Severity severity) {}
+}

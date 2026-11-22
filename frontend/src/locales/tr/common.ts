@@ -10,6 +10,7 @@ export default {
   invalidEmail: "Geçerli bir e-posta girin.",
   invalidAmount: "Geçerli bir tutar girin. Örnek: 1250,50",
   activeCompany: "Aktif şirket",
+  breadcrumb: "Kırıntı yolu",
   consolidated: "Tüm şirketler (konsolide)",
   // ZTO cari aramalarının istek hatası (alltransactions.js "Hata oluştu").
   searchError: "Hata oluştu",

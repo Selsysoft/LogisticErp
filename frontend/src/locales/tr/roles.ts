@@ -16,6 +16,7 @@ export default {
   search: "İzin ara",
   noMatch: "Aramayla eşleşen izin yok.",
   saved: "İzin değişikliği kaydedildi.",
+  protectedHint: "Kilitli: bu izni yalnız firma sahibi verebilir.",
   module: {
     identity: "Kullanıcı ve yetki",
     organization: "Şirket ve iş yeri",
@@ -29,5 +30,7 @@ export default {
     integration: "Entegrasyonlar",
     report: "Raporlar",
     subscription: "Abonelik",
+    payroll: "Maaş",
+    personnel: "Personel",
   },
 };

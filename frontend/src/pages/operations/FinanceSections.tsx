@@ -6,6 +6,7 @@ import { apiDownload, apiGet, apiRequest } from "../../api/client";
 import { CostSharesDialog } from "../../components/costs/CostSharesDialog";
 import { ErrorState } from "../../components/ErrorState";
 import {
+  Column,
   DataTable,
   FormDialog,
   formatAmount,
@@ -19,6 +20,7 @@ import {
   useCurrencies,
 } from "../finance/common";
 import { orNull } from "../crm/common";
+import { DailyRateNotice } from "../finance/DailyRateNotice";
 import { useShipmentOptions } from "./common";
 import { InvoiceLinesTable, IssueInvoiceDialog } from "./InvoiceDialogs";
 import { rebillSummaryText } from "./rebill";
@@ -31,6 +33,9 @@ export function InvoiceSection({ shipment }: { shipment: Shipment }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canInvoice = useCan("SHIPMENT_INVOICE");
+  // P5-B1: FINANCIAL_VIEW yoksa sunucu fatura tutarlarını null döner ve PDF 403'tür; tutar
+  // sütunları ve PDF düğmesi hiç çizilmez.
+  const canFinancial = useCan("FINANCIAL_VIEW");
   const [dialog, setDialog] = useState<"issue" | "cancel" | "close" | "fee" | null>(null);
   // P4b-F4: fatura geçmişi (iptal edilenler dahil, yeniden eskiye); geçerli fatura ISSUED olandır.
   const invoices = useQuery({
@@ -130,49 +135,53 @@ export function InvoiceSection({ shipment }: { shipment: Shipment }) {
                 header: t("operations.field.dueDate"),
                 render: (r) => formatDate(r.dueDate),
               },
-              {
-                id: "net",
-                header: t("crm.field.net"),
-                align: "right",
-                render: (r) => formatMoney(r.net),
-              },
-              {
-                id: "vat",
-                header: t("crm.field.vat"),
-                align: "right",
-                render: (r) => formatMoney(r.vat),
-              },
-              {
-                id: "withholding",
-                header: t("crm.field.withholding"),
-                align: "right",
-                render: (r) => formatMoney(r.withholding),
-              },
-              {
-                id: "total",
-                header: t("crm.field.total"),
-                align: "right",
-                render: (r) => formatMoney(r.total),
-              },
-              {
-                id: "actions",
-                header: t("common.actions"),
-                align: "right",
-                render: (r) => (
-                  <Button
-                    size="small"
-                    aria-label={`${r.number} ${t("operations.action.pdf")}`}
-                    onClick={() => pdf.mutate(r)}
-                  >
-                    {t("operations.action.pdf")}
-                  </Button>
-                ),
-              },
+              ...(canFinancial
+                ? [
+                    {
+                      id: "net",
+                      header: t("crm.field.net"),
+                      align: "right" as const,
+                      render: (r: FreightInvoice) => formatMoney(r.net),
+                    },
+                    {
+                      id: "vat",
+                      header: t("crm.field.vat"),
+                      align: "right" as const,
+                      render: (r: FreightInvoice) => formatMoney(r.vat),
+                    },
+                    {
+                      id: "withholding",
+                      header: t("crm.field.withholding"),
+                      align: "right" as const,
+                      render: (r: FreightInvoice) => formatMoney(r.withholding),
+                    },
+                    {
+                      id: "total",
+                      header: t("crm.field.total"),
+                      align: "right" as const,
+                      render: (r: FreightInvoice) => formatMoney(r.total),
+                    },
+                    {
+                      id: "actions",
+                      header: t("common.actions"),
+                      align: "right" as const,
+                      render: (r: FreightInvoice) => (
+                        <Button
+                          size="small"
+                          aria-label={`${r.number} ${t("operations.action.pdf")}`}
+                          onClick={() => pdf.mutate(r)}
+                        >
+                          {t("operations.action.pdf")}
+                        </Button>
+                      ),
+                    },
+                  ]
+                : []),
             ]}
           />
         </>
       )}
-      {issued && <InvoiceLinesTable invoiceId={issued.id} />}
+      {issued && canFinancial && <InvoiceLinesTable invoiceId={issued.id} />}
       {dialog === "issue" && (
         <IssueInvoiceDialog shipment={shipment} onClose={() => setDialog(null)} onSaved={refresh} />
       )}
@@ -456,18 +465,33 @@ function AddCostDialog({
         },
         { name: "description", label: t("finance.field.description") },
         {
+          name: "exchangeRate",
+          label: t("finance.field.rate"),
+          type: "amount",
+          helperText: t("finance.field.rateHint"),
+        },
+        {
           name: "split",
           label: t("costs.share.splitAfter"),
           type: "checkbox",
           helperText: t("costs.share.splitAfterHelp"),
         },
       ]}
+      notice={(values) => (
+        <DailyRateNotice
+          date={String(values.date ?? "")}
+          currency={String(values.currency ?? "")}
+          amount={String(values.amount ?? "")}
+          enteredRate={String(values.exchangeRate ?? "")}
+        />
+      )}
       onClose={onClose}
       onSubmit={async (values, flags) => {
         const cost = await apiRequest<TripCost>("POST", `/shipment/shipments/${shipmentId}/costs`, {
           kind: values.kind,
           accountId: values.accountId,
           money: { amount: values.amount, currency: values.currency },
+          exchangeRate: orNull(values.exchangeRate),
           date: values.date,
           description: orNull(values.description),
         });
@@ -483,6 +507,7 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canDispatch = useCan("SHIPMENT_DISPATCH");
+  const canFinancial = useCan("FINANCIAL_VIEW");
   const open = shipment.status !== "CLOSED" && shipment.status !== "CANCELLED";
   const [dialog, setDialog] = useState<"add" | "link" | null>(null);
   // P4b-F4: paylaştırılan sefer gideri (sunucu araç masrafına bağlıysa kaynağı masrafa çevirir).
@@ -550,34 +575,39 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
                   />
                 ) : null,
             },
-            {
-              // 12.7 §5.8: cariye yazılan tutar (net + KDV − tevkifat − kesinti); ipucunda kırılım.
-              header: t("finance.field.amount"),
-              align: "right",
-              render: (c) => {
-                const payable = {
-                  amount: c.payableAmount ?? c.money.amount,
-                  currency: c.money.currency,
-                };
-                return (
-                  <Tooltip
-                    title={t("ztoFinans:salesTruckExpenses.mui.breakdown", {
-                      net: formatAmount(c.money.amount),
-                      vat: formatAmount(c.vatAmount ?? "0"),
-                      withholding: formatAmount(c.withholdingAmount ?? "0"),
-                      deduction: formatAmount(c.deductionAmount ?? "0"),
-                    })}
-                  >
-                    <span>{formatMoney(payable)}</span>
-                  </Tooltip>
-                );
-              },
-            },
-            {
-              header: t("operations.field.tlAmount"),
-              align: "right",
-              render: (c) => formatAmount(c.tlAmount),
-            },
+            // P5-F3: FINANCIAL_VIEW yoksa sunucu tutarları null döner; tutar sütunları hiç çizilmez.
+            ...(canFinancial
+              ? ([
+                  {
+                    // 12.7 §5.8: cariye yazılan tutar (net + KDV − tevkifat − kesinti); ipucunda kırılım.
+                    header: t("finance.field.amount"),
+                    align: "right",
+                    render: (c) => {
+                      const payable = {
+                        amount: c.payableAmount ?? c.money.amount,
+                        currency: c.money.currency,
+                      };
+                      return (
+                        <Tooltip
+                          title={t("ztoFinans:salesTruckExpenses.mui.breakdown", {
+                            net: formatAmount(c.money.amount),
+                            vat: formatAmount(c.vatAmount ?? "0"),
+                            withholding: formatAmount(c.withholdingAmount ?? "0"),
+                            deduction: formatAmount(c.deductionAmount ?? "0"),
+                          })}
+                        >
+                          <span>{formatMoney(payable)}</span>
+                        </Tooltip>
+                      );
+                    },
+                  },
+                  {
+                    header: t("operations.field.tlAmount"),
+                    align: "right",
+                    render: (c) => formatAmount(c.tlAmount),
+                  },
+                ] as Column<TripCost>[])
+              : []),
             {
               // P4-UI2b (1.40): masrafın sahibi; faturaya eklenmiş gider değişmez, silinmez.
               id: "rebill",
@@ -628,7 +658,7 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
           ]}
         />
       )}
-      {profit.data && (
+      {canFinancial && profit.data && (
         <Stack direction="row" spacing={3} useFlexGap sx={{ mt: 2, flexWrap: "wrap" }}>
           <Typography variant="body2">
             {t("operations.field.revenue")}:{" "}

@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.common.money.RebillOwner;
 import org.ece.blackrose.finance.domain.FinanceTypes.FundKind;
@@ -93,7 +94,9 @@ public final class FleetDtos {
       String description,
       UUID carrierAccountId,
       String marketDriverName,
-      String marketDriverPhone) {}
+      String marketDriverPhone,
+      // P5-B5: liste satırında etkin kurallara göre eksikler; tek kayıt yanıtlarında boş.
+      List<MissingItem> missing) {}
 
   /** Araç kartında seçilebilen (etkin) takip sağlayıcısı; bağlantı ayarları DA-5'te. */
   public record TrackingProviderResponse(UUID id, String name) {}
@@ -156,7 +159,9 @@ public final class FleetDtos {
       int pendingExpenseApprovals,
       // P4b-B2b: bekleyen (SUBMITTED) izin talebi sayısı.
       int pendingLeaveRequests,
-      int drivingDays) {}
+      int drivingDays,
+      // P5-B5: etkin kurallara göre eksikler.
+      List<MissingItem> missing) {}
 
   /** Düz kişisel veri; yalnız FLEET_EDIT ile ve denetim olayıyla okunur. */
   public record DriverPersonalDataResponse(UUID driverId, String nationalId, String address) {}

@@ -40,15 +40,14 @@ public abstract class AbstractIntegrationTest {
   protected static final String PASSWORD = "Test-Sifre-12345";
 
   /**
-   * Testlerin koştuğu PostgreSQL görüntüsü. Geliştirme 16 ile yapılır; üretim sunucusu 15
-   * kullandığı için {@code -Dit.postgres.image=postgres:15-alpine} ile aynı testler 15'te koşar.
-   * Docker'ın varsayılan 64 MB /dev/shm'i yüzlerce kiracı şemasıyla tam koşuda tükeniyordu (GUNLUK
-   * D-18); 512 MB verilir.
+   * Testlerin koştuğu PostgreSQL görüntüsü. Üretim sunucusu 15 kullanır; geliştirme, test ve CI
+   * aynı sürümdedir ({@code -Dit.postgres.image} ile değiştirilebilir). Docker'ın varsayılan 64 MB
+   * /dev/shm'i yüzlerce kiracı şemasıyla tam koşuda tükeniyordu (GUNLUK D-18); 512 MB verilir.
    */
   @ServiceConnection
   static final PostgreSQLContainer<?> POSTGRES =
       new PostgreSQLContainer<>(
-              DockerImageName.parse(System.getProperty("it.postgres.image", "postgres:16-alpine"))
+              DockerImageName.parse(System.getProperty("it.postgres.image", "postgres:15-alpine"))
                   .asCompatibleSubstituteFor("postgres"))
           .withSharedMemorySize(512L * 1024 * 1024);
 

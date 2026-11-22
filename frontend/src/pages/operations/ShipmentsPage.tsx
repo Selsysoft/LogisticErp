@@ -12,7 +12,7 @@ import {
   ListItemText,
   Menu,
   MenuItem,
-  Paper,
+  Stack,
   Table,
   TableBody,
   TableCell,
@@ -34,6 +34,11 @@ import { MouseEvent, ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
+import {
+  completenessStatusDef,
+  missingTypeDef,
+} from "../../components/completeness/completenessFacets";
+import { MissingStatusIcon } from "../../components/completeness/MissingStatusIcon";
 import { ErrorState } from "../../components/ErrorState";
 import {
   FacetFilterBar,
@@ -42,7 +47,7 @@ import {
 } from "../../components/filters/FacetFilterBar";
 import { Facet } from "../../components/filters/FacetFilterCard";
 import { EmptyState } from "../../components/EmptyState";
-import { formatAmount, formatMoney, QueryState, SectionHeader, useCan } from "../finance/common";
+import { formatAmount, formatMoney, QueryState, useCan } from "../finance/common";
 import {
   CancelMode,
   cancelModeOf,
@@ -64,6 +69,10 @@ import {
 } from "./types";
 // P4b-F0: ortak 1 px gizli metin (yerel `width: 1` %100 sayılıyor, sayfa 1378 px taşıyordu).
 import { visuallyHidden } from "../../components/a11y";
+import { PageHeader } from "../../components/PageHeader";
+import { SectionBox } from "../../components/SectionBox";
+/** Süzgeç kutusu içinde çubuğun kendi alt boşluğu kutu dolgusuyla çakışmasın. */
+const FILTER_BOX_SX = { "& > [data-testid='facet-filter-bar']": { mb: 0 } } as const;
 /** Adres anahtarları (paylaşılabilir bağlantı); süzgeç anahtarları `FacetFilterConfig`'te. */
 const PAGE_KEY = "sayfa";
 const SIZE_KEY = "boyut";
@@ -136,6 +145,9 @@ function useShipmentFilterConfig(): FacetFilterConfig {
         label: t("operations.listExtra.carrierPlate"),
         searchable: true,
       },
+      // P5-F4: eksik durumu ve eksik türü (sunucu süzgeci).
+      completenessStatusDef(t),
+      missingTypeDef(t),
     ],
     dateRange: {
       label: label("dateRange"),
@@ -659,6 +671,11 @@ export function ShipmentsPage() {
       ),
     },
     {
+      id: "completeness",
+      header: t("completeness.column"),
+      render: (r) => <MissingStatusIcon missing={r.missing} />,
+    },
+    {
       id: "total",
       header: t("crm.field.total"),
       sort: "total",
@@ -693,210 +710,225 @@ export function ShipmentsPage() {
 
   return (
     <>
-      <SectionHeader title={t("operations.tabs.shipments")}>
-        <TextField
-          id="sefer-ara"
-          size="small"
-          label={t("operations.lists.search")}
-          placeholder={t("operations.lists.shipments.searchHint")}
-          title={t("operations.lists.shipments.searchHint")}
-          value={search.get(SEARCH_KEY) ?? ""}
-          onChange={(event) =>
-            setParams({ [SEARCH_KEY]: event.target.value, [PAGE_KEY]: null }, true)
-          }
-          slotProps={{ inputLabel: { shrink: true }, htmlInput: { spellCheck: false } }}
-          sx={{ minWidth: { xs: "100%", sm: 320 } }}
-        />
-        {canDispatch && (
-          <Button variant="contained" onClick={() => setAdding(true)}>
-            {t("operations.action.newShipment")}
-          </Button>
-        )}
-      </SectionHeader>
-      {statusFilter && (
-        <Box sx={{ mb: 1 }}>
-          <Chip
-            color="primary"
-            label={t("operations.lists.shipments.status", {
-              status: t(`operations.status.${statusFilter}`),
-            })}
-          />
-          <Button
-            size="small"
-            sx={{ ml: 1 }}
-            aria-label={t("operations.lists.shipments.removeStatus", {
-              status: t(`operations.status.${statusFilter}`),
-            })}
-            onClick={() => setParams({ [STATUS_KEY]: null, [PAGE_KEY]: null })}
-          >
-            {t("common.filters.clear")}
-          </Button>
-        </Box>
-      )}
-      <FacetFilterBar
-        id="sefer-suzgec"
-        config={config}
-        queryKey={["shipment", "list", statusFilter]}
-        fetchFacets={fetchFacets}
+      {/* P5-F2b (T3): sayfa başlığı + kırıntı → süzgeç kutusu → tablo kutusu (05 §5). */}
+      <PageHeader
+        title={t("operations.tabs.shipments")}
+        module={t("nav.operations")}
+        trail={[{ label: t("operations.tabs.shipments") }]}
+        actions={
+          canDispatch && (
+            <Button variant="contained" onClick={() => setAdding(true)}>
+              {t("operations.action.newShipment")}
+            </Button>
+          )
+        }
       />
-      {move.isError && <ErrorState error={move.error} />}
-      <QueryState isPending={shipments.isPending} error={shipments.error} />
-      {shipments.data && (
-        <Paper>
-          <Typography id={titleId} component="h2" sx={visuallyHidden}>
-            {t("operations.tabs.shipments")}
-          </Typography>
-          <Box role="status" sx={visuallyHidden}>
-            {t("operations.list.summary", { count: shipments.data.totalElements, sort: sortText })}
-          </Box>
-          {/* position: relative: başlıktaki gizli metinler (visuallyHidden, position: absolute) konumlu
+      <Stack spacing={2}>
+        <SectionBox title={t("operations.lists.filterTitle")}>
+          <Stack spacing={1.5} sx={FILTER_BOX_SX}>
+            <TextField
+              id="sefer-ara"
+              size="small"
+              label={t("operations.lists.search")}
+              placeholder={t("operations.lists.shipments.searchHint")}
+              title={t("operations.lists.shipments.searchHint")}
+              value={search.get(SEARCH_KEY) ?? ""}
+              onChange={(event) =>
+                setParams({ [SEARCH_KEY]: event.target.value, [PAGE_KEY]: null }, true)
+              }
+              slotProps={{ inputLabel: { shrink: true }, htmlInput: { spellCheck: false } }}
+              sx={{ width: { xs: "100%", sm: 320 } }}
+            />
+            {statusFilter && (
+              <Box>
+                <Chip
+                  color="primary"
+                  label={t("operations.lists.shipments.status", {
+                    status: t(`operations.status.${statusFilter}`),
+                  })}
+                />
+                <Button
+                  size="small"
+                  sx={{ ml: 1 }}
+                  aria-label={t("operations.lists.shipments.removeStatus", {
+                    status: t(`operations.status.${statusFilter}`),
+                  })}
+                  onClick={() => setParams({ [STATUS_KEY]: null, [PAGE_KEY]: null })}
+                >
+                  {t("common.filters.clear")}
+                </Button>
+              </Box>
+            )}
+            <FacetFilterBar
+              id="sefer-suzgec"
+              config={config}
+              queryKey={["shipment", "list", statusFilter]}
+              fetchFacets={fetchFacets}
+            />
+          </Stack>
+        </SectionBox>
+        {move.isError && <ErrorState error={move.error} />}
+        <QueryState isPending={shipments.isPending} error={shipments.error} />
+        {shipments.data && (
+          <SectionBox disablePadding>
+            <Typography id={titleId} component="h2" sx={visuallyHidden}>
+              {t("operations.tabs.shipments")}
+            </Typography>
+            <Box role="status" sx={visuallyHidden}>
+              {t("operations.list.summary", {
+                count: shipments.data.totalElements,
+                sort: sortText,
+              })}
+            </Box>
+            {/* position: relative: başlıktaki gizli metinler (visuallyHidden, position: absolute) konumlu
               atayı kaydırma kabında bulur; yoksa geniş tabloda <body>'ye göre konumlanıp sayfayı yatay
               taşırıyordu (/operations @ 1440 px, 145 px). */}
-          <TableContainer
-            role="region"
-            aria-labelledby={titleId}
-            tabIndex={0}
-            sx={{ position: "relative" }}
-          >
-            <Table size="small" aria-labelledby={titleId}>
-              <TableHead>
-                <TableRow sx={{ "& th": { whiteSpace: "nowrap" } }}>
-                  <TableCell data-column-id="expand" padding="checkbox">
-                    <Box component="span" sx={visuallyHidden}>
-                      {t("operations.list.details")}
-                    </Box>
-                  </TableCell>
-                  {columns.map((column) => (
-                    <TableCell
-                      key={column.id}
-                      align={column.align}
-                      data-column-id={column.id}
-                      sortDirection={column.sort === sort.field ? sort.direction : false}
-                    >
-                      {column.sort ? (
-                        <TableSortLabel
-                          active={column.sort === sort.field}
-                          direction={column.sort === sort.field ? sort.direction : "asc"}
-                          onClick={() => onSort(column.sort!)}
-                        >
-                          {column.header}
-                        </TableSortLabel>
-                      ) : (
-                        column.header
-                      )}
+            <TableContainer
+              role="region"
+              aria-labelledby={titleId}
+              tabIndex={0}
+              sx={{ position: "relative" }}
+            >
+              <Table size="small" aria-labelledby={titleId}>
+                <TableHead>
+                  <TableRow sx={{ "& th": { whiteSpace: "nowrap" } }}>
+                    <TableCell data-column-id="expand" padding="checkbox">
+                      <Box component="span" sx={visuallyHidden}>
+                        {t("operations.list.details")}
+                      </Box>
                     </TableCell>
-                  ))}
-                  <TableCell data-column-id="nextStep">{t("operations.list.nextStep")}</TableCell>
-                  <TableCell data-column-id="actions">
-                    <Box component="span" sx={visuallyHidden}>
-                      {t("common.actions")}
-                    </Box>
-                  </TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {rows.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={colSpan}>
-                      <EmptyState
-                        dense
-                        title={empty.title ?? ""}
-                        description={empty.description}
-                        action={empty.action}
-                      />
-                    </TableCell>
-                  </TableRow>
-                )}
-                {rows.flatMap((row) => {
-                  const open = expanded.has(row.id);
-                  const main = (
-                    <TableRow
-                      key={row.id}
-                      hover
-                      selected={drawer.shipmentId === row.id}
-                      onClick={() => drawer.open(row.id, "genel")}
-                      sx={{ cursor: "pointer" }}
-                    >
-                      <TableCell padding="checkbox" onClick={stop}>
-                        <IconButton
-                          size="small"
-                          aria-expanded={open}
-                          aria-controls={`sefer-ayrinti-${row.id}`}
-                          aria-label={t(
-                            open ? "operations.list.collapse" : "operations.list.expand",
-                            {
-                              number: row.number,
-                            },
-                          )}
-                          onClick={() => toggleExpanded(row.id)}
-                        >
-                          {open ? (
-                            <KeyboardArrowDownIcon fontSize="small" aria-hidden />
-                          ) : (
-                            <KeyboardArrowRightIcon fontSize="small" aria-hidden />
-                          )}
-                        </IconButton>
-                      </TableCell>
-                      {columns.map((column) => (
-                        <TableCell
-                          key={column.id}
-                          align={column.align}
-                          sx={column.nowrap ? { whiteSpace: "nowrap" } : undefined}
-                        >
-                          {column.render(row)}
-                        </TableCell>
-                      ))}
-                      <TableCell onClick={stop} sx={{ whiteSpace: "nowrap" }}>
-                        {canDispatch && (
-                          <StepButton
-                            row={row}
-                            pending={move.isPending}
-                            onStep={(step) => onStep(row, step)}
-                          />
+                    {columns.map((column) => (
+                      <TableCell
+                        key={column.id}
+                        align={column.align}
+                        data-column-id={column.id}
+                        sortDirection={column.sort === sort.field ? sort.direction : false}
+                      >
+                        {column.sort ? (
+                          <TableSortLabel
+                            active={column.sort === sort.field}
+                            direction={column.sort === sort.field ? sort.direction : "asc"}
+                            onClick={() => onSort(column.sort!)}
+                          >
+                            {column.header}
+                          </TableSortLabel>
+                        ) : (
+                          column.header
                         )}
                       </TableCell>
-                      <TableCell onClick={stop}>
-                        <RowMenu
-                          row={row}
-                          canDispatch={canDispatch}
-                          canInvoice={canInvoice}
-                          onDrawer={(tab) => drawer.open(row.id, tab)}
-                          onCancel={(mode) => setCancelling({ row, mode })}
+                    ))}
+                    <TableCell data-column-id="nextStep">{t("operations.list.nextStep")}</TableCell>
+                    <TableCell data-column-id="actions">
+                      <Box component="span" sx={visuallyHidden}>
+                        {t("common.actions")}
+                      </Box>
+                    </TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {rows.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={colSpan}>
+                        <EmptyState
+                          dense
+                          title={empty.title ?? ""}
+                          description={empty.description}
+                          action={empty.action}
                         />
                       </TableCell>
                     </TableRow>
-                  );
-                  if (!open) {
-                    return [main];
-                  }
-                  return [
-                    main,
-                    <TableRow key={`${row.id}-ayrinti`} id={`sefer-ayrinti-${row.id}`}>
-                      <TableCell colSpan={colSpan}>
-                        <ShipmentExpansion id={row.id} />
-                      </TableCell>
-                    </TableRow>,
-                  ];
-                })}
-              </TableBody>
-              {shipments.data.totals && (
-                <TotalsRow totals={shipments.data.totals} colSpan={colSpan} />
-              )}
-            </Table>
-          </TableContainer>
-          <TablePagination
-            component="div"
-            count={shipments.data.totalElements}
-            page={page}
-            rowsPerPage={size}
-            rowsPerPageOptions={SIZES}
-            onPageChange={(_, next) => setParams({ [PAGE_KEY]: next > 0 ? String(next) : null })}
-            onRowsPerPageChange={(event) =>
-              setParams({ [SIZE_KEY]: event.target.value, [PAGE_KEY]: null })
-            }
-          />
-        </Paper>
-      )}
+                  )}
+                  {rows.flatMap((row) => {
+                    const open = expanded.has(row.id);
+                    const main = (
+                      <TableRow
+                        key={row.id}
+                        hover
+                        selected={drawer.shipmentId === row.id}
+                        onClick={() => drawer.open(row.id, "genel")}
+                        sx={{ cursor: "pointer" }}
+                      >
+                        <TableCell padding="checkbox" onClick={stop}>
+                          <IconButton
+                            size="small"
+                            aria-expanded={open}
+                            aria-controls={`sefer-ayrinti-${row.id}`}
+                            aria-label={t(
+                              open ? "operations.list.collapse" : "operations.list.expand",
+                              {
+                                number: row.number,
+                              },
+                            )}
+                            onClick={() => toggleExpanded(row.id)}
+                          >
+                            {open ? (
+                              <KeyboardArrowDownIcon fontSize="small" aria-hidden />
+                            ) : (
+                              <KeyboardArrowRightIcon fontSize="small" aria-hidden />
+                            )}
+                          </IconButton>
+                        </TableCell>
+                        {columns.map((column) => (
+                          <TableCell
+                            key={column.id}
+                            align={column.align}
+                            sx={column.nowrap ? { whiteSpace: "nowrap" } : undefined}
+                          >
+                            {column.render(row)}
+                          </TableCell>
+                        ))}
+                        <TableCell onClick={stop} sx={{ whiteSpace: "nowrap" }}>
+                          {canDispatch && (
+                            <StepButton
+                              row={row}
+                              pending={move.isPending}
+                              onStep={(step) => onStep(row, step)}
+                            />
+                          )}
+                        </TableCell>
+                        <TableCell onClick={stop}>
+                          <RowMenu
+                            row={row}
+                            canDispatch={canDispatch}
+                            canInvoice={canInvoice}
+                            onDrawer={(tab) => drawer.open(row.id, tab)}
+                            onCancel={(mode) => setCancelling({ row, mode })}
+                          />
+                        </TableCell>
+                      </TableRow>
+                    );
+                    if (!open) {
+                      return [main];
+                    }
+                    return [
+                      main,
+                      <TableRow key={`${row.id}-ayrinti`} id={`sefer-ayrinti-${row.id}`}>
+                        <TableCell colSpan={colSpan}>
+                          <ShipmentExpansion id={row.id} />
+                        </TableCell>
+                      </TableRow>,
+                    ];
+                  })}
+                </TableBody>
+                {shipments.data.totals && (
+                  <TotalsRow totals={shipments.data.totals} colSpan={colSpan} />
+                )}
+              </Table>
+            </TableContainer>
+            <TablePagination
+              component="div"
+              count={shipments.data.totalElements}
+              page={page}
+              rowsPerPage={size}
+              rowsPerPageOptions={SIZES}
+              onPageChange={(_, next) => setParams({ [PAGE_KEY]: next > 0 ? String(next) : null })}
+              onRowsPerPageChange={(event) =>
+                setParams({ [SIZE_KEY]: event.target.value, [PAGE_KEY]: null })
+              }
+            />
+          </SectionBox>
+        )}
+      </Stack>
       {adding && (
         <NewShipmentDialog
           onClose={() => setAdding(false)}

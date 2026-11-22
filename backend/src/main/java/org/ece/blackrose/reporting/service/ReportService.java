@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.ece.blackrose.common.error.BusinessException;
+import org.ece.blackrose.common.security.FinancialMask;
 import org.ece.blackrose.finance.repository.FinanceReportRepositories;
 import org.ece.blackrose.organization.BranchFilter;
 import org.ece.blackrose.organization.BranchScopeService;
@@ -160,7 +161,38 @@ public class ReportService {
         allowed.isEmpty() ? List.of(BranchFilter.NONE) : List.copyOf(allowed));
   }
 
+  /**
+   * Kârlılık. P5-B1: {@code FINANCIAL_VIEW} yoksa satır ve toplamlarda gelir, gider, kâr ve kâr
+   * yüzdesi boş; gruplama ve sefer adetleri kalır.
+   */
   public ProfitReport profitability(
+      ProfitGroup group, LocalDate from, LocalDate to, UUID branchId, int page, int size) {
+    ProfitReport report = profitabilityOf(group, from, to, branchId, page, size);
+    if (FinancialMask.visible()) {
+      return report;
+    }
+    return new ProfitReport(
+        report.rows().stream()
+            .map(
+                row ->
+                    new ProfitRow(
+                        row.key(),
+                        row.label(),
+                        row.shipments(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        row.cancelledShipments()))
+            .toList(),
+        report.totalElements(),
+        null,
+        null,
+        null,
+        null);
+  }
+
+  private ProfitReport profitabilityOf(
       ProfitGroup group, LocalDate from, LocalDate to, UUID branchId, int page, int size) {
     ensurePeriod(from, to);
     BranchCondition branch = branchCondition(branchId);
@@ -172,10 +204,13 @@ public class ReportService {
                    sum(q.revenue) over () as total_revenue,
                    sum(q.cost) over () as total_cost
             from (%s) q
-            order by q.revenue desc, q.label
+            order by %s
             limit :limit offset :offset
             """
-                .formatted(GROUPS.get(group));
+                .formatted(
+                    GROUPS.get(group),
+                    // P5-B1: maskeli oturumda gelir sırası da sızmasın; ada göre sıralanır.
+                    FinancialMask.visible() ? "q.revenue desc, q.label" : "q.label, q.k");
     Query query = period(sql, from, to, branch);
     query.setParameter("limit", size);
     query.setParameter("offset", page * size);
@@ -243,7 +278,7 @@ public class ReportService {
         delivered,
         onTime,
         percent(BigDecimal.valueOf(onTime), BigDecimal.valueOf(delivered)),
-        nullableMoney(cells[4]),
+        FinancialMask.value(nullableMoney(cells[4])),
         nullableMoney(cells[5]));
   }
 

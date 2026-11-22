@@ -27,7 +27,15 @@ export function FilesSection({
     queryKey: key,
     queryFn: () => apiGet<StoredFile[]>(`/files?ownerType=${ownerType}&ownerId=${ownerId}`),
   });
-  const refresh = () => client.invalidateQueries({ queryKey: key });
+  // Belge eklenip silinince eksik ikonları (P5-F4) aynı oturumda güncellensin: liste/rapor sorguları da yenilenir.
+  const refresh = () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: key }),
+      client.invalidateQueries({ queryKey: ["shipment"] }),
+      client.invalidateQueries({ queryKey: ["fleet"] }),
+      client.invalidateQueries({ queryKey: ["crm", "customers"] }),
+      client.invalidateQueries({ queryKey: ["reports", "completeness"] }),
+    ]);
   const upload = useMutation({
     mutationFn: (file: File) => {
       const form = new FormData();

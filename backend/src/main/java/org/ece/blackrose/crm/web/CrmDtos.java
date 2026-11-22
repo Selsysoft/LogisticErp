@@ -15,6 +15,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.crm.domain.CrmTypes.ActivityType;
 import org.ece.blackrose.crm.domain.CrmTypes.ContractStatus;
@@ -50,7 +51,9 @@ public final class CrmDtos {
       String taxNumber,
       boolean taxNumberMasked,
       String segment,
-      Set<String> tags) {}
+      Set<String> tags,
+      // P5-B5: etkin kurallara göre eksikler (vergi no, vergi dairesi, adres).
+      List<MissingItem> missing) {}
 
   public record SaveContactRequest(
       @NotBlank @Size(max = 200) String fullName,

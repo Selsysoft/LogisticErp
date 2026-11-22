@@ -49,7 +49,7 @@ test("teklif hazırlanır, kabul edilir ve kabul edilen satırdan fiyatıyla sef
   const shipment = page.getByRole("dialog");
   await shipment.getByRole("combobox", { name: /^Müşteri/ }).click();
   await page.getByRole("option", { name: customerName, exact: true }).click();
-  await shipment.getByRole("combobox", { name: /^Şube/ }).click();
+  await shipment.getByRole("combobox", { name: /^İş yeri/ }).click();
   await page.getByRole("option", { name: new RegExp(`${branchName}$`) }).click();
   await shipment.getByLabel(/^Çıkış/).fill("İzmir");
   await shipment.getByLabel(/^Varış/).fill("Bursa");

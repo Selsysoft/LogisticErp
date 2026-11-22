@@ -6,7 +6,10 @@ import java.util.Optional;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.common.money.MoneyRounding;
+import org.ece.blackrose.finance.domain.DailyRateOverride;
 import org.ece.blackrose.finance.domain.ExchangeRate;
+import org.ece.blackrose.finance.domain.RateOrigin;
+import org.ece.blackrose.finance.repository.DailyRateOverrideRepository;
 import org.ece.blackrose.finance.repository.FinanceRepositories.ExchangeRateRepository;
 import org.ece.blackrose.tenant.TenantContext;
 import org.ece.blackrose.tenant.repository.TenantRepository;
@@ -18,20 +21,35 @@ public class ExchangeRateService {
 
   public static final String LOCAL_CURRENCY = "TRY";
 
-  /** Hareketin TL karşılığı; kayda yazılır ve sonradan değişmez. */
-  public record Conversion(BigDecimal rate, LocalDate rateDate, BigDecimal tlAmount) {}
+  /**
+   * Hareketin TL karşılığı; kayda yazılır ve sonradan değişmez. {@code origin} kurun kaynağıdır (TL
+   * için boş).
+   */
+  public record Conversion(
+      BigDecimal rate, LocalDate rateDate, BigDecimal tlAmount, RateOrigin origin) {
+
+    public Conversion(BigDecimal rate, LocalDate rateDate, BigDecimal tlAmount) {
+      this(rate, rateDate, tlAmount, null);
+    }
+  }
 
   private final ExchangeRateRepository rates;
+  private final DailyRateOverrideRepository overrides;
   private final TenantRepository tenants;
 
-  public ExchangeRateService(ExchangeRateRepository rates, TenantRepository tenants) {
+  public ExchangeRateService(
+      ExchangeRateRepository rates,
+      DailyRateOverrideRepository overrides,
+      TenantRepository tenants) {
     this.rates = rates;
+    this.overrides = overrides;
     this.tenants = tenants;
   }
 
   /**
-   * Elle verilen kur önceliklidir. Yoksa işlem gününün kuru, o da yoksa son bilinen kur kullanılır.
-   * Hiç kur yoksa kullanıcıdan kur girmesi istenir.
+   * Tek kur çözümleyici (P5-B2). Kayıtta elle verilen kur önceliklidir ({@code MANUAL_LINE}); yoksa
+   * o günün kiracı genelindeki elle kuru ({@code DAILY_OVERRIDE}); o da yoksa TCMB'nin işlem günü
+   * ya da öncesindeki son kuru ({@code TCMB}). Hiç kur yoksa kullanıcıdan kur girmesi istenir.
    */
   public Conversion convert(Money money, LocalDate date, BigDecimal manualRate) {
     if (LOCAL_CURRENCY.equals(money.currency())) {
@@ -42,7 +60,14 @@ public class ExchangeRateService {
         throw new BusinessException(
             HttpStatus.BAD_REQUEST, "RATE_INVALID", "Kur sıfırdan büyük olmalıdır.");
       }
-      return new Conversion(manualRate, date, round(money.amount().multiply(manualRate)));
+      return new Conversion(
+          manualRate, date, round(money.amount().multiply(manualRate)), RateOrigin.MANUAL_LINE);
+    }
+    Optional<DailyRateOverride> daily = overrides.findByRateDateAndCurrency(date, money.currency());
+    if (daily.isPresent()) {
+      BigDecimal rate = daily.get().getRate();
+      return new Conversion(
+          rate, date, round(money.amount().multiply(rate)), RateOrigin.DAILY_OVERRIDE);
     }
     ExchangeRate rate =
         rates
@@ -54,7 +79,10 @@ public class ExchangeRateService {
                         "RATE_MISSING",
                         money.currency() + " için kur bulunamadı. Lütfen kuru elle girin."));
     return new Conversion(
-        rate.getRate(), rate.getRateDate(), round(money.amount().multiply(rate.getRate())));
+        rate.getRate(),
+        rate.getRateDate(),
+        round(money.amount().multiply(rate.getRate())),
+        RateOrigin.TCMB);
   }
 
   /**
@@ -65,9 +93,16 @@ public class ExchangeRateService {
     if (LOCAL_CURRENCY.equals(currency)) {
       return Optional.of(BigDecimal.ONE);
     }
-    return rates
-        .findFirstByCurrencyAndRateDateLessThanEqualOrderByRateDateDesc(currency, date)
-        .map(ExchangeRate::getRate);
+    Optional<DailyRateOverride> daily = overrides.findByRateDateAndCurrency(date, currency);
+    if (daily.isPresent()) {
+      return Optional.of(daily.get().getRate());
+    }
+    return tcmbRate(currency, date).map(ExchangeRate::getRate);
+  }
+
+  /** TCMB kuru: tarih ya da öncesindeki son kur (elle kur dikkate alınmaz). */
+  public Optional<ExchangeRate> tcmbRate(String currency, LocalDate date) {
+    return rates.findFirstByCurrencyAndRateDateLessThanEqualOrderByRateDateDesc(currency, date);
   }
 
   /**

@@ -101,6 +101,20 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Sade yeni sefer formu (DA-1 1.15)", { timeout: 30_000 }, () => {
+  it("alanlar başlıklı gruplarda (P5-F2b): müşteri/iş yeri, güzergâh/tarih, yük/araç", async () => {
+    renderDialog();
+    const dialog = await screen.findByRole("dialog");
+    const party = within(dialog).getByRole("group", { name: "Müşteri ve iş yeri" });
+    expect(
+      within(party).getByRole("heading", { level: 3, name: "Müşteri ve iş yeri" }),
+    ).toBeTruthy();
+    const route = within(dialog).getByRole("group", { name: "Güzergâh ve tarih" });
+    expect(within(route).getByLabelText(/Çıkış/)).toBeTruthy();
+    expect(within(route).getByLabelText(/Varış/)).toBeTruthy();
+    const cargo = within(dialog).getByRole("group", { name: "Yük ve araç" });
+    expect(within(cargo).getByRole("combobox", { name: "Araç" })).toBeTruthy();
+  });
+
   it("gelişmiş alanlar katlı; zorunlu alan boşsa gönderilmez", async () => {
     renderDialog();
     const dialog = await screen.findByRole("dialog");
@@ -115,7 +129,7 @@ describe("Sade yeni sefer formu (DA-1 1.15)", { timeout: 30_000 }, () => {
     const onCreated = renderDialog();
     const dialog = await screen.findByRole("dialog");
     await pick(dialog, /Müşteri/, "Müşteri AŞ");
-    await pick(dialog, /Şube/, "Merkez");
+    await pick(dialog, /İş yeri/, "Merkez");
     fireEvent.change(within(dialog).getByLabelText(/Çıkış/), { target: { value: "İstanbul" } });
     fireEvent.change(within(dialog).getByLabelText(/Varış/), { target: { value: "Ankara" } });
 

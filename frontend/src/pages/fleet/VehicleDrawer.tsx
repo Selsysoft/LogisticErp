@@ -3,6 +3,10 @@ import { Box, Drawer, IconButton, Link, Stack, Tab, Tabs, Typography } from "@mu
 import { KeyboardEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
+import {
+  MissingStatusIcon,
+  type MissingItem,
+} from "../../components/completeness/MissingStatusIcon";
 import { SIDE_DRAWER_PAPER_OFFSET } from "../../components/sideDrawer";
 import { QueryState } from "../finance/common";
 import { VehicleRebillWarning } from "../operations/RebillWarning";
@@ -35,7 +39,9 @@ export function VehicleCard({
   idPrefix,
   titleId,
   actions,
+  missing,
 }: {
+  missing?: MissingItem[];
   vehicleId: string;
   tab: VehicleTab;
   onTab: (tab: VehicleTab) => void;
@@ -61,6 +67,7 @@ export function VehicleCard({
               : t("fleet.card.vehicleTitle")}
           </Typography>
           {data && <VehicleStatusChip status={data.status} />}
+          <MissingStatusIcon missing={missing ?? data?.missing} />
         </Stack>
         {actions}
       </Stack>
@@ -105,7 +112,7 @@ export function VehicleCard({
 }
 
 /** Araç listesinin sağ çekmecesi (kalıcı, modal değil): liste etkin kalır, başka satıra geçilebilir. */
-export function VehicleDrawer() {
+export function VehicleDrawer({ missing }: { missing?: MissingItem[] } = {}) {
   const { t } = useTranslation();
   const { id, tab, setTab, close } = useVehicleDrawer();
   return (
@@ -134,6 +141,7 @@ export function VehicleDrawer() {
           onTab={setTab}
           idPrefix="arac"
           titleId="arac-cekmece-baslik"
+          missing={missing}
           actions={
             <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
               <Link component={RouterLink} to={`/fleet/vehicles/${id}?sekme=${tab}`}>

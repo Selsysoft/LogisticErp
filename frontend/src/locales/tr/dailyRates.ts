@@ -1,0 +1,28 @@
+// "translation" ad alanı: dailyRates.* anahtarları (P5 günlük kur).
+export default {
+  title: "Günlük Kur",
+  empty: "Henüz günlük kur girilmedi.",
+  emptyHint: "Kurlar bu ekrandan girilecek.",
+  date: "Tarih",
+  currency: "Para birimi",
+  tcmb: "TCMB kuru",
+  tcmbDate: "TCMB kur tarihi",
+  override: "Elle kur",
+  overrideHint: "Boş bırakılırsa TCMB kuru geçerlidir.",
+  effective: "Geçerli kur",
+  setBy: "Giren",
+  setAt: "Giriş zamanı",
+  save: "Elle kuru kaydet",
+  saved: "Günlük kur kaydedildi.",
+  readOnly: "Kur girmek için finans yönetimi yetkisi gerekir.",
+  noRate: "{{currency}} için bu tarihte kur yok; kuru elle girin.",
+  invalid: "Kur sıfırdan büyük bir sayı olmalı.",
+  none: "—",
+  suggest: "Günün kuru: {{rate}} ({{source}}). Kur alanı boşsa bu kur kullanılır.",
+  equivalent: "{{foreign}} × {{rate}} = {{tl}} TL",
+  source: {
+    TCMB: "TCMB",
+    DAILY_OVERRIDE: "elle günlük kur",
+    MANUAL_LINE: "satıra elle girilen",
+  },
+};

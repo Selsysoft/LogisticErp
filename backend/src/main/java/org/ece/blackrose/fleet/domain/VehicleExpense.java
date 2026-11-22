@@ -13,6 +13,7 @@ import java.util.UUID;
 import org.ece.blackrose.common.audit.AuditableEntity;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.common.money.RebillOwner;
+import org.ece.blackrose.finance.domain.RateOrigin;
 import org.ece.blackrose.fleet.domain.FleetTypes.ExpenseKind;
 import org.ece.blackrose.fleet.domain.FleetTypes.ExpensePayer;
 import org.ece.blackrose.fleet.web.FleetDtos.SaveVehicleExpenseRequest;
@@ -61,6 +62,11 @@ public class VehicleExpense extends AuditableEntity {
   private String receiptNo;
   private BigDecimal vatRate;
   private BigDecimal netAmount;
+  private BigDecimal exchangeRate;
+
+  /** Giriş anındaki kurun kaynağı (P5-B2); TL giderinde ve eski kayıtlarda boş. */
+  @Enumerated(EnumType.STRING)
+  private RateOrigin rateSource;
 
   /** Oluşturma isteğinde sefere bağlandıysa sefer gideri; saklanmaz (bağ trip_cost'tadır). */
   @Transient private UUID tripCostId;
@@ -156,6 +162,26 @@ public class VehicleExpense extends AuditableEntity {
 
   public String getDescription() {
     return description;
+  }
+
+  /**
+   * Giriş anındaki kuru ve kaynağını saklar (P5-B2); günlük kur sonradan değişse kayıt değişmez.
+   * Kaynak boşsa (TL) bir şey yapmaz.
+   */
+  public void fixRate(BigDecimal rate, RateOrigin origin) {
+    if (origin == null) {
+      return;
+    }
+    this.exchangeRate = rate;
+    this.rateSource = origin;
+  }
+
+  public BigDecimal getExchangeRate() {
+    return exchangeRate;
+  }
+
+  public RateOrigin getRateSource() {
+    return rateSource;
   }
 
   public BigDecimal getTlAmount() {

@@ -17,7 +17,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.ece.blackrose.tenant.repository.TenantRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
@@ -30,6 +33,9 @@ class DriverExpenseOfficeIT extends DriverAdvanceSupport {
   private static final String EXPENSES = "/api/v1/shipment/driver-expenses";
   private static final String SHIPMENTS = "/api/v1/shipment/shipments/";
   private static final Instant START = Instant.now().plus(2, ChronoUnit.DAYS);
+
+  @Autowired JdbcTemplate jdbc;
+  @Autowired TenantRepository tenants;
 
   @Test
   void ofisKaydiOnaydaCariyeHemenYazilirKapanisIkinciKayitUretmez() throws Exception {
@@ -97,6 +103,75 @@ class DriverExpenseOfficeIT extends DriverAdvanceSupport {
     assertThat(plainApproved.get("tripCostId").isNull()).isTrue();
     assertThat(plainApproved.get("vehiclePlate").asText()).isEqualTo("34DX02");
     assertThat(balance(w, d.accountId())).isEqualByComparingTo("-380");
+  }
+
+  /**
+   * Kabul 4: sürücü masrafı sürücünün şirketinde kalır. Sefersiz onay sürücünün iş yeriyle yazılır;
+   * başka şirketin seferine bağlı masraf onayı 422 COMPANY_MISMATCH.
+   */
+  @Test
+  void baskaSirketMasrafiSurucununSirketindeKalirYaDa422() throws Exception {
+    World w = world("dxo-co");
+    String companyB =
+        id(
+            owner(
+                w.t(),
+                post("/api/v1/organization/companies"),
+                Map.of(
+                    "code",
+                    "SIR2",
+                    "title",
+                    "Beta Lojistik AS",
+                    "shortName",
+                    "Beta",
+                    "taxIdType",
+                    "VKN")));
+    String branchB =
+        id(
+            owner(
+                w.t(),
+                post("/api/v1/organization/branches"),
+                Map.of("code", "B1", "name", "B1 Merkez", "companyId", companyB)));
+    Drv d = linkedDriver(w, "S1");
+    String s = "\"" + tenants.findByCode(w.t()).orElseThrow().getSchemaName() + "\"";
+    String companyA =
+        jdbc.queryForObject(
+            "select company_id::text from " + s + ".branch where id = ?::uuid",
+            String.class,
+            w.branch());
+
+    // Kapalı seferin (B şirketi iş yeri) masrafı sefersiz onaylanınca A'da yazılır.
+    String trip = trip(w, d.id(), "34DX09", START, START.plus(1, ChronoUnit.DAYS));
+    String locked = pwaExpense(w, d, trip, "40");
+    owner(w.t(), post(SHIPMENTS + trip + "/status"), Map.of("status", "CANCELLED"))
+        .andExpect(status().isOk());
+    jdbc.update(
+        "update "
+            + s
+            + ".driver_expense set branch_id = ?::uuid, company_id = ?::uuid"
+            + " where id = ?::uuid",
+        branchB,
+        companyB,
+        locked);
+    owner(w.t(), post(EXPENSES + "/" + locked + "/approve"), Map.of("withoutTrip", true))
+        .andExpect(status().isOk());
+    assertThat(
+            jdbc.queryForList(
+                "select company_id::text from "
+                    + s
+                    + ".account_transaction where account_id = ?::uuid",
+                String.class,
+                d.accountId()))
+        .containsOnly(companyA);
+
+    // Açık sefere bağlı masraf: sürücü B şirketine taşınmışsa onay reddedilir, hiçbir şey yazılmaz.
+    String open = trip(w, d.id(), "34DX10", START, START.plus(1, ChronoUnit.DAYS));
+    String onTrip = pwaExpense(w, d, open, "60");
+    jdbc.update(
+        "update " + s + ".driver set branch_id = ?::uuid where id = ?::uuid", branchB, d.id());
+    expect(owner(w.t(), post(EXPENSES + "/" + onTrip + "/approve"), null), 422, "COMPANY_MISMATCH");
+    assertThat(body(owner(w.t(), get(SHIPMENTS + open + "/costs"), null))).isEmpty();
+    assertThat(balance(w, d.accountId())).isEqualByComparingTo("-40");
   }
 
   @Test

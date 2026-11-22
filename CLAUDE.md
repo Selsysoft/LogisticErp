@@ -1,6 +1,6 @@
 # Blackrose (LogisticErp) — çalışma notları
 
-Nakliye/lojistik ERP + CRM SaaS. Backend Spring Boot 3.5 / Java 21 (`backend/`, paket `org.ece.blackrose`), frontend React 18 + MUI + Vite (`frontend/`), PostgreSQL 16, şema-başına-tenant, Flyway (`backend/src/main/resources/db/migration/{admin,tenant}`).
+Nakliye/lojistik ERP + CRM SaaS. Backend Spring Boot 3.5 / Java 21 (`backend/`, paket `org.ece.blackrose`), frontend React 18 + MUI + Vite (`frontend/`), PostgreSQL 15 (üretimle aynı), şema-başına-tenant, Flyway (`backend/src/main/resources/db/migration/{admin,tenant}`).
 
 ## Belgeler
 - `docs/01_ANA_PROMPT.md` — projenin anayasası; `docs/02_MIMARI_ve_VERI_MODELI.md`; `docs/03_YAPILACAKLAR_BACKLOG.md` (durum işaretleri).

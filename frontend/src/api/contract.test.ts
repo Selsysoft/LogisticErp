@@ -49,6 +49,9 @@ const SCHEMA_OF: Record<string, string> = {
   // yalnız kural dışı adlar içindir. B4 `InstrumentResponse`'u kaldırdı; detay/geçiş/PATCH/custody
   // uçları `InstrumentListItemResponse` döner (`finance/Instrument` onun alt kümesi).
   "finance/Instrument": "InstrumentListItemResponse",
+  // P5-B4: personel listesi satırı ve "sürücülerden üret" sonucu.
+  "personnel/PersonnelRow": "PersonnelResponse",
+  "personnel/FromDriversResult": "PersonnelFromDriversResponse",
 };
 
 /** 12.3 yanıt tipleri ve beklenen şemaları (B4 bitene kadar şemada yoksa kırmızı, §7). */

@@ -15,8 +15,12 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.ece.blackrose.common.completeness.CompletenessService;
+import org.ece.blackrose.common.completeness.CompletenessTypes.Status;
+import org.ece.blackrose.common.completeness.CompletenessTypes.Subject;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.money.Money;
+import org.ece.blackrose.common.security.FinancialMask;
 import org.ece.blackrose.finance.service.ExchangeRateService;
 import org.ece.blackrose.fleet.service.FleetRegistryService;
 import org.ece.blackrose.organization.BranchFilter;
@@ -66,6 +70,9 @@ public class ShipmentListService {
           "total", "s.total_amount",
           "net", "s.net_amount");
 
+  /** Mali sıralama alanları: {@code FINANCIAL_VIEW} yoksa yok sayılır (P5-B1). */
+  private static final Set<String> FINANCIAL_SORTS = Set.of("total", "net");
+
   /** Uçtan gelen ham süzgeçler; boş liste/null = süzgeç yok. */
   @Schema(name = "ShipmentListServiceFilter")
   public record Filter(
@@ -81,7 +88,43 @@ public class ShipmentListService {
       Set<Ownership> ownership,
       Set<ShipmentSource> sources,
       Collection<String> createdBy,
-      Collection<String> carrierPlates) {
+      Collection<String> carrierPlates,
+      Status completeness,
+      Collection<String> missingCodes) {
+
+    /** P4 süzgeçleri; eksik süzgeci (P5-B5) yok. */
+    @SuppressWarnings("java:S107")
+    public Filter(
+        ShipmentStatus status,
+        Set<StatusGroup> statusGroups,
+        String search,
+        Collection<UUID> accountIds,
+        Collection<UUID> vehicleIds,
+        Collection<UUID> driverIds,
+        Collection<UUID> branchIds,
+        LocalDate from,
+        LocalDate to,
+        Set<Ownership> ownership,
+        Set<ShipmentSource> sources,
+        Collection<String> createdBy,
+        Collection<String> carrierPlates) {
+      this(
+          status,
+          statusGroups,
+          search,
+          accountIds,
+          vehicleIds,
+          driverIds,
+          branchIds,
+          from,
+          to,
+          ownership,
+          sources,
+          createdBy,
+          carrierPlates,
+          null,
+          null);
+    }
 
     /** DA-1 süzgeçleri; açan kullanıcı ve taşeron plakası yok. */
     @SuppressWarnings("java:S107")
@@ -133,13 +176,16 @@ public class ShipmentListService {
   private final BranchScopeService scope;
   private final TenantClock clock;
   private final ExchangeRateService rates;
+  private final CompletenessService completeness;
 
   public ShipmentListService(
       ShipmentListQuery query,
       ShipmentRepository shipments,
       BranchScopeService scope,
       TenantClock clock,
-      ExchangeRateService rates) {
+      ExchangeRateService rates,
+      CompletenessService completeness) {
+    this.completeness = completeness;
     this.query = query;
     this.shipments = shipments;
     this.scope = scope;
@@ -155,7 +201,12 @@ public class ShipmentListService {
     long unpriced = 0;
     Map<String, Optional<BigDecimal>> rateCache = new HashMap<>();
     for (Estimate estimate : raw.estimates()) {
-      LocalDate day = clock.dateOf(estimate.plannedPickup());
+      // TL seferde kur ve gün gerekmez; kiracı günü yalnız dövizde okunur (P5-B5: sorgu sayısı
+      // toplam sefer sayısıyla artmasın).
+      LocalDate day =
+          ExchangeRateService.LOCAL_CURRENCY.equals(estimate.currency())
+              ? null
+              : clock.dateOf(estimate.plannedPickup());
       Optional<BigDecimal> rate =
           rateCache.computeIfAbsent(
               estimate.currency() + "|" + day, key -> rates.findRate(estimate.currency(), day));
@@ -250,7 +301,8 @@ public class ShipmentListService {
             : f.carrierPlates().stream()
                 .filter(plate -> plate != null && !plate.isBlank())
                 .map(FleetRegistryService::normalizePlate)
-                .toList());
+                .toList(),
+        completeness.criteria(Subject.SHIPMENT, f.completeness(), f.missingCodes()));
   }
 
   private static String searchTerm(FacetField field, String search) {
@@ -268,13 +320,21 @@ public class ShipmentListService {
     };
   }
 
-  /** Beyaz listedeki alanlardan ORDER BY; boşsa yükleme tarihine göre yeniden eskiye. */
+  /**
+   * Beyaz listedeki alanlardan ORDER BY; boşsa yükleme tarihine göre yeniden eskiye. Mali alan
+   * {@code FINANCIAL_VIEW} izni yoksa yok sayılır (tutar sırası sızmasın).
+   */
   static String orderBy(Sort sort) {
+    String fallback = "s.planned_pickup desc";
     if (sort == null || sort.isUnsorted()) {
-      return "s.planned_pickup desc";
+      return fallback;
     }
+    boolean financial = FinancialMask.visible();
     List<String> parts = new ArrayList<>();
     for (Sort.Order order : sort) {
+      if (!financial && FINANCIAL_SORTS.contains(order.getProperty())) {
+        continue;
+      }
       String column = SORT_COLUMNS.get(order.getProperty());
       if (column == null) {
         throw new BusinessException(
@@ -284,6 +344,6 @@ public class ShipmentListService {
       }
       parts.add(column + (order.isAscending() ? " asc" : " desc"));
     }
-    return String.join(", ", parts);
+    return parts.isEmpty() ? fallback : String.join(", ", parts);
   }
 }

@@ -181,6 +181,15 @@ class ShipmentTransitionsTest {
     }
   }
 
+  @Test
+  void closeNoteListsGapsWithoutBlockingAndStaysWithinColumnLimit() {
+    assertThat(ShipmentTransitions.closeNote(null)).isNull();
+    assertThat(ShipmentTransitions.closeNote(List.of())).isNull();
+    assertThat(ShipmentTransitions.closeNote(List.of("Teslim belgesi yok", "Fatura belgesi yok")))
+        .isEqualTo("Eksiklerle kapandı: Teslim belgesi yok; Fatura belgesi yok");
+    assertThat(ShipmentTransitions.closeNote(List.of("x".repeat(600)))).hasSize(500);
+  }
+
   private static NextStep step(List<NextStep> steps, ShipmentStatus target) {
     return steps.stream().filter(step -> step.target() == target).findFirst().orElseThrow();
   }

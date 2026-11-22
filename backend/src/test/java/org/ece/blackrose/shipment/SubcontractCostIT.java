@@ -216,13 +216,19 @@ class SubcontractCostIT extends SettlementTestSupport {
             .asText();
     expect(removeCost(w, finance, fuel), 409, "COST_NOT_REVERSIBLE");
 
-    // Kapsam: LIMITED (A2) A1 seferine yazamaz; yalnız SHIPMENT_VIEW yazamaz ama okur.
+    // Kapsam: LIMITED (A2) A1 seferine yazamaz; yalnız SHIPMENT_VIEW yazamaz.
     String limited = limitedUser(w, "sube", "FINANCE", List.of(w.a2()));
     save(w, limited, trip, "120", "0", "0", "0").andExpect(status().isForbidden());
     role(w, "SEVK_OKU", Set.of("SHIPMENT_VIEW"));
     String viewer = userWithRole(w, "okur", "SEVK_OKU");
     save(w, viewer, trip, "120", "0", "0", "0").andExpect(status().isForbidden());
-    send(w.t(), viewer, get(SHIPMENT + "/subcontract-costs/summary")).andExpect(status().isOk());
+    // P5-B1: taşeron gideri tamamen mali ekran; FINANCIAL_VIEW olmadan 403, onunla okunur.
+    send(w.t(), viewer, get(SHIPMENT + "/subcontract-costs/summary"))
+        .andExpect(status().isForbidden());
+    role(w, "SEVK_MALI", Set.of("SHIPMENT_VIEW", "FINANCIAL_VIEW"));
+    String financialViewer = userWithRole(w, "malioku", "SEVK_MALI");
+    send(w.t(), financialViewer, get(SHIPMENT + "/subcontract-costs/summary"))
+        .andExpect(status().isOk());
 
     // Şirket süzgeci: B1 seferi A süzgecinde görünmez.
     Trip inB = trip(w, customer, w.b1());

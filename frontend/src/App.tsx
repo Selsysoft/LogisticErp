@@ -73,6 +73,13 @@ const InstrumentsPage = lazyPage(
   "InstrumentsPage",
 );
 const InvoicesPage = lazyPage(() => import("./pages/finance/InvoicesPage"), "InvoicesPage");
+const DailyRatesPage = lazyPage(() => import("./pages/finance/DailyRatesPage"), "DailyRatesPage");
+const PersonnelPage = lazyPage(() => import("./pages/personnel/PersonnelPage"), "PersonnelPage");
+const CrmImportPage = lazyPage(() => import("./pages/crm/CrmImportPage"), "CrmImportPage");
+const CompletenessReportPage = lazyPage(
+  () => import("./pages/reports/CompletenessReportPage"),
+  "CompletenessReportPage",
+);
 const PlansPage = lazyPage(() => import("./pages/finance/PlansPage"), "PlansPage");
 const ReportsPage = lazyPage(() => import("./pages/finance/ReportsPage"), "ReportsPage");
 const SettlementsPage = lazyPage(
@@ -554,7 +561,9 @@ export function App() {
               <Route path="instruments" element={<InstrumentsPage />} />
               <Route path="settlements" element={<SettlementsPage />} />
               <Route path="invoices" element={<InvoicesPage />} />
+              {/* 08 karar 8: sekme gizli; adres elle açılırsa ekran çalışır (e2e, panel bağlantıları). */}
               <Route path="plans" element={<PlansPage />} />
+              <Route path="daily-rates" element={<DailyRatesPage />} />
               <Route path="reports" element={<ReportsPage />} />
               <Route path="definitions" element={<DefinitionsPage />} />
             </Route>
@@ -879,6 +888,14 @@ export function App() {
               <Route path="tariffs" element={<TariffsPage />} />
               <Route path="tariffs/:id" element={<TariffDetailPage />} />
               <Route path="pricing" element={<PriceCalculatorPage />} />
+              <Route
+                path="import"
+                element={
+                  <RequirePermission permission="CRM_EDIT">
+                    <CrmImportPage />
+                  </RequirePermission>
+                }
+              />
             </Route>
             <Route
               path="/fleet"
@@ -906,6 +923,14 @@ export function App() {
               <Route path="availability" element={<AvailabilityPage />} />
               <Route path="reports" element={<FleetReportsPage />} />
             </Route>
+            <Route
+              path="/personnel"
+              element={
+                <RequirePermission permission="PERSONNEL_VIEW">
+                  <PersonnelPage />
+                </RequirePermission>
+              }
+            />
             <Route
               path="/operations"
               element={
@@ -982,6 +1007,7 @@ export function App() {
               <Route path="operations" element={<OperationsReportPage />} />
               <Route path="finance" element={<FinanceReportPage />} />
               <Route path="fleet" element={<FleetReportPage />} />
+              <Route path="completeness" element={<CompletenessReportPage />} />
             </Route>
             {MODULE_ITEMS.filter(
               (item) =>
@@ -991,6 +1017,7 @@ export function App() {
                   "/zto-finans",
                   "/crm",
                   "/fleet",
+                  "/personnel",
                   "/operations",
                   "/warehouse",
                   "/customs",

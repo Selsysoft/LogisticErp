@@ -3,9 +3,12 @@
 import account from "./account";
 import audit from "./audit";
 import common from "./common";
+import completeness from "./completeness";
 import costs from "./costs";
 import crm from "./crm";
+import crmImport from "./crmImport";
 import customs from "./customs";
+import dailyRates from "./dailyRates";
 import driver from "./driver";
 import driverSelf from "./driverSelf";
 import error from "./error";
@@ -21,6 +24,7 @@ import nav from "./nav";
 import notFound from "./notFound";
 import operations from "./operations";
 import permissions from "./permissions";
+import personnelCard from "./personnelCard";
 import reports from "./reports";
 import roles from "./roles";
 import saas from "./saas";
@@ -62,4 +66,9 @@ export default {
   // P4b-F0: Paket 4b kartlarının boş ad alanları (F4: costs, F3: driverSelf).
   costs,
   driverSelf,
+  // P5-F0: Paket 5 kartlarının ad alanları.
+  personnelCard,
+  dailyRates,
+  completeness,
+  crmImport,
 };

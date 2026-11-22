@@ -1,3 +1,4 @@
+import type { MissingItem } from "../../components/completeness/MissingStatusIcon";
 import { Money } from "../finance/types";
 import { PriceBreakdown } from "../crm/types";
 import { AvailabilityRow } from "../fleet/types";
@@ -101,6 +102,8 @@ export interface ShipmentSummary {
 
 /** Sefer listesi satırı (`ShipmentSummary` şeması); sefer detayında bu alanlar yoktur. */
 export interface ShipmentListRow extends ShipmentSummary {
+  /** P5-B5: etkin kurallara göre eksikler (yalnız liste yanıtında; detay yanıtı taşımaz). */
+  missing?: MissingItem[];
   /** DA-2 2.7: etaplardaki araç, dorse plakaları ve sürücü adları (etap sırasıyla, tekrarsız). */
   vehiclePlates: string[];
   trailerPlates: string[];

@@ -37,6 +37,8 @@ public enum AuditEvent {
   OPENING_BALANCES_IMPORTED,
   OPENING_STOCK_IMPORTED,
   FLEET_IMPORTED,
+  CUSTOMER_IMPORTED,
+  TARIFF_IMPORTED,
   FLEET_SETTINGS_UPDATED,
   OPENING_INVOICES_IMPORTED,
   COMPANY_CREATED,
@@ -156,5 +158,20 @@ public enum AuditEvent {
    * Masrafın pay takımı değişti (P4b-B4): eski paylar ters kayıtla kapandı; hedef {@code
    * COST_SHARE_SOURCE:<tür>:<id>}.
    */
-  COST_SHARES_REPLACED
+  COST_SHARES_REPLACED,
+  /**
+   * Günlük elle döviz kuru verildi ya da değişti (P5-B2, DA 1.21); hedef {@code <döviz>:<tarih>},
+   * ayrıntıda eski → yeni kur.
+   */
+  DAILY_RATE_SET,
+  /** Personel kartı açıldı (P5-B4); ayrıntıda ad, düz kişisel veri yok. */
+  PERSONNEL_CREATED,
+  /** Personel kartı güncellendi (P5-B4); ayrıntıda değişen alan adları. */
+  PERSONNEL_UPDATED,
+  /** Personelin düz T.C. no / IBAN / adresi okundu (P5-B4). */
+  PERSONNEL_PERSONAL_DATA_VIEWED,
+  /** Sürücülerden personel kartı üretimi koştu (P5-B4); ayrıntıda açılan/var/atlanan sayısı. */
+  PERSONNEL_FROM_DRIVERS,
+  /** Eksik durum kuralları açıldı/kapatıldı (P5-B5); ayrıntıda kural kodu ve yeni durum. */
+  COMPLETENESS_RULES_UPDATED
 }

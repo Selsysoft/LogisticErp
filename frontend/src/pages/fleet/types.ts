@@ -1,7 +1,10 @@
+import type { MissingItem } from "../../components/completeness/MissingStatusIcon";
 import { Money } from "../finance/types";
 
 export interface Vehicle {
   id: string;
+  /** P5-B5: etkin kurallara göre eksikler (yalnız liste satırında dolu). */
+  missing?: MissingItem[];
   plate: string;
   kind: string;
   brand: string | null;
@@ -79,6 +82,8 @@ export interface OdometerReading {
 
 export interface Driver {
   id: string;
+  /** P5-B5: etkin kurallara göre eksikler. */
+  missing?: MissingItem[];
   code: string;
   fullName: string;
   phone: string | null;

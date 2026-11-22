@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.ece.blackrose.common.error.BusinessException;
+import org.ece.blackrose.common.security.FinancialMask;
 import org.ece.blackrose.customs.domain.CustomsTypes.TransitStatus;
 import org.ece.blackrose.customs.repository.CustomsRepositories.TransitDocumentRepository;
 import org.ece.blackrose.finance.service.PaymentPlanService;
@@ -76,7 +77,8 @@ public class ReportController {
   private final TenantClock clock;
 
   private static final Set<String> DASHBOARD_PERMISSIONS =
-      Set.of("SHIPMENT_VIEW", "FINANCE_VIEW", "FLEET_VIEW", "CUSTOMS_VIEW");
+      Set.of(
+          "SHIPMENT_VIEW", "FINANCE_VIEW", "FLEET_VIEW", "CUSTOMS_VIEW", FinancialMask.PERMISSION);
 
   private final DashboardCache dashboardCache;
   private final BranchScopeService scope;
@@ -253,6 +255,11 @@ public class ReportController {
                     0,
                     EXPORT_LIMIT);
             List<List<Object>> rows = new ArrayList<>();
+            if (!FinancialMask.visible()) {
+              // P5-B1: mali izin yoksa tutar sütunları dosyaya hiç girmez.
+              data.rows().forEach(row -> rows.add(cells(row.label(), row.shipments())));
+              yield new Table("Kârlılık", subtitle, List.of("Kırılım", "Sefer"), rows);
+            }
             data.rows()
                 .forEach(
                     row ->

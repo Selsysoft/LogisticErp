@@ -44,7 +44,9 @@ public class UserService {
   private final PlanLimitService planLimits;
   private final UserBranchRepository userBranches;
   private final UserScopeGuard guard;
+  private final ProtectedPermissionGuard protectedGrants;
 
+  @SuppressWarnings("java:S107")
   public UserService(
       UserAccountRepository users,
       RoleRepository roles,
@@ -53,7 +55,9 @@ public class UserService {
       AuditService audit,
       PlanLimitService planLimits,
       UserBranchRepository userBranches,
-      UserScopeGuard guard) {
+      UserScopeGuard guard,
+      ProtectedPermissionGuard protectedGrants) {
+    this.protectedGrants = protectedGrants;
     this.userBranches = userBranches;
     this.guard = guard;
     this.planLimits = planLimits;
@@ -91,6 +95,7 @@ public class UserService {
     }
     planLimits.require(LimitedResource.USERS);
     List<Role> assigned = findRoles(request.roleIds());
+    requireOwnerForProtected(assigned);
     ensureActorHolds(permissionsOf(assigned));
     if (guard.actorScope() != null && assigned.stream().anyMatch(Role::isOwner)) {
       throw ownerScopeAll();
@@ -128,6 +133,12 @@ public class UserService {
     ensureActorHolds(user.getEffectivePermissions());
     guard.requireManageable(user);
     List<Role> assigned = findRoles(request.roleIds());
+    // Korumalı izin denetimi yalnız yeni eklenen rollere: mevcut rolü değişmeyen kullanıcının adı
+    // ya da durumu sahip olmayan yöneticiyle de güncellenebilir (RoleService.update ile aynı).
+    Set<UUID> current = new HashSet<>();
+    user.getRoles().forEach(role -> current.add(role.getId()));
+    requireOwnerForProtected(
+        assigned.stream().filter(role -> !current.contains(role.getId())).toList());
     ensureActorHolds(permissionsOf(assigned));
     if (assigned.stream().anyMatch(Role::isOwner) && user.getBranchScope() == BranchScope.LIMITED) {
       throw ownerScopeAll();
@@ -246,6 +257,15 @@ public class UserService {
       throw new BusinessException(HttpStatus.BAD_REQUEST, "ROLE_NOT_FOUND", "Rol bulunamadı.");
     }
     return found;
+  }
+
+  /**
+   * Korumalı (maaş) izin taşıyan rolü yalnız sahip atar (P5-B1). PATRON rolünün kendisi bu denetime
+   * girmez; onu {@link #ensureActorHolds} zaten yalnız sahibe bırakır.
+   */
+  private void requireOwnerForProtected(Collection<Role> assigned) {
+    protectedGrants.requireOwnerFor(
+        permissionsOf(assigned.stream().filter(role -> !role.isOwner()).toList()));
   }
 
   private static Set<Permission> permissionsOf(Collection<Role> assigned) {

@@ -199,7 +199,7 @@ describe("SettlementsPage şirket dağılımı uyarısı (K-12.2-3)", { timeout:
     expect(within(dialog).getByRole("combobox", { name: /Banka\/kasa hesabı/ }).textContent).toBe(
       "B Kasası (TRY)",
     );
-    expect(within(dialog).getByRole("combobox", { name: /Şube/ }).textContent).toBe(
+    expect(within(dialog).getByRole("combobox", { name: /İş yeri/ }).textContent).toBe(
       "Beta › B Merkez",
     );
     fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: /Banka\/kasa hesabı/ }));
@@ -264,7 +264,7 @@ describe("SettlementsPage şirket dağılımı uyarısı (K-12.2-3)", { timeout:
     renderPage("/finance/settlements?new=PAYMENT&method=CHECK");
     const dialog = await screen.findByRole("dialog", { name: /Ödeme · Çek\/Senet/ });
     choose(dialog, /^Cari/, "TED-1 · Demir Tedarik");
-    choose(dialog, /Şube/, "Beta › B Merkez");
+    choose(dialog, /İş yeri/, "Beta › B Merkez");
     fireEvent.change(within(dialog).getByRole("textbox", { name: /Tutar/ }), {
       target: { value: "150" },
     });

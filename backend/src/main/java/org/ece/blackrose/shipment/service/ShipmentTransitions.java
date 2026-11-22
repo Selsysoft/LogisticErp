@@ -126,6 +126,21 @@ public final class ShipmentTransitions {
     }
   }
 
+  /** Durum kaydı notunun sütun sınırı ({@code shipment_event.message}). */
+  private static final int NOTE_LIMIT = 500;
+
+  /**
+   * Kapanışın eksik denetimi (P5-B5 kuralları, P5-B6): kapanışı engellemez, cariye yazımın koşulu
+   * değildir; eksikler kapanış durum kaydının notu olur. Eksik yoksa not boştur.
+   */
+  public static String closeNote(List<String> missingLabels) {
+    if (missingLabels == null || missingLabels.isEmpty()) {
+      return null;
+    }
+    String note = "Eksiklerle kapandı: " + String.join("; ", missingLabels);
+    return note.length() > NOTE_LIMIT ? note.substring(0, NOTE_LIMIT) : note;
+  }
+
   /** PLANNED (ve teklif) tam; yüklenmiş/yoldaki kısıtlı; teslim ve sonrası yalnız not. */
   public static EditLevel editLevel(ShipmentStatus status) {
     return EDIT_LEVELS.getOrDefault(status, EditLevel.NOTES_ONLY);

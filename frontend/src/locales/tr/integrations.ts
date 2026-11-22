@@ -89,7 +89,7 @@ export default {
     distances: "Yeni seferde mesafe girilmezse bu tablodan alınır ve km'li tarifede kullanılır.",
     // P4b-F6: pasif düğme nedenleri.
     pickAccountFirst: "Ekstre yüklemek için önce banka hesabını seçin.",
-    pickPayeeAndBranch: "Yüklemek için gider carisini ve şubeyi seçin.",
+    pickPayeeAndBranch: "Yüklemek için gider carisini ve iş yerini seçin.",
   },
   // P4b-F6: liste süzgeçleri, boş durumlar ve onaylar.
   noAccess: "Entegrasyon sekmelerinden hiçbirini görme yetkiniz yok.",
@@ -115,7 +115,7 @@ export default {
     documentsHint: "Bekleyen bir belgeyi seçip Gönder ile e-Belge oluşturun.",
     imports: "Henüz dosya yüklenmedi",
     importsHint:
-      "Dosya türünü, gider carisini ve şubeyi seçip HGS/OGS veya yakıt kartı dosyasını yükleyin.",
+      "Dosya türünü, gider carisini ve iş yerini seçip HGS/OGS veya yakıt kartı dosyasını yükleyin.",
     importRows: "Dosyada satır yok",
     noBankAccount: "Banka hesabı yok",
     noBankAccountHint: "Ekstre karşılaştırmak için önce finansta banka hesabı tanımlayın.",
