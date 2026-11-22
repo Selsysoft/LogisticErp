@@ -3,10 +3,11 @@ import { useMutation } from "@tanstack/react-query";
 import { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { apiDownload } from "../../api/client";
+import { DateField } from "../../components/DateField";
 import { ErrorState } from "../../components/ErrorState";
 import { useActiveCompanyId } from "../../auth/companyStore";
 import { branchLabel } from "../finance/branchOptions";
-import { useBranches, useMultiCompany } from "../finance/common";
+import { shiftDays, today, useBranches, useMultiCompany } from "../finance/common";
 import { reportQuery } from "./common";
 
 export function StatTile({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -41,6 +42,43 @@ export function StatGrid({ children }: { children: ReactNode }) {
   );
 }
 
+export type PeriodPreset = "thisMonth" | "lastMonth" | "last30" | "thisYear";
+const PRESETS: PeriodPreset[] = ["thisMonth", "lastMonth", "last30", "thisYear"];
+
+/** Hazır dönemin başlangıç/bitişi (ISO; bitiş dahil). Ay sonu UTC ile hesaplanır (saat dilimi kaymaz). */
+export function presetRange(preset: PeriodPreset, todayIso: string = today()) {
+  const [year, month] = todayIso.split("-").map(Number);
+  const iso = (date: Date) => date.toISOString().slice(0, 10);
+  switch (preset) {
+    case "thisMonth":
+      return { from: `${todayIso.slice(0, 7)}-01`, to: todayIso };
+    case "lastMonth":
+      return {
+        from: iso(new Date(Date.UTC(year, month - 2, 1))),
+        to: iso(new Date(Date.UTC(year, month - 1, 0))),
+      };
+    case "last30":
+      return { from: shiftDays(todayIso, -29), to: todayIso };
+    case "thisYear":
+      return { from: `${year}-01-01`, to: todayIso };
+  }
+}
+
+/** Rapor sayfalarının varsayılan dönemi (P4b-F5): ay başından bugüne. */
+export function defaultPeriod(todayIso: string = today()) {
+  return presetRange("thisMonth", todayIso);
+}
+
+/** Seçili aralık hangi hazır döneme denk geliyor (yoksa ""). */
+export function matchPreset(from: string, to: string, todayIso: string = today()) {
+  return (
+    PRESETS.find((preset) => {
+      const range = presetRange(preset, todayIso);
+      return range.from === from && range.to === to;
+    }) ?? ""
+  );
+}
+
 export function PeriodFilter({
   from,
   to,
@@ -64,24 +102,35 @@ export function PeriodFilter({
   const visible = (branches.data ?? []).filter(
     (branch) => !companyId || branch.companyId === companyId,
   );
+  const preset = matchPreset(from, to);
   return (
     <>
+      {/* P4b-F5: hazır dönemler; seçim iki tarih alanını birlikte doldurur. */}
       <TextField
         size="small"
-        type="date"
-        label={t("finance.field.from")}
-        value={from}
-        onChange={(event) => onFrom(event.target.value)}
-        slotProps={{ inputLabel: { shrink: true } }}
-      />
-      <TextField
-        size="small"
-        type="date"
-        label={t("finance.field.to")}
-        value={to}
-        onChange={(event) => onTo(event.target.value)}
-        slotProps={{ inputLabel: { shrink: true } }}
-      />
+        select
+        label={t("reports.period.preset")}
+        value={preset}
+        onChange={(event) => {
+          const range = presetRange(event.target.value as PeriodPreset);
+          onFrom(range.from);
+          onTo(range.to);
+        }}
+        sx={{ minWidth: 150 }}
+        slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
+      >
+        <MenuItem value="" disabled>
+          {t("reports.period.custom")}
+        </MenuItem>
+        {PRESETS.map((value) => (
+          <MenuItem key={value} value={value}>
+            {t(`reports.period.${value}`)}
+          </MenuItem>
+        ))}
+      </TextField>
+      {/* P4b-F0: GG.AA.YYYY (tarayıcı dilinden bağımsız), değer ISO. */}
+      <DateField size="small" label={t("finance.field.from")} value={from} onChange={onFrom} />
+      <DateField size="small" label={t("finance.field.to")} value={to} onChange={onTo} />
       {onBranch && (
         <TextField
           size="small"

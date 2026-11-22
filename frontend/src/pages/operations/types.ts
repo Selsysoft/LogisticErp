@@ -303,6 +303,9 @@ export interface RebillCost {
   pendingDays: number;
   /** Sefer DELIVERED: navlun faturasına eklenebilir. */
   invoiceable: boolean;
+  /** Müşteri payı (P4b-B4); sefersiz payda yansıtma faturası bununla kesilir. */
+  shareId?: string | null;
+  invoiceMode?: "FREIGHT_INVOICE" | "REFLECTION_INVOICE";
 }
 
 /** Şema `InvoiceLineResponse`; `tripCostId` boşsa navlun satırı. */

@@ -2,10 +2,13 @@ import { Alert, Button, Chip, Link, Stack, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink } from "react-router-dom";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
 import { useAuthStore } from "../../auth/authStore";
 import { ErrorState } from "../../components/ErrorState";
+import { useClientFacets, useClientPaging } from "../../components/filters/clientFacets";
+import { FacetFilterBar, type FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { orNull } from "../crm/common";
 import {
   DataTable,
@@ -13,9 +16,10 @@ import {
   QueryState,
   SectionHeader,
   useCan,
+  useConfirm,
   useMultiCompany,
 } from "../finance/common";
-import { kindsFor } from "./common";
+import { kindsFor, matchesSearch, useListEmpty } from "./common";
 import { EDocument, EDocumentCandidate, EDocumentSettings } from "./types";
 
 const STATUS_COLORS = {
@@ -24,10 +28,50 @@ const STATUS_COLORS = {
   REJECTED: "error",
   CANCELLED: "default",
 } as const;
+const DOCUMENT_STATUSES = ["SENT", "ACCEPTED", "REJECTED", "CANCELLED"];
+const SEARCH_KEY = "ara";
+const CANDIDATE_SEARCH = "bekleyen-ara";
 
+export function useDocumentFilter(multiCompany: boolean): FacetFilterConfig {
+  const { t } = useTranslation();
+  return {
+    chips: {
+      field: "status",
+      urlKey: "durum",
+      apiParam: "status",
+      label: t("integrations.filter.status"),
+    },
+    cards: [
+      { field: "kind", urlKey: "tur", apiParam: "kind", label: t("integrations.field.kind") },
+      {
+        field: "provider",
+        urlKey: "saglayici",
+        apiParam: "provider",
+        label: t("integrations.field.provider"),
+      },
+      ...(multiCompany
+        ? [
+            {
+              field: "company",
+              urlKey: "sirket",
+              apiParam: "companyId",
+              label: t("integrations.field.company"),
+            },
+          ]
+        : []),
+    ],
+    extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
+  };
+}
+
+/**
+ * e-Belge (P4b-F6): bekleyen belgeler aramayla, gönderilen belgeler dinamik süzgeçle (durum, tür,
+ * sağlayıcı, çoklu şirkette şirket); belge iptali onay ister.
+ */
 export function EDocumentsPage() {
   const { t } = useTranslation();
   const client = useQueryClient();
+  const [search] = useSearchParams();
   // K-5 (12.1a §9.1): firma bilgisi diyaloğu bugünkü gibi SHIPMENT_INVOICE ile açılır; cephe ucu
   // varsayılan şirketi CompanyService üzerinden günceller.
   const canSend = useCan("SHIPMENT_INVOICE");
@@ -60,9 +104,47 @@ export function EDocumentsPage() {
       apiRequest("POST", `/integration/e-documents/${id}/${action}`),
     onSuccess: refresh,
   });
+  const confirm = useConfirm({
+    title: t("integrations.confirm.title"),
+    confirm: t("integrations.confirm.cancelDocument"),
+    cancel: t("integrations.confirm.cancel"),
+  });
+  const askCancel = async (row: EDocument) => {
+    if (
+      await confirm.ask(
+        t("integrations.confirm.cancelDocumentText", {
+          number: row.sourceNo,
+          kind: t(`integrations.kind.${row.kind}`),
+        }),
+      )
+    ) {
+      act.mutate({ id: row.id, action: "cancel" });
+    }
+  };
+  const candidateRows = (candidates.data ?? []).filter((r) =>
+    matchesSearch(r.label, search.get(CANDIDATE_SEARCH)),
+  );
+  const candidatesEmpty = useListEmpty(null, [CANDIDATE_SEARCH]);
+  const config = useDocumentFilter(multiCompany);
+  const filter = useClientFacets(documents.data, documents.data?.length, config, {
+    fields: {
+      status: {
+        value: (r) => r.status,
+        label: (v) => t(`integrations.status.${v}`),
+        options: DOCUMENT_STATUSES,
+      },
+      kind: { value: (r) => r.kind, label: (v) => t(`integrations.kind.${v}`) },
+      provider: { value: (r) => r.provider },
+      company: { value: (r) => r.companyId, label: (v) => companyName(v) },
+    },
+    text: { urlKey: SEARCH_KEY, of: (r) => `${r.sourceNo} ${r.ettn}` },
+  });
+  const paging = useClientPaging(filter.rows, filter.filterKey);
+  const documentsEmpty = useListEmpty(config);
 
   return (
     <Stack spacing={3}>
+      {confirm.dialog}
       {settings.data?.testProvider && (
         <Alert severity="warning">{t("integrations.notice.testProvider")}</Alert>
       )}
@@ -99,12 +181,22 @@ export function EDocumentsPage() {
         </Typography>
       </div>
       <div>
-        <SectionHeader title={t("integrations.sections.waiting")} />
+        <SectionHeader title={t("integrations.sections.waiting")}>
+          <UrlSearchField
+            id="bekleyen-ara"
+            urlKey={CANDIDATE_SEARCH}
+            label={t("integrations.filter.searchCandidates")}
+          />
+        </SectionHeader>
         <QueryState isPending={candidates.isPending} error={candidates.error} />
         {candidates.data && (
           <DataTable
-            rows={candidates.data}
+            rows={candidateRows}
             rowKey={(row) => row.id}
+            empty={candidatesEmpty({
+              title: t("integrations.empty.candidates"),
+              description: t("integrations.empty.candidatesHint"),
+            })}
             columns={[
               { header: t("finance.field.number"), render: (r) => r.label },
               {
@@ -126,13 +218,25 @@ export function EDocumentsPage() {
         )}
       </div>
       <div>
-        <SectionHeader title={t("integrations.sections.sent")} />
+        <SectionHeader title={t("integrations.sections.sent")}>
+          <UrlSearchField
+            id="belge-ara"
+            urlKey={SEARCH_KEY}
+            label={t("integrations.filter.searchDocuments")}
+          />
+        </SectionHeader>
         {act.isError && <ErrorState error={act.error} />}
+        <FacetFilterBar id="belge-suzgec" config={config} client={filter.state} />
         <QueryState isPending={documents.isPending} error={documents.error} />
         {documents.data && (
           <DataTable
-            rows={documents.data}
+            rows={paging.pageRows}
             rowKey={(row) => row.id}
+            pagination={paging.pagination}
+            empty={documentsEmpty({
+              title: t("integrations.empty.documents"),
+              description: t("integrations.empty.documentsHint"),
+            })}
             columns={[
               ...(multiCompany
                 ? [
@@ -175,11 +279,7 @@ export function EDocumentsPage() {
                         </Button>
                       )}
                       {(r.status === "SENT" || r.status === "ACCEPTED") && (
-                        <Button
-                          size="small"
-                          color="error"
-                          onClick={() => act.mutate({ id: r.id, action: "cancel" })}
-                        >
+                        <Button size="small" color="error" onClick={() => void askCancel(r)}>
                           {t("integrations.action.cancel")}
                         </Button>
                       )}

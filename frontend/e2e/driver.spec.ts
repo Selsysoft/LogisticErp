@@ -35,6 +35,9 @@ test("sürücü atanan seferi yükler, yola çıkar, imzayla teslim eder; masraf
   await owner.moveTo(shipment.id, "PLANNED");
 
   await login(page, driverLogin);
+  // P4b-F3b: tarayıcıda sürücü Hesabım'a açılır (kurulu PWA'da /driver); sefer uygulamasına geçer.
+  await expect(page).toHaveURL(/\/hesabim$/);
+  await page.getByRole("link", { name: "Sefer uygulaması" }).click();
   await expect(page).toHaveURL(/\/driver$/);
   await page.getByText(shipment.number).click();
   await expect(page).toHaveURL(new RegExp(`/driver/trips/${shipment.id}$`));
@@ -74,6 +77,10 @@ test("sürücü atanan seferi yükler, yola çıkar, imzayla teslim eder; masraf
   await office.goto("/operations/driver-expenses");
   const row = office.getByRole("row").filter({ hasText: driverName });
   await row.getByRole("button", { name: "Onayla" }).click();
+  // P4b-F4: onay penceresi sürücü carisine hemen yazıldığını söyler; açılışta süzgeç "Onay bekliyor".
+  const approve = office.getByRole("dialog", { name: "Masrafı onayla" });
+  await approve.getByRole("button", { name: "Onayla" }).click();
+  await expect(approve).toBeHidden();
   await expect(office.getByRole("row").filter({ hasText: driverName })).toHaveCount(0);
   await office.close();
 
@@ -91,4 +98,7 @@ test("sürücü atanan seferi yükler, yola çıkar, imzayla teslim eder; masraf
   await page.getByRole("link", { name: /Deneme Kullanıcı/ }).click();
   await expect(page).toHaveURL(/\/account$/);
   await expect(page.getByText("Masrafım onaylanınca veya reddedilince (hemen)")).toBeVisible();
+  // P4b-F3b: /account sürücüye yalın kabukta açılır; ofis menüsü yok.
+  await expect(page.getByRole("tab", { name: "Ayarlar" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("navigation", { name: "Ana menü" })).toHaveCount(0);
 });

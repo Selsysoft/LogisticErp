@@ -26,6 +26,7 @@ import {
   DOCS_COMPLETE,
   DOCS_MISSING,
   useDocumentIssues,
+  useDriverOptions,
   useVehicleList,
   VEHICLE_KINDS,
   VEHICLE_OWNERSHIPS,
@@ -39,7 +40,10 @@ export { FleetBox, useVehicleFields, vehiclePayload, VehicleStatusChip };
 
 const SEARCH_KEY = "ara";
 
-/** Araç listesi süzgeci (P4-UI1b, istemci modu): durum çipleri; tür, sahiplik, iş yeri, belge, plaka. */
+/**
+ * Araç listesi süzgeci (P4-UI1b, P4b-F2; istemci modu): durum çipleri; tür, sahiplik, iş yeri, belge.
+ * Plaka kartı kalktı (serbest arama plakayı da arar).
+ */
 function useVehicleFilter(): FacetFilterConfig {
   const { t } = useTranslation();
   return {
@@ -63,13 +67,6 @@ function useVehicleFilter(): FacetFilterConfig {
         urlKey: "belge",
         apiParam: "documents",
         label: t("fleet.card.documents"),
-      },
-      {
-        field: "plate",
-        urlKey: "plaka",
-        apiParam: "vehicleId",
-        label: t("fleet.field.plate"),
-        searchable: true,
       },
     ],
     extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
@@ -116,7 +113,10 @@ export function VehiclesPage() {
   const vehicles = useVehicleList(params.get(SEARCH_KEY) ?? "");
   const config = useVehicleFilter();
   const branchName = (id: string) => branches.data?.find((b) => b.id === id)?.name ?? "—";
-  const plateOf = (id: string) => vehicles.data?.content.find((r) => r.id === id)?.plate ?? id;
+  // Güncel sürücü: sürücü listesi (tek istek) güncel aracı taşır; araç başına istek atılmaz.
+  const drivers = useDriverOptions(true);
+  const driverOf = (vehicleId: string) =>
+    drivers.data?.find((driver) => driver.currentVehicleId === vehicleId);
   const accessors: ClientFacetAccessors<Vehicle> = {
     fields: {
       status: {
@@ -144,7 +144,6 @@ export function VehiclesPage() {
         label: (v) => t(`fleet.card.docsFacet.${v}`),
         options: [DOCS_MISSING, DOCS_COMPLETE],
       },
-      plate: { value: (r) => r.id, label: plateOf },
     },
   };
   const filter = useClientFacets(
@@ -155,6 +154,9 @@ export function VehiclesPage() {
   );
   // Çekmeceyi açmak sayfayı değiştirmez; yalnız süzgeç değişince ilk sayfaya dönülür.
   const paging = useClientPaging(filter.rows, withoutDrawerKeys(params));
+  const openVehicle = (id: string) => drawer.open(id, drawer.id ? drawer.tab : "genel");
+  const narrowed =
+    !!params.get(SEARCH_KEY) || filter.rows.length !== (vehicles.data?.content.length ?? 0);
 
   return (
     <Stack spacing={2}>
@@ -178,6 +180,24 @@ export function VehiclesPage() {
           <DataTable
             rows={paging.pageRows}
             rowKey={(row) => row.id}
+            onRowClick={(row) => openVehicle(row.id)}
+            selectedKey={drawer.id}
+            empty={
+              narrowed
+                ? {
+                    title: t("fleet.vehicleOps.emptyFiltered"),
+                    description: t("fleet.vehicleOps.emptyFilteredHelp"),
+                  }
+                : {
+                    title: t("fleet.vehicleOps.empty"),
+                    description: t("fleet.vehicleOps.emptyHelp"),
+                    action: canEdit ? (
+                      <Button variant="contained" disabled={!ready} onClick={() => setAdding(true)}>
+                        {t("fleet.action.newVehicle")}
+                      </Button>
+                    ) : undefined,
+                  }
+            }
             columns={[
               {
                 id: "plate",
@@ -186,9 +206,8 @@ export function VehiclesPage() {
                   <Link
                     component="button"
                     type="button"
-                    aria-current={drawer.id === r.id ? "true" : undefined}
                     sx={{ fontWeight: drawer.id === r.id ? 700 : undefined }}
-                    onClick={() => drawer.open(r.id, drawer.id ? drawer.tab : "genel")}
+                    onClick={() => openVehicle(r.id)}
                   >
                     {r.plate}
                   </Link>
@@ -208,6 +227,20 @@ export function VehiclesPage() {
                 id: "ownership",
                 header: t("fleet.field.ownership"),
                 render: (r) => t(`fleet.ownership.${r.ownership}`),
+              },
+              {
+                id: "driver",
+                header: t("fleet.vehicleOps.currentDriver"),
+                render: (r) => {
+                  const driver = driverOf(r.id);
+                  return driver ? (
+                    <Link component={RouterLink} to={`/fleet/drivers?surucu=${driver.id}`}>
+                      {driver.fullName}
+                    </Link>
+                  ) : (
+                    "—"
+                  );
+                },
               },
               {
                 id: "branch",

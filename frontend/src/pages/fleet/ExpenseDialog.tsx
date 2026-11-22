@@ -1,40 +1,138 @@
+import { Typography } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { apiGet, apiRequest } from "../../api/client";
+import { ApiError, apiGet, apiRequest } from "../../api/client";
+import { useDriverOptions } from "../../components/costs/costsApi";
 import { orNull } from "../crm/common";
 import { companyOfBranch, fundsOfCompany } from "../finance/branchOptions";
-import { FieldDef, FormDialog, today, useBranchOptions, useCurrencies } from "../finance/common";
-import { useShipmentOptions } from "../operations/common";
-import { rebillBody, rebillFields } from "../operations/rebill";
-import { FleetOptions } from "./types";
+import {
+  FieldDef,
+  formatDate,
+  FormDialog,
+  SubmitCancelled,
+  today,
+  useBranchOptions,
+  useCan,
+  useConfirm,
+  useCurrencies,
+} from "../finance/common";
+import type { ShipmentListResponse } from "../operations/types";
+import { FleetOptions, Vehicle } from "./types";
 
+/** Araç masrafı türleri (P4b-B3 `ExpenseKind`; eski dört tür başta). */
+export const ALL_EXPENSE_KINDS = [
+  "FUEL",
+  "MAINTENANCE",
+  "REPAIR",
+  "TIRE",
+  "TOLL",
+  "FINE",
+  "WASH",
+  "PARKING",
+  "OTHER",
+] as const;
+
+/**
+ * Eski (P4b-B3 öncesi) dört tür: araç kartındaki tür düğmeleri (`VehicleSections`, `fleet.expenseKind`
+ * etiketleri) bunu kullanır; yeni türler `/fleet/expenses` "Gider ekle" menüsündedir.
+ */
 export const EXPENSE_KINDS = ["FUEL", "MAINTENANCE", "REPAIR", "TIRE"];
 
-/** Yakıtta litre ve km, bakımda sonraki vade, lastikte konum sorulur. */
+export const EXPENSE_PAYERS = ["SUPPLIER", "FUND", "DRIVER"] as const;
+
+const C = "costs.expense";
+
+/** Kayıttan sonra pay penceresi istenirse oluşan masraf. */
+export type CreatedExpense = {
+  id: string;
+  label: string;
+};
+
+interface CurrentAssignment {
+  driverId: string | null;
+  driverName: string | null;
+}
+
+/** O günkü araç–sürücü eşlemesinden öneri (`GET /fleet/vehicles/{id}/current-assignment`). */
+function DriverSuggestion({
+  vehicleId,
+  date,
+  driverId,
+}: {
+  vehicleId: string;
+  date: string;
+  driverId: string;
+}) {
+  const { t } = useTranslation();
+  const assignment = useQuery({
+    queryKey: ["fleet", "current-assignment", vehicleId, date],
+    queryFn: () =>
+      apiGet<CurrentAssignment>(
+        `/fleet/vehicles/${vehicleId}/current-assignment${date ? `?date=${date}` : ""}`,
+      ),
+    enabled: vehicleId !== "",
+  });
+  const data = assignment.data;
+  if (!data?.driverId || data.driverId === driverId) return null;
+  return (
+    <Typography variant="caption" color="text.secondary" role="status" data-testid="surucu-oneri">
+      {t(`${C}.suggestion`, { date: formatDate(date || today()), name: data.driverName ?? "—" })}
+    </Typography>
+  );
+}
+
+/**
+ * Araç masrafı girişi (P4b-F4, B3): araç + sürücü + sefer + kim ödedi + fiş no tek kayıtta. Sürücü
+ * ödediyse sürücü carisine alacak yazılır (kasa hareketi yok); sefer seçilirse aynı işlemde sefer
+ * giderine bağlanır. Aynı fiş (409 DUPLICATE_RECEIPT) onayla ikinci kez kaydedilebilir. Yakıtta litre
+ * ve km, bakımda sonraki vade, lastikte konum sorulur. Paylaştırma kayıttan sonra pay penceresindedir.
+ */
 export function ExpenseDialog({
   kind,
   vehicles,
+  initial = {},
   onClose,
   onSaved,
 }: {
   kind: string;
-  vehicles: { id: string; plate: string }[];
+  vehicles: Pick<Vehicle, "id" | "plate">[];
+  initial?: { vehicleId?: string; driverId?: string };
   onClose: () => void;
-  onSaved: () => void;
+  /** `split` işaretliyse oluşan masrafla çağrılır (pay penceresi açılır). */
+  onSaved: (split: CreatedExpense | null) => void;
 }) {
   const { t } = useTranslation();
   const { branches, optionsFor } = useBranchOptions();
   const currencies = useCurrencies();
+  const canShipment = useCan("SHIPMENT_VIEW");
+  const confirm = useConfirm({
+    title: t(`${C}.duplicateTitle`),
+    confirm: t(`${C}.duplicateConfirm`),
+    cancel: t("common.cancel"),
+  });
+  const created = useRef<CreatedExpense | null>(null);
   const options = useQuery({
     queryKey: ["fleet", "options"],
     queryFn: () => apiGet<FleetOptions>("/fleet/options"),
   });
-  // P4-UI2b (1.40): yansıtılacak müşteri seçenekleri; sefer izni yoksa liste boş kalır.
-  const shipmentOptions = useShipmentOptions();
+  const drivers = useDriverOptions();
+  const shipments = useQuery({
+    queryKey: ["shipment", "shipments", "expense-options"],
+    queryFn: () =>
+      apiGet<ShipmentListResponse>(
+        "/shipment/shipments?statusGroup=NOT_DELIVERED&statusGroup=DELIVERED&size=200&sort=plannedPickup,desc",
+      ),
+    select: (page) =>
+      page.content.filter((row) => row.status !== "CLOSED" && row.status !== "CANCELLED"),
+    enabled: canShipment,
+  });
 
   if (!branches.isSuccess || !currencies.isSuccess || !options.isSuccess) {
     return null;
   }
+  const plateOf = (vehicleId: string) => vehicles.find((v) => v.id === vehicleId)?.plate ?? "";
+  const initialVehicle = initial.vehicleId ?? (vehicles.length === 1 ? vehicles[0].id : "");
 
   const fields: FieldDef[] = [
     {
@@ -42,7 +140,7 @@ export function ExpenseDialog({
       label: t("fleet.field.vehicle"),
       type: "select",
       required: true,
-      defaultValue: vehicles.length === 1 ? vehicles[0].id : "",
+      defaultValue: initialVehicle,
       options: vehicles.map((vehicle) => ({ value: vehicle.id, label: vehicle.plate })),
     },
     {
@@ -69,14 +167,32 @@ export function ExpenseDialog({
       options: currencies.data.map((c) => ({ value: c.code, label: c.code })),
     },
     {
+      name: "vatRate",
+      label: t(`${C}.vatRate`),
+      type: "amount",
+      helperText: t(`${C}.vatRateHint`),
+    },
+    { name: "receiptNo", label: t(`${C}.receiptNo`) },
+    {
+      name: "paidBy",
+      label: t(`${C}.paidBy`),
+      type: "select",
+      required: true,
+      defaultValue: initial.driverId ? "DRIVER" : "SUPPLIER",
+      helperText: t(`${C}.paidByHint`),
+      options: EXPENSE_PAYERS.map((value) => ({ value, label: t(`costs.paidBy.${value}`) })),
+    },
+    {
       name: "supplierAccountId",
       label: t("fleet.field.supplier"),
       type: "select",
-      helperText: t("fleet.field.targetHint"),
-      options: options.data.suppliers.map((supplier) => ({
-        value: supplier.id,
-        label: supplier.label,
-      })),
+      optionsFrom: (values) =>
+        values.paidBy === "SUPPLIER"
+          ? options.data.suppliers.map((supplier) => ({
+              value: supplier.id,
+              label: supplier.label,
+            }))
+          : [],
     },
     {
       name: "fundAccountId",
@@ -84,18 +200,49 @@ export function ExpenseDialog({
       type: "select",
       // Yalnız seçili iş yerinin şirketinin fonları (başka şirketin fonu 422 COMPANY_MISMATCH).
       optionsFrom: (values) =>
-        fundsOfCompany(
-          options.data.funds,
-          companyOfBranch(branches.data, String(values.branchId ?? "")),
-        ).map((fund) => ({ value: fund.id, label: `${fund.label} (${fund.currency})` })),
+        values.paidBy === "FUND"
+          ? fundsOfCompany(
+              options.data.funds,
+              companyOfBranch(branches.data, String(values.branchId ?? "")),
+            ).map((fund) => ({ value: fund.id, label: `${fund.label} (${fund.currency})` }))
+          : [],
     },
     {
-      name: "odometerKm",
-      label: t("fleet.field.odometerKm"),
-      type: "amount",
-      required: kind === "FUEL",
+      name: "driverId",
+      label: t(`${C}.driver`),
+      type: "select",
+      defaultValue: initial.driverId ?? "",
+      helperText: t(`${C}.driverHint`),
+      options: (drivers.data ?? []).map((driver) => ({
+        value: driver.id,
+        label: `${driver.fullName} (${driver.code})`,
+      })),
     },
   ];
+  if (canShipment) {
+    fields.push({
+      name: "shipmentId",
+      label: t(`${C}.shipment`),
+      type: "select",
+      helperText: t(`${C}.shipmentHint`),
+      // Araç seçiliyse önce o aracın seferleri; eşleşme yoksa tüm açık seferler.
+      optionsFrom: (values) => {
+        const all = shipments.data ?? [];
+        const plate = plateOf(String(values.vehicleId ?? ""));
+        const own = plate ? all.filter((row) => row.vehiclePlates?.includes(plate)) : [];
+        return (own.length > 0 ? own : all).map((row) => ({
+          value: row.id,
+          label: `${row.number} · ${row.origin} → ${row.destination}`,
+        }));
+      },
+    });
+  }
+  fields.push({
+    name: "odometerKm",
+    label: t("fleet.field.odometerKm"),
+    type: "amount",
+    required: kind === "FUEL",
+  });
   if (kind === "FUEL") {
     fields.push(
       { name: "liters", label: t("fleet.field.liters"), type: "amount", required: true },
@@ -119,40 +266,83 @@ export function ExpenseDialog({
       type: "amount",
       helperText: t("finance.field.rateHint"),
     },
-    // Masrafın sahibi: müşteriye yansıtılacaksa müşteri zorunlu (400 REBILL_ACCOUNT_REQUIRED).
-    ...rebillFields(t, shipmentOptions.data?.customers ?? [], {
-      accountHint: t("operations.rebill.vehicleAccountHint"),
-    }),
+    {
+      name: "split",
+      label: t("costs.share.splitAfter"),
+      type: "checkbox",
+      helperText: t("costs.share.splitAfterHelp"),
+    },
   );
 
+  const post = (values: Record<string, string>, allowDuplicate: boolean) =>
+    apiRequest<{ id: string }>("POST", `/fleet/vehicles/${values.vehicleId}/expenses`, {
+      kind,
+      date: values.date,
+      branchId: values.branchId,
+      money: { amount: values.amount, currency: values.currency },
+      paidBy: values.paidBy,
+      supplierAccountId: values.paidBy === "SUPPLIER" ? orNull(values.supplierAccountId) : null,
+      fundAccountId: values.paidBy === "FUND" ? orNull(values.fundAccountId) : null,
+      driverId: orNull(values.driverId),
+      shipmentId: orNull(values.shipmentId),
+      receiptNo: orNull(values.receiptNo),
+      vatRate: orNull(values.vatRate),
+      odometerKm: orNull(values.odometerKm),
+      liters: orNull(values.liters),
+      station: orNull(values.station),
+      tirePosition: orNull(values.tirePosition),
+      nextDueDate: orNull(values.nextDueDate),
+      nextDueKm: orNull(values.nextDueKm),
+      description: orNull(values.description),
+      exchangeRate: orNull(values.exchangeRate),
+      allowDuplicate: allowDuplicate || undefined,
+    });
+
   return (
-    <FormDialog
-      title={t(`fleet.expenseKind.${kind}`)}
-      fields={fields}
-      onClose={onClose}
-      onSubmit={async (values) => {
-        if (values.rebill === "CUSTOMER" && !values.rebillAccountId) {
-          throw new Error(t("operations.rebill.accountRequired"));
-        }
-        return apiRequest("POST", `/fleet/vehicles/${values.vehicleId}/expenses`, {
-          kind,
-          date: values.date,
-          branchId: values.branchId,
-          money: { amount: values.amount, currency: values.currency },
-          supplierAccountId: orNull(values.supplierAccountId),
-          fundAccountId: orNull(values.fundAccountId),
-          odometerKm: orNull(values.odometerKm),
-          liters: orNull(values.liters),
-          station: orNull(values.station),
-          tirePosition: orNull(values.tirePosition),
-          nextDueDate: orNull(values.nextDueDate),
-          nextDueKm: orNull(values.nextDueKm),
-          description: orNull(values.description),
-          exchangeRate: orNull(values.exchangeRate),
-          ...rebillBody(values),
-        });
-      }}
-      onSaved={onSaved}
-    />
+    <>
+      <FormDialog
+        title={t(`${C}.title`, { kind: t(`costs.expenseKind.${kind}`) })}
+        fields={fields}
+        onClose={onClose}
+        notice={(values) => (
+          <DriverSuggestion
+            vehicleId={String(values.vehicleId ?? "")}
+            date={String(values.date ?? "")}
+            driverId={String(values.driverId ?? "")}
+          />
+        )}
+        onSubmit={async (values, flags) => {
+          if (values.paidBy === "DRIVER" && !values.driverId) {
+            throw new Error(t(`${C}.driverRequired`));
+          }
+          if (values.paidBy === "SUPPLIER" && !values.supplierAccountId) {
+            throw new Error(t(`${C}.supplierRequired`));
+          }
+          if (values.paidBy === "FUND" && !values.fundAccountId) {
+            throw new Error(t(`${C}.fundRequired`));
+          }
+          let result: { id: string };
+          try {
+            result = await post(values, false);
+          } catch (error) {
+            if (!(error instanceof ApiError) || error.body.code !== "DUPLICATE_RECEIPT") {
+              throw error;
+            }
+            const ok = await confirm.ask(t(`${C}.duplicateBody`));
+            if (!ok) throw new SubmitCancelled();
+            result = await post(values, true);
+          }
+          created.current = flags.split
+            ? {
+                id: result.id,
+                label: `${plateOf(values.vehicleId)} · ${t(`costs.expenseKind.${kind}`)}`,
+              }
+            : null;
+          return result;
+        }}
+        onSaved={() => onSaved(created.current)}
+      />
+      {confirm.dialog}
+    </>
   );
 }

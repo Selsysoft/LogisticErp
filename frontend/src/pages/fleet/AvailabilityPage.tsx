@@ -1,15 +1,46 @@
-import { Chip, TextField, ToggleButton, ToggleButtonGroup } from "@mui/material";
+import { Chip, Link, TextField, ToggleButton, ToggleButtonGroup } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { apiGet } from "../../api/client";
+import { DateField } from "../../components/DateField";
+import {
+  ClientFacetAccessors,
+  useClientFacets,
+  useClientPaging,
+} from "../../components/filters/clientFacets";
+import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
 import { DataTable, QueryState, SectionHeader, shiftDays, today } from "../finance/common";
 import { AvailabilityRow } from "./types";
 
 const COLORS = { AVAILABLE: "success", WARNING: "warning", BLOCKED: "error" } as const;
+const AVAILABILITIES = ["AVAILABLE", "WARNING", "BLOCKED"] as const;
+
+/** Uygunluk süzgeci (P4b-F2): durum çipleri (uygun / uyarı / kullanılamaz), istemci modu. */
+function useAvailabilityFilter(): FacetFilterConfig {
+  const { t } = useTranslation();
+  return {
+    chips: {
+      field: "availability",
+      urlKey: "durum",
+      apiParam: "availability",
+      label: t("finance.field.status"),
+    },
+    cards: [],
+  };
+}
+
+/** Kaynağın kartı: araç ve sürücü listesinde çekmece adresiyle açılır. */
+function subjectPath(row: AvailabilityRow) {
+  return row.subjectType === "VEHICLE"
+    ? `/fleet/vehicles?arac=${row.subjectId}`
+    : `/fleet/drivers?surucu=${row.subjectId}`;
+}
 
 export function AvailabilityPage() {
   const { t } = useTranslation();
+  const [params] = useSearchParams();
   const [type, setType] = useState<"VEHICLE" | "DRIVER">("VEHICLE");
   const [from, setFrom] = useState(today());
   const [to, setTo] = useState(shiftDays(today(), 3));
@@ -23,6 +54,18 @@ export function AvailabilityPage() {
       ),
     enabled: !!from && !!to,
   });
+  const config = useAvailabilityFilter();
+  const accessors: ClientFacetAccessors<AvailabilityRow> = {
+    fields: {
+      availability: {
+        value: (r) => r.availability,
+        label: (v) => t(`fleet.availability.${v}`),
+        options: AVAILABILITIES,
+      },
+    },
+  };
+  const filter = useClientFacets(rows.data, rows.data?.length, config, accessors);
+  const paging = useClientPaging(filter.rows, `${params.toString()}|${type}|${from}|${to}`);
 
   /** Kodları okunur metne çevirir: EXPIRED:SRC → "Süresi dolmuş: SRC". */
   const describe = (issue: string) => {
@@ -48,22 +91,8 @@ export function AvailabilityPage() {
           <ToggleButton value="VEHICLE">{t("fleet.tabs.vehicles")}</ToggleButton>
           <ToggleButton value="DRIVER">{t("fleet.tabs.drivers")}</ToggleButton>
         </ToggleButtonGroup>
-        <TextField
-          size="small"
-          type="date"
-          label={t("finance.field.from")}
-          value={from}
-          onChange={(event) => setFrom(event.target.value)}
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
-        <TextField
-          size="small"
-          type="date"
-          label={t("finance.field.to")}
-          value={to}
-          onChange={(event) => setTo(event.target.value)}
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
+        <DateField size="small" label={t("finance.field.from")} value={from} onChange={setFrom} />
+        <DateField size="small" label={t("finance.field.to")} value={to} onChange={setTo} />
         {type === "VEHICLE" && (
           <TextField
             size="small"
@@ -74,14 +103,25 @@ export function AvailabilityPage() {
           />
         )}
       </SectionHeader>
+      <FacetFilterBar id="uygunluk-suzgec" config={config} client={filter.state} />
       <QueryState isPending={rows.isPending} error={rows.error} />
       {rows.data && (
         <DataTable
-          rows={rows.data}
+          rows={paging.pageRows}
           rowKey={(row) => row.subjectId}
+          empty={{ title: t("fleet.overview.noAvailability") }}
           columns={[
-            { header: t("finance.field.name"), render: (r) => r.name },
             {
+              id: "name",
+              header: t("finance.field.name"),
+              render: (r) => (
+                <Link component={RouterLink} to={subjectPath(r)}>
+                  {r.name}
+                </Link>
+              ),
+            },
+            {
+              id: "availability",
               header: t("finance.field.status"),
               render: (r) => (
                 <Chip
@@ -92,10 +132,12 @@ export function AvailabilityPage() {
               ),
             },
             {
+              id: "issues",
               header: t("fleet.field.issues"),
               render: (r) => r.issues.map((issue) => <div key={issue}>{describe(issue)}</div>),
             },
           ]}
+          pagination={paging.pagination}
         />
       )}
     </>

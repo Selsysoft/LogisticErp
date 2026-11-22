@@ -305,7 +305,161 @@ class ShipmentCancelWithCostsIT extends SettlementTestSupport {
     assign(w, second, Map.of("vehicleId", truck, "driverId", driver)).andExpect(status().isOk());
   }
 
+  @Test
+  void iptalBedeliFaturasiIptalEdilipYenidenKesilirTekGecerliFaturaKalir() throws Exception {
+    World w = world("cwc5");
+    UUID customer = account(w, AccountType.CUSTOMER, null);
+    Trip trip = carrierTrip(w, customer, account(w, AccountType.CARRIER, null));
+    move(w, trip, "PLANNED", "LOADED", "IN_TRANSIT");
+    String tax = taxRate(w, "K20", "20");
+    String subcontract = openCostOf(w, trip, "SUBCONTRACTOR");
+    cancel(w, null, trip, request(List.of(), List.of(subcontract), fee("100", tax)))
+        .andExpect(status().isOk());
+    String first =
+        (String)
+            row(
+                    w,
+                    "select id::text as id from %s.freight_invoice where shipment_id = ?::uuid",
+                    trip.id())
+                .get("id");
+    assertThat(accountNet(w, customer)).isEqualByComparingTo("120");
+
+    // Geçerli fatura varken yeniden kesme 409; cari değişmez.
+    long before = count(w, "select count(*) from %s.account_transaction");
+    expect(reissue(w, null, trip, fee("200", tax)), 409, "INVOICE_ALREADY_ISSUED");
+    assertThat(count(w, "select count(*) from %s.account_transaction")).isEqualTo(before);
+
+    sendJson(
+            w.t(),
+            null,
+            post(SHIPMENT + "/invoices/" + first + "/cancel"),
+            Map.of("date", TODAY.toString()))
+        .andExpect(status().isOk());
+    assertThat(accountNet(w, customer)).isEqualByComparingTo("0");
+
+    JsonNode reissued =
+        body(reissue(w, null, trip, fee("200", tax)).andExpect(status().isCreated()));
+    assertThat(reissued.get("kind").asText()).isEqualTo("CANCELLATION_FEE");
+    assertThat(reissued.get("status").asText()).isEqualTo("ISSUED");
+    assertThat(new BigDecimal(reissued.get("total").get("amount").asText()))
+        .isEqualByComparingTo("240");
+    assertThat(reissued.get("id").asText()).isNotEqualTo(first);
+    String firstNumber =
+        (String)
+            row(w, "select number from %s.freight_invoice where id = ?::uuid", first).get("number");
+    assertThat(reissued.get("number").asText()).isNotEqualTo(firstNumber);
+    assertThat(accountNet(w, customer)).isEqualByComparingTo("240");
+    assertThat(shipmentStatus(w, trip)).isEqualTo("CANCELLED");
+    assertThat(
+            count(
+                w,
+                "select count(*) from %s.freight_invoice where shipment_id = ?::uuid"
+                    + " and status = 'ISSUED'",
+                trip.id()))
+        .isEqualTo(1);
+    assertThat(audits(w, "CANCELLATION_FEE_ISSUED", reissued.get("id").asText())).isEqualTo(1);
+
+    // İkinci istek 409; cari hareket sayısı değişmez.
+    long afterReissue = count(w, "select count(*) from %s.account_transaction");
+    expect(reissue(w, null, trip, fee("200", tax)), 409, "INVOICE_ALREADY_ISSUED");
+    assertThat(count(w, "select count(*) from %s.account_transaction")).isEqualTo(afterReissue);
+
+    // Geçmiş: iptal edilen dahil iki fatura, yeniden eskiye.
+    JsonNode history =
+        body(
+            send(w.t(), null, get(SHIPMENT + "/shipments/" + trip.id() + "/invoices"))
+                .andExpect(status().isOk()));
+    assertThat(history).hasSize(2);
+    assertThat(history.get(0).get("id").asText()).isEqualTo(reissued.get("id").asText());
+    assertThat(history.get(1).get("status").asText()).isEqualTo("CANCELLED");
+
+    // Kârlılık yeni bedeli gösterir.
+    JsonNode profit =
+        body(
+            send(w.t(), null, get(SHIPMENT + "/shipments/" + trip.id() + "/profit"))
+                .andExpect(status().isOk()));
+    assertThat(profit.get("revenueTl").decimalValue()).isEqualByComparingTo("200");
+
+    // Yeniden kesilen fatura iptal edilince bakiye 0.
+    sendJson(
+            w.t(),
+            null,
+            post(SHIPMENT + "/invoices/" + reissued.get("id").asText() + "/cancel"),
+            Map.of("date", TODAY.toString()))
+        .andExpect(status().isOk());
+    assertThat(accountNet(w, customer)).isEqualByComparingTo("0");
+  }
+
+  @Test
+  void bedelsizIptalEdilmisSefereSonradanIptalBedeliKesilir() throws Exception {
+    World w = world("cwc6");
+    UUID customer = account(w, AccountType.CUSTOMER, null);
+    Trip trip = carrierTrip(w, customer, account(w, AccountType.CARRIER, null));
+    String tax = taxRate(w, "K20", "20");
+
+    // İptal edilmemiş sefer: 409.
+    expect(reissue(w, null, trip, fee("100", tax)), 409, "CANCELLATION_FEE_NOT_ALLOWED");
+
+    move(w, trip, "PLANNED");
+    String subcontract = openCostOf(w, trip, "SUBCONTRACTOR");
+    cancel(w, null, trip, request(List.of(), List.of(subcontract), null))
+        .andExpect(status().isOk());
+
+    // Vade tarihten önce: 400, hiçbir şey yazılmaz.
+    Map<String, Object> badDates = new HashMap<>(fee("100", tax));
+    badDates.put("dueDate", TODAY.minusDays(1).toString());
+    expect(reissue(w, null, trip, badDates), 400, "INVOICE_DATES_INVALID");
+
+    JsonNode invoice =
+        body(reissue(w, null, trip, fee("100", tax)).andExpect(status().isCreated()));
+    assertThat(invoice.get("kind").asText()).isEqualTo("CANCELLATION_FEE");
+    assertThat(accountNet(w, customer)).isEqualByComparingTo("120");
+    assertThat(
+            count(
+                w,
+                "select count(*) from %s.account_transaction where source_type = 'FREIGHT_INVOICE'"
+                    + " and source_id = ?::uuid",
+                invoice.get("id").asText()))
+        .isEqualTo(1);
+    assertThat(shipmentStatus(w, trip)).isEqualTo("CANCELLED");
+  }
+
+  @Test
+  void iptalBedeliYenidenKesmeKurYoksa422YetkisizVeBaskaIsYeri403() throws Exception {
+    World w = world("cwc7");
+    UUID customer = account(w, AccountType.CUSTOMER, null);
+    Trip trip = carrierTrip(w, customer, account(w, AccountType.CARRIER, null), "EUR");
+    String tax = taxRate(w, "K20", "20");
+    move(w, trip, "PLANNED");
+    String subcontract = openCostOf(w, trip, "SUBCONTRACTOR");
+    cancel(w, null, trip, request(List.of(), List.of(subcontract), null))
+        .andExpect(status().isOk());
+    long before = count(w, "select count(*) from %s.account_transaction");
+
+    expect(reissue(w, null, trip, fee("100", tax)), 422, "RATE_MISSING");
+    String limited = limitedUser(w, "sube", "FINANCE", List.of(w.a2()));
+    expect(reissue(w, limited, trip, fee("100", tax)), 403, "BRANCH_OUT_OF_SCOPE");
+    reissue(w, userWithRole(w, "ops", "OPERATIONS"), trip, fee("100", tax))
+        .andExpect(status().isForbidden());
+    send(w.t(), limited, get(SHIPMENT + "/shipments/" + trip.id() + "/invoices"))
+        .andExpect(status().isForbidden());
+
+    assertThat(count(w, "select count(*) from %s.account_transaction")).isEqualTo(before);
+    assertThat(
+            count(
+                w,
+                "select count(*) from %s.freight_invoice where shipment_id = ?::uuid",
+                trip.id()))
+        .isEqualTo(0);
+  }
+
   // --- yardımcılar
+
+  private ResultActions reissue(World w, String token, Trip trip, Map<String, Object> fee)
+      throws Exception {
+    return sendJson(
+        w.t(), token, post(SHIPMENT + "/shipments/" + trip.id() + "/cancellation-fee"), fee);
+  }
 
   private static Map<String, Object> request(
       List<Map<String, Object>> approvedCosts, List<String> discarded, Map<String, Object> fee) {
@@ -345,6 +499,10 @@ class ShipmentCancelWithCostsIT extends SettlementTestSupport {
   }
 
   private Trip trip(World w, UUID customer) throws Exception {
+    return trip(w, customer, "TRY");
+  }
+
+  private Trip trip(World w, UUID customer, String currency) throws Exception {
     Instant start = Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
     Map<String, Object> body = new HashMap<>();
     body.put("accountId", customer.toString());
@@ -354,7 +512,7 @@ class ShipmentCancelWithCostsIT extends SettlementTestSupport {
     body.put("plannedPickup", start.toString());
     body.put("plannedDelivery", start.plus(2, ChronoUnit.DAYS).toString());
     body.put("manualNet", "1000");
-    body.put("currency", "TRY");
+    body.put("currency", currency);
     body.put("cargo", List.of(Map.of("description", "Kumaş", "weightKg", "500")));
     JsonNode shipment =
         body(
@@ -365,7 +523,11 @@ class ShipmentCancelWithCostsIT extends SettlementTestSupport {
 
   /** Etabı taşerona verilmiş sefer; atamadaki bedel açık taşeron gideri olur. */
   private Trip carrierTrip(World w, UUID customer, UUID carrier) throws Exception {
-    Trip trip = trip(w, customer);
+    return carrierTrip(w, customer, carrier, "TRY");
+  }
+
+  private Trip carrierTrip(World w, UUID customer, UUID carrier, String currency) throws Exception {
+    Trip trip = trip(w, customer, currency);
     assign(
             w,
             trip,

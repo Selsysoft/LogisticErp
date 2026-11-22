@@ -5,9 +5,13 @@ import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
+import { useClientFacets, useClientPaging } from "../../components/filters/clientFacets";
+import { FacetFilterBar, type FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { orNull } from "../crm/common";
 import {
   DataTable,
+  useConfirm,
   FormDialog,
   formatDate,
   formatMoney,
@@ -17,9 +21,50 @@ import {
   useCan,
   useCurrencies,
 } from "../finance/common";
-import { useCustomsOptions } from "./common";
+import { useCustomsOptions, useListEmpty } from "./common";
 import { Crossing } from "./types";
 
+const SEARCH_KEY = "ara";
+
+export function useCrossingFilter(): FacetFilterConfig {
+  const { t } = useTranslation();
+  return {
+    chips: {
+      field: "direction",
+      urlKey: "yon",
+      apiParam: "direction",
+      label: t("customs.field.direction"),
+    },
+    cards: [
+      {
+        field: "gate",
+        urlKey: "kapi",
+        apiParam: "gate",
+        label: t("customs.field.gate"),
+        searchable: true,
+      },
+      {
+        field: "account",
+        urlKey: "cari",
+        apiParam: "account",
+        label: t("customs.field.account"),
+        searchable: true,
+      },
+    ],
+    dateRange: {
+      label: t("customs.filter.date"),
+      fromKey: "baslangic",
+      toKey: "bitis",
+      fromParam: "from",
+      toParam: "to",
+      fromLabel: t("common.filters.from"),
+      toLabel: t("common.filters.to"),
+    },
+    extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
+  };
+}
+
+/** Sınır geçişleri (P4b-F6): istemci süzgeci; silme onay ister. */
 export function CrossingsPage() {
   const { t } = useTranslation();
   const client = useQueryClient();
@@ -35,22 +80,66 @@ export function CrossingsPage() {
     mutationFn: (id: string) => apiRequest("DELETE", `/customs/crossings/${id}`),
     onSuccess: () => client.invalidateQueries({ queryKey: ["customs"] }),
   });
+  const confirm = useConfirm({
+    title: t("customs.confirm.title"),
+    confirm: t("customs.confirm.delete"),
+    cancel: t("customs.confirm.cancel"),
+  });
+  const askRemove = async (row: Crossing) => {
+    if (
+      await confirm.ask(
+        t("customs.confirm.deleteCrossing", { shipment: row.shipmentNumber, gate: row.gate }),
+      )
+    ) {
+      remove.mutate(row.id);
+    }
+  };
+  const config = useCrossingFilter();
+  const filter = useClientFacets(crossings.data, crossings.data?.length, config, {
+    fields: {
+      direction: {
+        value: (r) => r.direction,
+        label: (v) => t(`customs.direction.${v}`),
+        options: ["EXIT", "ENTRY"],
+      },
+      gate: { value: (r) => r.gate },
+      account: { value: (r) => r.accountName },
+    },
+    date: (r) => r.crossedOn,
+    text: { urlKey: SEARCH_KEY, of: (r) => `${r.shipmentNumber} ${r.gate} ${r.note ?? ""}` },
+  });
+  const paging = useClientPaging(filter.rows, filter.filterKey);
+  const empty = useListEmpty(config);
+  const addButton = canEdit && (
+    <Button variant="contained" onClick={() => setAdding(true)}>
+      {t("customs.action.newCrossing")}
+    </Button>
+  );
 
   return (
     <>
       <SectionHeader title={t("customs.tabs.crossings")}>
-        {canEdit && (
-          <Button variant="contained" onClick={() => setAdding(true)}>
-            {t("customs.action.newCrossing")}
-          </Button>
-        )}
+        <UrlSearchField
+          id="gecis-ara"
+          urlKey={SEARCH_KEY}
+          label={t("customs.filter.searchCrossings")}
+        />
+        {addButton}
       </SectionHeader>
+      {confirm.dialog}
       {remove.isError && <ErrorState error={remove.error} />}
+      <FacetFilterBar id="gecis-suzgec" config={config} client={filter.state} />
       <QueryState isPending={crossings.isPending} error={crossings.error} />
       {crossings.data && (
         <DataTable
-          rows={crossings.data}
+          rows={paging.pageRows}
           rowKey={(row) => row.id}
+          pagination={paging.pagination}
+          empty={empty({
+            title: t("customs.empty.crossings"),
+            description: t("customs.empty.crossingsHint"),
+            action: addButton,
+          })}
           columns={[
             { header: t("finance.field.date"), render: (r) => formatDate(r.crossedOn) },
             {
@@ -79,7 +168,7 @@ export function CrossingsPage() {
                 r.posted
                   ? t("operations.field.posted")
                   : canEdit && (
-                      <Button size="small" color="error" onClick={() => remove.mutate(r.id)}>
+                      <Button size="small" color="error" onClick={() => void askRemove(r)}>
                         {t("common.delete")}
                       </Button>
                     ),

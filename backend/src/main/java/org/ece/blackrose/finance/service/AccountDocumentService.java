@@ -256,6 +256,87 @@ public class AccountDocumentService {
     return documents.findById(id).map(this::toResponse);
   }
 
+  // --- yansıtma faturası (P4b-B4)
+
+  /** Yansıtma faturası belge türü (V59; seçilemez, yalnız masraf paylaştırma keser). */
+  public static final String TYPE_REFLECTION = "YANSITMA_FATURASI";
+
+  /**
+   * Masraf payının yansıtma faturası komutu: müşteri ya da taşeron carisine BORÇ (RECEIVABLE).
+   * Kapsam ve pay kuralları çağıranda ({@code CostShareService}) denetlenmiştir.
+   */
+  public record ReflectionCommand(
+      UUID accountId,
+      UUID branchId,
+      LocalDate documentDate,
+      LocalDate dueDate,
+      Money money,
+      String documentNo,
+      String description) {}
+
+  /**
+   * Yansıtma faturası keser (P4b-B4). Pasif cari 422, cari–şirket kimlik kuralı uygulanır; cari
+   * hareketini {@link LedgerService} yazar (kaynak {@code ACCOUNT_DOCUMENT}).
+   */
+  @Transactional
+  public UUID createReflection(ReflectionCommand cmd) {
+    Account account = access.usableLocked(cmd.accountId());
+    UUID companyId = companies.companyOf(cmd.branchId());
+    identityRule.require(account, companyId);
+    AccountDocumentType type =
+        types
+            .findById(new AccountDocumentType.Key(AccountDocumentSide.RECEIVABLE, TYPE_REFLECTION))
+            .filter(AccountDocumentType::isActive)
+            .filter(t -> t.allowedFor(account.getType()))
+            .orElseThrow(AccountDocumentService::typeInvalid);
+    String description = LedgerDescriptions.fit(cmd.description());
+    AccountDocument document =
+        new AccountDocument(
+            cmd.accountId(),
+            cmd.branchId(),
+            companyId,
+            AccountDocumentSide.RECEIVABLE,
+            type.getCode(),
+            cmd.documentNo(),
+            cmd.documentDate(),
+            cmd.dueDate(),
+            cmd.money(),
+            null,
+            DocumentPaymentMethod.OTHER,
+            description,
+            true,
+            cmd.money().amount(),
+            null);
+    save(document);
+    ledger.post(
+        new Posting(
+            cmd.accountId(),
+            cmd.branchId(),
+            document.ledgerDirection(),
+            cmd.money(),
+            cmd.documentDate(),
+            description,
+            SOURCE,
+            document.getId(),
+            null));
+    audit.record(
+        AuditEvent.ACCOUNT_DOCUMENT_CREATED,
+        TARGET + document.getId(),
+        cmd.accountId() + " RECEIVABLE " + TYPE_REFLECTION + " " + cmd.documentNo());
+    return document.getId();
+  }
+
+  /** Yansıtma faturasını ters kayıtla iptal eder; zaten iptal edilmişse bir şey yapmaz. */
+  @Transactional
+  public void cancelReflection(UUID documentId, LocalDate date, String reason) {
+    AccountDocument document =
+        documents.findForUpdate(documentId).orElseThrow(AccountDocumentService::notFound);
+    if (document.getStatus() == AccountDocumentStatus.CANCELLED) {
+      return;
+    }
+    cancelLocked(document, date, reason);
+  }
+
   // --- kur farkı (12.8 §3.3)
 
   /**

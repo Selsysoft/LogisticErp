@@ -1,17 +1,15 @@
-import {
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  MenuItem,
-  TextField,
-} from "@mui/material";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack } from "@mui/material";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link as RouterLink } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
 import { useActiveCompanyId } from "../../auth/companyStore";
+import type { ClientFacetAccessors } from "../../components/filters/clientFacets";
+import { FacetFilterBar, type FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { useHybridList } from "../../components/filters/hybridList";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { fundsOfCompany } from "./branchOptions";
 import { withCompany } from "./companyQuery";
 import {
@@ -25,9 +23,9 @@ import {
   useAccounts,
   useCan,
   useFunds,
-  usePaging,
 } from "./common";
 import { nextStatuses } from "./instrumentsPageLogic";
+import { useListEmpty } from "./listEmpty";
 import { InstrumentListItem, InstrumentMovement, Page } from "./types";
 
 const STATUSES = [
@@ -44,6 +42,67 @@ const STATUSES = [
   "RETURNED",
   "CANCELLED",
 ];
+const SEARCH_KEY = "ara";
+
+/** Çek/senetle yeni ödeme ya da tahsilat penceresinin adresi (`parseNewSettlement`). */
+export function newInstrumentSettlementPath(type: "PAYMENT" | "COLLECTION") {
+  return `/finance/settlements?new=${type}&method=CHECK`;
+}
+
+/**
+ * Çek/Senet süzgeci (P4b-F5): durum çipi; yön, tür, cari, iş yeri kartları; vade aralığı; numara/
+ * cari/banka araması. ≤ 200 kayıtta istemcide, fazlasında `GET /finance/instruments` süzgeçleriyle.
+ */
+export function instrumentFilterConfig(t: TFunction): FacetFilterConfig {
+  return {
+    chips: {
+      field: "status",
+      urlKey: "durum",
+      apiParam: "status",
+      label: t("finance.field.status"),
+    },
+    cards: [
+      {
+        field: "direction",
+        urlKey: "yon",
+        apiParam: "direction",
+        label: t("finance.field.direction"),
+      },
+      { field: "kind", urlKey: "tur", apiParam: "kind", label: t("finance.field.kind") },
+      {
+        field: "account",
+        urlKey: "cari",
+        apiParam: "accountId",
+        label: t("finance.field.account"),
+      },
+      {
+        field: "branch",
+        urlKey: "isyeri",
+        apiParam: "branchIds",
+        label: t("finance.field.branch"),
+      },
+    ],
+    dateRange: {
+      label: t("finance.field.dueDate"),
+      fromKey: "vadeBaslangic",
+      toKey: "vadeBitis",
+      fromParam: "dueFrom",
+      toParam: "dueTo",
+      fromLabel: t("common.filters.from"),
+      toLabel: t("common.filters.to"),
+    },
+    extra: [{ urlKey: SEARCH_KEY, apiParam: "q" }],
+  };
+}
+
+/** Uç `kind`, `direction`, `accountId`'yi tekil alır; birden çok seçim sunucuya gitmez. */
+export function instrumentApiParams(params: URLSearchParams) {
+  const next = new URLSearchParams(params);
+  for (const key of ["kind", "direction", "accountId"]) {
+    if (next.getAll(key).length > 1) next.delete(key);
+  }
+  return next;
+}
 
 export function InstrumentsPage() {
   const { t } = useTranslation();
@@ -52,21 +111,73 @@ export function InstrumentsPage() {
   const accounts = useAccounts();
   const funds = useFunds();
   const companyId = useActiveCompanyId();
-  const paging = usePaging();
-  const [status, setStatus] = useState("");
   const [moving, setMoving] = useState<InstrumentListItem | null>(null);
   const [viewing, setViewing] = useState<InstrumentListItem | null>(null);
 
-  const list = useQuery({
-    queryKey: ["finance", "instruments", status, paging.page, paging.size, companyId],
-    queryFn: () =>
-      apiGet<Page<InstrumentListItem>>(
-        withCompany(
-          `/finance/instruments?page=${paging.page}&size=${paging.size}&sort=dueDate${status ? `&status=${status}` : ""}`,
-          companyId,
-        ),
-      ),
-    placeholderData: keepPreviousData,
+  const config = instrumentFilterConfig(t);
+  const accessors = (
+    rows: readonly InstrumentListItem[] | undefined,
+  ): ClientFacetAccessors<InstrumentListItem> => {
+    const accountNameOf = (id: string) =>
+      rows?.find((item) => item.accountId === id)?.accountName ??
+      accounts.data?.find((a) => a.id === id)?.name ??
+      id;
+    const branchNameOf = (id: string) =>
+      rows?.find((item) => item.branchId === id)?.branchName ?? id;
+    return {
+      fields: {
+        status: {
+          value: (r) => r.status,
+          label: (v) => t(`finance.instrumentStatus.${v}`),
+          options: STATUSES,
+        },
+        direction: {
+          value: (r) => r.direction,
+          label: (v) => t(`finance.instrumentDirection.${v}`),
+        },
+        kind: { value: (r) => r.kind, label: (v) => t(`finance.instrumentKind.${v}`) },
+        account: { value: (r) => r.accountId, label: accountNameOf },
+        branch: { value: (r) => r.branchId, label: branchNameOf },
+      },
+      date: (r) => r.dueDate,
+      text: {
+        urlKey: SEARCH_KEY,
+        of: (r) => [r.number, r.accountName, r.bankName, r.drawerName].filter(Boolean).join(" "),
+      },
+    };
+  };
+  const list = useHybridList({
+    queryKey: ["finance", "instruments", companyId],
+    fetchPage: (query) =>
+      apiGet<Page<InstrumentListItem>>(withCompany(`/finance/instruments?${query}`, companyId)),
+    sort: "dueDate",
+    config,
+    accessors,
+    toApiParams: instrumentApiParams,
+  });
+  // Çek/senet ödeme/tahsilat kaydında doğar; ekleme yolu bu iki düğmedir (P4b-F5).
+  const createButtons = canPost ? (
+    <Stack direction="row" useFlexGap sx={{ flexWrap: "wrap", gap: 1 }}>
+      <Button
+        variant="contained"
+        component={RouterLink}
+        to={newInstrumentSettlementPath("PAYMENT")}
+      >
+        {t("finance.listing.instrumentPayment")}
+      </Button>
+      <Button
+        variant="outlined"
+        component={RouterLink}
+        to={newInstrumentSettlementPath("COLLECTION")}
+      >
+        {t("finance.listing.instrumentCollection")}
+      </Button>
+    </Stack>
+  ) : undefined;
+  const empty = useListEmpty(config, {
+    title: t("finance.listing.instrumentsEmpty"),
+    description: t("finance.listing.instrumentsEmptyHint"),
+    action: createButtons,
   });
   const history = useQuery({
     queryKey: ["finance", "instrument-movements", viewing?.id],
@@ -79,29 +190,18 @@ export function InstrumentsPage() {
   return (
     <>
       <SectionHeader title={t("finance.tabs.instruments")}>
-        <TextField
-          select
-          size="small"
-          label={t("finance.field.status")}
-          value={status}
-          onChange={(event) => {
-            setStatus(event.target.value);
-            paging.setPage(0);
-          }}
-          sx={{ minWidth: 160 }}
-        >
-          <MenuItem value="">{t("finance.plans.all")}</MenuItem>
-          {STATUSES.map((value) => (
-            <MenuItem key={value} value={value}>
-              {t(`finance.instrumentStatus.${value}`)}
-            </MenuItem>
-          ))}
-        </TextField>
+        <UrlSearchField
+          id="cek-ara"
+          urlKey={SEARCH_KEY}
+          label={t("finance.listing.searchInstruments")}
+        />
+        {createButtons}
       </SectionHeader>
+      <FacetFilterBar id="cek-suzgec" config={config} client={list.state} />
       <QueryState isPending={list.isPending} error={list.error} />
-      {list.data && (
+      {list.ready && (
         <DataTable
-          rows={list.data.content}
+          rows={list.rows}
           rowKey={(row) => row.id}
           columns={[
             { header: t("finance.field.number"), render: (r) => r.number },
@@ -141,13 +241,8 @@ export function InstrumentsPage() {
               ),
             },
           ]}
-          pagination={{
-            count: list.data.totalElements,
-            page: paging.page,
-            size: paging.size,
-            onPage: paging.setPage,
-            onSize: paging.setSize,
-          }}
+          pagination={list.pagination}
+          empty={empty}
         />
       )}
       {moving && (

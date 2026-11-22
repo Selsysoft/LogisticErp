@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -18,6 +19,11 @@ import java.util.stream.Collectors;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.common.money.RebillOwner;
+import org.ece.blackrose.costshare.domain.CostShare;
+import org.ece.blackrose.costshare.domain.CostShareTypes.SourceType;
+import org.ece.blackrose.costshare.domain.CostShareTypes.Status;
+import org.ece.blackrose.costshare.service.CostShareService;
+import org.ece.blackrose.costshare.service.CostShareService.FreightTarget;
 import org.ece.blackrose.crm.service.PricingService;
 import org.ece.blackrose.crm.web.CrmDtos.PriceBreakdown;
 import org.ece.blackrose.finance.domain.FinanceTypes.Direction;
@@ -59,6 +65,7 @@ import org.ece.blackrose.shipment.web.ShipmentDtos.ProfitResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SaveCostRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SaveRebillRequest;
 import org.ece.blackrose.tenant.TenantClock;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -97,6 +104,7 @@ public class TripFinanceService {
   private final AuditService audit;
   private final FreightInvoiceLineRepository lines;
   private final AccountRepository accounts;
+  private final CostShareService costShares;
 
   @SuppressWarnings("java:S107")
   public TripFinanceService(
@@ -119,7 +127,9 @@ public class TripFinanceService {
       PricingService pricing,
       AuditService audit,
       FreightInvoiceLineRepository lines,
-      AccountRepository accounts) {
+      AccountRepository accounts,
+      CostShareService costShares) {
+    this.costShares = costShares;
     this.lines = lines;
     this.accounts = accounts;
     this.pricing = pricing;
@@ -195,12 +205,14 @@ public class TripFinanceService {
       lines.save(
           new FreightInvoiceLine(
               invoice.getId(),
-              line.cost().getId(),
+              line.tripCostId(),
+              line.share().getId(),
               line.description(),
               new Money(line.price().net(), currency),
               new Money(line.price().vat(), currency),
               new Money(line.price().withholding(), currency),
               new Money(line.price().total(), currency)));
+      line.share().markInvoiced(null);
     }
     // Cariye tek kayıt: başlık toplamı kalemleri içerir, kalem başına yazım yapılmaz.
     ledger.post(
@@ -218,12 +230,14 @@ public class TripFinanceService {
     return invoice;
   }
 
-  private record RebillLine(TripCost cost, String description, PriceBreakdown price) {}
+  private record RebillLine(
+      CostShare share, UUID tripCostId, String description, PriceBreakdown price) {}
 
   /**
-   * Faturaya kalem olacak müşteriye yansıtılacak giderler (1.40). Gider bu seferin, yansıtılacak,
-   * henüz faturalanmamış, faturanın müşterisine ait ve seferin para biriminde olmalıdır. KDV
-   * verilen vergi oranıyla, yoksa seferin KDV yüzdesiyle (tevkifatsız) hesaplanır.
+   * Faturaya kalem olacak müşteri payları (1.40, P4b-B4). Kimlik pay ya da (eski istemci) sefer
+   * gideri kimliğidir. Pay bu seferin sefer giderine bağlı, açık, faturanın müşterisine ait ve
+   * seferin para biriminde olmalıdır. Kalem tutarı pay tutarıdır; KDV verilen vergi oranıyla, yoksa
+   * seferin KDV yüzdesiyle (tevkifatsız) hesaplanır.
    */
   private List<RebillLine> rebillLines(Shipment shipment, IssueInvoiceRequest request) {
     List<UUID> ids = request.rebillCostIds() == null ? List.of() : request.rebillCostIds();
@@ -231,57 +245,55 @@ public class TripFinanceService {
       return List.of();
     }
     if (new LinkedHashSet<>(ids).size() != ids.size()) {
-      throw new BusinessException(
-          HttpStatus.BAD_REQUEST, "COST_DUPLICATED", "Bir gider faturaya bir kez eklenir.");
+      throw duplicatedLine();
     }
-    Map<UUID, TripCost> eligible = new HashMap<>();
-    for (TripCost cost : live(costs.findByShipmentIdOrderByCreatedAt(shipment.getId()))) {
-      if (cost.isRebilled() && cost.getStatus() != TripCostStatus.REVERSED) {
-        eligible.put(cost.getId(), cost);
-      }
-    }
-    Set<UUID> billed =
-        lines.findByTripCostIdIn(ids).stream()
-            .map(FreightInvoiceLine::getTripCostId)
-            .collect(Collectors.toSet());
     String currency = shipment.getCurrency();
     BigDecimal vatPercent = null;
     if (request.rebillTaxRateId() == null) {
       PriceBreakdown current = views.readBreakdown(shipment.getBreakdown());
       vatPercent = current.vatPercent() == null ? BigDecimal.ZERO : current.vatPercent();
     }
+    Set<UUID> seen = new HashSet<>();
     List<RebillLine> result = new ArrayList<>();
     for (UUID id : ids) {
-      TripCost cost = eligible.get(id);
-      if (cost == null) {
-        throw new BusinessException(
-            HttpStatus.UNPROCESSABLE_ENTITY,
-            "COST_NOT_REBILLABLE",
-            "Gider bu seferin müşteriye yansıtılacak gideri değil: " + id);
+      FreightTarget target =
+          costShares.freightTarget(id, shipment.getId(), shipment.getAccountId());
+      CostShare share = target.share();
+      TripCost cost = costs.findById(target.tripCostId()).orElseThrow();
+      String label = costLabel(cost.getKind());
+      if (!seen.add(share.getId())) {
+        throw duplicatedLine();
       }
-      if (billed.contains(id)) {
+      if (share.getStatus() != Status.OPEN) {
         throw new BusinessException(
-            HttpStatus.CONFLICT,
-            "REBILL_ALREADY_INVOICED",
-            "Gider başka bir faturada: " + costLabel(cost.getKind()));
+            HttpStatus.CONFLICT, "REBILL_ALREADY_INVOICED", "Gider başka bir faturada: " + label);
       }
-      if (!shipment.getAccountId().equals(cost.getRebillAccountId())) {
+      if (!shipment.getAccountId().equals(share.getAccountId())) {
         throw new BusinessException(
             HttpStatus.UNPROCESSABLE_ENTITY,
             "REBILL_ACCOUNT_MISMATCH",
-            "Gider başka bir müşteriye yansıtılacak: " + costLabel(cost.getKind()));
+            "Gider başka bir müşteriye yansıtılacak: " + label);
       }
-      if (!currency.equals(cost.getMoney().currency())) {
+      if (!currency.equals(share.getMoney().currency())) {
         throw new BusinessException(
             HttpStatus.UNPROCESSABLE_ENTITY,
             "REBILL_CURRENCY_MISMATCH",
-            "Giderin para birimi faturanınkiyle aynı olmalı: " + costLabel(cost.getKind()));
+            "Giderin para birimi faturanınkiyle aynı olmalı: " + label);
       }
       result.add(
           new RebillLine(
-              cost, lineDescription(cost), rebillPrice(cost, currency, request, vatPercent)));
+              share,
+              target.tripCostId(),
+              lineDescription(cost),
+              rebillPrice(
+                  share.getMoney().amount(), target.gross(), currency, request, vatPercent)));
     }
     return result;
+  }
+
+  private static BusinessException duplicatedLine() {
+    return new BusinessException(
+        HttpStatus.BAD_REQUEST, "COST_DUPLICATED", "Bir gider faturaya bir kez eklenir.");
   }
 
   /**
@@ -290,10 +302,13 @@ public class TripFinanceService {
    * müşteriye KDV iki kez yansır.
    */
   private PriceBreakdown rebillPrice(
-      TripCost cost, String currency, IssueInvoiceRequest request, BigDecimal vatPercent) {
-    BigDecimal amount = cost.getMoney().amount();
+      BigDecimal amount,
+      boolean gross,
+      String currency,
+      IssueInvoiceRequest request,
+      BigDecimal vatPercent) {
     PriceBreakdown price = price(amount, currency, request, vatPercent);
-    if (cost.getVehicleExpenseId() == null || price.vatPercent().signum() == 0) {
+    if (!gross || price.vatPercent().signum() == 0) {
       return price;
     }
     BigDecimal net =
@@ -361,8 +376,14 @@ public class TripFinanceService {
     cancelGuards.forEach(guard -> guard.ensureCancellable(invoiceId));
     ledger.reverseSource(SOURCE_INVOICE, invoiceId, date, "Fatura iptali " + invoice.getNumber());
     invoice.cancel();
-    // Kalemler silinir; yansıtılan giderler "müşteriden tahsil edilecekler"e döner.
-    lines.findByInvoiceIdOrderByCreatedAt(invoiceId).forEach(FreightInvoiceLine::markDeleted);
+    // Kalemler silinir; yansıtılan paylar "müşteriden tahsil edilecekler"e döner.
+    List<FreightInvoiceLine> released = lines.findByInvoiceIdOrderByCreatedAt(invoiceId);
+    released.forEach(FreightInvoiceLine::markDeleted);
+    costShares.releaseFreight(
+        released.stream()
+            .map(FreightInvoiceLine::getCostShareId)
+            .filter(Objects::nonNull)
+            .toList());
     shipmentService.move(shipment, ShipmentStatus.DELIVERED, "İptal " + invoice.getNumber());
     return invoice;
   }
@@ -431,6 +452,11 @@ public class TripFinanceService {
     }
     TripCost cost = linked ? linkExpense(shipment, request) : addAccountCost(shipment, request);
     applyRebill(shipment, cost, rebillOf(request, linked), rebillAccountOf(request, linked));
+    // Bağlanan araç masrafının payları masrafta kalır; açıkça verilen sahip payları yeniler.
+    if (request.rebill() != null || !linked) {
+      costShares.syncOwner(
+          SourceType.TRIP_COST, cost.getId(), cost.getRebill(), cost.getRebillAccountId());
+    }
     return cost;
   }
 
@@ -507,6 +533,8 @@ public class TripFinanceService {
           "Faturaya eklenmiş giderin sahibi değiştirilemez; önce faturayı iptal edin.");
     }
     applyRebill(shipment, cost, request.rebill(), request.rebillAccountId());
+    costShares.syncOwner(
+        SourceType.TRIP_COST, cost.getId(), cost.getRebill(), cost.getRebillAccountId());
     return cost;
   }
 
@@ -585,6 +613,9 @@ public class TripFinanceService {
           "REBILL_ALREADY_INVOICED",
           "Faturaya eklenmiş gider silinemez; önce faturayı iptal edin.");
     }
+    if (cost.getVehicleExpenseId() == null) {
+      costShares.reverseAllFor(SourceType.TRIP_COST, costId, clock.today());
+    }
     cost.markDeleted();
   }
 
@@ -614,6 +645,28 @@ public class TripFinanceService {
     return shipment;
   }
 
+  /**
+   * Cariye bağlı açık gideri sefer kapanışını beklemeden kapanıştaki yoldan yazar (P4b-B3: sürücü
+   * masrafı onayı). Gider POSTED olur; kapanış ve kısmi bedelle iptal onu yeniden yazmaz. Vade
+   * bugünden önce olamaz.
+   */
+  @Transactional
+  public TripCost postCostNow(UUID costId, LocalDate date) {
+    TripCost cost =
+        costs
+            .findById(costId)
+            .orElseThrow(
+                () ->
+                    new BusinessException(
+                        HttpStatus.NOT_FOUND, "COST_NOT_FOUND", "Gider bulunamadı."));
+    Shipment shipment = shipmentService.lock(cost.getShipmentId());
+    if (isOpenAccountCost(cost)) {
+      LocalDate today = clock.today();
+      postOpenCost(shipment, cost, date, date.isBefore(today) ? today : date, Instant.now());
+    }
+    return cost;
+  }
+
   private static boolean isOpenAccountCost(TripCost cost) {
     return cost.getAccountId() != null
         && cost.getPostedAt() == null
@@ -640,10 +693,19 @@ public class TripFinanceService {
             SOURCE_COST,
             cost.getId(),
             null));
-    plans.create(
-        new CreatePlanRequest(
-            cost.getAccountId(), shipment.getBranchId(), payable, dueDate, description),
-        null);
+    // Taşerona yansıtılıp bakiyesinden düşülen paylar (P4b-B4, DEDUCT) plandan düşer; cari hareketi
+    // ödenecek tutarın tamamıdır (yansıtma faturası ayrıca borç yazar).
+    BigDecimal planned = payable.amount().subtract(costShares.deductedFrom(cost.getId()));
+    if (planned.signum() > 0) {
+      plans.create(
+          new CreatePlanRequest(
+              cost.getAccountId(),
+              shipment.getBranchId(),
+              new Money(planned, payable.currency()),
+              dueDate,
+              description),
+          null);
+    }
     cost.markPosted(now);
   }
 
@@ -719,11 +781,19 @@ public class TripFinanceService {
       TripCost cost = open.get(entry.getKey());
       if (entry.getValue() != null) {
         cost.adjustAmount(entry.getValue(), tlAmounts.get(cost.getId()));
+        // Σ pay = masraf: paylar onaylanan tutara göre yeniden kurulur (sürücü borcu düzelir).
+        if (cost.getVehicleExpenseId() == null) {
+          costShares.rebase(SourceType.TRIP_COST, cost.getId(), request.date());
+        }
       }
       postOpenCost(shipment, cost, request.date(), request.dueDate(), now);
     }
     for (UUID id : discarded) {
       TripCost cost = open.get(id);
+      // Reddedilen giderin payları da kapanır (sürücü borcu, yansıtma faturası ters kayıtla).
+      if (cost.getVehicleExpenseId() == null) {
+        costShares.reverseAllFor(SourceType.TRIP_COST, cost.getId(), request.date());
+      }
       cost.markDeleted();
       audit.record(
           AuditEvent.TRIP_COST_DISCARDED,
@@ -737,15 +807,68 @@ public class TripFinanceService {
     return shipment;
   }
 
+  /**
+   * İptal edilmiş sefere sonradan iptal bedeli faturası (P4b-B1, K-2): önceki iptal bedeli faturası
+   * iptal edilmişse ya da sefer bedelsiz iptal edildiyse kesilir. Sefer CANCELLED kalır. Geçerli
+   * fatura varken 409 (çift tıklamayı ayrıca {@code freight_invoice_active_uq} keser); kur yoksa
+   * hiçbir şey yazılmadan 422.
+   */
+  @Transactional
+  public FreightInvoice reissueCancellationFee(UUID shipmentId, CancellationFee fee) {
+    Shipment shipment = shipmentService.lock(shipmentId);
+    if (shipment.getStatus() != ShipmentStatus.CANCELLED) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "CANCELLATION_FEE_NOT_ALLOWED",
+          "İptal bedeli faturası yalnız iptal edilmiş sefere kesilir.");
+    }
+    if (invoices.findByShipmentIdAndStatus(shipmentId, InvoiceStatus.ISSUED).isPresent()) {
+      throw invoiceAlreadyIssued();
+    }
+    if (fee.dueDate().isBefore(fee.date())) {
+      throw datesInvalid();
+    }
+    requireRate(shipment.getCurrency(), fee.date(), "iptal bedeli");
+    FreightInvoice invoice;
+    try {
+      invoice = issueCancellationFee(shipment, fee);
+    } catch (DataIntegrityViolationException ex) {
+      throw invoiceAlreadyIssued();
+    }
+    audit.record(
+        AuditEvent.CANCELLATION_FEE_ISSUED,
+        invoice.getId().toString(),
+        shipment.getNumber() + " iptal bedeli faturası " + invoice.getNumber());
+    return invoice;
+  }
+
+  /** Seferin faturaları (iptal edilenler dahil), yeniden eskiye. */
+  @Transactional(readOnly = true)
+  public List<FreightInvoice> invoicesOf(UUID shipmentId) {
+    Shipment shipment = shipments.findById(shipmentId).orElse(null);
+    if (shipment == null) {
+      return List.of();
+    }
+    scope.requireVisible(shipment.getBranchId());
+    return invoices.findByShipmentIdOrderByCreatedAtDesc(shipmentId);
+  }
+
+  private static BusinessException invoiceAlreadyIssued() {
+    return new BusinessException(
+        HttpStatus.CONFLICT,
+        "INVOICE_ALREADY_ISSUED",
+        "Seferin geçerli bir faturası var; önce onu iptal edin.");
+  }
+
   /** Müşteri iptal bedeli: açık tutarlı fatura, müşteri carisine borç (kaynak fatura kimliği). */
-  private void issueCancellationFee(Shipment shipment, CancellationFee fee) {
+  private FreightInvoice issueCancellationFee(Shipment shipment, CancellationFee fee) {
     String currency = shipment.getCurrency();
     PriceBreakdown price = pricing.manual(fee.net(), currency, fee.taxRateId());
     var conversion = rates.convert(new Money(price.net(), currency), fee.date(), null);
     UUID companyId = companies.companyOf(shipment.getBranchId());
     String number = numbers.next(companyId, DocumentType.FREIGHT_INVOICE, fee.date());
     FreightInvoice invoice =
-        invoices.save(
+        invoices.saveAndFlush(
             new FreightInvoice(
                 number,
                 shipment,
@@ -769,6 +892,7 @@ public class TripFinanceService {
             SOURCE_INVOICE,
             invoice.getId(),
             null));
+    return invoice;
   }
 
   /** Para biriminin kayıt tarihinde kuru yoksa gider adıyla 422 {@code RATE_MISSING}. */
@@ -848,14 +972,8 @@ public class TripFinanceService {
   private List<ProfitResponse> profitRows(List<Shipment> list) {
     List<UUID> ids = list.stream().map(Shipment::getId).toList();
     List<TripCost> liveCosts = live(costs.findByShipmentIdIn(ids));
-    // Faturalanmamış seferde yansıtılacak gider tahmini gelirdir (1.40: iki yönlü görünür).
-    Map<UUID, BigDecimal> rebillTotals =
-        liveCosts.stream()
-            .filter(TripCost::isRebilled)
-            .collect(
-                Collectors.groupingBy(
-                    TripCost::getShipmentId,
-                    Collectors.reducing(BigDecimal.ZERO, TripCost::getTlAmount, BigDecimal::add)));
+    // Faturalanmamış seferde müşteri payları tahmini gelirdir (1.40, P4b-B4: iki yönlü görünür).
+    Map<UUID, BigDecimal> rebillTotals = costShares.customerTlByShipment(ids);
     Map<UUID, BigDecimal> costTotals =
         liveCosts.stream()
             .collect(

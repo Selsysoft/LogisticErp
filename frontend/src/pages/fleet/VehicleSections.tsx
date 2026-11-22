@@ -1,7 +1,8 @@
-import { Alert, Box, Button, Chip, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, Link, Stack, Typography } from "@mui/material";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link as RouterLink } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
 import { orNull } from "../crm/common";
@@ -100,8 +101,12 @@ export function VehicleGeneralTab({ vehicle }: { vehicle: Vehicle }) {
           {[vehicle.brand, vehicle.model, vehicle.modelYear].filter(Boolean).join(" ")}
         </SummaryRow>
         <SummaryRow label={t("fleet.vehicleField.bodyType")}>
-          {vehicle.bodyType ? t(`fleet.bodyType.${vehicle.bodyType}`) : ""}
-          {vehicle.refrigerated ? ` · ${t("fleet.vehicleField.refrigerated")}` : ""}
+          {[
+            vehicle.bodyType ? t(`fleet.bodyType.${vehicle.bodyType}`) : null,
+            vehicle.refrigerated ? t("fleet.vehicleField.refrigerated") : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </SummaryRow>
         <SummaryRow label={t("fleet.field.capacityTon")}>
           {vehicle.capacityTon ? formatAmount(vehicle.capacityTon) : ""}
@@ -116,7 +121,13 @@ export function VehicleGeneralTab({ vehicle }: { vehicle: Vehicle }) {
         ) : (
           <>
             <SummaryRow label={t("fleet.vehicleCard.currentDriver")}>
-              {currentDriver?.driverName ?? t("fleet.vehicleCard.none")}
+              {currentDriver?.driverId ? (
+                <Link component={RouterLink} to={`/fleet/drivers?surucu=${currentDriver.driverId}`}>
+                  {currentDriver.driverName}
+                </Link>
+              ) : (
+                (currentDriver?.driverName ?? t("fleet.vehicleCard.none"))
+              )}
             </SummaryRow>
             <SummaryRow label={t("fleet.vehicleCard.currentTrailer")}>
               {currentTrailer?.trailerPlate ?? t("fleet.vehicleCard.none")}

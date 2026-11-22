@@ -131,6 +131,11 @@ const LOCAL = new Set([
   "finance/Option",
   "finance/Page",
   "identity/Page",
+  "identity/AuditTarget",
+  "customs/ListEmpty",
+  "integrations/ListEmpty",
+  "operations/EmptyContent",
+  "warehouse/ListEmpty",
 ]);
 
 interface Property {

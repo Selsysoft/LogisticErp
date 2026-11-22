@@ -299,7 +299,7 @@ describe("Sefer listesi (DA-1 1.14)", { timeout: 30_000 }, () => {
     fireEvent.click(transit);
     await waitFor(() => expect(lastList().getAll("statusGroup")).toEqual(["IN_TRANSIT"]));
     expect(location).toContain("durum=IN_TRANSIT");
-    fireEvent.click(within(chips).getByRole("button", { name: "Planlandı 4" }));
+    fireEvent.click(within(chips).getByRole("button", { name: "Planlandı / teklif 4" }));
     await waitFor(() =>
       expect(lastList().getAll("statusGroup")).toEqual(["IN_TRANSIT", "PLANNED"]),
     );
@@ -431,7 +431,8 @@ describe("Sefer listesi P4-UI2a (1.14 kalanı, D-15)", { timeout: 30_000 }, () =
     fireEvent.click(await screen.findByRole("checkbox", { name: "Ayşe Yılmaz (3)" }));
     await waitFor(() => expect(lastList().getAll("createdBy")).toEqual(["ayse@acme.test"]));
     expect(location).toContain("acan=ayse%40acme.test");
-    expect(screen.getByLabelText(/fatura\/irsaliye no, taşeron plakası/)).toBeTruthy();
+    expect(screen.getByPlaceholderText(/fatura\/irsaliye no, taşeron plakası/)).toBeTruthy();
+    expect(screen.getByLabelText("Ara")).toBeTruthy();
   });
 
   it("araç tipi kolonu ve süzgecin tamamına ait alt toplam satırı", async () => {
@@ -462,5 +463,46 @@ describe("Sefer listesi P4-UI2a (1.14 kalanı, D-15)", { timeout: 30_000 }, () =
     const dialog = await screen.findByRole("dialog", { name: "SF-1 · Seferi iptal et" });
     expect(await within(dialog).findByText("Onay bekleyen açık gider yok.")).toBeTruthy();
     expect(within(dialog).getByLabelText("Müşteriye iptal bedeli faturası kes")).toBeTruthy();
+  });
+});
+
+describe("Sefer listesi P4b-F1", { timeout: 30_000 }, () => {
+  it("kısa başlık ve kırılmayan hücreler", async () => {
+    renderPage();
+    const table = await screen.findByRole("table", { name: "Seferler" });
+    const header = table.querySelector("th[data-column-id='plannedPickup']") as HTMLElement;
+    expect(header.textContent).toBe("Yükleme");
+    expect(getComputedStyle(header).whiteSpace).toBe("nowrap");
+  });
+
+  it("?asama= tek durumla süzer (ana sayfa kutucuğu); çip kaldırınca adresten silinir", async () => {
+    renderPage("/operations?asama=DELIVERED");
+    await screen.findByRole("table", { name: "Seferler" });
+    expect(lastList().get("status")).toBe("DELIVERED");
+    const facetCall = calls.filter((c) => c.path.startsWith("/shipment/shipments/facets")).at(-1)!;
+    expect(facetCall.path).toContain("status=DELIVERED");
+    fireEvent.click(screen.getByRole("button", { name: "Aşama süzgecini kaldır: Teslim edildi" }));
+    await waitFor(() => expect(location).not.toContain("asama="));
+  });
+
+  it("?yeni=1 yeni sefer diyaloğunu açar ve parametreyi siler", async () => {
+    renderPage("/operations?yeni=1");
+    expect(await screen.findByRole("dialog", { name: "Yeni sefer" })).toBeTruthy();
+    await waitFor(() => expect(location).not.toContain("yeni="));
+  });
+
+  it("?yeni=1 sevk yetkisi olmadan diyalog açmaz", async () => {
+    login(["SHIPMENT_VIEW"]);
+    renderPage("/operations?yeni=1");
+    await screen.findByRole("table", { name: "Seferler" });
+    expect(screen.queryByRole("dialog", { name: "Yeni sefer" })).toBeNull();
+  });
+
+  it("boş listede açıklama ve 'Yeni sefer' eylemi; süzgeçte 'Temizle'", async () => {
+    renderPage("/operations?plaka=v99");
+    expect(await screen.findByText("Bu süzgece uyan kayıt yok.")).toBeTruthy();
+    const cell = screen.getByText("Bu süzgece uyan kayıt yok.").closest("td")!;
+    fireEvent.click(within(cell).getByRole("button", { name: "Temizle" }));
+    await waitFor(() => expect(location).not.toContain("plaka="));
   });
 });

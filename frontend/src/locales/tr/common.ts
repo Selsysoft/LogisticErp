@@ -30,6 +30,16 @@ export default {
       "Liste {{limit}} kaydı aşıyor: tablo tüm kayıtları sunucudan sayfalayarak gösterir, süzgeç adetleri ise yüklenen en yeni {{limit}} kayda göredir. Kesin adetler için süzgeci daraltın veya tarih aralığı seçin.",
     from: "Başlangıç",
     to: "Bitiş",
+    // P4b-F0: dar ekranda kartları açan düğme (n = etkin süzgeç sayısı).
+    toggle: "Süzgeçler ({{count}})",
+  },
+  // P4b-F0: ortak tarih alanı (components/DateField).
+  date: {
+    placeholder: "GG.AA.YYYY",
+    invalid: "Geçerli bir tarih girin (GG.AA.YYYY).",
+    beforeMin: "{{min}} ya da sonrası bir tarih girin.",
+    afterMax: "{{max}} ya da öncesi bir tarih girin.",
+    openPicker: "Takvimi aç",
   },
   // Görünmeyen erişilebilirlik metinleri (12.1 §5.14, MWG; ZTO'da karşılığı yok).
   a11y: {

@@ -1,9 +1,13 @@
 import { Button } from "@mui/material";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
+import { ClientFacetAccessors } from "../../components/filters/clientFacets";
+import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { useHybridList } from "../../components/filters/hybridList";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import {
   DataTable,
   FormDialog,
@@ -15,11 +19,39 @@ import {
   companyIdOf,
   useCan,
   useCompanyField,
-  usePaging,
 } from "../finance/common";
 import { Page } from "../finance/types";
 import { customerName, customerOptions, orNull, useCustomers, useTariffs } from "./common";
 import { Contract } from "./types";
+import { singleValueParams } from "./listParams";
+import { useListEmpty } from "../operations/listTools";
+
+const SEARCH_KEY = "ara";
+const STATUSES = ["ACTIVE", "ENDED", "CANCELLED"];
+/** Tarifesiz sözleşmenin süzgeç değeri. */
+const NO_TARIFF = "-";
+
+function useContractFilter(): FacetFilterConfig {
+  const { t } = useTranslation();
+  const label = (name: string) => t(`crm.lists.contracts.${name}`);
+  return {
+    chips: { field: "status", urlKey: "durum", apiParam: "status", label: label("status") },
+    cards: [
+      { field: "account", urlKey: "musteri", apiParam: "accountId", label: label("customer") },
+      { field: "tariff", urlKey: "tarife", apiParam: "tariffId", label: label("tariff") },
+    ],
+    dateRange: {
+      label: label("dateRange"),
+      fromKey: "baslangic",
+      toKey: "bitis",
+      fromParam: "from",
+      toParam: "to",
+      fromLabel: t("common.filters.from"),
+      toLabel: t("common.filters.to"),
+    },
+    extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
+  };
+}
 
 export function ContractsPage() {
   const { t } = useTranslation();
@@ -27,17 +59,39 @@ export function ContractsPage() {
   const canEdit = useCan("CRM_EDIT");
   const customers = useCustomers();
   const tariffs = useTariffs();
-  const paging = usePaging();
   const [adding, setAdding] = useState(false);
   const companyField = useCompanyField(t("crm.field.company"));
 
-  const list = useQuery({
-    queryKey: ["crm", "contracts", paging.page, paging.size],
-    queryFn: () =>
-      apiGet<Page<Contract>>(
-        `/crm/contracts?page=${paging.page}&size=${paging.size}&sort=startDate,desc`,
-      ),
-    placeholderData: keepPreviousData,
+  const config = useContractFilter();
+  const listEmpty = useListEmpty(config);
+  const tariffCode = (id: string | null) => tariffs.data?.find((x) => x.id === id)?.code ?? "—";
+  const accessors: ClientFacetAccessors<Contract> = {
+    fields: {
+      status: {
+        value: (r) => r.status,
+        label: (v) => t(`crm.contractStatus.${v}`),
+        options: STATUSES,
+      },
+      account: { value: (r) => r.accountId, label: (v) => customerName(customers.data, v) },
+      tariff: {
+        value: (r) => r.tariffId ?? NO_TARIFF,
+        label: (v) => (v === NO_TARIFF ? t("crm.lists.contracts.noTariff") : tariffCode(v)),
+      },
+    },
+    date: (r) => r.startDate,
+    text: {
+      urlKey: SEARCH_KEY,
+      of: (r) => `${r.number} ${customerName(customers.data, r.accountId)}`,
+    },
+  };
+  // Sunucu yalnız tek `accountId` süzer; 200 üstü listede diğer süzgeçler yüklü kayıtlarda çalışır.
+  const list = useHybridList({
+    queryKey: ["crm", "contracts"],
+    fetchPage: (query) => apiGet<Page<Contract>>(`/crm/contracts?${query}`),
+    sort: "startDate,desc",
+    config,
+    accessors,
+    toApiParams: (params) => singleValueParams(params, ["accountId"]),
   });
   const refresh = () => client.invalidateQueries({ queryKey: ["crm"] });
   const changeStatus = useMutation({
@@ -45,11 +99,16 @@ export function ContractsPage() {
       apiRequest("POST", `/crm/contracts/${id}/status`, { status }),
     onSuccess: refresh,
   });
-  const tariffCode = (id: string | null) => tariffs.data?.find((x) => x.id === id)?.code ?? "—";
 
   return (
     <>
       <SectionHeader title={t("crm.tabs.contracts")}>
+        <UrlSearchField
+          id="sozlesme-ara"
+          urlKey={SEARCH_KEY}
+          label={t("crm.lists.contracts.search")}
+          helperText={t("crm.lists.contracts.searchHint")}
+        />
         {canEdit && (
           <Button variant="contained" onClick={() => setAdding(true)}>
             {t("crm.action.newContract")}
@@ -57,11 +116,21 @@ export function ContractsPage() {
         )}
       </SectionHeader>
       {changeStatus.isError && <ErrorState error={changeStatus.error} />}
+      <FacetFilterBar id="sozlesme-suzgec" config={config} client={list.state} />
       <QueryState isPending={list.isPending} error={list.error} />
-      {list.data && (
+      {list.ready && (
         <DataTable
-          rows={list.data.content}
+          rows={list.rows}
           rowKey={(row) => row.id}
+          empty={listEmpty({
+            title: t("crm.lists.contracts.empty"),
+            description: t("crm.lists.contracts.emptyHint"),
+            action: canEdit ? (
+              <Button variant="contained" onClick={() => setAdding(true)}>
+                {t("crm.action.newContract")}
+              </Button>
+            ) : undefined,
+          })}
           columns={[
             { header: t("crm.field.number"), render: (r) => r.number },
             {
@@ -99,13 +168,7 @@ export function ContractsPage() {
                 ),
             },
           ]}
-          pagination={{
-            count: list.data.totalElements,
-            page: paging.page,
-            size: paging.size,
-            onPage: paging.setPage,
-            onSize: paging.setSize,
-          }}
+          pagination={list.pagination}
         />
       )}
       {adding && (

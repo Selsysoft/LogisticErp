@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -44,6 +44,8 @@ const POINT = {
   updatedAt: "2026-11-20T09:00:00Z",
 };
 
+let pointRows: unknown[] = [];
+
 function respond(path: string): unknown {
   if (path.startsWith("/shipment/location-points/facets?")) {
     return [
@@ -55,7 +57,13 @@ function respond(path: string): unknown {
     ];
   }
   if (path.startsWith("/shipment/location-points?")) {
-    return { content: [POINT], page: 0, size: 20, totalElements: 1, totalPages: 1 };
+    return {
+      content: pointRows,
+      page: 0,
+      size: 20,
+      totalElements: pointRows.length,
+      totalPages: 1,
+    };
   }
   if (path === "/shipment/location-points/p1") {
     return POINT;
@@ -75,6 +83,7 @@ function Probe() {
 
 beforeEach(() => {
   calls.length = 0;
+  pointRows = [POINT];
   useAuthStore.setState({
     me: {
       id: "u1",
@@ -148,5 +157,24 @@ describe("Noktalar (P4-UI2b, 1.18)", { timeout: 30_000 }, () => {
       path: "/shipment/location-points/p1",
       body: { name: "Gebze Ana Depo", city: "Kocaeli", latitude: 40.8, branchId: null },
     });
+  });
+});
+
+describe("Noktalar P4b-F1", { timeout: 30_000 }, () => {
+  it("boş listede açıklama ve 'Yeni nokta' eylemi çekmeceyi açar", async () => {
+    pointRows = [];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/operations/points"]}>
+          <LocationPointsPage />
+          <Probe />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const empty = (await screen.findByText("Henüz nokta yok.")).parentElement!;
+    fireEvent.click(within(empty).getByRole("button", { name: "Yeni nokta" }));
+    await waitFor(() => expect(screen.getByTestId("adres").textContent).toContain("nokta=yeni"));
+    expect(screen.getByLabelText("Ara")).toBeTruthy();
   });
 });

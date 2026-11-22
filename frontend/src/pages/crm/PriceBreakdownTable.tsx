@@ -19,7 +19,11 @@ export function PriceBreakdownTable({ price }: { price: PriceBreakdown }) {
         rowKey={(row) => row.code}
         columns={[
           { header: t("crm.field.component"), render: (r) => t(`crm.component.${r.code}`) },
-          { header: t("crm.field.basis"), render: (r) => r.basis },
+          {
+            header: t("crm.field.basis"),
+            // Elle tutarda sunucu ham "MANUAL" gönderir (P4b-F1); diğerleri hesap metnidir.
+            render: (r) => (r.basis === "MANUAL" ? t("crm.lists.basisManual") : r.basis),
+          },
           { header: t("crm.field.amount"), align: "right", render: (r) => amount(r.amount) },
         ]}
       />

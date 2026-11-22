@@ -137,5 +137,24 @@ public enum AuditEvent {
   /** Kullanıcı yeniden etkinleştirildi (DA 3.14). */
   USER_ENABLED,
   /** SaaS konsolunda kiracıya özel sınırlar değişti (DA 3.15). */
-  TENANT_LIMITS_CHANGED
+  TENANT_LIMITS_CHANGED,
+  /** İptal edilmiş sefere sonradan iptal bedeli faturası kesildi (P4b-B1, K-2). */
+  CANCELLATION_FEE_ISSUED,
+  /** Sürücü avans talebi reddedildi (P4b-B2a); ayrıntıda ret nedeni yok. */
+  DRIVER_ADVANCE_REJECTED,
+  /** Sürücü avans talebi iptal edildi (P4b-B2a). */
+  DRIVER_ADVANCE_CANCELLED,
+  /** Şirketin onaysız doğrudan avans ödemesi eşiği değişti (P4b-B2a). */
+  DRIVER_ADVANCE_LIMIT_CHANGED,
+  /** Sürücü izin talebi onaylandı (P4b-B2b); ayrıntıda tarih aralığı. */
+  DRIVER_LEAVE_APPROVED,
+  /** Sürücü izin talebi reddedildi (P4b-B2b); ayrıntıda ret nedeni yok. */
+  DRIVER_LEAVE_REJECTED,
+  /** Sürücü izin talebini iptal etti (P4b-B2b). */
+  DRIVER_LEAVE_CANCELLED,
+  /**
+   * Masrafın pay takımı değişti (P4b-B4): eski paylar ters kayıtla kapandı; hedef {@code
+   * COST_SHARE_SOURCE:<tür>:<id>}.
+   */
+  COST_SHARES_REPLACED
 }

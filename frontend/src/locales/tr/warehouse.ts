@@ -107,6 +107,47 @@ export default {
     countSaveFailed: "Kaydedilemedi",
     postCount:
       "{{count}} satırda fark var. Farklar düzeltme hareketi olarak yazılacak; bu işlem geri alınamaz.",
-    notLegalInvoice: "Bu fatura yasal e-Fatura değildir. GİB bağlantısı Faz 8'de eklenecek.",
+    notLegalInvoice:
+      "Bu fatura yasal e-Fatura değildir; GİB'e gönderilmez. Yasal belge için e-Belge ekranını kullanın.",
+  },
+  // P4b-F6: liste süzgeçleri, boş durumlar ve onaylar.
+  filter: {
+    search: "Ürün, lot veya belge no ara",
+    searchCounts: "Sayım no ara",
+    searchContracts: "Mal sahibi veya depo ara",
+    status: "Durum",
+    contractState: "Geçerlilik",
+    date: "Tarih",
+  },
+  contractState: { ACTIVE: "Geçerli", UPCOMING: "Başlamadı", EXPIRED: "Süresi doldu" },
+  empty: {
+    noMatch: "Süzgece uyan kayıt yok.",
+    noMatchHint: "Süzgeci değiştirin ya da temizleyin.",
+    noWarehouse: "Henüz depo yok",
+    noWarehouseHint: "Stok, sayım ve sözleşme için önce bir depo tanımlayın.",
+    stock: "Stokta mal yok",
+    stockHint: "Mal kabul ile ya da önceki sistemden açılış stoğu içe aktararak başlayın.",
+    movements: "Henüz stok hareketi yok",
+    movementsHint: "Mal kabul, çıkış ve sayım düzeltmeleri burada listelenir.",
+    goToStock: "Stoğa git",
+    counts: "Henüz sayım yok",
+    countsHint:
+      "Sayım açıldığında o depoda giriş ve çıkış durur; sayım kapatılınca farklar yazılır.",
+    contracts: "Henüz sözleşme yok",
+    contractsHint: "Depolama ve elleçleme faturası için mal sahibiyle sözleşme tanımlayın.",
+    bins: "Henüz göz yok",
+    binsHint: "Mal kabul için depoda en az bir raf veya göz gerekir.",
+    binsNeedWarehouse: "Göz eklemek için önce depo ekleyin.",
+    items: "Henüz müşteri ürünü yok",
+    itemsHint: "Mal sahibinin ürünlerini ürün kodu ve birimiyle tanımlayın.",
+    handling: "Elleçleme kaydı yok",
+    rates: "Elleçleme fiyatı yok",
+    invoices: "Bu sözleşmede fatura yok",
+  },
+  confirm: {
+    title: "Onay",
+    ok: "Evet, sil",
+    cancel: "Vazgeç",
+    deleteHandling: "{{kind}} elleçleme kaydı ({{date}}) silinsin mi?",
   },
 };

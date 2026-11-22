@@ -2,6 +2,7 @@ import { Box, Button, Stack } from "@mui/material";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
 import { apiRequest } from "../../api/client";
 import { orNull } from "../crm/common";
 import {
@@ -25,31 +26,63 @@ export function DefinitionsPage() {
   const items = useStockItems();
   const { branches, optionsFor } = useBranchOptions();
   const options = useWarehouseOptions();
-  const [dialog, setDialog] = useState<"warehouse" | "item" | null>(null);
+  const [search, setSearch] = useSearchParams();
+  // Stok boş durumundaki "Depo ekle" bağlantısı (`?ekle=depo`) diyaloğu açık getirir.
+  const [dialog, setDialog] = useState<"warehouse" | "item" | "bin" | null>(() =>
+    search.get("ekle") === "depo" && canEdit ? "warehouse" : null,
+  );
   const [binFor, setBinFor] = useState<Warehouse | null>(null);
 
-  const refresh = () => {
+  const close = () => {
     setDialog(null);
+    if (search.has("ekle")) {
+      setSearch(
+        (previous) => {
+          const next = new URLSearchParams(previous);
+          next.delete("ekle");
+          return next;
+        },
+        { replace: true },
+      );
+    }
+  };
+  const refresh = () => {
+    close();
     setBinFor(null);
     void client.invalidateQueries({ queryKey: ["warehouse"] });
   };
   const warehouseName = (id: string) => warehouses.data?.find((w) => w.id === id)?.name ?? "";
+  const hasWarehouse = (warehouses.data?.length ?? 0) > 0;
+  const newWarehouse = canEdit && (
+    <Button variant="contained" onClick={() => setDialog("warehouse")}>
+      {t("warehouse.action.newWarehouse")}
+    </Button>
+  );
+  const newBin = canEdit && hasWarehouse && (
+    <Button variant="contained" onClick={() => setDialog("bin")}>
+      {t("warehouse.action.newBin")}
+    </Button>
+  );
+  const newItem = canEdit && (
+    <Button variant="contained" onClick={() => setDialog("item")}>
+      {t("warehouse.action.newItem")}
+    </Button>
+  );
 
   return (
     <Stack spacing={4}>
       <Box>
-        <SectionHeader title={t("warehouse.sections.warehouses")}>
-          {canEdit && (
-            <Button variant="contained" onClick={() => setDialog("warehouse")}>
-              {t("warehouse.action.newWarehouse")}
-            </Button>
-          )}
-        </SectionHeader>
+        <SectionHeader title={t("warehouse.sections.warehouses")}>{newWarehouse}</SectionHeader>
         <QueryState isPending={warehouses.isPending} error={warehouses.error} />
         {warehouses.data && (
           <DataTable
             rows={warehouses.data}
             rowKey={(row) => row.id}
+            empty={{
+              title: t("warehouse.empty.noWarehouse"),
+              description: t("warehouse.empty.noWarehouseHint"),
+              action: newWarehouse,
+            }}
             columns={[
               { header: t("finance.field.code"), render: (r) => r.code },
               { header: t("finance.field.name"), render: (r) => r.name },
@@ -75,12 +108,24 @@ export function DefinitionsPage() {
         )}
       </Box>
       <Box>
-        <SectionHeader title={t("warehouse.sections.bins")} />
+        <SectionHeader title={t("warehouse.sections.bins")}>{newBin}</SectionHeader>
         <QueryState isPending={bins.isPending} error={bins.error} />
         {bins.data && (
           <DataTable
             rows={bins.data}
             rowKey={(row) => row.id}
+            empty={
+              hasWarehouse
+                ? {
+                    title: t("warehouse.empty.bins"),
+                    description: t("warehouse.empty.binsHint"),
+                    action: newBin,
+                  }
+                : {
+                    title: t("warehouse.empty.bins"),
+                    description: t("warehouse.empty.binsNeedWarehouse"),
+                  }
+            }
             columns={[
               {
                 header: t("warehouse.field.warehouse"),
@@ -93,18 +138,17 @@ export function DefinitionsPage() {
         )}
       </Box>
       <Box>
-        <SectionHeader title={t("warehouse.sections.items")}>
-          {canEdit && (
-            <Button variant="contained" onClick={() => setDialog("item")}>
-              {t("warehouse.action.newItem")}
-            </Button>
-          )}
-        </SectionHeader>
+        <SectionHeader title={t("warehouse.sections.items")}>{newItem}</SectionHeader>
         <QueryState isPending={items.isPending} error={items.error} />
         {items.data && (
           <DataTable
             rows={items.data}
             rowKey={(row) => row.id}
+            empty={{
+              title: t("warehouse.empty.items"),
+              description: t("warehouse.empty.itemsHint"),
+              action: newItem,
+            }}
             columns={[
               { header: t("warehouse.field.owner"), render: (r) => r.accountName },
               { header: t("warehouse.field.sku"), render: (r) => r.sku },
@@ -136,7 +180,7 @@ export function DefinitionsPage() {
             { name: "bonded", label: t("warehouse.field.bondedQuestion"), type: "checkbox" },
             { name: "customsNo", label: t("warehouse.field.customsNo") },
           ]}
-          onClose={() => setDialog(null)}
+          onClose={close}
           onSubmit={(values, flags) =>
             apiRequest("POST", "/warehouse/warehouses", {
               code: values.code,
@@ -160,6 +204,31 @@ export function DefinitionsPage() {
           onClose={() => setBinFor(null)}
           onSubmit={(values) =>
             apiRequest("POST", `/warehouse/warehouses/${binFor.id}/bins`, {
+              code: values.code,
+              description: orNull(values.description),
+            })
+          }
+          onSaved={refresh}
+        />
+      )}
+      {dialog === "bin" && warehouses.data && (
+        <FormDialog
+          title={t("warehouse.action.newBin")}
+          fields={[
+            {
+              name: "warehouseId",
+              label: t("warehouse.field.warehouse"),
+              type: "select",
+              required: true,
+              defaultValue: warehouses.data.length === 1 ? warehouses.data[0].id : "",
+              options: warehouses.data.map((w) => ({ value: w.id, label: w.name })),
+            },
+            { name: "code", label: t("warehouse.field.bin"), required: true },
+            { name: "description", label: t("finance.field.description") },
+          ]}
+          onClose={close}
+          onSubmit={(values) =>
+            apiRequest("POST", `/warehouse/warehouses/${values.warehouseId}/bins`, {
               code: values.code,
               description: orNull(values.description),
             })
@@ -195,7 +264,7 @@ export function DefinitionsPage() {
               helperText: t("warehouse.field.unitsPerBillingUnitHelp"),
             },
           ]}
-          onClose={() => setDialog(null)}
+          onClose={close}
           onSubmit={(values) => apiRequest("POST", "/warehouse/items", values)}
           onSaved={refresh}
         />

@@ -1,16 +1,12 @@
-import {
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  MenuItem,
-  TextField,
-} from "@mui/material";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet, apiRequest } from "../../api/client";
+import { ClientFacetAccessors } from "../../components/filters/clientFacets";
+import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { useHybridList } from "../../components/filters/hybridList";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import {
   DataTable,
   FormDialog,
@@ -20,13 +16,37 @@ import {
   SectionHeader,
   useCan,
   useCurrencies,
-  usePaging,
 } from "../finance/common";
 import { Page } from "../finance/types";
 import { customerName, customerOptions, orNull, useCustomers } from "./common";
 import { Activity, Opportunity } from "./types";
+import { singleValueParams } from "./listParams";
+import { useListEmpty } from "../operations/listTools";
 
 const STAGES = ["LEAD", "QUALIFIED", "QUOTE", "WON", "LOST"];
+const SEARCH_KEY = "ara";
+
+function useOpportunityFilter(): FacetFilterConfig {
+  const { t } = useTranslation();
+  const label = (name: string) => t(`crm.lists.opportunities.${name}`);
+  return {
+    chips: { field: "stage", urlKey: "asama", apiParam: "stage", label: t("crm.field.stage") },
+    cards: [
+      { field: "account", urlKey: "musteri", apiParam: "accountId", label: label("customer") },
+      { field: "owner", urlKey: "sorumlu", apiParam: "owner", label: label("owner") },
+    ],
+    dateRange: {
+      label: label("dateRange"),
+      fromKey: "baslangic",
+      toKey: "bitis",
+      fromParam: "from",
+      toParam: "to",
+      fromLabel: t("common.filters.from"),
+      toLabel: t("common.filters.to"),
+    },
+    extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
+  };
+}
 
 /** Backend'deki aşama tablosunun ekrandaki karşılığı. */
 const NEXT: Record<string, string[]> = {
@@ -41,19 +61,32 @@ export function OpportunitiesPage() {
   const canEdit = useCan("CRM_EDIT");
   const customers = useCustomers();
   const currencies = useCurrencies();
-  const paging = usePaging();
-  const [stage, setStage] = useState("");
   const [adding, setAdding] = useState(false);
   const [moving, setMoving] = useState<Opportunity | null>(null);
   const [viewing, setViewing] = useState<Opportunity | null>(null);
 
-  const list = useQuery({
-    queryKey: ["crm", "opportunities", stage, paging.page, paging.size],
-    queryFn: () =>
-      apiGet<Page<Opportunity>>(
-        `/crm/opportunities?page=${paging.page}&size=${paging.size}&sort=createdAt,desc${stage ? `&stage=${stage}` : ""}`,
-      ),
-    placeholderData: keepPreviousData,
+  const config = useOpportunityFilter();
+  const listEmpty = useListEmpty(config);
+  const accessors: ClientFacetAccessors<Opportunity> = {
+    fields: {
+      stage: { value: (r) => r.stage, label: (v) => t(`crm.stage.${v}`), options: STAGES },
+      account: { value: (r) => r.accountId, label: (v) => customerName(customers.data, v) },
+      owner: { value: (r) => r.ownerEmail },
+    },
+    date: (r) => r.expectedCloseDate,
+    text: {
+      urlKey: SEARCH_KEY,
+      of: (r) => `${r.title} ${customerName(customers.data, r.accountId)}`,
+    },
+  };
+  // Sunucu yalnız tek `stage` süzer; 200 üstü listede diğer süzgeçler yüklü kayıtlarda çalışır.
+  const list = useHybridList({
+    queryKey: ["crm", "opportunities"],
+    fetchPage: (query) => apiGet<Page<Opportunity>>(`/crm/opportunities?${query}`),
+    sort: "createdAt,desc",
+    config,
+    accessors,
+    toApiParams: (params) => singleValueParams(params, ["stage"]),
   });
   const history = useQuery({
     queryKey: ["crm", "opportunity-history", viewing?.id],
@@ -65,35 +98,33 @@ export function OpportunitiesPage() {
   return (
     <>
       <SectionHeader title={t("crm.tabs.opportunities")}>
-        <TextField
-          select
-          size="small"
-          label={t("crm.field.stage")}
-          value={stage}
-          onChange={(event) => {
-            setStage(event.target.value);
-            paging.setPage(0);
-          }}
-          sx={{ minWidth: 150 }}
-        >
-          <MenuItem value="">{t("finance.plans.all")}</MenuItem>
-          {STAGES.map((value) => (
-            <MenuItem key={value} value={value}>
-              {t(`crm.stage.${value}`)}
-            </MenuItem>
-          ))}
-        </TextField>
+        <UrlSearchField
+          id="firsat-ara"
+          urlKey={SEARCH_KEY}
+          label={t("crm.lists.opportunities.search")}
+          helperText={t("crm.lists.opportunities.searchHint")}
+        />
         {canEdit && (
           <Button variant="contained" onClick={() => setAdding(true)}>
             {t("crm.action.newOpportunity")}
           </Button>
         )}
       </SectionHeader>
+      <FacetFilterBar id="firsat-suzgec" config={config} client={list.state} />
       <QueryState isPending={list.isPending} error={list.error} />
-      {list.data && (
+      {list.ready && (
         <DataTable
-          rows={list.data.content}
+          rows={list.rows}
           rowKey={(row) => row.id}
+          empty={listEmpty({
+            title: t("crm.lists.opportunities.empty"),
+            description: t("crm.lists.opportunities.emptyHint"),
+            action: canEdit ? (
+              <Button variant="contained" onClick={() => setAdding(true)}>
+                {t("crm.action.newOpportunity")}
+              </Button>
+            ) : undefined,
+          })}
           columns={[
             { header: t("crm.field.subject"), render: (r) => r.title },
             {
@@ -124,13 +155,7 @@ export function OpportunitiesPage() {
               ),
             },
           ]}
-          pagination={{
-            count: list.data.totalElements,
-            page: paging.page,
-            size: paging.size,
-            onPage: paging.setPage,
-            onSize: paging.setSize,
-          }}
+          pagination={list.pagination}
         />
       )}
       {adding && (

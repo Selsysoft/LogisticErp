@@ -64,6 +64,7 @@ function renderShell(path = "/dashboard") {
         <Route element={<AppShell />}>
           <Route path="/dashboard" element={<div>pano içeriği</div>} />
           <Route path="/fleet" element={<div>filo içeriği</div>} />
+          <Route path="*" element={<div>diğer içerik</div>} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -241,6 +242,103 @@ describe("AppShell kabuk (DA-T T2)", () => {
     expect(within(menu).getByText(/^Sürüm /)).toBeTruthy();
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Çıkış" }));
     expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("Lojistik: Operasyon · Araçlar · Sürücüler · Filo sırası; /driver ofis menüsünde yok (P4b-F0)", () => {
+    useAuthStore.setState({
+      me: {
+        ...me,
+        permissions: [...me.permissions, "SHIPMENT_VIEW", "CRM_VIEW", "DRIVER_APP"],
+      },
+    });
+    renderShell("/fleet/drivers");
+    const nav = screen.getByRole("navigation", { name: "Ana menü" });
+    const logistics = within(nav).getByText("Lojistik").closest("ul") as HTMLElement;
+    expect(
+      within(logistics)
+        .getAllByRole("link")
+        .map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual([
+      ["Operasyon", "/operations"],
+      ["Araçlar", "/fleet/vehicles"],
+      ["Sürücüler", "/fleet/drivers"],
+      ["Filo", "/fleet"],
+      ["Satış/CRM", "/crm"],
+    ]);
+    // En uzun eşleşme: /fleet/drivers'ta yalnız "Sürücüler" seçili, "Filo" değil.
+    const current = within(nav)
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") === "page");
+    expect(current.map((link) => link.textContent)).toEqual(["Sürücüler"]);
+    expect(within(nav).queryByRole("link", { name: /Sürücü uygulaması/ })).toBeNull();
+    expect(within(nav).queryByRole("link", { name: "Sürücü" })).toBeNull();
+  });
+
+  it("/fleet ve alt sayfası /fleet/expenses'te Filo seçili; /fleet/vehicles/x'te Araçlar", () => {
+    renderShell("/fleet");
+    let nav = screen.getByRole("navigation", { name: "Ana menü" });
+    expect(within(nav).getByRole("link", { name: "Filo" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
+    cleanup();
+    renderShell("/fleet/expenses");
+    nav = screen.getByRole("navigation", { name: "Ana menü" });
+    expect(within(nav).getByRole("link", { name: "Filo" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
+    cleanup();
+    renderShell("/fleet/vehicles/v1");
+    nav = screen.getByRole("navigation", { name: "Ana menü" });
+    expect(within(nav).getByRole("link", { name: "Araçlar" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
+    expect(within(nav).getByRole("link", { name: "Filo" }).getAttribute("aria-current")).toBeNull();
+  });
+
+  it("kullanıcı menüsünde Sürücü uygulaması yalnız DRIVER_APP izniyle", () => {
+    renderShell();
+    fireEvent.click(screen.getByRole("button", { name: "Ayşe Yılmaz" }));
+    expect(
+      within(screen.getByRole("menu")).queryByRole("menuitem", { name: "Sürücü uygulaması" }),
+    ).toBeNull();
+    cleanup();
+    useAuthStore.setState({ me: { ...me, permissions: [...me.permissions, "DRIVER_APP"] } });
+    renderShell();
+    fireEvent.click(screen.getByRole("button", { name: "Ayşe Yılmaz" }));
+    expect(
+      within(screen.getByRole("menu"))
+        .getByRole("menuitem", { name: "Sürücü uygulaması" })
+        .getAttribute("href"),
+    ).toBe("/driver");
+  });
+
+  it("kullanıcı menüsünde Sürücü hesabım yalnız bağlı sürücü + DRIVER_APP ile (P4b-F3b)", () => {
+    const driverSelfItem = () =>
+      within(screen.getByRole("menu")).queryByRole("menuitem", { name: "Sürücü hesabım" });
+    useAuthStore.setState({ me: { ...me, permissions: [...me.permissions, "DRIVER_APP"] } });
+    renderShell();
+    fireEvent.click(screen.getByRole("button", { name: "Ayşe Yılmaz" }));
+    expect(driverSelfItem()).toBeNull();
+    cleanup();
+    useAuthStore.setState({ me: { ...me, linkedDriverId: "d1" } });
+    renderShell();
+    fireEvent.click(screen.getByRole("button", { name: "Ayşe Yılmaz" }));
+    expect(driverSelfItem()).toBeNull();
+    cleanup();
+    useAuthStore.setState({
+      me: { ...me, linkedDriverId: "d1", permissions: [...me.permissions, "DRIVER_APP"] },
+    });
+    renderShell();
+    fireEvent.click(screen.getByRole("button", { name: "Ayşe Yılmaz" }));
+    expect(driverSelfItem()?.getAttribute("href")).toBe("/hesabim");
+  });
+
+  it("raydaki gizli bölüm başlığı 1 px (sayfayı taşırmaz)", () => {
+    window.localStorage.setItem(RAIL_STORAGE_KEY, "1");
+    renderShell();
+    const heading = document.getElementById("ana-menu-general") as HTMLElement;
+    expect(getComputedStyle(heading).width).toBe("1px");
+    expect(getComputedStyle(heading).position).toBe("absolute");
   });
 
   it("dar ekranda Menü düğmesi geçici çekmeceyi açar; ray düğmesi yok", () => {

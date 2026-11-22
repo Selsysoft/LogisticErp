@@ -3,6 +3,7 @@ package org.ece.blackrose.fleet.web;
 import jakarta.validation.Valid;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,7 +19,10 @@ import org.ece.blackrose.fleet.domain.FleetTypes.SubjectType;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleKind;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleStatus;
 import org.ece.blackrose.fleet.service.AssignmentService;
+import org.ece.blackrose.fleet.service.DriverAdvanceRequestService.DirectAdvance;
 import org.ece.blackrose.fleet.service.DriverAdvanceService;
+import org.ece.blackrose.fleet.service.DriverOverviewService;
+import org.ece.blackrose.fleet.service.DriverOverviewService.DriverStats;
 import org.ece.blackrose.fleet.service.FleetInsightService;
 import org.ece.blackrose.fleet.service.FleetRegistryService;
 import org.ece.blackrose.fleet.service.OdometerService;
@@ -103,6 +107,7 @@ public class FleetController {
   private final AssignmentService assignments;
   private final OdometerService odometer;
   private final PersonnelDocumentTypeService personnelDocuments;
+  private final DriverOverviewService overview;
 
   @SuppressWarnings("java:S107")
   public FleetController(
@@ -117,7 +122,9 @@ public class FleetController {
       BranchScopeService scope,
       AssignmentService assignments,
       OdometerService odometer,
-      PersonnelDocumentTypeService personnelDocuments) {
+      PersonnelDocumentTypeService personnelDocuments,
+      DriverOverviewService overview) {
+    this.overview = overview;
     this.personnelDocuments = personnelDocuments;
     this.scope = scope;
     this.assignments = assignments;
@@ -170,14 +177,26 @@ public class FleetController {
 
   // Sürücü
 
+  /**
+   * Sürücü listesi; her satırda bugünkü durum, güncel araç, bekleyen avans/masraf sayıları ve
+   * {@code month} (YYYY-AA, boşsa bu ay) için sürüş günü (P4b-B2a).
+   */
   @GetMapping("/drivers")
   @PreAuthorize(VIEW)
   PageResponse<DriverResponse> listDrivers(
-      @RequestParam(required = false) String search, Pageable pageable) {
+      @RequestParam(required = false) String search,
+      @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
+      Pageable pageable) {
     Page<Driver> page = registry.listDrivers(search, pageable);
     Map<UUID, List<String>> missing = personnelDocuments.missingFor(page.getContent());
+    Map<UUID, DriverStats> stats = overview.stats(page.getContent(), month);
     return PageResponse.from(
-        page, driver -> mapper.toResponse(driver, missing.getOrDefault(driver.getId(), List.of())));
+        page,
+        driver ->
+            mapper.toResponse(
+                driver,
+                missing.getOrDefault(driver.getId(), List.of()),
+                stats.getOrDefault(driver.getId(), DriverOverviewService.empty())));
   }
 
   @GetMapping("/drivers/{id}")
@@ -276,15 +295,20 @@ public class FleetController {
     return registry.trackingProviders().stream().map(mapper::toResponse).toList();
   }
 
+  /**
+   * Ofisten doğrudan avans (eski uç, P4b-B2a): ofis kanallı talep açılır ve aynı işlemde ödenir;
+   * eşik kuralı ve ödeme izni geçerlidir.
+   */
   @PostMapping("/drivers/{id}/advances")
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize(EDIT)
+  @PreAuthorize("hasAuthority('FINANCE_PAYMENT_CREATE')")
   DriverAdvanceResponse giveAdvance(
       @PathVariable UUID id,
       @Valid @RequestBody DriverAdvanceRequest request,
       @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
     scope.requireNew(request.branchId());
-    return new DriverAdvanceResponse(advances.giveAdvance(id, request, idempotencyKey).getId());
+    DirectAdvance given = advances.giveAdvance(id, request, idempotencyKey);
+    return new DriverAdvanceResponse(given.settlementId(), given.requestId());
   }
 
   // Eşleme (DA-2 2.1): araç–sürücü ve çekici–dorse, geçerlilik tarihli
@@ -548,7 +572,8 @@ public class FleetController {
   private DriverResponse toResponse(Driver driver) {
     return mapper.toResponse(
         driver,
-        personnelDocuments.missingFor(List.of(driver)).getOrDefault(driver.getId(), List.of()));
+        personnelDocuments.missingFor(List.of(driver)).getOrDefault(driver.getId(), List.of()),
+        overview.stats(List.of(driver), null).get(driver.getId()));
   }
 
   private static FleetSettingsResponse toResponse(FleetSettings settings) {

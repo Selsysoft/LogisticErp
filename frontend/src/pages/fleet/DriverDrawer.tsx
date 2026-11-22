@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyboardEvent, ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
+import { SIDE_DRAWER_PAPER_OFFSET } from "../../components/sideDrawer";
 import { apiGet, apiRequest } from "../../api/client";
 import { orNull } from "../crm/common";
 import { FilesSection } from "../crm/FilesSection";
@@ -16,10 +17,18 @@ import {
   useBranchOptions,
   useCan,
 } from "../finance/common";
-import { companyOfBranch, fundsOfCompany } from "../finance/branchOptions";
 import { Page } from "../finance/types";
 import { BlocksSection, DocumentsSection } from "./ResourceSections";
-import { Driver, DriverAssignment, FleetOptions, Vehicle } from "./types";
+import { Driver, DriverAssignment, Vehicle } from "./types";
+import {
+  DriverExpensesTab,
+  DriverStatementTab,
+  DriverSummary,
+  DriverTripsTab,
+  useDriverTabAccess,
+} from "./DriverActivitySections";
+import { DriverAdvancesTab, DriverLeavesTab } from "./advance/DriverRequestTabs";
+import { AdvancePayDialog } from "./driverDialogs";
 import { DriverUserSection } from "./DriverUserSection";
 import { driverPayload } from "./driverForm";
 import {
@@ -111,79 +120,10 @@ export function useDriverFields(driver?: Driver): FieldDef[] {
     : [{ name: "code", label: t("finance.field.code"), required: true }, ...fields];
 }
 
-function AdvanceDialog({ driverId, onClose }: { driverId: string; onClose: () => void }) {
-  const { t } = useTranslation();
-  const client = useQueryClient();
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const { branches, optionsFor } = useBranchOptions();
-  const options = useQuery({
-    queryKey: ["fleet", "options"],
-    queryFn: () => apiGet<FleetOptions>("/fleet/options"),
-  });
-  if (!branches.data || !options.data) {
-    return null;
-  }
-  const funds = options.data.funds;
-  return (
-    <FormDialog
-      title={t("fleet.action.giveAdvance")}
-      fields={[
-        {
-          name: "branchId",
-          label: t("finance.field.branch"),
-          type: "select",
-          required: true,
-          options: optionsFor(),
-        },
-        {
-          name: "fundAccountId",
-          label: t("fleet.field.fund"),
-          type: "select",
-          required: true,
-          // Yalnız seçili iş yerinin şirketinin fonları (12.1a §6.13 deseni).
-          optionsFrom: (values) =>
-            fundsOfCompany(
-              funds,
-              companyOfBranch(branches.data, String(values.branchId ?? "")),
-            ).map((fund) => ({ value: fund.id, label: fund.label })),
-        },
-        { name: "amount", label: t("finance.field.amount"), type: "amount", required: true },
-        {
-          name: "date",
-          label: t("finance.field.date"),
-          type: "date",
-          required: true,
-          defaultValue: today(),
-        },
-        { name: "description", label: t("finance.field.description") },
-      ]}
-      onClose={onClose}
-      onSubmit={(values) =>
-        apiRequest(
-          "POST",
-          `/fleet/drivers/${driverId}/advances`,
-          {
-            branchId: values.branchId,
-            fundAccountId: values.fundAccountId,
-            money: {
-              amount: values.amount,
-              currency: funds.find((fund) => fund.id === values.fundAccountId)?.currency,
-            },
-            date: values.date,
-            description: values.description || null,
-          },
-          { "Idempotency-Key": idempotencyKey },
-        )
-      }
-      onSaved={() => {
-        onClose();
-        void client.invalidateQueries({ queryKey: ["finance"] });
-      }}
-    />
-  );
-}
-
-/** Sürücü çekmecesi adres kancası: `?surucu=<id>&sekme=genel|belgeler|esleme`. */
+/**
+ * Sürücü çekmecesi adres kancası:
+ * `?surucu=<id>&sekme=genel|belgeler|esleme|seferler|masraflar|avanslar|izinler|ekstre`.
+ */
 export function useDriverDrawer() {
   return useFleetDrawer(DRIVER_PARAM, DRIVER_TABS);
 }
@@ -268,24 +208,31 @@ function DriverGeneralTab({ driver }: { driver: Driver }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canEdit = useCan("FLEET_EDIT");
+  // P4b-B2a: avans ödemesi ödeme izniyle (FINANCE_PAYMENT_CREATE).
+  const canPay = useCan("FINANCE_PAYMENT_CREATE");
   const [editing, setEditing] = useState(false);
   const [advancing, setAdvancing] = useState(false);
   const fields = useDriverFields(driver);
   return (
     <Stack spacing={3}>
-      {canEdit && (
+      {(canEdit || canPay) && (
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-          <Button variant="outlined" onClick={() => setEditing(true)}>
-            {t("common.edit")}
-          </Button>
-          <Button variant="outlined" onClick={() => setAdvancing(true)}>
-            {t("fleet.action.giveAdvance")}
-          </Button>
+          {canEdit && (
+            <Button variant="outlined" onClick={() => setEditing(true)}>
+              {t("common.edit")}
+            </Button>
+          )}
+          {canPay && driver.status !== "LEFT" && (
+            <Button variant="outlined" onClick={() => setAdvancing(true)}>
+              {t("fleet.action.giveAdvance")}
+            </Button>
+          )}
         </Stack>
       )}
+      <DriverSummary driver={driver} />
       <PersonalSection driver={driver} />
       <DriverUserSection driverId={driver.id} />
-      {advancing && <AdvanceDialog driverId={driver.id} onClose={() => setAdvancing(false)} />}
+      {advancing && <AdvancePayDialog driver={driver} onClose={() => setAdvancing(false)} />}
       {editing && (
         <FormDialog
           title={t("common.edit")}
@@ -316,9 +263,10 @@ function DriverDocumentsTab({ driverId }: { driverId: string }) {
 }
 
 /**
- * Sürücü kartı (P4-UI1b): Genel (kişisel bilgi, kullanıcı, düzenleme, avans), Belgeler (personel
- * belgeleri, uyum belgeleri + dosya, takvim, dosyalar), Eşleme (araç ata/değiştir + geçmiş). Çekmece
- * ve `DriverDetailPage` aynı bileşeni kullanır.
+ * Sürücü kartı (P4-UI1b, P4b-F2): Genel (özet, kişisel bilgi, kullanıcı, düzenleme, avans), Belgeler
+ * (personel belgeleri, uyum belgeleri + dosya, takvim, dosyalar), Eşleme (araç ata/değiştir + geçmiş),
+ * Seferler, Masraflar, Avanslar ve İzinler (P4b-F3a), Ekstre (izne göre). Çekmece ve
+ * `DriverDetailPage` aynı bileşeni kullanır.
  */
 export function DriverCard({
   driverId,
@@ -341,6 +289,10 @@ export function DriverCard({
     queryFn: () => apiGet<Driver>(`/fleet/drivers/${driverId}`),
   });
   const data = driver.data;
+  const access = useDriverTabAccess();
+  const tabs = DRIVER_TABS.filter((key) => access[key] !== false);
+  // İzni olmayan sekme adreste olsa da ilk sekme çizilir.
+  const shown: DriverTab = tabs.includes(tab) ? tab : tabs[0];
   return (
     <Box>
       <Stack
@@ -363,14 +315,14 @@ export function DriverCard({
       {data && (
         <>
           <Tabs
-            value={tab}
+            value={shown}
             onChange={(_, next: DriverTab) => onTab(next)}
             variant="scrollable"
             allowScrollButtonsMobile
             aria-label={t("fleet.card.driverTabsLabel")}
             sx={{ mb: 2, borderBottom: 1, borderColor: "divider" }}
           >
-            {DRIVER_TABS.map((key) => (
+            {tabs.map((key) => (
               <Tab
                 key={key}
                 value={key}
@@ -382,12 +334,17 @@ export function DriverCard({
           </Tabs>
           <Box
             role="tabpanel"
-            id={`${idPrefix}-panel-${tab}`}
-            aria-labelledby={`${idPrefix}-tab-${tab}`}
+            id={`${idPrefix}-panel-${shown}`}
+            aria-labelledby={`${idPrefix}-tab-${shown}`}
           >
-            {tab === "genel" && <DriverGeneralTab driver={data} />}
-            {tab === "belgeler" && <DriverDocumentsTab driverId={data.id} />}
-            {tab === "esleme" && <DriverAssignmentsTab driverId={data.id} />}
+            {shown === "genel" && <DriverGeneralTab driver={data} />}
+            {shown === "belgeler" && <DriverDocumentsTab driverId={data.id} />}
+            {shown === "esleme" && <DriverAssignmentsTab driverId={data.id} />}
+            {shown === "seferler" && <DriverTripsTab driver={data} />}
+            {shown === "masraflar" && <DriverExpensesTab driver={data} />}
+            {shown === "avanslar" && <DriverAdvancesTab driver={data} />}
+            {shown === "izinler" && <DriverLeavesTab driver={data} />}
+            {shown === "ekstre" && <DriverStatementTab driver={data} />}
           </Box>
         </>
       )}
@@ -406,7 +363,7 @@ export function DriverDrawer() {
       open={!!id}
       slotProps={{
         paper: {
-          sx: { width: { xs: "100%", md: 760 }, p: 2, boxShadow: 8 },
+          sx: { width: { xs: "100%", md: 760 }, p: 2, boxShadow: 8, ...SIDE_DRAWER_PAPER_OFFSET },
           role: "region",
           "aria-labelledby": "surucu-cekmece-baslik",
           onKeyDown: (event: KeyboardEvent) => {

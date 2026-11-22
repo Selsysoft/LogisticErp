@@ -58,4 +58,7 @@ export default {
     ownerOnly: "Patron kullanıcının şifresini yalnız patron tanımlar.",
     disabledUser: "Devre dışı kullanıcıya şifre tanımlanamaz; önce etkinleştirin.",
   },
+  // P4b-F5: süzgeç sonucu boşken.
+  noMatch: "Süzgeçle eşleşen kullanıcı yok.",
+  clearFilters: "Süzgeci temizle",
 };

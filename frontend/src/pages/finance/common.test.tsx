@@ -21,6 +21,7 @@ import {
   companyIdOf,
   ConfirmDialog,
   FieldDef,
+  DataTable,
   FormDialog,
   localizeFinanceError,
   SubmitCancelled,
@@ -432,5 +433,120 @@ describe("fundListRows", () => {
   it("pasif fon transfer hedefi olmaz", () => {
     const passive = { ...fund("a4", "A", "BANK"), active: false } as Fund;
     expect(transferTargets([...funds, passive], "a1").map((o) => o.value)).toEqual(["a2", "a3"]);
+  });
+});
+
+describe("DataTable boş durum ve satır tıklaması (P4b-F0)", () => {
+  interface Row {
+    id: string;
+    name: string;
+  }
+  const columns = [
+    { id: "name", header: "Ad", render: (row: Row) => row.name },
+    {
+      id: "actions",
+      header: "İşlem",
+      render: (row: Row) => <button type="button">{`${row.name} düzenle`}</button>,
+    },
+  ];
+
+  it("boş tablo açıklama ve birincil eylem çizer; varsayılan başlık 'Kayıt yok.'", () => {
+    const onAdd = vi.fn();
+    render(
+      <DataTable<Row>
+        rows={[]}
+        columns={columns}
+        rowKey={(row) => row.id}
+        empty={{
+          description: "İlk depoyu ekleyin.",
+          action: (
+            <button type="button" onClick={onAdd}>
+              Depo ekle
+            </button>
+          ),
+        }}
+      />,
+    );
+    expect(screen.getByText("Kayıt yok.")).toBeTruthy();
+    expect(screen.getByText("İlk depoyu ekleyin.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Depo ekle" }));
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    cleanup();
+    render(
+      <DataTable<Row>
+        rows={[]}
+        columns={columns}
+        rowKey={(row) => row.id}
+        empty={{ title: "Henüz depo yok" }}
+      />,
+    );
+    expect(screen.getByText("Henüz depo yok")).toBeTruthy();
+  });
+
+  it("satır tıklaması ve Enter satırı açar; satır içi düğme satırı açmaz; seçili satır işaretli", () => {
+    const onRowClick = vi.fn();
+    const rows = [
+      { id: "a", name: "Ali" },
+      { id: "b", name: "Banu" },
+    ];
+    render(
+      <DataTable<Row>
+        rows={rows}
+        columns={columns}
+        rowKey={(row) => row.id}
+        onRowClick={onRowClick}
+        selectedKey="b"
+      />,
+    );
+    const ali = screen.getByText("Ali").closest("tr") as HTMLElement;
+    fireEvent.click(screen.getByText("Ali"));
+    expect(onRowClick).toHaveBeenLastCalledWith(rows[0]);
+    fireEvent.keyDown(ali, { key: "Enter" });
+    expect(onRowClick).toHaveBeenCalledTimes(2);
+    expect(ali.tabIndex).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Ali düzenle" }));
+    expect(onRowClick).toHaveBeenCalledTimes(2);
+    const banu = screen.getByText("Banu").closest("tr") as HTMLElement;
+    expect(banu.className).toContain("Mui-selected");
+    expect(banu.getAttribute("aria-current")).toBe("true");
+    expect(ali.getAttribute("aria-current")).toBeNull();
+  });
+
+  it("onRowClick yoksa satır odaklanmaz", () => {
+    render(
+      <DataTable<Row> rows={[{ id: "a", name: "Ali" }]} columns={columns} rowKey={(r) => r.id} />,
+    );
+    const ali = screen.getByText("Ali").closest("tr") as HTMLElement;
+    expect(ali.getAttribute("tabindex")).toBeNull();
+  });
+});
+
+describe("FormDialog tarih alanı DateField (P4b-F0)", { timeout: 20_000 }, () => {
+  it("tarih GG.AA.YYYY gösterilir, ISO gönderilir", async () => {
+    const onSubmit = vi.fn(async () => undefined);
+    render(
+      <FormDialog
+        title="Vade"
+        fields={[
+          {
+            name: "dueDate",
+            label: "Vade tarihi",
+            type: "date",
+            required: true,
+            defaultValue: "2026-11-22",
+          },
+        ]}
+        onSubmit={onSubmit}
+        onClose={() => {}}
+        onSaved={() => {}}
+      />,
+      { wrapper },
+    );
+    const input = screen.getByLabelText(/Vade tarihi/) as HTMLInputElement;
+    expect(input.value).toBe("22.11.2026");
+    fireEvent.change(input, { target: { value: "01.12.2026" } });
+    fireEvent.click(screen.getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect((onSubmit.mock.calls[0] as unknown[])[0]).toEqual({ dueDate: "2026-12-01" });
   });
 });

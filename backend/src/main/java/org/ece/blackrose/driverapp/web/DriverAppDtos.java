@@ -1,5 +1,7 @@
 package org.ece.blackrose.driverapp.web;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
@@ -14,6 +16,7 @@ import java.util.UUID;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.driverapp.domain.DriverEvent;
 import org.ece.blackrose.driverapp.domain.DriverExpense;
+import org.ece.blackrose.fleet.domain.DriverAdvanceTypes.AdvanceChannel;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
 
@@ -82,7 +85,44 @@ public final class DriverAppDtos {
       String description,
       DriverExpense.Status status,
       String reviewNote,
-      UUID receiptFileId) {}
+      UUID receiptFileId,
+      UUID driverId,
+      UUID vehicleId,
+      String vehiclePlate,
+      UUID branchId,
+      AdvanceChannel channel,
+      String receiptNo,
+      /** Sefere bağlı onaylanmış masrafın sefer gideri; sefersiz onayda boş. */
+      UUID tripCostId) {}
+
+  /**
+   * Ofisten sürücü adına masraf (P4b-B3, karar 9): kanal OFFICE ya da PHONE; sefer ve araç isteğe
+   * bağlı. Onaya düşer.
+   */
+  public record CreateDriverExpenseRequest(
+      @NotNull UUID driverId,
+      UUID shipmentId,
+      UUID vehicleId,
+      @NotNull CostKind kind,
+      @NotNull @Valid Money money,
+      @NotNull LocalDate date,
+      @Size(max = 500) String description,
+      @Size(max = 50) String receiptNo,
+      @NotNull AdvanceChannel channel,
+      /** Aynı fiş no ile mükerrer uyarısını (409 DUPLICATE_RECEIPT) bilerek aşar. */
+      Boolean allowDuplicate) {}
+
+  /**
+   * Onay seçeneği: {@code withoutTrip=true} kapalı/iptal seferdeki masrafı sefere bağlamadan sürücü
+   * carisine yazar.
+   */
+  public record ApproveExpenseRequest(Boolean withoutTrip) {}
+
+  @Schema(name = "DriverExpenseFacet")
+  public record ExpenseFacet(String field, List<ExpenseFacetValue> values, boolean truncated) {}
+
+  @Schema(name = "DriverExpenseFacetValue")
+  public record ExpenseFacetValue(String value, String label, long count) {}
 
   public record RejectExpenseRequest(@NotBlank @Size(max = 500) String note) {}
 

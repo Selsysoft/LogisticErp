@@ -6,6 +6,13 @@ import { Link as RouterLink, useParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
 import {
+  ClientFacetAccessors,
+  useClientFacets,
+  useClientPaging,
+} from "../../components/filters/clientFacets";
+import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
+import {
   DataTable,
   FormDialog,
   formatAmount,
@@ -24,7 +31,23 @@ import {
   useTariffs,
   useTaxRates,
 } from "./common";
-import { TariffLine } from "./types";
+import { Tariff, TariffLine } from "./types";
+import { useListEmpty } from "../operations/listTools";
+
+const SEARCH_KEY = "ara";
+
+function useTariffFilter(): FacetFilterConfig {
+  const { t } = useTranslation();
+  const label = (name: string) => t(`crm.lists.tariffs.${name}`);
+  return {
+    chips: { field: "state", urlKey: "durum", apiParam: "state", label: label("state") },
+    cards: [
+      { field: "scope", urlKey: "kapsam", apiParam: "scope", label: label("scope") },
+      { field: "currency", urlKey: "doviz", apiParam: "currency", label: label("currency") },
+    ],
+    extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
+  };
+}
 
 export function TariffsPage() {
   const { t } = useTranslation();
@@ -35,6 +58,31 @@ export function TariffsPage() {
   const customers = useCustomers();
   const currencies = useCurrencies();
   const [dialog, setDialog] = useState<"tariff" | "tax" | null>(null);
+  const config = useTariffFilter();
+  const listEmpty = useListEmpty(config);
+  const label = (name: string) => t(`crm.lists.tariffs.${name}`);
+  // Uç tam dizi döndürür: süzgeç, arama ve sayfalama istemcidedir (P4b-F1).
+  const accessors: ClientFacetAccessors<Tariff> = {
+    fields: {
+      state: {
+        value: (r) => (r.active ? "ACTIVE" : "PASSIVE"),
+        label: (v) => label(v === "ACTIVE" ? "active" : "passive"),
+        options: ["ACTIVE", "PASSIVE"],
+      },
+      scope: {
+        value: (r) => (r.accountId ? "CUSTOMER" : "GENERAL"),
+        label: (v) => label(v === "CUSTOMER" ? "customerSpecific" : "general"),
+      },
+      currency: { value: (r) => r.currency },
+    },
+    text: {
+      urlKey: SEARCH_KEY,
+      of: (r) =>
+        `${r.code} ${r.name} ${r.accountId ? customerName(customers.data, r.accountId) : ""}`,
+    },
+  };
+  const facets = useClientFacets(tariffs.data, tariffs.data?.length, config, accessors);
+  const paging = useClientPaging(facets.rows, facets.filterKey);
   const refresh = () => {
     setDialog(null);
     void client.invalidateQueries({ queryKey: ["crm"] });
@@ -44,17 +92,34 @@ export function TariffsPage() {
     <Stack spacing={4}>
       <div>
         <SectionHeader title={t("crm.tabs.tariffs")}>
+          <UrlSearchField
+            id="tarife-ara"
+            urlKey={SEARCH_KEY}
+            label={label("search")}
+            helperText={label("searchHint")}
+          />
           {canEdit && (
             <Button variant="contained" onClick={() => setDialog("tariff")}>
               {t("crm.action.newTariff")}
             </Button>
           )}
         </SectionHeader>
+        <FacetFilterBar id="tarife-suzgec" config={config} client={facets.state} />
         <QueryState isPending={tariffs.isPending} error={tariffs.error} />
         {tariffs.data && (
           <DataTable
-            rows={tariffs.data}
+            rows={paging.pageRows}
             rowKey={(row) => row.id}
+            pagination={paging.pagination}
+            empty={listEmpty({
+              title: label("empty"),
+              description: label("emptyHint"),
+              action: canEdit ? (
+                <Button variant="contained" onClick={() => setDialog("tariff")}>
+                  {t("crm.action.newTariff")}
+                </Button>
+              ) : undefined,
+            })}
             columns={[
               {
                 header: t("finance.field.code"),
@@ -69,6 +134,10 @@ export function TariffsPage() {
               {
                 header: t("crm.field.customerSpecific"),
                 render: (r) => (r.accountId ? customerName(customers.data, r.accountId) : "—"),
+              },
+              {
+                header: t("finance.field.status"),
+                render: (r) => label(r.active ? "active" : "passive"),
               },
               { header: t("crm.field.validFrom"), render: (r) => formatDate(r.validFrom) },
               {
@@ -97,6 +166,14 @@ export function TariffsPage() {
           <DataTable
             rows={taxRates.data}
             rowKey={(row) => row.id}
+            empty={{
+              title: t("crm.lists.taxRatesEmpty"),
+              action: canEdit ? (
+                <Button variant="outlined" onClick={() => setDialog("tax")}>
+                  {t("crm.action.newTaxRate")}
+                </Button>
+              ) : undefined,
+            }}
             columns={[
               { header: t("finance.field.code"), render: (r) => r.code },
               { header: t("finance.field.name"), render: (r) => r.name },

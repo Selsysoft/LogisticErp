@@ -1,4 +1,4 @@
-import { Box, Card, CardActionArea, Chip, Stack, Typography } from "@mui/material";
+import { Box, Button, Card, CardActionArea, Chip, Stack, Typography } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
@@ -11,6 +11,21 @@ import { BRAND } from "../theme";
 
 const DASHBOARD_PATH = "/dashboard";
 
+/**
+ * Hızlı işlemler (P4b-F1): izne göre doğrudan ekleme/liste bağlantıları. `?yeni=1` hedef sayfada
+ * ekleme diyaloğunu açar (sefer listesi, CRM müşterileri).
+ */
+const QUICK_ACTIONS = [
+  {
+    to: "/operations?yeni=1",
+    label: "operations.action.newShipment",
+    permission: "SHIPMENT_DISPATCH",
+  },
+  { to: "/crm/customers?yeni=1", label: "crm.action.newCustomer", permission: "CRM_EDIT" },
+  { to: "/fleet/vehicles", label: "nav.vehicles", permission: "FLEET_VIEW" },
+  { to: "/fleet/drivers", label: "nav.drivers", permission: "FLEET_VIEW" },
+] as const;
+
 export function HomePage() {
   const { t } = useTranslation();
   const me = useAuthStore((state) => state.me);
@@ -18,9 +33,13 @@ export function HomePage() {
     queryKey: ["ping"],
     queryFn: () => apiGet<{ status: string }>("/ping"),
   });
+  // Menü dışı öğeler (P4b-F0: sürücü PWA'sı `/driver`) ana sayfada da kart olmaz.
   const modules = MODULE_ITEMS.filter(
-    (item) => item.path !== DASHBOARD_PATH && hasPermission(me, item.permission),
+    (item) =>
+      item.path !== DASHBOARD_PATH && item.inMenu !== false && hasPermission(me, item.permission),
   );
+
+  const quickActions = QUICK_ACTIONS.filter((action) => hasPermission(me, action.permission));
 
   return (
     <Stack spacing={3}>
@@ -46,6 +65,25 @@ export function HomePage() {
         />
       </Box>
       <SubscriptionNotice />
+      {quickActions.length > 0 && (
+        <Box component="section" role="group" aria-labelledby="hizli-islemler-baslik">
+          <Typography
+            id="hizli-islemler-baslik"
+            variant="subtitle1"
+            component="h2"
+            sx={{ fontWeight: 700, mb: 1 }}
+          >
+            {t("home.quickActions")}
+          </Typography>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+            {quickActions.map((action) => (
+              <Button key={action.to} variant="outlined" component={RouterLink} to={action.to}>
+                {t(action.label)}
+              </Button>
+            ))}
+          </Stack>
+        </Box>
+      )}
       <DashboardWidgets />
       <Box
         sx={{

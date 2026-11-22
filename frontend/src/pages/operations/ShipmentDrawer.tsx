@@ -18,6 +18,7 @@ import { useMutation, useQuery, useQueryClient, UseQueryResult } from "@tanstack
 import { FormEvent, KeyboardEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
+import { SIDE_DRAWER_PAPER_OFFSET } from "../../components/sideDrawer";
 import { apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
 import { FilesSection } from "../crm/FilesSection";
@@ -457,7 +458,7 @@ export function ShipmentDrawer() {
       open={!!shipmentId}
       slotProps={{
         paper: {
-          sx: { width: { xs: "100%", md: 760 }, p: 2, boxShadow: 8 },
+          sx: { width: { xs: "100%", md: 760 }, p: 2, boxShadow: 8, ...SIDE_DRAWER_PAPER_OFFSET },
           role: "region",
           "aria-labelledby": "sefer-cekmece-baslik",
           onKeyDown: (event: KeyboardEvent) => {

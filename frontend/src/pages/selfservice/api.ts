@@ -1,0 +1,156 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, apiGet, apiRequest } from "../../api/client";
+import type { Page } from "../finance/types";
+import type {
+  AdvanceKind,
+  DriverAccountSummary,
+  DriverSelf,
+  DriverTripDetail,
+  DriverTripListItem,
+  LeaveType,
+  MyAdvanceRequest,
+  MyLeaveRequest,
+  TripScope,
+} from "./types";
+
+/**
+ * Hesabım sorguları (P4b-F3b). Hepsi oturumdaki sürücüye kilitli `/driver/**` uçlarıdır (kimlik
+ * parametresi yok). PWA'nın IndexedDB önbelleği bilerek kullanılmaz; ağ yoksa hata görünür.
+ */
+const ROOT = ["driver-self"] as const;
+
+export const selfKeys = {
+  all: ROOT,
+  me: [...ROOT, "me"] as const,
+  summary: [...ROOT, "summary"] as const,
+  trips: (scope: TripScope, page: number) => [...ROOT, "trips", scope, page] as const,
+  trip: (id: string) => [...ROOT, "trip", id] as const,
+  advances: [...ROOT, "advances"] as const,
+  leaves: [...ROOT, "leaves"] as const,
+};
+
+/** Bağsız `DRIVER_APP` kullanıcısının 403'ü: hata değil "bağlı değil" durumu. */
+export function isNotLinked(error: unknown): boolean {
+  return error instanceof ApiError && error.body.code === "DRIVER_NOT_LINKED";
+}
+
+/** 403/404 yeniden denenmez (başkasının kaydı, bağsız kullanıcı). */
+function retry(count: number, error: unknown) {
+  if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false;
+  return count < 2;
+}
+
+export function useSelfProfile() {
+  return useQuery({
+    queryKey: selfKeys.me,
+    queryFn: () => apiGet<DriverSelf>("/driver/me"),
+    retry,
+  });
+}
+
+export function useAccountSummary(enabled = true) {
+  return useQuery({
+    queryKey: selfKeys.summary,
+    queryFn: () => apiGet<DriverAccountSummary>("/driver/account-summary"),
+    enabled,
+    retry,
+  });
+}
+
+export const TRIP_PAGE_SIZE = 10;
+
+export function useSelfTrips(scope: TripScope, page: number, size = TRIP_PAGE_SIZE) {
+  return useQuery({
+    queryKey: [...selfKeys.trips(scope, page), size],
+    queryFn: () =>
+      apiGet<Page<DriverTripListItem>>(
+        `/driver/trips/list?scope=${scope}&page=${page}&size=${size}`,
+      ),
+    placeholderData: keepPreviousData,
+    retry,
+  });
+}
+
+export function useSelfTrip(id: string) {
+  return useQuery({
+    queryKey: selfKeys.trip(id),
+    queryFn: () => apiGet<DriverTripDetail>(`/driver/trips/${encodeURIComponent(id)}/detail`),
+    retry,
+  });
+}
+
+export function useMyAdvances() {
+  return useQuery({
+    queryKey: selfKeys.advances,
+    queryFn: () => apiGet<MyAdvanceRequest[]>("/driver/advance-requests"),
+    retry,
+  });
+}
+
+export function useMyLeaves() {
+  return useQuery({
+    queryKey: selfKeys.leaves,
+    queryFn: () => apiGet<MyLeaveRequest[]>("/driver/leave-requests"),
+    retry,
+  });
+}
+
+export type AdvanceInput = {
+  kind: AdvanceKind;
+  shipmentId?: string;
+  money: { amount: string; currency: string };
+  reason?: string;
+  /** Çift gönderim anahtarı: aynı anahtar ilk talebi döner. */
+  clientId: string;
+};
+
+export type LeaveInput = {
+  leaveType: LeaveType;
+  startDate: string;
+  endDate: string;
+  reason?: string;
+  clientId: string;
+};
+
+function useSelfMutation<V, R>(fn: (variables: V) => Promise<R>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => client.invalidateQueries({ queryKey: selfKeys.all }),
+  });
+}
+
+export function useCreateAdvance() {
+  return useSelfMutation((input: AdvanceInput) =>
+    apiRequest<MyAdvanceRequest>("POST", "/driver/advance-requests", input),
+  );
+}
+
+export function useCancelAdvance() {
+  return useSelfMutation((id: string) =>
+    apiRequest<MyAdvanceRequest>(
+      "POST",
+      `/driver/advance-requests/${encodeURIComponent(id)}/cancel`,
+    ),
+  );
+}
+
+export function useCreateLeave() {
+  return useSelfMutation((input: LeaveInput) =>
+    apiRequest<MyLeaveRequest>("POST", "/driver/leave-requests", input),
+  );
+}
+
+export function useCancelLeave() {
+  return useSelfMutation((id: string) =>
+    apiRequest<MyLeaveRequest>("POST", `/driver/leave-requests/${encodeURIComponent(id)}/cancel`),
+  );
+}
+
+/** Tarayıcı desteklemiyorsa da tekil kalan istemci anahtarı. */
+export function newClientId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}

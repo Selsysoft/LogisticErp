@@ -7,18 +7,21 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  MenuItem,
-  TextField,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet, apiRequest, ApiError } from "../../api/client";
 import { useActiveCompanyId } from "../../auth/companyStore";
 import { ErrorState } from "../../components/ErrorState";
+import type { ClientFacetAccessors } from "../../components/filters/clientFacets";
+import { FacetFilterBar, type FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { useHybridList } from "../../components/filters/hybridList";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { formatDateTime } from "../operations/common";
 import {
   DataTable,
@@ -35,13 +38,58 @@ import {
   useCan,
   useCurrencies,
   useFunds,
-  usePaging,
 } from "./common";
+import { useListEmpty } from "./listEmpty";
 import { fundsOfCompany } from "./branchOptions";
 import { withCompany } from "./companyQuery";
 import { HeatmapCell, Page, Plan, PlanEvent } from "./types";
 
 const STATUSES = ["DRAFT", "PENDING", "APPROVED", "REJECTED", "PAID", "CANCELLED"];
+
+const SEARCH_KEY = "ara";
+
+/**
+ * Ödeme planı süzgeci (P4b-F5): durum çipi; cari ve iş yeri kartları; vade aralığı; açıklama/cari
+ * araması. Uç yalnız `statuses` (çoklu) ve tekil `accountId` alır; ≤ 200 kayıtta tümü istemcide.
+ */
+export function planFilterConfig(t: TFunction): FacetFilterConfig {
+  return {
+    chips: {
+      field: "status",
+      urlKey: "durum",
+      apiParam: "statuses",
+      label: t("finance.field.status"),
+    },
+    cards: [
+      {
+        field: "account",
+        urlKey: "cari",
+        apiParam: "accountId",
+        label: t("finance.field.account"),
+      },
+      { field: "branch", urlKey: "isyeri", apiParam: "branchId", label: t("finance.field.branch") },
+    ],
+    dateRange: {
+      label: t("finance.listing.planDue"),
+      fromKey: "vadeBaslangic",
+      toKey: "vadeBitis",
+      fromParam: "dueFrom",
+      toParam: "dueTo",
+      fromLabel: t("common.filters.from"),
+      toLabel: t("common.filters.to"),
+    },
+    extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
+  };
+}
+
+/** Uçta karşılığı olan süzgeçler: `statuses` ve tek seçili `accountId`. */
+export function planApiParams(params: URLSearchParams) {
+  const next = new URLSearchParams();
+  params.getAll("statuses").forEach((value) => next.append("statuses", value));
+  const accountIds = params.getAll("accountId");
+  if (accountIds.length === 1) next.set("accountId", accountIds[0]);
+  return next;
+}
 
 const LEVEL_COLORS: Record<string, string> = {
   LOW: "success.light",
@@ -57,11 +105,9 @@ export function PlansPage() {
   const canPost = useCan("FINANCE_PAYMENT_CREATE");
   const canApprove = useCan("FINANCE_APPROVE");
   const accounts = useAccounts();
-  const { optionsFor, companyId } = useBranchOptions();
+  const { branches, optionsFor, companyId } = useBranchOptions();
   const funds = useFunds();
   const currencies = useCurrencies();
-  const paging = usePaging();
-  const [status, setStatus] = useState("");
   const [adding, setAdding] = useState(false);
   const [postponing, setPostponing] = useState<Plan | null>(null);
   const [paying, setPaying] = useState<Plan | null>(null);
@@ -69,16 +115,33 @@ export function PlansPage() {
   const [viewing, setViewing] = useState<Plan | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
 
-  const list = useQuery({
-    queryKey: ["finance", "plans", status, paging.page, paging.size, companyId],
-    queryFn: () =>
-      apiGet<Page<Plan>>(
-        withCompany(
-          `/finance/payment-plans?page=${paging.page}&size=${paging.size}&sort=dueDate${status ? `&status=${status}` : ""}`,
-          companyId,
-        ),
-      ),
-    placeholderData: keepPreviousData,
+  const accountName = (id: string) => accounts.data?.find((a) => a.id === id)?.name ?? "—";
+  const branchName = (id: string) => branches.data?.find((b) => b.id === id)?.name ?? "—";
+  const config = planFilterConfig(t);
+  const accessors: ClientFacetAccessors<Plan> = {
+    fields: {
+      status: {
+        value: (r) => r.status,
+        label: (v) => t(`finance.planStatus.${v}`),
+        options: STATUSES,
+      },
+      account: { value: (r) => r.accountId, label: accountName },
+      branch: { value: (r) => r.branchId, label: branchName },
+    },
+    date: (r) => r.dueDate,
+    text: {
+      urlKey: SEARCH_KEY,
+      of: (r) => `${r.description ?? ""} ${accountName(r.accountId)}`,
+    },
+  };
+  const list = useHybridList({
+    queryKey: ["finance", "plans", companyId],
+    fetchPage: (query) =>
+      apiGet<Page<Plan>>(withCompany(`/finance/payment-plans?${query}`, companyId)),
+    sort: "dueDate",
+    config,
+    accessors,
+    toApiParams: planApiParams,
   });
   const refresh = () => client.invalidateQueries({ queryKey: ["finance"] });
   const action = useMutation({
@@ -109,13 +172,21 @@ export function PlansPage() {
       void refresh();
     },
   });
-  const pendingRows = list.data?.content.filter((plan) => plan.status === "PENDING") ?? [];
+  const pendingRows = list.rows.filter((plan) => plan.status === "PENDING");
   const chosen = pendingRows.filter((plan) => selected.includes(plan.id));
   const toggle = (id: string) =>
     setSelected((current) =>
       current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
     );
-  const accountName = (id: string) => accounts.data?.find((a) => a.id === id)?.name ?? "—";
+  const empty = useListEmpty(config, {
+    title: t("finance.listing.plansEmpty"),
+    description: t("finance.listing.plansEmptyHint"),
+    action: canPost ? (
+      <Button variant="contained" onClick={() => setAdding(true)}>
+        {t("finance.action.newPlan")}
+      </Button>
+    ) : undefined,
+  });
 
   const actionButton = (plan: Plan, name: string, label: string, color?: "error") => (
     <Button
@@ -133,24 +204,11 @@ export function PlansPage() {
     <>
       <Heatmap />
       <SectionHeader title={t("finance.plans.list")}>
-        <TextField
-          select
-          size="small"
-          label={t("finance.field.status")}
-          value={status}
-          onChange={(event) => {
-            setStatus(event.target.value);
-            paging.setPage(0);
-          }}
-          sx={{ minWidth: 150 }}
-        >
-          <MenuItem value="">{t("finance.plans.all")}</MenuItem>
-          {STATUSES.map((value) => (
-            <MenuItem key={value} value={value}>
-              {t(`finance.planStatus.${value}`)}
-            </MenuItem>
-          ))}
-        </TextField>
+        <UrlSearchField
+          id="plan-ara"
+          urlKey={SEARCH_KEY}
+          label={t("finance.listing.searchPlans")}
+        />
         {canApprove && chosen.length > 0 && (
           <Button
             variant="contained"
@@ -180,10 +238,11 @@ export function PlansPage() {
         </Alert>
       )}
       {action.isError && <ErrorState error={action.error} />}
+      <FacetFilterBar id="plan-suzgec" config={config} client={list.state} />
       <QueryState isPending={list.isPending} error={list.error} />
-      {list.data && (
+      {list.ready && (
         <DataTable
-          rows={list.data.content}
+          rows={list.rows}
           rowKey={(row) => row.id}
           columns={[
             ...(canApprove && pendingRows.length > 0
@@ -263,13 +322,8 @@ export function PlansPage() {
               ),
             },
           ]}
-          pagination={{
-            count: list.data.totalElements,
-            page: paging.page,
-            size: paging.size,
-            onPage: paging.setPage,
-            onSize: paging.setSize,
-          }}
+          pagination={list.pagination}
+          empty={empty}
         />
       )}
       {adding && (

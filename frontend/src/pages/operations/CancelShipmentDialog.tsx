@@ -24,6 +24,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet, apiRequest } from "../../api/client";
+import { DateField } from "../../components/DateField";
 import { ErrorState } from "../../components/ErrorState";
 import { formatAmount, formatMoney, QueryState, today } from "../finance/common";
 import { useShipmentOptions } from "./common";
@@ -306,7 +307,6 @@ export function CancelShipmentDialog({
   const costName = (cost: TripCost) =>
     [t(`operations.costKind.${cost.kind}`), cost.accountName].filter(Boolean).join(" · ");
   const summary = withCosts && costs.data ? cancellationLoss(all, decisions, fee, currency) : null;
-  const dateProps = { slotProps: { inputLabel: { shrink: true } } };
 
   return (
     <Dialog
@@ -338,25 +338,21 @@ export function CancelShipmentDialog({
             {withCosts && (
               <>
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-                  <TextField
-                    type="date"
+                  <DateField
                     required
                     label={t("operations.cancelDialog.date")}
                     value={date}
-                    onChange={(event) => setDate(event.target.value)}
+                    onChange={(iso) => setDate(iso)}
                     error={Boolean(errors.date)}
                     helperText={errors.date ?? t("operations.cancelDialog.dateHelp")}
-                    {...dateProps}
                   />
-                  <TextField
-                    type="date"
+                  <DateField
                     required
                     label={t("operations.cancelDialog.dueDate")}
                     value={dueDate}
-                    onChange={(event) => setDueDate(event.target.value)}
+                    onChange={(iso) => setDueDate(iso)}
                     error={Boolean(errors.dueDate)}
                     helperText={errors.dueDate}
-                    {...dateProps}
                   />
                 </Stack>
                 <QueryState isPending={costs.isPending} error={costs.error} />
@@ -539,25 +535,21 @@ export function CancelShipmentDialog({
                         </MenuItem>
                       ))}
                     </TextField>
-                    <TextField
-                      type="date"
+                    <DateField
                       required
                       label={t("operations.cancelDialog.feeDate")}
                       value={fee.date}
-                      onChange={(event) => setFee({ ...fee, date: event.target.value })}
+                      onChange={(iso) => setFee({ ...fee, date: iso })}
                       error={Boolean(errors.feeDate)}
                       helperText={errors.feeDate}
-                      {...dateProps}
                     />
-                    <TextField
-                      type="date"
+                    <DateField
                       required
                       label={t("operations.cancelDialog.feeDue")}
                       value={fee.dueDate}
-                      onChange={(event) => setFee({ ...fee, dueDate: event.target.value })}
+                      onChange={(iso) => setFee({ ...fee, dueDate: iso })}
                       error={Boolean(errors.feeDue)}
                       helperText={errors.feeDue}
-                      {...dateProps}
                     />
                   </Stack>
                 )}

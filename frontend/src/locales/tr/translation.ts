@@ -3,9 +3,11 @@
 import account from "./account";
 import audit from "./audit";
 import common from "./common";
+import costs from "./costs";
 import crm from "./crm";
 import customs from "./customs";
 import driver from "./driver";
+import driverSelf from "./driverSelf";
 import error from "./error";
 import finance from "./finance";
 import fleet from "./fleet";
@@ -57,4 +59,7 @@ export default {
   forbidden,
   notFound,
   error,
+  // P4b-F0: Paket 4b kartlarının boş ad alanları (F4: costs, F3: driverSelf).
+  costs,
+  driverSelf,
 };

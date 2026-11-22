@@ -2,6 +2,8 @@ package org.ece.blackrose.fleet.web;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -18,12 +20,14 @@ import java.util.UUID;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.common.money.RebillOwner;
 import org.ece.blackrose.finance.domain.FinanceTypes.FundKind;
+import org.ece.blackrose.fleet.domain.DriverAdvanceTypes.DriverActivity;
 import org.ece.blackrose.fleet.domain.FleetTypes.Availability;
 import org.ece.blackrose.fleet.domain.FleetTypes.BodyType;
 import org.ece.blackrose.fleet.domain.FleetTypes.DocumentPolicy;
 import org.ece.blackrose.fleet.domain.FleetTypes.DocumentType;
 import org.ece.blackrose.fleet.domain.FleetTypes.DriverStatus;
 import org.ece.blackrose.fleet.domain.FleetTypes.ExpenseKind;
+import org.ece.blackrose.fleet.domain.FleetTypes.ExpensePayer;
 import org.ece.blackrose.fleet.domain.FleetTypes.OdometerSource;
 import org.ece.blackrose.fleet.domain.FleetTypes.Ownership;
 import org.ece.blackrose.fleet.domain.FleetTypes.ReminderType;
@@ -142,7 +146,17 @@ public final class FleetDtos {
       String nationality,
       String nationalIdMasked,
       boolean hasAddress,
-      List<String> missingDocumentTypes) {}
+      List<String> missingDocumentTypes,
+      // P4b-B2a liste verisi: bugünkü durum (ayrılmış sürücüde boş), güncel araç, bekleyen avans
+      // talebi ve masraf onayı sayısı, istenen ayın sürüş günü (çakışan gün bir kez).
+      DriverActivity activity,
+      UUID currentVehicleId,
+      String currentVehiclePlate,
+      int pendingAdvanceRequests,
+      int pendingExpenseApprovals,
+      // P4b-B2b: bekleyen (SUBMITTED) izin talebi sayısı.
+      int pendingLeaveRequests,
+      int drivingDays) {}
 
   /** Düz kişisel veri; yalnız FLEET_EDIT ile ve denetim olayıyla okunur. */
   public record DriverPersonalDataResponse(UUID driverId, String nationalId, String address) {}
@@ -241,7 +255,68 @@ public final class FleetDtos {
       @PositiveOrZero BigDecimal nextDueKm,
       /** Masrafın sahibi (1.40); boş = bize ait. Müşteriye yansıtılacaksa müşteri zorunlu. */
       RebillOwner rebill,
-      UUID rebillAccountId) {}
+      UUID rebillAccountId,
+      /**
+       * Kim ödedi (P4b-B3); boş = tedarikçi/kasa alanından türetilir. DRIVER: sürücü zorunlu,
+       * tedarikçi ve kasa boş.
+       */
+      ExpensePayer paidBy,
+      /** Masrafı yapan sürücü (isteğe bağlı; o günkü eşleme önerilir). */
+      UUID driverId,
+      /** Verilirse aynı işlemde sefer giderine bağlanır (tek trip_cost). */
+      UUID shipmentId,
+      UUID legId,
+      @Size(max = 50) String receiptNo,
+      /** KDV oranı (%); verilirse net tutar sunucuda hesaplanır. */
+      @DecimalMin("0") @DecimalMax("100") BigDecimal vatRate,
+      /** Aynı fiş no ile mükerrer uyarısını (409 DUPLICATE_RECEIPT) bilerek aşar. */
+      Boolean allowDuplicate) {
+
+    /** Eski (P4b-B3 öncesi) alan takımı; yeni alanlar boş. */
+    @SuppressWarnings("java:S107")
+    public SaveVehicleExpenseRequest(
+        ExpenseKind kind,
+        LocalDate date,
+        BigDecimal odometerKm,
+        String description,
+        Money money,
+        UUID branchId,
+        UUID supplierAccountId,
+        UUID fundAccountId,
+        BigDecimal exchangeRate,
+        BigDecimal liters,
+        String station,
+        String tirePosition,
+        LocalDate nextDueDate,
+        BigDecimal nextDueKm,
+        RebillOwner rebill,
+        UUID rebillAccountId) {
+      this(
+          kind,
+          date,
+          odometerKm,
+          description,
+          money,
+          branchId,
+          supplierAccountId,
+          fundAccountId,
+          exchangeRate,
+          liters,
+          station,
+          tirePosition,
+          nextDueDate,
+          nextDueKm,
+          rebill,
+          rebillAccountId,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null);
+    }
+  }
 
   public record VehicleExpenseResponse(
       UUID id,
@@ -263,7 +338,14 @@ public final class FleetDtos {
       LocalDate nextDueDate,
       BigDecimal nextDueKm,
       RebillOwner rebill,
-      UUID rebillAccountId) {}
+      UUID rebillAccountId,
+      ExpensePayer paidBy,
+      UUID driverId,
+      String receiptNo,
+      BigDecimal vatRate,
+      BigDecimal netAmount,
+      /** Sefere bağlıysa sefer gideri kimliği (yalnız oluşturma yanıtında dolu). */
+      UUID tripCostId) {}
 
   public record ReverseExpenseRequest(@NotNull LocalDate date) {}
 
@@ -275,7 +357,8 @@ public final class FleetDtos {
       @Size(max = 500) String description,
       @Positive BigDecimal exchangeRate) {}
 
-  public record DriverAdvanceResponse(UUID settlementId) {}
+  /** Eski uç: ofis kanallı avans talebi açılıp ödenir ({@code requestId}, P4b-B2a). */
+  public record DriverAdvanceResponse(UUID settlementId, UUID requestId) {}
 
   public record FuelConsumptionRow(
       UUID expenseId,
@@ -301,7 +384,14 @@ public final class FleetDtos {
       BigDecimal liters,
       BigDecimal distanceKm,
       BigDecimal litersPer100Km,
-      BigDecimal costPerKmTl) {}
+      BigDecimal costPerKmTl,
+      // P4b-B4: etap aracı üzerinden sefer giderleri ve onaylı sürücü masrafları (toplama dahil);
+      // geri kazanılanlar ayrı, toplamdan düşmez.
+      BigDecimal tripCostTl,
+      BigDecimal driverExpenseTl,
+      BigDecimal customerRecoveredTl,
+      BigDecimal carrierRecoveredTl,
+      BigDecimal driverRecoveredTl) {}
 
   public record ReminderResponse(
       ReminderType type,

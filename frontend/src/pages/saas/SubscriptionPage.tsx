@@ -37,6 +37,11 @@ export function SubscriptionNotice() {
   }
   const days = data.trialEndsOn === null ? null : daysUntil(data.trialEndsOn, today());
   const limits = limitsNeedingAttention(data.limits);
+  const trialEnding = days !== null && days <= TRIAL_WARNING_DAYS;
+  // P4b-F5: uyarı yoksa boş öğe çizilmez (üst Stack aralığı başlık altında boşluk bırakmasın).
+  if (!trialEnding && data.status !== "PAST_DUE" && limits.length === 0) {
+    return null;
+  }
   return (
     <Stack spacing={1}>
       {days !== null && days <= TRIAL_WARNING_DAYS && (

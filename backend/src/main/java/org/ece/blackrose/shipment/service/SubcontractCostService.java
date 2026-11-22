@@ -15,6 +15,8 @@ import java.util.UUID;
 import java.util.function.Function;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.money.Money;
+import org.ece.blackrose.costshare.domain.CostShareTypes.SourceType;
+import org.ece.blackrose.costshare.service.CostShareService;
 import org.ece.blackrose.finance.domain.Account;
 import org.ece.blackrose.finance.domain.AccountDocumentType;
 import org.ece.blackrose.finance.domain.FinanceTypes.AccountDocumentSide;
@@ -82,6 +84,7 @@ public class SubcontractCostService {
   private final AuditService audit;
   private final TenantClock clock;
   private final FreightInvoiceLineRepository lines;
+  private final CostShareService costShares;
 
   @SuppressWarnings("java:S107")
   public SubcontractCostService(
@@ -98,8 +101,10 @@ public class SubcontractCostService {
       LedgerService ledger,
       AuditService audit,
       TenantClock clock,
-      FreightInvoiceLineRepository lines) {
+      FreightInvoiceLineRepository lines,
+      CostShareService costShares) {
     this.lines = lines;
+    this.costShares = costShares;
     this.shipments = shipments;
     this.legs = legs;
     this.costs = costs;
@@ -190,6 +195,9 @@ public class SubcontractCostService {
       target = newCost(shipment, leg, r, description);
       // Masrafın sahibi (1.40) düzeltmede yeni satıra geçer.
       target.assignRebill(existing.getRebill(), existing.getRebillAccountId());
+      costs.flush();
+      // Paylar (P4b-B4) eski satırda ters kayıtla kapanır, yenisinde yeni tutarla kurulur.
+      costShares.carryOver(SourceType.TRIP_COST, existing.getId(), target.getId(), r.costDate());
       existing.reverse(r.costDate(), "Düzeltme", target.getId());
       audit.record(
           AuditEvent.TRIP_COST_REVERSED,
@@ -210,6 +218,8 @@ public class SubcontractCostService {
           r.exchangeRate() != null ? r.exchangeRate() : conversion.rate(),
           description);
       target = existing;
+      // Tutar değiştiyse paylar yeni tutara göre kurulur (aynıysa bir şey yazılmaz).
+      costShares.rebase(SourceType.TRIP_COST, existing.getId(), r.costDate());
     } else {
       target = newCost(shipment, leg, r, description);
     }
@@ -236,6 +246,7 @@ public class SubcontractCostService {
           "Cariye işlenmemiş gider ters çevrilmez; silinir.");
     }
     requireNoOpenPlan(cost.getId());
+    costShares.reverseAllFor(SourceType.TRIP_COST, cost.getId(), request.date());
     ledger.reverseSource(SOURCE, cost.getId(), request.date(), "İptal: " + request.reason());
     cost.reverse(request.date(), request.reason(), null);
     audit.record(AuditEvent.TRIP_COST_REVERSED, SOURCE + ":" + cost.getId(), "reversed");
@@ -252,6 +263,7 @@ public class SubcontractCostService {
       throw new BusinessException(
           HttpStatus.CONFLICT, "COST_POSTED", "Cariye işlenmiş gider silinemez; ters kayıt yapın.");
     }
+    costShares.reverseAllFor(SourceType.TRIP_COST, cost.getId(), clock.today());
     cost.markDeleted();
     audit.record(AuditEvent.TRIP_COST_REVERSED, SOURCE + ":" + cost.getId(), "deleted-open");
   }

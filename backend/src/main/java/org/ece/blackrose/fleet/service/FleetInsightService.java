@@ -40,6 +40,7 @@ import org.ece.blackrose.fleet.repository.FleetRepositories.PersonnelDocumentTyp
 import org.ece.blackrose.fleet.repository.FleetRepositories.ResourceBlockRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleExpenseRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
+import org.ece.blackrose.fleet.repository.VehicleCostQuery;
 import org.ece.blackrose.fleet.web.FleetDtos.AvailabilityResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.FuelConsumptionResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.FuelConsumptionRow;
@@ -76,6 +77,7 @@ public class FleetInsightService {
   private final ExpenseRepository generalExpenses;
   private final PersonnelDocumentTypeRepository personnelTypes;
   private final DriverDocumentRepository driverDocuments;
+  private final VehicleCostQuery costQuery;
 
   public FleetInsightService(
       VehicleRepository vehicles,
@@ -88,7 +90,9 @@ public class FleetInsightService {
       BranchScopeService scope,
       ExpenseRepository generalExpenses,
       PersonnelDocumentTypeRepository personnelTypes,
-      DriverDocumentRepository driverDocuments) {
+      DriverDocumentRepository driverDocuments,
+      VehicleCostQuery costQuery) {
+    this.costQuery = costQuery;
     this.generalExpenses = generalExpenses;
     this.personnelTypes = personnelTypes;
     this.driverDocuments = driverDocuments;
@@ -426,8 +430,11 @@ public class FleetInsightService {
   }
 
   /**
-   * Araç başına maliyet. Tutarlar her kayıtta sabitlenen TL karşılığından toplanır. LIMITED
-   * kullanıcıda yalnız izinli iş yerlerinde yazılmış giderler sayılır.
+   * Araç başına maliyet. Tutarlar her kayıtta sabitlenen TL karşılığından, KDV ayrıştırılmışsa net
+   * olarak toplanır. P4b-B4: etap aracı üzerinden sefer giderleri ve onaylı sürücü masrafları da
+   * maliyettir (aynı masraf bir kez); müşteriden/taşerondan/sürücüden geri kazanılan ayrı
+   * sütunlardadır, brüt maliyetten düşmez (karar 35). LIMITED kullanıcıda yalnız izinli iş
+   * yerlerinde yazılmış giderler sayılır.
    */
   @Transactional(readOnly = true)
   public List<VehicleCostRow> vehicleCosts(LocalDate from, LocalDate to) {
@@ -450,9 +457,16 @@ public class FleetInsightService {
           row[1] instanceof BigDecimal d ? d : new BigDecimal(row[1].toString()),
           BigDecimal::add);
     }
+    Map<UUID, VehicleCostQuery.Extra> extras =
+        costQuery.extras(
+            from,
+            to,
+            allowed == null,
+            allowed == null || allowed.isEmpty() ? List.of(BranchFilter.NONE) : allowed);
     Map<UUID, Vehicle> vehicleById = byId(vehicles.findAll(), Vehicle::getId);
     Set<UUID> vehicleIds = new HashSet<>(byVehicle.keySet());
     vehicleIds.addAll(general.keySet());
+    vehicleIds.addAll(extras.keySet());
     List<VehicleCostRow> rows = new ArrayList<>();
     for (UUID vehicleId : vehicleIds) {
       Vehicle vehicle = vehicleById.get(vehicleId);
@@ -461,20 +475,41 @@ public class FleetInsightService {
             costRow(
                 vehicle,
                 byVehicle.getOrDefault(vehicleId, List.of()),
-                general.getOrDefault(vehicleId, BigDecimal.ZERO)));
+                general.getOrDefault(vehicleId, BigDecimal.ZERO),
+                extras.getOrDefault(vehicleId, NO_EXTRA)));
       }
     }
     rows.sort(Comparator.comparing(VehicleCostRow::plate));
     return rows;
   }
 
+  private static final VehicleCostQuery.Extra NO_EXTRA =
+      new VehicleCostQuery.Extra(
+          BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+
+  /** Masrafın TL karşılığı; KDV ayrıştırıldıysa (net_amount) net oranında. */
+  static BigDecimal netTl(VehicleExpense expense) {
+    BigDecimal amount = expense.getMoney().amount();
+    if (expense.getNetAmount() == null || amount.signum() == 0) {
+      return expense.getTlAmount();
+    }
+    return expense
+        .getTlAmount()
+        .multiply(expense.getNetAmount())
+        .divide(amount, 2, RoundingMode.HALF_UP);
+  }
+
   private static VehicleCostRow costRow(
-      Vehicle vehicle, List<VehicleExpense> list, BigDecimal generalExpense) {
+      Vehicle vehicle,
+      List<VehicleExpense> list,
+      BigDecimal generalExpense,
+      VehicleCostQuery.Extra extra) {
     Map<ExpenseKind, BigDecimal> totals = new EnumMap<>(ExpenseKind.class);
-    BigDecimal total = generalExpense;
+    BigDecimal total = generalExpense.add(extra.tripCostTl()).add(extra.driverExpenseTl());
     for (VehicleExpense expense : list) {
-      totals.merge(expense.getKind(), expense.getTlAmount(), BigDecimal::add);
-      total = total.add(expense.getTlAmount());
+      BigDecimal tl = netTl(expense);
+      totals.merge(expense.getKind(), tl, BigDecimal::add);
+      total = total.add(tl);
     }
     List<VehicleExpense> fuel =
         list.stream()
@@ -503,7 +538,12 @@ public class FleetInsightService {
         liters,
         distance,
         per100(liters, distance),
-        costPerKm);
+        costPerKm,
+        extra.tripCostTl(),
+        extra.driverExpenseTl(),
+        extra.customerRecoveredTl(),
+        extra.carrierRecoveredTl(),
+        extra.driverRecoveredTl());
   }
 
   private static BigDecimal per100(BigDecimal liters, BigDecimal km) {

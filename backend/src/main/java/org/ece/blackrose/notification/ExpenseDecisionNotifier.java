@@ -60,7 +60,9 @@ public class ExpenseDecisionNotifier {
         "Sürücü: "
             + driver.getFullName()
             + "\nSefer: "
-            + shipments.findById(expense.getShipmentId()).map(s -> s.getNumber()).orElse("—")
+            + (expense.getShipmentId() == null
+                ? "—"
+                : shipments.findById(expense.getShipmentId()).map(s -> s.getNumber()).orElse("—"))
             + "\nTür: "
             + KINDS.getOrDefault(expense.getKind(), expense.getKind().name())
             + "\nTutar: "
@@ -71,8 +73,8 @@ public class ExpenseDecisionNotifier {
 
     if (expense.getStatus() == DriverExpense.Status.PENDING) {
       // Onaycı yalnız kapsamındaki iş yerinin seferine ait masrafı duyar.
-      UUID branchId =
-          shipments.findById(expense.getShipmentId()).map(s -> s.getBranchId()).orElse(null);
+      // Sefersiz masrafta (P4b-B3) iş yeri sürücünün iş yeridir; kayıtta tutulur.
+      UUID branchId = expense.getBranchId();
       mail.send(
           NotificationTopic.DRIVER_EXPENSE_APPROVAL,
           event.actorEmail(),

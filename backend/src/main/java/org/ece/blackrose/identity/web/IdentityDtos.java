@@ -63,7 +63,9 @@ public final class IdentityDtos {
       UUID defaultBranchId,
       List<MeCompanyResponse> companies,
       // Doluysa yalnız kimlik ve şifre uçları açıktır; ekran şifre değiştirme formunu açar (3.14).
-      boolean mustChangePassword) {}
+      boolean mustChangePassword,
+      // Kullanıcıya bağlı sürücü kaydı (P4b-B2a; sürücü "Hesabım" kabuğu için), yoksa boş.
+      UUID linkedDriverId) {}
 
   public record InviteUserRequest(
       @NotBlank @Email String email,
@@ -137,4 +139,9 @@ public final class IdentityDtos {
       String ipAddress,
       String traceId,
       Instant createdAt) {}
+
+  /** Denetim günlüğü süzgeç alanı (P4b-B1); {@code label} = değer, çeviri ön yüzde. */
+  public record AuditLogFacet(String field, List<AuditLogFacetValue> values, boolean truncated) {}
+
+  public record AuditLogFacetValue(String value, String label, long count) {}
 }

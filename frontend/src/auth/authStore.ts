@@ -30,6 +30,8 @@ export interface Me {
   companies?: MeCompany[];
   /** DA 3.14: true iken uygulama yerine zorunlu şifre değiştirme ekranı açılır. */
   mustChangePassword?: boolean;
+  /** P4b-B2a: kullanıcının bağlı olduğu sürücü kaydı; yoksa null (eski önbellekte hiç yok). */
+  linkedDriverId?: string | null;
 }
 
 export interface LoginInput {

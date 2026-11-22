@@ -152,7 +152,12 @@ export function QuotesPage() {
   return (
     <>
       <SectionHeader title={t("crm.tabs.quotes")}>
-        <UrlSearchField id="teklif-ara" urlKey={SEARCH_KEY} label={t("finance.field.search")} />
+        <UrlSearchField
+          id="teklif-ara"
+          urlKey={SEARCH_KEY}
+          label={t("crm.lists.quotes.search")}
+          helperText={t("crm.lists.quotes.searchHint")}
+        />
         {canEdit && (
           <Button variant="contained" onClick={() => setAdding(true)}>
             {t("crm.action.newQuote")}

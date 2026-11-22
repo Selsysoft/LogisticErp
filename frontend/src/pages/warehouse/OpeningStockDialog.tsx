@@ -16,6 +16,7 @@ import { ChangeEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiUpload } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
+import { DateField } from "../../components/DateField";
 import { DataTable, formatAmount, formatDate, today } from "../finance/common";
 import { useWarehouses } from "./common";
 import { OPENING_STOCK_SAMPLE, downloadCsv } from "../importSamples";
@@ -124,16 +125,14 @@ export function OpeningStockDialog({
                 </MenuItem>
               ))}
             </TextField>
-            <TextField
+            <DateField
               size="small"
-              type="date"
               label={t("warehouse.opening.date")}
               value={date}
-              onChange={(event) => {
-                setDate(event.target.value);
+              onChange={(iso) => {
+                setDate(iso);
                 reset();
               }}
-              slotProps={{ inputLabel: { shrink: true } }}
             />
             <Button variant="outlined" component="label">
               {file ? file.name : t("warehouse.opening.pick")}

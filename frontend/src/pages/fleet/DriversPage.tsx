@@ -1,8 +1,8 @@
-import { Button, Link } from "@mui/material";
+import { Button, Link, MenuItem, Stack, TextField } from "@mui/material";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useParams, useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
 import {
   CLIENT_LIMIT,
@@ -17,13 +17,22 @@ import {
   FormDialog,
   QueryState,
   SectionHeader,
+  today,
   useBranches,
   useCan,
 } from "../finance/common";
 import { Page } from "../finance/types";
 import { Driver } from "./types";
 import { driverPayload, driverSearchTerm } from "./driverForm";
-import { MissingDocumentsBadge } from "./DriverSections";
+import {
+  DRIVER_STATES,
+  driverStates,
+  isMonth,
+  monthLabel,
+  monthOf,
+  recentMonths,
+} from "./driverList";
+import { DriverActivityChip, DriverRowMenu, DriverSignals } from "./DriverRowParts";
 import {
   DriverCard,
   DriverDrawer,
@@ -32,29 +41,35 @@ import {
   useDriverFields,
 } from "./DriverDrawer";
 import { DRIVER_TABS, useUrlTab, withoutDrawerKeys } from "./fleetDrawerParams";
-import { DOCS_COMPLETE, DOCS_MISSING } from "./vehicleApi";
+import { useDocumentIssues } from "./vehicleApi";
 import { FleetBox } from "./vehicleForm";
 
 const P = "fleet.personnel";
+const D = "fleet.driverOps";
 const SEARCH_KEY = "ara";
+const MONTH_KEY = "ay";
 
-/** Sürücü listesi süzgeci (P4-UI1b, istemci modu): durum çipleri; iş yeri, belge, ehliyet, ad. */
+/**
+ * Sürücü listesi süzgeci (P4-UI1b, P4b-F2 karar 6; istemci modu): çipler bugünkü durum + belge eksik
+ * + bekleyen talep; kartlar iş yeri, eşlenmiş araç, ehliyet ve kayıt durumu.
+ */
 function useDriverFilter(): FacetFilterConfig {
   const { t } = useTranslation();
   return {
     chips: {
-      field: "status",
+      field: "state",
       urlKey: "durum",
-      apiParam: "status",
-      label: t("finance.field.status"),
+      apiParam: "state",
+      label: t(`${D}.field.activity`),
     },
     cards: [
       { field: "branch", urlKey: "isyeri", apiParam: "branchId", label: t("finance.field.branch") },
       {
-        field: "documents",
-        urlKey: "belge",
-        apiParam: "documents",
-        label: t("fleet.card.documents"),
+        field: "vehicle",
+        urlKey: "plaka",
+        apiParam: "vehicleId",
+        label: t(`${D}.field.currentVehicle`),
+        searchable: true,
       },
       {
         field: "license",
@@ -63,15 +78,48 @@ function useDriverFilter(): FacetFilterConfig {
         label: t("fleet.field.licenseClass"),
       },
       {
-        field: "driver",
-        urlKey: "ad",
-        apiParam: "driverId",
-        label: t("crm.field.fullName"),
-        searchable: true,
+        field: "status",
+        urlKey: "kayit",
+        apiParam: "status",
+        label: t(`${D}.field.recordStatus`),
       },
     ],
     extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
   };
+}
+
+/** Ay seçimi (sürüş günü sütunu); adreste `?ay=YYYY-AA`, bu ayda anahtar yazılmaz. */
+function MonthSelect({ value }: { value: string }) {
+  const { t } = useTranslation();
+  const [, setSearch] = useSearchParams();
+  const current = monthOf(today());
+  return (
+    <TextField
+      select
+      size="small"
+      id="surucu-ay"
+      label={t(`${D}.field.month`)}
+      value={value}
+      onChange={(event) =>
+        setSearch(
+          (previous) => {
+            const params = new URLSearchParams(previous);
+            if (event.target.value === current) params.delete(MONTH_KEY);
+            else params.set(MONTH_KEY, event.target.value);
+            return params;
+          },
+          { replace: true },
+        )
+      }
+      sx={{ minWidth: 150 }}
+    >
+      {recentMonths(current).map((month) => (
+        <MenuItem key={month} value={month}>
+          {monthLabel(month)}
+        </MenuItem>
+      ))}
+    </TextField>
+  );
 }
 
 export function DriversPage() {
@@ -83,37 +131,42 @@ export function DriversPage() {
   const fields = useDriverFields();
   const drawer = useDriverDrawer();
   const branches = useBranches();
+  const issues = useDocumentIssues("DRIVER");
 
+  const requestedMonth = params.get(MONTH_KEY);
+  const month = isMonth(requestedMonth) ? requestedMonth : monthOf(today());
   // Serbest arama sunucuda (11 hane = T.C. no, şifreli alan); süzgeç ve adetler istemcide.
   const search = driverSearchTerm(params.get(SEARCH_KEY) ?? "");
   const drivers = useQuery({
-    queryKey: ["fleet", "drivers", "all", search],
+    queryKey: ["fleet", "drivers", "all", search, month],
     queryFn: () =>
       apiGet<Page<Driver>>(
-        `/fleet/drivers?page=0&size=${CLIENT_LIMIT}&sort=fullName&search=${encodeURIComponent(search)}`,
+        `/fleet/drivers?page=0&size=${CLIENT_LIMIT}&sort=fullName&month=${month}&search=${encodeURIComponent(search)}`,
       ),
     placeholderData: keepPreviousData,
   });
   const config = useDriverFilter();
-  const nameOf = (id: string) => drivers.data?.content.find((d) => d.id === id)?.fullName ?? id;
+  const plateOf = (id: string) =>
+    drivers.data?.content.find((d) => d.currentVehicleId === id)?.currentVehiclePlate ?? id;
+  const issuesOf = (driver: Driver) => issues.data?.get(driver.id) ?? [];
   const accessors: ClientFacetAccessors<Driver> = {
     fields: {
-      status: {
-        value: (r) => r.status,
-        label: (v) => t(`fleet.driverStatus.${v}`),
-        options: DRIVER_STATUSES,
+      state: {
+        value: (r) => driverStates(r, issuesOf(r)),
+        label: (v) => t(`${D}.state.${v}`),
+        options: DRIVER_STATES,
       },
       branch: {
         value: (r) => r.branchId,
         label: (v) => branches.data?.find((b) => b.id === v)?.name ?? "—",
       },
-      documents: {
-        value: (r) => ((r.missingDocumentTypes ?? []).length > 0 ? DOCS_MISSING : DOCS_COMPLETE),
-        label: (v) => t(`fleet.card.docsFacet.${v}`),
-        options: [DOCS_MISSING, DOCS_COMPLETE],
-      },
+      vehicle: { value: (r) => r.currentVehicleId, label: plateOf },
       license: { value: (r) => r.licenseClass },
-      driver: { value: (r) => r.id, label: nameOf },
+      status: {
+        value: (r) => r.status,
+        label: (v) => t(`fleet.driverStatus.${v}`),
+        options: DRIVER_STATUSES,
+      },
     },
   };
   const filter = useClientFacets(
@@ -123,9 +176,11 @@ export function DriversPage() {
     accessors,
   );
   const paging = useClientPaging(filter.rows, withoutDrawerKeys(params));
+  const openDriver = (id: string) => drawer.open(id, drawer.id ? drawer.tab : "genel");
+  const narrowed = !!search || filter.rows.length !== (drivers.data?.content.length ?? 0);
 
   return (
-    <>
+    <Stack spacing={2}>
       <SectionHeader title={t("fleet.tabs.drivers")}>
         <UrlSearchField
           id="surucu-ara"
@@ -133,6 +188,7 @@ export function DriversPage() {
           label={t("finance.field.search")}
           helperText={t(`${P}.field.searchHelp`)}
         />
+        <MonthSelect value={month} />
         {canEdit && (
           <Button variant="contained" onClick={() => setAdding(true)}>
             {t("fleet.action.newDriver")}
@@ -140,59 +196,95 @@ export function DriversPage() {
         )}
       </SectionHeader>
       <FacetFilterBar id="surucu-suzgec" config={config} client={filter.state} />
-      <QueryState isPending={drivers.isPending} error={drivers.error} />
-      {drivers.data && (
-        <DataTable
-          rows={paging.pageRows}
-          rowKey={(row) => row.id}
-          columns={[
-            { id: "code", header: t("finance.field.code"), render: (r) => r.code },
-            {
-              id: "fullName",
-              header: t("crm.field.fullName"),
-              render: (r) => (
-                <Link
-                  component="button"
-                  type="button"
-                  aria-current={drawer.id === r.id ? "true" : undefined}
-                  sx={{ fontWeight: drawer.id === r.id ? 700 : undefined }}
-                  onClick={() => drawer.open(r.id, drawer.id ? drawer.tab : "genel")}
-                >
-                  {r.fullName}
-                </Link>
-              ),
-            },
-            { id: "phone", header: t("crm.field.phone"), render: (r) => r.phone },
-            // 2.10: listede yalnız maskeli değer.
-            {
-              id: "nationalId",
-              header: t(`${P}.field.nationalId`),
-              render: (r) => r.nationalIdMasked ?? "—",
-            },
-            {
-              id: "licenseClass",
-              header: t("fleet.field.licenseClass"),
-              render: (r) => r.licenseClass,
-            },
-            {
-              id: "branch",
-              header: t("finance.field.branch"),
-              render: (r) => branches.data?.find((b) => b.id === r.branchId)?.name ?? "",
-            },
-            {
-              id: "status",
-              header: t("finance.field.status"),
-              render: (r) => t(`fleet.driverStatus.${r.status}`),
-            },
-            {
-              id: "documents",
-              header: t(`${P}.field.documents`),
-              render: (r) => <MissingDocumentsBadge codes={r.missingDocumentTypes ?? []} />,
-            },
-          ]}
-          pagination={paging.pagination}
-        />
-      )}
+      <FleetBox tone="primary">
+        <QueryState isPending={drivers.isPending} error={drivers.error} />
+        {drivers.data && (
+          <DataTable
+            rows={paging.pageRows}
+            rowKey={(row) => row.id}
+            onRowClick={(row) => openDriver(row.id)}
+            selectedKey={drawer.id}
+            empty={
+              narrowed
+                ? { title: t(`${D}.emptyFiltered`), description: t(`${D}.emptyFilteredHelp`) }
+                : {
+                    title: t(`${D}.empty`),
+                    description: t(`${D}.emptyHelp`),
+                    action: canEdit ? (
+                      <Button variant="contained" onClick={() => setAdding(true)}>
+                        {t("fleet.action.newDriver")}
+                      </Button>
+                    ) : undefined,
+                  }
+            }
+            columns={[
+              { id: "code", header: t("finance.field.code"), render: (r) => r.code },
+              {
+                id: "fullName",
+                header: t("crm.field.fullName"),
+                render: (r) => (
+                  <Link
+                    component="button"
+                    type="button"
+                    sx={{ fontWeight: drawer.id === r.id ? 700 : undefined, textAlign: "left" }}
+                    onClick={() => openDriver(r.id)}
+                  >
+                    {r.fullName}
+                  </Link>
+                ),
+              },
+              {
+                id: "activity",
+                header: t(`${D}.field.activity`),
+                render: (r) => <DriverActivityChip driver={r} />,
+              },
+              {
+                id: "vehicle",
+                header: t(`${D}.field.currentVehicle`),
+                render: (r) =>
+                  r.currentVehicleId ? (
+                    <Link component={RouterLink} to={`/fleet/vehicles?arac=${r.currentVehicleId}`}>
+                      {r.currentVehiclePlate}
+                    </Link>
+                  ) : (
+                    "—"
+                  ),
+              },
+              {
+                id: "drivingDays",
+                header: t(`${D}.field.drivingDays`),
+                align: "right",
+                render: (r) => r.drivingDays ?? 0,
+              },
+              {
+                id: "signals",
+                header: t(`${D}.field.signals`),
+                render: (r) => <DriverSignals driver={r} documentIssues={issuesOf(r)} />,
+              },
+              { id: "phone", header: t("crm.field.phone"), render: (r) => r.phone || "—" },
+              {
+                id: "licenseClass",
+                header: t("fleet.field.licenseClass"),
+                render: (r) => r.licenseClass || "—",
+              },
+              {
+                id: "branch",
+                header: t("finance.field.branch"),
+                render: (r) => branches.data?.find((b) => b.id === r.branchId)?.name ?? "—",
+              },
+              {
+                id: "actions",
+                header: t(`${D}.field.actions`),
+                align: "right",
+                render: (r) => (
+                  <DriverRowMenu driver={r} onOpenTab={(tab) => drawer.open(r.id, tab)} />
+                ),
+              },
+            ]}
+            pagination={paging.pagination}
+          />
+        )}
+      </FleetBox>
       <DriverDrawer />
       {adding && (
         <FormDialog
@@ -211,16 +303,20 @@ export function DriversPage() {
           }}
         />
       )}
-    </>
+    </Stack>
   );
 }
 
 /** Sürücü kartı sayfası (doğrudan bağlantı): çekmeceyle aynı `DriverCard`; sekme adreste. */
 export function DriverDetailPage() {
+  const { t } = useTranslation();
   const { id = "" } = useParams();
   const { tab, setTab } = useUrlTab(DRIVER_TABS);
   return (
     <FleetBox tone="primary">
+      <Link component={RouterLink} to="/fleet/drivers" sx={{ display: "inline-block", mb: 1 }}>
+        {t(`${D}.backToList`)}
+      </Link>
       <DriverCard
         driverId={id}
         tab={tab}

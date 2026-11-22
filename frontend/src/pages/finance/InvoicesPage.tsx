@@ -24,11 +24,13 @@ import {
   useBranchOptions,
   useCan,
   useCompanyName,
+  useConfirm,
   useCurrencies,
   useMultiCompany,
 } from "./common";
 import { withCompany } from "./companyQuery";
 import { useInvoiceGaps } from "./fundApi";
+import { useListEmpty } from "./listEmpty";
 import { gapsForCompany, invoiceGapText, type Translate } from "./settlementWarnings";
 import { Invoice, Page } from "./types";
 
@@ -141,6 +143,21 @@ export function InvoicesPage() {
       apiRequest("POST", `/finance/purchase-invoices/${id}/cancel`, { date: today() }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["finance"] }),
   });
+  // P4b-F5: iptal onaysız çalışmaz (fatura no + tutar + ters kayıt notu).
+  const confirm = useConfirm({
+    title: t("finance.listing.cancelInvoiceTitle"),
+    confirm: t("finance.listing.cancelInvoiceOk"),
+    cancel: t("finance.listing.confirmCancel"),
+  });
+  const askCancel = async (invoice: Invoice) => {
+    const ok = await confirm.ask(
+      t("finance.listing.cancelInvoiceBody", {
+        number: invoice.number,
+        amount: formatMoney(invoice.total),
+      }),
+    );
+    if (ok) cancel.mutate(invoice.id);
+  };
   const accountName = (id: string) => accounts.data?.find((a) => a.id === id)?.name ?? "—";
   const branchName = (id: string) => branches.data?.find((b) => b.id === id)?.name ?? "—";
   const config = useInvoiceFilter(multiCompany);
@@ -169,6 +186,15 @@ export function InvoicesPage() {
     config,
     accessors,
   });
+  const empty = useListEmpty(config, {
+    title: t("finance.listing.invoicesEmpty"),
+    description: t("finance.listing.invoicesEmptyHint"),
+    action: canPost ? (
+      <Button variant="contained" onClick={() => setAdding(true)}>
+        {t("finance.action.newInvoice")}
+      </Button>
+    ) : undefined,
+  });
   const columns: Column<Invoice>[] = [
     { header: t("finance.field.number"), render: (r) => r.number },
     ...(multiCompany
@@ -196,7 +222,8 @@ export function InvoicesPage() {
             size="small"
             color="error"
             disabled={cancel.isPending}
-            onClick={() => cancel.mutate(r.id)}
+            aria-label={`${r.number} ${t("finance.action.cancelInvoice")}`}
+            onClick={() => void askCancel(r)}
           >
             {t("finance.action.cancelInvoice")}
           </Button>
@@ -223,8 +250,10 @@ export function InvoicesPage() {
           rowKey={(row) => row.id}
           columns={columns}
           pagination={list.pagination}
+          empty={empty}
         />
       )}
+      {confirm.dialog}
       {adding && (
         <FormDialog
           title={t("finance.action.newInvoice")}

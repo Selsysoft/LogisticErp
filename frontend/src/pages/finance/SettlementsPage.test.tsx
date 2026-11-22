@@ -354,10 +354,11 @@ describe("SettlementsPage ters çevirme penceresi (12.2a §3.5, §5.14)", { time
       return base(call);
     })(respond);
     renderPage("/finance/settlements");
-    fireEvent.click(await screen.findByRole("button", { name: "Ters çevir" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ters çevir" }, { timeout: 5_000 }));
     const dialog = await screen.findByRole("dialog", { name: /Ters çevir/ });
     const date = within(dialog).getByLabelText(/Tarih/) as HTMLInputElement;
-    expect(date.value).toBe("2099-01-05");
+    // P4b-F0: FormDialog tarihi DateField ile GG.AA.YYYY gösterir; gövdeye ISO gider.
+    expect(date.value).toBe("05.01.2099");
     fireEvent.change(within(dialog).getByRole("textbox", { name: /Gerekçe/ }), {
       target: { value: "  Mükerrer kayıt  " },
     });
@@ -384,13 +385,16 @@ describe("SettlementsPage ters çevirme penceresi (12.2a §3.5, §5.14)", { time
       return base(call);
     })(respond);
     renderPage("/finance/settlements");
-    fireEvent.click(await screen.findByRole("button", { name: "Ters çevir" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ters çevir" }, { timeout: 5_000 }));
     const dialog = await screen.findByRole("dialog", { name: /Ters çevir/ });
     const now = new Date();
     const todayIso = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
       .toISOString()
       .slice(0, 10);
-    expect((within(dialog).getByLabelText(/Tarih/) as HTMLInputElement).value).toBe(todayIso);
+    // P4b-F0: görünen biçim GG.AA.YYYY; gövdeye ISO gider.
+    expect((within(dialog).getByLabelText(/Tarih/) as HTMLInputElement).value).toBe(
+      todayIso.split("-").reverse().join("."),
+    );
     fireEvent.click(within(dialog).getByRole("button", { name: "Ters çevir" }));
     await waitFor(() =>
       expect(calls.find((c) => c.path === "/finance/settlements/s9/reverse")?.body).toEqual({

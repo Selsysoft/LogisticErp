@@ -5,27 +5,18 @@ import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
 import { apiGet } from "../../api/client";
 import { useActiveCompanyId } from "../../auth/companyStore";
-import {
-  DataTable,
-  formatAmount,
-  formatDate,
-  QueryState,
-  SectionHeader,
-  shiftDays,
-  today,
-} from "../finance/common";
+import { DataTable, formatAmount, formatDate, QueryState, SectionHeader } from "../finance/common";
 import { withCompany } from "../finance/companyQuery";
 import { reportQuery } from "./common";
-import { ExportButtons, PeriodFilter } from "./components";
+import { defaultPeriod, ExportButtons, PeriodFilter } from "./components";
 import { ForecastRow, PositionRow, SettlementPerformanceRow } from "./types";
 
-const DEFAULT_RANGE_DAYS = 30;
 const CARD_SX = { p: 2, borderRadius: 3 };
 
 export function FinanceReportPage() {
   const { t } = useTranslation();
-  const [from, setFrom] = useState(shiftDays(today(), -DEFAULT_RANGE_DAYS));
-  const [to, setTo] = useState(shiftDays(today(), DEFAULT_RANGE_DAYS));
+  const [from, setFrom] = useState(() => defaultPeriod().from);
+  const [to, setTo] = useState(() => defaultPeriod().to);
   // 12.8 (§0.2 madde 4, §5.11): pozisyon/öngörü/performans aktif şirkete göre; konsolidede (null)
   // parametre yok ve sunucu grup şirketi carilerini dışlar. Tabloda şirket sütunu yok.
   const companyId = useActiveCompanyId();

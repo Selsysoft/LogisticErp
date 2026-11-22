@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  Box,
   Button,
   Checkbox,
   Dialog,
@@ -8,6 +9,7 @@ import {
   DialogContentText,
   DialogTitle,
   MenuItem,
+  Snackbar,
   Stack,
   Table,
   TableBody,
@@ -22,26 +24,87 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { apiGet, apiRequest } from "../../api/client";
 import { useAuthStore } from "../../auth/authStore";
 import { MODULE_ITEMS } from "../../components/AppShell";
+import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { PermissionInfo, Role } from "./types";
 
-/** Satırlar izinler, sütunlar roller. Kilitli olmayan rollerde değişiklik hemen kaydedilir. */
+const SEARCH_KEY = "ara";
+
+/**
+ * İzinleri modüle göre gruplar (sunucu sırası korunur) ve aramaya göre süzer; arama izin adında,
+ * kodunda ve modül adında Türkçe büyük/küçük harf duyarsızdır. Boş grup çıkmaz.
+ */
+export function groupPermissions(
+  permissions: readonly PermissionInfo[],
+  labelOf: (permission: PermissionInfo) => string,
+  moduleLabel: (module: string) => string,
+  term: string,
+): { module: string; permissions: PermissionInfo[] }[] {
+  // Türkçe metin tr-TR ile, izin kodu (İngilizce, ör. FINANCE_VIEW) dil bağımsız küçültülür.
+  const needle = term.trim();
+  const trNeedle = needle.toLocaleLowerCase("tr-TR");
+  const codeNeedle = needle.toLowerCase();
+  const groups: { module: string; permissions: PermissionInfo[] }[] = [];
+  for (const permission of permissions) {
+    const text = `${labelOf(permission)} ${moduleLabel(permission.module)}`.toLocaleLowerCase(
+      "tr-TR",
+    );
+    const matches =
+      !needle || text.includes(trNeedle) || permission.code.toLowerCase().includes(codeNeedle);
+    if (!matches) continue;
+    let group = groups.find((item) => item.module === permission.module);
+    if (!group) {
+      group = { module: permission.module, permissions: [] };
+      groups.push(group);
+    }
+    group.permissions.push(permission);
+  }
+  return groups;
+}
+
+/**
+ * Satırlar izinler (modül başlıklarıyla gruplu), sütunlar roller. Kilitli olmayan rollerde değişiklik
+ * hemen kaydedilir ve kısa bildirim çıkar. P4b-F5: izin sütunu yatay kaydırmada yapışkan, arama adreste.
+ */
+/** Yatay kaydırmada izin adı görünür kalsın (zemin, altından kayan hücreleri örter). */
+const STICKY_COLUMN = {
+  position: "sticky",
+  left: 0,
+  zIndex: 1,
+  bgcolor: "background.paper",
+  borderRight: 1,
+  borderRightColor: "divider",
+} as const;
+
 export function RolesPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const client = useQueryClient();
   const reloadMe = useAuthStore((state) => state.reloadMe);
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<Role | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [search] = useSearchParams();
 
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => apiGet<Role[]>("/identity/roles") });
   const permissions = useQuery({
     queryKey: ["permissions"],
     queryFn: () => apiGet<PermissionInfo[]>("/identity/permissions"),
   });
+
+  const moduleLabel = (module: string) =>
+    i18n.exists(`roles.module.${module}`) ? t(`roles.module.${module}`) : module;
+  const groups = groupPermissions(
+    permissions.data ?? [],
+    (permission) => t(`permissions.${permission.code}`),
+    moduleLabel,
+    search.get(SEARCH_KEY) ?? "",
+  );
 
   const refresh = () => {
     void client.invalidateQueries({ queryKey: ["roles"] });
@@ -59,7 +122,10 @@ export function RolesPage() {
           ? [...role.permissions, permission]
           : role.permissions.filter((code) => code !== permission),
       }),
-    onSuccess: refresh,
+    onSuccess: () => {
+      setSaved(true);
+      refresh();
+    },
   });
   const remove = useMutation({
     mutationFn: (id: string) => apiRequest("DELETE", `/identity/roles/${id}`),
@@ -71,24 +137,47 @@ export function RolesPage() {
 
   return (
     <>
-      <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mb: 2 }}>
-        <Typography variant="h5" component="h1">
+      <Stack
+        direction="row"
+        useFlexGap
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: 1,
+          mb: 2,
+        }}
+      >
+        <Typography id="roller-baslik" variant="h5" component="h1">
           {t("roles.title")}
         </Typography>
-        <Button variant="contained" onClick={() => setAdding(true)}>
-          {t("roles.add")}
-        </Button>
+        <Stack direction="row" useFlexGap sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}>
+          <UrlSearchField id="izin-ara" urlKey={SEARCH_KEY} label={t("roles.search")} />
+          <Button variant="contained" onClick={() => setAdding(true)}>
+            {t("roles.add")}
+          </Button>
+        </Stack>
       </Stack>
       {roles.isError && <ErrorState error={roles.error} />}
       {permissions.isError && <ErrorState error={permissions.error} />}
       {toggle.isError && <ErrorState error={toggle.error} />}
       {(roles.isPending || permissions.isPending) && <Typography>{t("common.loading")}</Typography>}
-      {roles.isSuccess && permissions.isSuccess && (
-        <TableContainer sx={{ maxHeight: "75vh" }}>
-          <Table size="small" stickyHeader>
+      {roles.isSuccess && permissions.isSuccess && groups.length === 0 && (
+        <EmptyState title={t("roles.noMatch")} dense />
+      )}
+      {roles.isSuccess && permissions.isSuccess && groups.length > 0 && (
+        <TableContainer
+          role="region"
+          aria-labelledby="roller-baslik"
+          tabIndex={0}
+          sx={{ maxHeight: "calc(100vh - 200px)" }}
+        >
+          <Table size="small" stickyHeader aria-labelledby="roller-baslik">
             <TableHead>
               <TableRow>
-                <TableCell sx={{ minWidth: 180 }}>{t("roles.permission")}</TableCell>
+                <TableCell sx={{ ...STICKY_COLUMN, zIndex: 3, minWidth: { xs: 140, sm: 200 } }}>
+                  {t("roles.permission")}
+                </TableCell>
                 {roles.data.map((role) => (
                   <TableCell key={role.id} align="center" sx={{ minWidth: 110 }}>
                     <div>{role.name}</div>
@@ -106,36 +195,60 @@ export function RolesPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {permissions.data.map((permission) => (
-                <TableRow key={permission.code} hover>
-                  <TableCell>{t(`permissions.${permission.code}`)}</TableCell>
-                  {roles.data.map((role) => (
-                    <TableCell key={role.id} align="center">
-                      <Checkbox
-                        size="small"
-                        checked={role.permissions.includes(permission.code)}
-                        disabled={role.locked || toggle.isPending}
-                        slotProps={{
-                          input: {
-                            "aria-label": `${role.name}: ${t(`permissions.${permission.code}`)}`,
-                          },
-                        }}
-                        onChange={(event) =>
-                          toggle.mutate({
-                            role,
-                            permission: permission.code,
-                            on: event.target.checked,
-                          })
-                        }
-                      />
+              {groups.map((group) => [
+                <TableRow key={`modul-${group.module}`}>
+                  <TableCell
+                    component="th"
+                    scope="colgroup"
+                    colSpan={roles.data.length + 1}
+                    sx={{ bgcolor: "action.hover", fontWeight: 600, py: 0.75 }}
+                  >
+                    <Box component="span" sx={{ position: "sticky", left: 16 }}>
+                      {moduleLabel(group.module)}
+                    </Box>
+                  </TableCell>
+                </TableRow>,
+                ...group.permissions.map((permission) => (
+                  <TableRow key={permission.code} hover>
+                    <TableCell component="th" scope="row" sx={STICKY_COLUMN}>
+                      {t(`permissions.${permission.code}`)}
                     </TableCell>
-                  ))}
-                </TableRow>
-              ))}
+                    {roles.data.map((role) => (
+                      <TableCell key={role.id} align="center">
+                        <Checkbox
+                          size="small"
+                          checked={role.permissions.includes(permission.code)}
+                          disabled={role.locked || toggle.isPending}
+                          slotProps={{
+                            input: {
+                              "aria-label": `${role.name}: ${t(`permissions.${permission.code}`)}`,
+                            },
+                          }}
+                          onChange={(event) =>
+                            toggle.mutate({
+                              role,
+                              permission: permission.code,
+                              on: event.target.checked,
+                            })
+                          }
+                        />
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                )),
+              ])}
             </TableBody>
           </Table>
         </TableContainer>
       )}
+
+      <Snackbar
+        open={saved}
+        autoHideDuration={3000}
+        onClose={() => setSaved(false)}
+        message={t("roles.saved")}
+        ContentProps={{ role: "status" }}
+      />
 
       {adding && (
         <AddRoleDialog

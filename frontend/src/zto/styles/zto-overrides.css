@@ -71,3 +71,25 @@ body.definition-list-page .zto-finans-content > .container-fluid > br {
 .zto-finans-layout > .zt-sidebar .zt-sidebar-panel {
   height: calc(100vh - 56px);
 }
+
+/*
+ * P4b-F0 (K-1, kabuk eki; ZTO sayfa CSS'i değişmez): dar ekranda (md altı) ZTO sayfaları MUI
+ * <main>'i yatay taşırıyordu (bankalar 636 px, transfer merkezi 402 px, cari hareketler 267 px).
+ * Taşma içerik alanında kaydırılır; geniş ekranda kural yoktur, çünkü kaydırma kabı ZTO'nun
+ * position: sticky başlıklarını (cari kartlar, cari hareketler, transfer merkezi) bozar.
+ * İçerik zemini (tanım ekranlarında gri) kısa sayfada da ekranın altına kadar uzanır
+ * (100vh − üst çubuk 56 px − main dolgusu 2 × 16 px). ZTO'nun `html, body { height: 100% }` kuralı
+ * kökte `.zto-finans { height: 100% }` olur ve <main>'in içerik kutusunu (üst çubuk boşluğu 56 px
+ * dahil) alır; içerik ekranı doldurunca kök 56 px taşar ve kısa sayfa 40 px kayar. Kök burada
+ * içeriği kadar uzar.
+ */
+@media (max-width: 899.95px) {
+  body {
+    height: auto;
+  }
+
+  .zto-finans-layout > .zto-finans-content {
+    overflow-x: auto;
+    min-height: calc(100vh - 88px);
+  }
+}

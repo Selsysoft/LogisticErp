@@ -22,6 +22,10 @@ public class FreightInvoiceLine extends AuditableEntity {
   @Id private UUID id;
   private UUID invoiceId;
   private UUID tripCostId;
+
+  /** Faturalanan müşteri payı (P4b-B4); V59 öncesi iptal edilmiş kalemlerde boş. */
+  private UUID costShareId;
+
   private String description;
   private String currency;
   private BigDecimal netAmount;
@@ -34,6 +38,7 @@ public class FreightInvoiceLine extends AuditableEntity {
   public FreightInvoiceLine(
       UUID invoiceId,
       UUID tripCostId,
+      UUID costShareId,
       String description,
       Money net,
       Money vat,
@@ -42,6 +47,7 @@ public class FreightInvoiceLine extends AuditableEntity {
     this.id = UUID.randomUUID();
     this.invoiceId = invoiceId;
     this.tripCostId = tripCostId;
+    this.costShareId = costShareId;
     this.description = description;
     this.currency = total.currency();
     this.netAmount = net.amount();
@@ -60,6 +66,10 @@ public class FreightInvoiceLine extends AuditableEntity {
 
   public UUID getTripCostId() {
     return tripCostId;
+  }
+
+  public UUID getCostShareId() {
+    return costShareId;
   }
 
   public String getDescription() {

@@ -191,3 +191,14 @@
   background-color: #dc3545 !important;
   color: white !important;
 }
+
+/*
+ * Blackrose eki (P4b-F0, K-1 port düzeltmesi). ZTO Index.cshtml:468 TOPLAM satırı satır içi
+ * stil taşır: background-color:#667eea !important; color:white !important. React satır içi
+ * stili !important taşıyamadığı için yukarıdaki .total-row { background-color: #f8f9fa !important }
+ * kazanıyor, beyaz yazı açık zeminde okunmuyordu. ZTO görünümü burada geri getirilir.
+ */
+.total-row {
+  background-color: #667eea !important;
+  color: white !important;
+}

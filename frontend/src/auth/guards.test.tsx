@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import "../i18n";
 import { Me, useAuthStore } from "./authStore";
@@ -33,6 +33,8 @@ function renderApp(initial: string) {
         <Route element={<RequireAuth />}>
           <Route path="/" element={<LandingRedirect />} />
           <Route path="/finance" element={<div>finans ekranı</div>} />
+          <Route path="/hesabim" element={<div>hesabım ekranı</div>} />
+          <Route path="/driver" element={<div>sefer uygulaması</div>} />
           <Route
             path="/users"
             element={
@@ -51,7 +53,58 @@ beforeEach(() => {
   useAuthStore.setState({ status: "authenticated", me: baseMe });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+/** Kurulu PWA (`display-mode: standalone`) ya da tarayıcı. */
+function stubStandalone(standalone: boolean) {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches: standalone && query === "(display-mode: standalone)",
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    })),
+  );
+}
+
+describe("açılış yönlendirmesi: sürücü Hesabım ↔ kurulu PWA (P4b-F3b)", () => {
+  const driverMe: Me = { ...baseMe, permissions: ["DRIVER_APP"], landingPath: "/hesabim" };
+
+  it("tarayıcıda sürücü Hesabım'a gider", () => {
+    stubStandalone(false);
+    useAuthStore.setState({ status: "authenticated", me: driverMe });
+    renderApp("/");
+    expect(screen.getByText("hesabım ekranı")).toBeTruthy();
+  });
+
+  it("kurulu PWA'da sürücü sefer uygulamasına gider", () => {
+    stubStandalone(true);
+    useAuthStore.setState({ status: "authenticated", me: driverMe });
+    renderApp("/");
+    expect(screen.getByText("sefer uygulaması")).toBeTruthy();
+  });
+
+  it("kurulu PWA'da DRIVER_APP izni yoksa rol yolu korunur", () => {
+    stubStandalone(true);
+    useAuthStore.setState({ status: "authenticated", me: { ...driverMe, permissions: [] } });
+    renderApp("/");
+    expect(screen.getByText("hesabım ekranı")).toBeTruthy();
+  });
+
+  it("kurulu PWA'da ofis açılışı değişmez", () => {
+    stubStandalone(true);
+    useAuthStore.setState({
+      status: "authenticated",
+      me: { ...baseMe, permissions: ["FINANCE_VIEW", "DRIVER_APP"] },
+    });
+    renderApp("/");
+    expect(screen.getByText("finans ekranı")).toBeTruthy();
+  });
+});
 
 describe("yetki korumaları", () => {
   it("oturumsuz kullanıcıyı girişe yönlendirir", () => {

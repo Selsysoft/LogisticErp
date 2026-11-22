@@ -1,13 +1,18 @@
-import { Alert, Box, Button, Chip, Link, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, Link, Stack, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import { apiDownload, apiGet, apiRequest } from "../../api/client";
+import { DateField } from "../../components/DateField";
 import { ErrorState } from "../../components/ErrorState";
+import { useClientFacets, useClientPaging } from "../../components/filters/clientFacets";
+import { FacetFilterBar, type FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { orNull } from "../crm/common";
 import {
   DataTable,
+  useConfirm,
   FormDialog,
   formatAmount,
   formatDate,
@@ -19,12 +24,50 @@ import {
   useCan,
   useCurrencies,
 } from "../finance/common";
-import { HANDLING_KINDS, STORAGE_BASES, useWarehouseOptions, useWarehouses } from "./common";
+import {
+  contractState,
+  HANDLING_KINDS,
+  STORAGE_BASES,
+  useListEmpty,
+  useWarehouseOptions,
+  useWarehouses,
+} from "./common";
 import { Contract, Handling, InvoicePreview, Rate, WarehouseInvoice } from "./types";
 
 const DEFAULT_DUE_DAYS = 30;
 const DEFAULT_PERIOD_DAYS = 30;
+const CONTRACT_SEARCH_KEY = "ara";
+const CONTRACT_STATES = ["ACTIVE", "UPCOMING", "EXPIRED"];
 
+export function useContractFilter(): FacetFilterConfig {
+  const { t } = useTranslation();
+  return {
+    chips: {
+      field: "state",
+      urlKey: "gecerlilik",
+      apiParam: "state",
+      label: t("warehouse.filter.contractState"),
+    },
+    cards: [
+      {
+        field: "warehouse",
+        urlKey: "depo",
+        apiParam: "warehouseId",
+        label: t("warehouse.field.warehouse"),
+      },
+      {
+        field: "owner",
+        urlKey: "sahip",
+        apiParam: "accountId",
+        label: t("warehouse.field.owner"),
+        searchable: true,
+      },
+    ],
+    extra: [{ urlKey: CONTRACT_SEARCH_KEY, apiParam: "search" }],
+  };
+}
+
+/** Sözleşmeler (P4b-F6): uç tam dizi döner; süzgeç (geçerlilik, depo, mal sahibi) istemcide. */
 export function BillingPage() {
   const { t } = useTranslation();
   const client = useQueryClient();
@@ -37,21 +80,56 @@ export function BillingPage() {
     queryKey: ["warehouse", "contracts"],
     queryFn: () => apiGet<Contract[]>("/warehouse/contracts"),
   });
+  const config = useContractFilter();
+  const on = today();
+  const filter = useClientFacets(contracts.data, contracts.data?.length, config, {
+    fields: {
+      state: {
+        value: (r) => contractState(r, on),
+        label: (v) => t(`warehouse.contractState.${v}`),
+        options: CONTRACT_STATES,
+      },
+      warehouse: {
+        value: (r) => r.warehouseId,
+        label: (v) => contracts.data?.find((r) => r.warehouseId === v)?.warehouseName ?? v,
+      },
+      owner: {
+        value: (r) => r.accountId,
+        label: (v) => contracts.data?.find((r) => r.accountId === v)?.accountName ?? v,
+      },
+    },
+    text: { urlKey: CONTRACT_SEARCH_KEY, of: (r) => `${r.accountName} ${r.warehouseName}` },
+  });
+  const paging = useClientPaging(filter.rows, filter.filterKey);
+  const empty = useListEmpty(config);
+  const addButton = canEdit && (
+    <Button variant="contained" onClick={() => setAdding(true)}>
+      {t("warehouse.action.newContract")}
+    </Button>
+  );
 
   return (
     <>
       <SectionHeader title={t("warehouse.tabs.billing")}>
-        {canEdit && (
-          <Button variant="contained" onClick={() => setAdding(true)}>
-            {t("warehouse.action.newContract")}
-          </Button>
-        )}
+        <UrlSearchField
+          id="sozlesme-ara"
+          urlKey={CONTRACT_SEARCH_KEY}
+          label={t("warehouse.filter.searchContracts")}
+        />
+        {addButton}
       </SectionHeader>
+      <FacetFilterBar id="sozlesme-suzgec" config={config} client={filter.state} />
       <QueryState isPending={contracts.isPending} error={contracts.error} />
       {contracts.data && (
         <DataTable
-          rows={contracts.data}
+          rows={paging.pageRows}
           rowKey={(row) => row.id}
+          pagination={paging.pagination}
+          empty={empty({
+            title: t("warehouse.empty.contracts"),
+            description: t("warehouse.empty.contractsHint"),
+            action: addButton,
+          })}
           columns={[
             {
               header: t("warehouse.field.owner"),
@@ -180,6 +258,7 @@ function RatesSection({ contractId }: { contractId: string }) {
         <DataTable
           rows={rates.data}
           rowKey={(row) => row.id}
+          empty={{ title: t("warehouse.empty.rates") }}
           columns={[
             {
               header: t("warehouse.field.handlingKind"),
@@ -243,6 +322,20 @@ function HandlingSection({ contractId }: { contractId: string }) {
     mutationFn: (id: string) => apiRequest("DELETE", `/warehouse/handling/${id}`),
     onSuccess: refresh,
   });
+  const confirm = useConfirm({
+    title: t("warehouse.confirm.title"),
+    confirm: t("warehouse.confirm.ok"),
+    cancel: t("warehouse.confirm.cancel"),
+  });
+  const askRemove = async (row: Handling) => {
+    const ok = await confirm.ask(
+      t("warehouse.confirm.deleteHandling", {
+        kind: t(`warehouse.handling.${row.kind}`),
+        date: formatDate(row.chargedOn),
+      }),
+    );
+    if (ok) remove.mutate(row.id);
+  };
   return (
     <Box>
       <SectionHeader title={t("warehouse.sections.handling")}>
@@ -252,12 +345,14 @@ function HandlingSection({ contractId }: { contractId: string }) {
           </Button>
         )}
       </SectionHeader>
+      {confirm.dialog}
       {remove.isError && <ErrorState error={remove.error} />}
       <QueryState isPending={charges.isPending} error={charges.error} />
       {charges.data && (
         <DataTable
           rows={charges.data}
           rowKey={(row) => row.id}
+          empty={{ title: t("warehouse.empty.handling") }}
           columns={[
             { header: t("finance.field.date"), render: (r) => formatDate(r.chargedOn) },
             {
@@ -286,7 +381,7 @@ function HandlingSection({ contractId }: { contractId: string }) {
                 r.invoiceId
                   ? t("warehouse.field.billed")
                   : canEdit && (
-                      <Button size="small" color="error" onClick={() => remove.mutate(r.id)}>
+                      <Button size="small" color="error" onClick={() => void askRemove(r)}>
                         {t("common.delete")}
                       </Button>
                     ),
@@ -388,22 +483,8 @@ function InvoicesSection({ contract }: { contract: Contract }) {
   return (
     <Box>
       <SectionHeader title={t("warehouse.sections.invoices")}>
-        <TextField
-          size="small"
-          type="date"
-          label={t("finance.field.from")}
-          value={from}
-          onChange={(event) => setFrom(event.target.value)}
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
-        <TextField
-          size="small"
-          type="date"
-          label={t("finance.field.to")}
-          value={to}
-          onChange={(event) => setTo(event.target.value)}
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
+        <DateField size="small" label={t("finance.field.from")} value={from} onChange={setFrom} />
+        <DateField size="small" label={t("finance.field.to")} value={to} onChange={setTo} />
         {canInvoice && (
           <Button
             variant="contained"
@@ -448,6 +529,7 @@ function InvoicesSection({ contract }: { contract: Contract }) {
         <DataTable
           rows={invoices.data}
           rowKey={(row) => row.id}
+          empty={{ title: t("warehouse.empty.invoices") }}
           columns={[
             { header: t("finance.field.number"), render: (r) => r.number },
             {

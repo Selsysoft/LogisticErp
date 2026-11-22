@@ -1,4 +1,14 @@
-import { Box, Button, Chip, Link, Stack } from "@mui/material";
+import {
+  Box,
+  Button,
+  Card,
+  CardActionArea,
+  CardContent,
+  Chip,
+  Link,
+  Stack,
+  Typography,
+} from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,6 +26,73 @@ import {
 } from "../finance/common";
 import { RequiredDocumentsSection } from "./RequiredDocumentsSection";
 import { FleetSettings, Reminder } from "./types";
+import { DOCS_MISSING, useDocumentIssues, useDriverOptions } from "./vehicleApi";
+
+/**
+ * Eksik belgeli araç/sürücü kartları (P4b-F2): bugünkü zorunlu belge sorunları; kart süzgeçli listeye
+ * gider (araç: `?belge=eksik`, sürücü: `?durum=DOCS_MISSING`).
+ */
+function MissingDocumentCards() {
+  const { t } = useTranslation();
+  const vehicleIssues = useDocumentIssues("VEHICLE");
+  const driverIssues = useDocumentIssues("DRIVER");
+  const drivers = useDriverOptions(true);
+  if (!vehicleIssues.data || !driverIssues.data || !drivers.data) return null;
+  const vehicles = [...vehicleIssues.data.values()].filter((issues) => issues.length > 0).length;
+  const driverCount = drivers.data.filter(
+    (driver) =>
+      driver.status !== "LEFT" &&
+      ((driver.missingDocumentTypes ?? []).length > 0 ||
+        (driverIssues.data.get(driver.id) ?? []).length > 0),
+  ).length;
+  const cards = [
+    {
+      key: "vehicles",
+      label: t("fleet.overview.missingVehicles"),
+      count: vehicles,
+      to: `/fleet/vehicles?belge=${DOCS_MISSING}`,
+    },
+    {
+      key: "drivers",
+      label: t("fleet.overview.missingDrivers"),
+      count: driverCount,
+      to: "/fleet/drivers?durum=DOCS_MISSING",
+    },
+  ];
+  return (
+    <Box
+      sx={{
+        display: "grid",
+        gap: 2,
+        gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 280px))" },
+      }}
+    >
+      {cards.map((card) => (
+        <Card key={card.key} variant="outlined">
+          <CardActionArea
+            component={RouterLink}
+            to={card.to}
+            aria-label={`${card.label}: ${card.count} · ${t("fleet.overview.showList")}`}
+          >
+            <CardContent>
+              <Typography variant="h4" component="p" color={card.count > 0 ? "error" : "success"}>
+                {card.count}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {card.label}
+              </Typography>
+              {card.count === 0 && (
+                <Typography variant="caption" color="text.secondary">
+                  {t("fleet.overview.allComplete")}
+                </Typography>
+              )}
+            </CardContent>
+          </CardActionArea>
+        </Card>
+      ))}
+    </Box>
+  );
+}
 
 export function FleetDashboardPage() {
   const { t } = useTranslation();
@@ -44,6 +121,7 @@ export function FleetDashboardPage() {
 
   return (
     <Stack spacing={4}>
+      <MissingDocumentCards />
       <Box>
         <SectionHeader title={t("fleet.sections.reminders")} />
         <QueryState isPending={reminders.isPending} error={reminders.error} />
@@ -51,6 +129,7 @@ export function FleetDashboardPage() {
           <DataTable
             rows={reminders.data}
             rowKey={(row) => `${row.type}-${row.subjectId}-${row.docType ?? ""}`}
+            empty={{ title: t("fleet.overview.noReminders") }}
             columns={[
               {
                 header: t("fleet.field.subject"),

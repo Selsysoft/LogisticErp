@@ -93,7 +93,31 @@ export interface Driver {
   hasAddress: boolean;
   /** DA-2 2.9: zorunlu ve etkin tiplerden bugün geçerli belgesi olmayanların kodları. */
   missingDocumentTypes: string[];
+  /**
+   * P4b-B2a/B2b liste verisi: bugünkü durum (ayrılmış sürücüde null), güncel araç, bekleyen avans
+   * talebi / masraf onayı / izin talebi sayıları ve istenen ayın sürüş günü.
+   */
+  activity?: DriverActivity | null;
+  currentVehicleId?: string | null;
+  currentVehiclePlate?: string | null;
+  pendingAdvanceRequests?: number;
+  pendingExpenseApprovals?: number;
+  pendingLeaveRequests?: number;
+  drivingDays?: number;
 }
+
+export type DriverActivity = "ON_TRIP" | "AVAILABLE" | "ON_LEAVE";
+
+/** `POST /fleet/drivers/{id}/payments` türleri (K-3 basit ödeme). */
+export const DRIVER_PAYMENT_KINDS = [
+  "SALARY_OFFICIAL",
+  "SALARY_CASH",
+  "BONUS",
+  "PER_DIEM",
+] as const;
+
+/** Ofis kayıt kanalları (karar 9): sürücü telefonla arar ya da ofise gelir. */
+export const OFFICE_CHANNELS = ["PHONE", "OFFICE"] as const;
 
 export interface ComplianceDocument {
   id: string;

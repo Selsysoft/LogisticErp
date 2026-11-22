@@ -1,8 +1,19 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Paralel koşuda (tüm paket) çekmece + süzgeç çizimi 1 sn varsayılanı aşabilir.
+configure({ asyncUtilTimeout: 5000 });
 
 const ASSIGNMENT = {
   id: "a1",
@@ -138,7 +149,7 @@ function respond(path: string): unknown {
   if (path.startsWith("/files")) return [];
   if (path.startsWith("/fleet/drivers"))
     return page([
-      { id: "d1", code: "S1", fullName: "Ali Demir", status: "ACTIVE" },
+      { id: "d1", code: "S1", fullName: "Ali Demir", status: "ACTIVE", currentVehicleId: "v1" },
       { id: "d2", code: "S2", fullName: "Veli Kaya", status: "ACTIVE" },
     ]);
   if (path.startsWith("/fleet/tracking-providers")) return providers;
@@ -418,5 +429,36 @@ describe("vehiclePayload", () => {
       marketDriverPhone: "555",
       refrigerated: false,
     });
+  });
+});
+
+describe("Araç listesi P4b-F2", { timeout: 30_000 }, () => {
+  it("plaka kartı yok; güncel sürücü sürücü kartına bağlanır; satır tıklaması çekmeceyi açar", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "34ABC01" });
+    expect(screen.queryByRole("region", { name: "Plaka" })).toBeNull();
+    const link = await screen.findByRole("link", { name: "Ali Demir" });
+    expect(link.getAttribute("href")).toBe("/fleet/drivers?surucu=d1");
+    // Sürücü verisi tek istekte; araç başına eşleme isteği yok.
+    expect(calls.filter((c) => c.startsWith("/fleet/drivers")).length).toBe(1);
+    expect(calls.some((c) => c === "/fleet/vehicles/v2/drivers")).toBe(false);
+    fireEvent.click(within(rows()[1]).getByText("Dorse"));
+    await waitFor(() => expect(address()).toContain("arac=v2"));
+    await waitFor(() => expect(rows()[1].getAttribute("aria-current")).toBe("true"));
+  });
+
+  it("araç kartında boş kasa tipi '—'; güncel sürücü bağlantı", async () => {
+    renderPage("/fleet/vehicles?arac=v1&sekme=genel");
+    const panel = await screen.findByRole("tabpanel");
+    const bodyType = await within(panel).findByText("Kasa tipi");
+    expect(bodyType.nextElementSibling?.textContent).toBe("—");
+    const driver = await within(panel).findByRole("link", { name: "Ali Demir" });
+    expect(driver.getAttribute("href")).toBe("/fleet/drivers?surucu=d1");
+  });
+
+  it("süzgece uyan araç yoksa açıklamalı boş durum", async () => {
+    renderPage("/fleet/vehicles?tur=VAN");
+    expect(await screen.findByText("Süzgece uyan araç yok.")).toBeTruthy();
+    expect(screen.getByText("Aramayı ya da seçili süzgeçleri temizleyin.")).toBeTruthy();
   });
 });

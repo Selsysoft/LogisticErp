@@ -433,6 +433,7 @@ export function SubcontractCarrierDetailPage() {
                       d("empty")
                     )
                   }
+                  footerClassName="total-row-foot"
                   footer={
                     <tr className="total-row" style={TOTAL_ROW}>
                       <td />

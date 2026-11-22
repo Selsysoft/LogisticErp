@@ -75,7 +75,8 @@ class SubcontractCostServiceTest {
             ledger,
             mock(AuditService.class),
             mock(TenantClock.class),
-            lines);
+            lines,
+            mock(org.ece.blackrose.costshare.service.CostShareService.class));
     when(shipments.lock(SHIPMENT)).thenReturn(shipment);
     when(shipment.getStatus()).thenReturn(ShipmentStatus.PLANNED);
     when(shipment.getBranchId()).thenReturn(BRANCH);

@@ -14,9 +14,12 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.ece.blackrose.common.error.BusinessException;
+import org.ece.blackrose.costshare.domain.CostShareTypes.SourceType;
+import org.ece.blackrose.costshare.service.CostShareService;
 import org.ece.blackrose.finance.domain.FinanceTypes.AccountType;
 import org.ece.blackrose.finance.repository.FinanceRepositories.AccountRepository;
 import org.ece.blackrose.finance.service.ExchangeRateService;
+import org.ece.blackrose.fleet.domain.Driver;
 import org.ece.blackrose.fleet.domain.FleetTypes.Availability;
 import org.ece.blackrose.fleet.domain.FleetTypes.DocumentType;
 import org.ece.blackrose.fleet.domain.FleetTypes.Ownership;
@@ -26,6 +29,7 @@ import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
 import org.ece.blackrose.fleet.service.AssignmentService;
+import org.ece.blackrose.fleet.service.DriverLeaveRequestService;
 import org.ece.blackrose.fleet.service.FleetInsightService;
 import org.ece.blackrose.fleet.service.FleetRegistryService;
 import org.ece.blackrose.fleet.service.OdometerService;
@@ -70,6 +74,7 @@ public class DispatchService implements ResourceBusyProvider {
   private static final Set<ShipmentStatus> EDITABLE =
       Set.of(ShipmentStatus.QUOTED, ShipmentStatus.PLANNED);
   private static final int EVENT_MESSAGE_MAX = 500;
+  private static final String DRIVER_ON_LEAVE = "DRIVER_ON_LEAVE";
   private static final Set<ShipmentStatus> ON_ROAD =
       Set.of(ShipmentStatus.LOADED, ShipmentStatus.IN_TRANSIT);
 
@@ -90,6 +95,8 @@ public class DispatchService implements ResourceBusyProvider {
   private final OdometerService odometer;
   private final ShipmentChangeLogService changeLog;
   private final AuditService audit;
+  private final DriverLeaveRequestService leaves;
+  private final CostShareService costShares;
 
   @SuppressWarnings("java:S107")
   public DispatchService(
@@ -109,7 +116,11 @@ public class DispatchService implements ResourceBusyProvider {
       AssignmentService assignments,
       OdometerService odometer,
       ShipmentChangeLogService changeLog,
-      AuditService audit) {
+      AuditService audit,
+      DriverLeaveRequestService leaves,
+      CostShareService costShares) {
+    this.leaves = leaves;
+    this.costShares = costShares;
     this.changeLog = changeLog;
     this.audit = audit;
     this.odometer = odometer;
@@ -324,12 +335,13 @@ public class DispatchService implements ResourceBusyProvider {
       }
       resources.add(request.trailerId());
     }
-    drivers
-        .findForUpdate(request.driverId())
-        .orElseThrow(
-            () ->
-                new BusinessException(
-                    HttpStatus.NOT_FOUND, "DRIVER_NOT_FOUND", "Sürücü bulunamadı."));
+    Driver driver =
+        drivers
+            .findForUpdate(request.driverId())
+            .orElseThrow(
+                () ->
+                    new BusinessException(
+                        HttpStatus.NOT_FOUND, "DRIVER_NOT_FOUND", "Sürücü bulunamadı."));
 
     ensureNoConflict(leg, resources);
 
@@ -338,6 +350,10 @@ public class DispatchService implements ResourceBusyProvider {
     List<String> warnings = new ArrayList<>();
     collectCompliance(SubjectType.VEHICLE, request.vehicleId(), from, to, warnings);
     collectCompliance(SubjectType.DRIVER, request.driverId(), from, to, warnings);
+    // Onaylı izinle çakışan etap engellenmez, uyarı döner (P4b-B2b).
+    if (leaves.onApprovedLeave(driver.getId(), from, to)) {
+      warnings.add(driver.getFullName() + " · " + DRIVER_ON_LEAVE);
+    }
     if (request.trailerId() != null) {
       collectCompliance(SubjectType.VEHICLE, request.trailerId(), from, to, warnings);
     }
@@ -501,7 +517,11 @@ public class DispatchService implements ResourceBusyProvider {
           "COST_POSTED",
           "Cariye işlenmiş taşeron gideri var; önce ters kaydını yapın.");
     }
-    existing.forEach(TripCost::markDeleted);
+    // Silinen açık giderin payları (P4b-B4) ters kayıtla kapanır.
+    for (TripCost cost : existing) {
+      costShares.reverseAllFor(SourceType.TRIP_COST, cost.getId(), clock.today());
+      cost.markDeleted();
+    }
     costs.flush();
   }
 

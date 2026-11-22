@@ -4,6 +4,12 @@ import { useTranslation } from "react-i18next";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { EmptyState } from "../components/EmptyState";
 import { ForcedPasswordChangePage } from "../pages/ForcedPasswordChangePage";
+import {
+  DRIVER_APP_PATH,
+  DRIVER_APP_PERMISSION,
+  isStandalone,
+  SELF_SERVICE_PATH,
+} from "../pages/selfservice/access";
 import { hasPermission, useAuthStore } from "./authStore";
 
 export function RequireAuth() {
@@ -44,8 +50,16 @@ export function RequirePermission({
   return <>{children}</>;
 }
 
-/** Giriş sonrası kullanıcıyı rolünün açılış ekranına götürür. */
+/**
+ * Giriş sonrası kullanıcıyı rolünün açılış ekranına götürür. İstisna (P4b-F3b): açılışı Hesabım olan
+ * sürücü kurulu PWA'da (standalone) sefer uygulamasına (`/driver`) gider; tarayıcıda Hesabım açılır.
+ */
 export function LandingRedirect() {
-  const landingPath = useAuthStore((state) => state.me?.landingPath ?? "/dashboard");
-  return <Navigate to={landingPath} replace />;
+  const me = useAuthStore((state) => state.me);
+  const landingPath = me?.landingPath ?? "/dashboard";
+  const target =
+    landingPath === SELF_SERVICE_PATH && isStandalone() && hasPermission(me, DRIVER_APP_PERMISSION)
+      ? DRIVER_APP_PATH
+      : landingPath;
+  return <Navigate to={target} replace />;
 }

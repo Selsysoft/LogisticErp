@@ -254,6 +254,47 @@ export default {
   listFilters: {
     subGroup: "Alt grup",
   },
+  // P4b-F5: MUI finans listelerinde arama, süzgeç, boş durum ve onay metinleri.
+  listing: {
+    searchSettlements: "Açıklama, belge no, cari ara",
+    searchFunds: "Ad, kod, banka, IBAN ara",
+    searchInstruments: "Numara, cari, banka ara",
+    searchPlans: "Açıklama, cari ara",
+    settlementDate: "İşlem tarihi",
+    planDue: "Vade",
+    fundStatus: "Durum",
+    fundActive: "Aktif",
+    fundPassive: "Pasif",
+    noMatch: "Süzgeçle eşleşen kayıt yok.",
+    noMatchHint: "Süzgeçleri ya da aramayı değiştirin.",
+    clearFilters: "Süzgeci temizle",
+    paymentsEmpty: "Henüz ödeme yok.",
+    collectionsEmpty: "Henüz tahsilat yok.",
+    settlementsEmptyHint:
+      "Ödeme ve tahsilat banka, nakit ya da çek/senet yöntemiyle buradan kaydedilir; cari ve banka/kasa hareketleri birlikte yazılır.",
+    fundsEmpty: "Henüz banka ya da kasa hesabı yok.",
+    fundsEmptyHint: "Ödeme ve tahsilat kaydedebilmek için önce bir banka ya da kasa hesabı açın.",
+    instrumentsEmpty: "Henüz çek ya da senet yok.",
+    instrumentsEmptyHint:
+      "Çek ve senet, ödeme ya da tahsilat kaydında Çek/Senet yöntemi seçilince oluşur; durumları buradan izlenir.",
+    instrumentPayment: "Çek/Senet ile ödeme",
+    instrumentCollection: "Çek/Senet ile tahsilat",
+    plansEmpty: "Henüz ödeme planı yok.",
+    plansEmptyHint:
+      "Ödeme planı, vadesi gelecek ödemeleri onaya göndermek ve ödemek için kullanılır. Alış faturası girildiğinde de oluşur.",
+    invoicesEmpty: "Henüz alış faturası yok.",
+    invoicesEmptyHint: "Tedarikçi ve taşeron faturaları buradan girilir; cariye borç yazılır.",
+    confirmCancel: "Vazgeç",
+    cancelInvoiceTitle: "Fatura iptal edilsin mi?",
+    cancelInvoiceBody:
+      "{{number}} numaralı, {{amount}} tutarlı fatura iptal edilecek. Cariye bugünün tarihiyle ters kayıt yazılır; iptal geri alınamaz.",
+    cancelInvoiceOk: "Faturayı iptal et",
+    deactivateTitle: "Hesap pasifleştirilsin mi?",
+    deactivateBody:
+      "{{name}} pasifleşince bu hesapla yeni ödeme, tahsilat ya da transfer yapılamaz. Geçmiş hareketler ve bakiye korunur; hesabı yeniden aktifleştirebilirsiniz.",
+    deactivateOk: "Pasifleştir",
+    branchGroup: "İş yeri",
+  },
   definitions: {
     branches: "Şubeler",
     settings: "Onay ayarları",

@@ -1,8 +1,12 @@
 import { Button } from "@mui/material";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link as RouterLink } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
+import { FacetFilterBar, type FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { useHybridList } from "../../components/filters/hybridList";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import {
   DataTable,
   FormDialog,
@@ -12,35 +16,119 @@ import {
   SectionHeader,
   today,
   useCan,
-  usePaging,
 } from "../finance/common";
 import { Page } from "../finance/types";
+import { useListEmpty, useWarehouses } from "./common";
 import { Movement } from "./types";
 
+const SEARCH_KEY = "ara";
+const MOVEMENT_TYPES = ["RECEIPT", "ISSUE", "ADJUSTMENT", "CUSTOMS_RELEASE", "REVERSAL"];
+
+export function useMovementFilter(): FacetFilterConfig {
+  const { t } = useTranslation();
+  return {
+    chips: {
+      field: "type",
+      urlKey: "tur",
+      apiParam: "type",
+      label: t("warehouse.field.movementType"),
+    },
+    cards: [
+      {
+        field: "warehouse",
+        urlKey: "depo",
+        apiParam: "warehouseId",
+        label: t("warehouse.field.warehouse"),
+      },
+      {
+        field: "owner",
+        urlKey: "sahip",
+        apiParam: "owner",
+        label: t("warehouse.field.owner"),
+        searchable: true,
+      },
+    ],
+    dateRange: {
+      label: t("warehouse.filter.date"),
+      fromKey: "baslangic",
+      toKey: "bitis",
+      fromParam: "from",
+      toParam: "to",
+      fromLabel: t("common.filters.from"),
+      toLabel: t("common.filters.to"),
+    },
+    extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
+  };
+}
+
+/** Hareket ucunun süzebildiği tek parametre depo kimliğidir; kalanlar istemcide süzülür. */
+function movementApiParams(params: URLSearchParams) {
+  const next = new URLSearchParams();
+  params.getAll("warehouseId").forEach((v) => next.append("warehouseId", v));
+  return next;
+}
+
+/**
+ * Stok hareketleri (P4b-F6): karma liste + süzgeç (hareket türü, depo, mal sahibi, tarih, arama).
+ * Ters kayıt tarih soran diyalogla onaylanır.
+ */
 export function MovementsPage() {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canEdit = useCan("WAREHOUSE_EDIT");
-  const paging = usePaging();
+  const warehouses = useWarehouses();
+  const config = useMovementFilter();
   const [reversing, setReversing] = useState<Movement | null>(null);
-
-  const movements = useQuery({
-    queryKey: ["warehouse", "movements", paging.page, paging.size],
-    queryFn: () =>
-      apiGet<Page<Movement>>(
-        `/warehouse/movements?page=${paging.page}&size=${paging.size}&sort=movedOn,desc&sort=createdAt,desc`,
-      ),
-    placeholderData: keepPreviousData,
+  // Hareket yanıtında depo kimliği yok; depo adı tanımlardan kimliğe çevrilir (sunucu süzgeci için).
+  const warehouseIdOf = (name: string) => warehouses.data?.find((w) => w.name === name)?.id ?? name;
+  const list = useHybridList<Movement>({
+    queryKey: ["warehouse", "movements"],
+    fetchPage: (query) => apiGet<Page<Movement>>(`/warehouse/movements?${query}`),
+    sort: "movedOn,desc&sort=createdAt,desc",
+    config,
+    toApiParams: movementApiParams,
+    accessors: {
+      fields: {
+        type: {
+          value: (r) => r.type,
+          label: (v) => t(`warehouse.movementType.${v}`),
+          options: MOVEMENT_TYPES,
+        },
+        warehouse: {
+          value: (r) => warehouseIdOf(r.warehouseName),
+          label: (v) => warehouses.data?.find((w) => w.id === v)?.name ?? v,
+        },
+        owner: { value: (r) => r.accountName },
+      },
+      date: (r) => r.movedOn,
+      text: {
+        urlKey: SEARCH_KEY,
+        of: (r) => `${r.sku} ${r.itemName} ${r.lotNo} ${r.reference ?? ""} ${r.binCode}`,
+      },
+    },
   });
+  const empty = useListEmpty(config);
 
   return (
     <>
-      <SectionHeader title={t("warehouse.tabs.movements")} />
-      <QueryState isPending={movements.isPending} error={movements.error} />
-      {movements.data && (
+      <SectionHeader title={t("warehouse.tabs.movements")}>
+        <UrlSearchField id="hareket-ara" urlKey={SEARCH_KEY} label={t("warehouse.filter.search")} />
+      </SectionHeader>
+      <FacetFilterBar id="hareket-suzgec" config={config} client={list.state} />
+      <QueryState isPending={list.isPending} error={list.error} />
+      {list.ready && (
         <DataTable
-          rows={movements.data.content}
+          rows={list.rows}
           rowKey={(row) => row.id}
+          empty={empty({
+            title: t("warehouse.empty.movements"),
+            description: t("warehouse.empty.movementsHint"),
+            action: (
+              <Button variant="contained" component={RouterLink} to="/warehouse">
+                {t("warehouse.empty.goToStock")}
+              </Button>
+            ),
+          })}
           columns={[
             { header: t("finance.field.date"), render: (r) => formatDate(r.movedOn) },
             {
@@ -73,13 +161,7 @@ export function MovementsPage() {
                 ),
             },
           ]}
-          pagination={{
-            count: movements.data.totalElements,
-            page: paging.page,
-            size: paging.size,
-            onPage: paging.setPage,
-            onSize: paging.setSize,
-          }}
+          pagination={list.pagination}
         />
       )}
       {reversing && (

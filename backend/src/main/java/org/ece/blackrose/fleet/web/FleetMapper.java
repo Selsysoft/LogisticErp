@@ -9,6 +9,7 @@ import org.ece.blackrose.fleet.domain.TrackingProvider;
 import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.domain.VehicleExpense;
 import org.ece.blackrose.fleet.domain.VehicleOdometerReading;
+import org.ece.blackrose.fleet.service.DriverOverviewService.DriverStats;
 import org.ece.blackrose.fleet.web.FleetDtos.BlockResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.DocumentResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.DriverResponse;
@@ -28,7 +29,14 @@ public interface FleetMapper {
   /** Kimlik no yalnız maskeli; adres yalnız "var" bayrağı (2.10). */
   @Mapping(target = "hasAddress", expression = "java(driver.getAddressEnc() != null)")
   @Mapping(target = "missingDocumentTypes", source = "missingDocumentTypes")
-  DriverResponse toResponse(Driver driver, List<String> missingDocumentTypes);
+  @Mapping(target = "activity", source = "stats.activity")
+  @Mapping(target = "currentVehicleId", source = "stats.currentVehicleId")
+  @Mapping(target = "currentVehiclePlate", source = "stats.currentVehiclePlate")
+  @Mapping(target = "pendingAdvanceRequests", source = "stats.pendingAdvanceRequests")
+  @Mapping(target = "pendingExpenseApprovals", source = "stats.pendingExpenseApprovals")
+  @Mapping(target = "pendingLeaveRequests", source = "stats.pendingLeaveRequests")
+  @Mapping(target = "drivingDays", source = "stats.drivingDays")
+  DriverResponse toResponse(Driver driver, List<String> missingDocumentTypes, DriverStats stats);
 
   PersonnelDocumentTypeResponse toResponse(PersonnelDocumentType type);
 

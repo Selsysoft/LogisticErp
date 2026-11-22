@@ -12,4 +12,22 @@ export default {
   locked: "Kilitli",
   deleteTitle: "Rol silinsin mi?",
   deleteBody: "{{name}} rolü silinecek.",
+  // P4b-F5: izin matrisi araması, modül grupları ve kayıt bildirimi.
+  search: "İzin ara",
+  noMatch: "Aramayla eşleşen izin yok.",
+  saved: "İzin değişikliği kaydedildi.",
+  module: {
+    identity: "Kullanıcı ve yetki",
+    organization: "Şirket ve iş yeri",
+    finance: "Finans",
+    crm: "Satış / CRM",
+    shipment: "Operasyon",
+    fleet: "Filo",
+    warehouse: "Depo",
+    customs: "Gümrük",
+    driver: "Sürücü uygulaması",
+    integration: "Entegrasyonlar",
+    report: "Raporlar",
+    subscription: "Abonelik",
+  },
 };

@@ -269,6 +269,10 @@ public final class FundRepositories {
                  as account_code,
                case when :employeeVisible = true or a.type <> 'EMPLOYEE' then a.name end
                  as account_name,
+               -- Personel/sürücü ödemesinin açıklaması adı ve ödeme türünü taşır (P4b): cari gibi
+               -- maskelenir.
+               case when :employeeVisible = true or a.type is null or a.type <> 'EMPLOYEE'
+                    then w.description end as safe_description,
                (w.source_type = 'REVERSAL') as reversal,
                exists (select 1 from fund_transaction x
                        where x.source_type = 'REVERSAL' and x.source_id = w.id
@@ -306,7 +310,7 @@ public final class FundRepositories {
         and (:allTypes = true or r.accounting_type in (:types))
         and (:allRows = true or r.id = :rowId)
         and (:q = ''
-             or r.description ilike :q escape '\\'
+             or r.safe_description ilike :q escape '\\'
              or r.fund_code ilike :q escape '\\'
              or r.fund_name ilike :q escape '\\'
              or r.transfer_code ilike :q escape '\\'
@@ -481,7 +485,7 @@ public final class FundRepositories {
                 + " r.transaction_date as \"transactionDate\", r.direction as \"direction\","
                 + " r.amount as \"amount\", r.exchange_rate as \"exchangeRate\","
                 + " r.tl_amount as \"tlAmount\", r.running_balance as \"runningBalance\","
-                + " r.description as \"description\", r.source_type as \"sourceType\","
+                + " r.safe_description as \"description\", r.source_type as \"sourceType\","
                 + " r.source_id as \"sourceId\", r.accounting_type as \"accountingType\","
                 + " r.transfer_code as \"transferCode\", r.category as \"category\","
                 + " r.account_id as \"accountId\", r.account_code as \"accountCode\","

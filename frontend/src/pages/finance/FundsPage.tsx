@@ -1,20 +1,15 @@
-import {
-  Alert,
-  Box,
-  Button,
-  Chip,
-  Link,
-  Stack,
-  TextField,
-  ToggleButton,
-  ToggleButtonGroup,
-} from "@mui/material";
+import { Alert, Box, Button, Chip, Link, Stack } from "@mui/material";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ReactNode, useState } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
+import { DateField } from "../../components/DateField";
 import { ErrorState } from "../../components/ErrorState";
+import { ClientFacetAccessors, useClientFacets } from "../../components/filters/clientFacets";
+import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { transferCenterPath } from "../../zto/finans/navItems";
 import {
   type Column,
@@ -30,16 +25,56 @@ import {
   useBranchOptions,
   useCan,
   useCompanyName,
+  useConfirm,
   useCurrencies,
   useFunds,
   useMultiCompany,
   usePaging,
 } from "./common";
 import { useFund, useSetFundActive } from "./fundApi";
+import { useListEmpty } from "./listEmpty";
 import { Fund, FundKind, Statement } from "./types";
 
 type Dialog = "fund" | "transfer" | "manual" | null;
 type KindFilter = "ALL" | FundKind;
+
+const FUND_SEARCH_KEY = "ara";
+
+/**
+ * Banka/Kasa süzgeci (P4b-F5, istemci kipi: fon ucu tam dizi döndürür): tür çipi; para birimi,
+ * iş yeri, durum ve (≥ 2 şirkette) şirket kartları; ad/kod/banka/IBAN araması.
+ */
+export function fundFilterConfig(t: TFunction, multiCompany: boolean): FacetFilterConfig {
+  return {
+    chips: { field: "kind", urlKey: "tur", apiParam: "kind", label: t("finance.field.kind") },
+    cards: [
+      {
+        field: "currency",
+        urlKey: "doviz",
+        apiParam: "currency",
+        label: t("finance.field.currency"),
+      },
+      { field: "branch", urlKey: "isyeri", apiParam: "branchId", label: t("finance.field.branch") },
+      {
+        field: "status",
+        urlKey: "durum",
+        apiParam: "active",
+        label: t("finance.listing.fundStatus"),
+      },
+      ...(multiCompany
+        ? [
+            {
+              field: "company",
+              urlKey: "sirket",
+              apiParam: "companyId",
+              label: t("finance.field.company"),
+            },
+          ]
+        : []),
+    ],
+    extra: [{ urlKey: FUND_SEARCH_KEY, apiParam: "search" }],
+  };
+}
 
 /** Transfer hedefleri: kaynak fon hariç, kaynak seçiliyse yalnız onun şirketinin fonları. */
 export function transferTargets(funds: Fund[] | undefined, fromFundId: string) {
@@ -119,10 +154,56 @@ export function FundsPage() {
   const funds = useFunds(companyId);
   const currencies = useCurrencies();
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [kind, setKind] = useState<KindFilter>("ALL");
   // Çift tıklama veya yeniden deneme ikinci transfer üretmesin diye pencere başına tek anahtar.
   const [transferKey, setTransferKey] = useState("");
   const setActive = useSetFundActive();
+  // P4b-F5: pasifleştirme onaysız çalışmaz (aktifleştirme geri alınabilir, doğrudan).
+  const confirm = useConfirm({
+    title: t("finance.listing.deactivateTitle"),
+    confirm: t("finance.listing.deactivateOk"),
+    cancel: t("finance.listing.confirmCancel"),
+  });
+  const toggleActive = async (fund: Fund) => {
+    if (fund.active !== false) {
+      const ok = await confirm.ask(t("finance.listing.deactivateBody", { name: fund.name }));
+      if (!ok) return;
+    }
+    setActive.mutate({ id: fund.id, active: fund.active === false });
+  };
+  const config = fundFilterConfig(t, multiCompany);
+  const branchName = (id: string) => branches.data?.find((b) => b.id === id)?.name ?? "—";
+  const accessors: ClientFacetAccessors<Fund> = {
+    fields: {
+      kind: {
+        value: (f) => f.kind,
+        label: (v) => t(`finance.fundKind.${v}`),
+        options: ["BANK", "CASH"],
+      },
+      currency: { value: (f) => f.currency },
+      branch: { value: (f) => f.branchId, label: branchName },
+      status: {
+        value: (f) => (f.active === false ? "false" : "true"),
+        label: (v) =>
+          v === "false" ? t("finance.listing.fundPassive") : t("finance.listing.fundActive"),
+        options: ["true", "false"],
+      },
+      company: { value: (f) => f.companyId, label: (v) => companyName(v) },
+    },
+    text: {
+      urlKey: FUND_SEARCH_KEY,
+      of: (f) => [f.code, f.name, f.bankName, f.iban, f.description].filter(Boolean).join(" "),
+    },
+  };
+  const filter = useClientFacets(funds.data, funds.data?.length, config, accessors);
+  const empty = useListEmpty(config, {
+    title: t("finance.listing.fundsEmpty"),
+    description: t("finance.listing.fundsEmptyHint"),
+    action: canManage ? (
+      <Button variant="contained" onClick={() => setDialog("fund")}>
+        {t("finance.action.newFund")}
+      </Button>
+    ) : undefined,
+  });
 
   const close = () => setDialog(null);
   const saved = () => {
@@ -203,9 +284,7 @@ export function FundsPage() {
                   size="small"
                   color={row.fund.active === false ? "primary" : "warning"}
                   disabled={setActive.isPending}
-                  onClick={() =>
-                    setActive.mutate({ id: row.fund.id, active: row.fund.active === false })
-                  }
+                  onClick={() => void toggleActive(row.fund)}
                 >
                   {row.fund.active === false
                     ? t("finance.action.activate")
@@ -220,17 +299,11 @@ export function FundsPage() {
   return (
     <>
       <SectionHeader title={t("finance.tabs.funds")}>
-        <ToggleButtonGroup
-          exclusive
-          size="small"
-          value={kind}
-          aria-label={t("finance.field.kind")}
-          onChange={(_, value: KindFilter | null) => value && setKind(value)}
-        >
-          <ToggleButton value="ALL">{t("finance.fund.all")}</ToggleButton>
-          <ToggleButton value="BANK">{t("finance.fundKind.BANK")}</ToggleButton>
-          <ToggleButton value="CASH">{t("finance.fundKind.CASH")}</ToggleButton>
-        </ToggleButtonGroup>
+        <UrlSearchField
+          id="fon-ara"
+          urlKey={FUND_SEARCH_KEY}
+          label={t("finance.listing.searchFunds")}
+        />
         {canPost && (
           <>
             <Button
@@ -261,14 +334,17 @@ export function FundsPage() {
       {setActive.isError && (
         <ErrorState error={localizeFinanceError(setActive.error, translateKnown)} />
       )}
+      <FacetFilterBar id="fon-suzgec" config={config} client={filter.state} />
       <QueryState isPending={funds.isPending} error={funds.error} />
       {funds.data && (
         <DataTable
-          rows={fundListRows(funds.data, kind, multiCompany)}
+          rows={fundListRows(filter.rows, "ALL", multiCompany)}
           rowKey={(row) => row.key}
           columns={columns}
+          empty={empty}
         />
       )}
+      {confirm.dialog}
       {dialog === "fund" && (
         <FormDialog
           title={t("finance.action.newFund")}
@@ -515,22 +591,8 @@ export function FundDetailPage() {
         {fund?.active === false && (
           <Chip size="small" variant="outlined" label={t("finance.definitions.passive")} />
         )}
-        <TextField
-          size="small"
-          type="date"
-          label={t("finance.field.from")}
-          value={from}
-          onChange={(event) => setFrom(event.target.value)}
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
-        <TextField
-          size="small"
-          type="date"
-          label={t("finance.field.to")}
-          value={to}
-          onChange={(event) => setTo(event.target.value)}
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
+        <DateField size="small" label={t("finance.field.from")} value={from} onChange={setFrom} />
+        <DateField size="small" label={t("finance.field.to")} value={to} onChange={setTo} />
       </SectionHeader>
       {fund && (fund.accountNo || fund.bankBranchName || fund.description) && (
         <Box sx={{ mb: 2, color: "text.secondary", fontSize: 14 }}>

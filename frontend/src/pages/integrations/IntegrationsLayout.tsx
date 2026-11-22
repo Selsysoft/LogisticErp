@@ -1,8 +1,10 @@
-import { Tab, Tabs, Typography } from "@mui/material";
+import { Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, useLocation } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { SuspenseOutlet } from "../../components/lazyPage";
+import { ModuleTabs } from "../../components/ModuleTabs";
 import { hasPermission, useAuthStore } from "../../auth/authStore";
+import { EmptyState } from "../../components/EmptyState";
 
 const TABS = [
   { path: "/integrations", label: "integrations.tabs.edocuments", permission: "SHIPMENT_VIEW" },
@@ -16,36 +18,36 @@ const TABS = [
   },
 ];
 
+/** Adresin ait olduğu sekme (alt yollar dahil; `/integrations/imports/:id` → içe aktarmalar). */
+export function integrationTabOf(pathname: string) {
+  return (
+    TABS.slice(1).find((tab) => pathname === tab.path || pathname.startsWith(`${tab.path}/`))
+      ?.path ?? "/integrations"
+  );
+}
+
 export function IntegrationsLayout() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const me = useAuthStore((state) => state.me);
   const visible = TABS.filter((tab) => hasPermission(me, tab.permission));
-  const current =
-    TABS.slice(1).find((tab) => pathname === tab.path || pathname.startsWith(`${tab.path}/`))
-      ?.path ?? "/integrations";
+  const current = integrationTabOf(pathname);
+
+  if (visible.length === 0) {
+    return <EmptyState title={t("integrations.noAccess")} />;
+  }
+  // P4b-F6: yetkisiz sekmenin adresi (ör. yalnız FINANCE_VIEW ile /integrations) açılabilen ilk
+  // sekmeye yönlenir; sayfa yüklenip 403 göstermez.
+  if (!visible.some((tab) => tab.path === current)) {
+    return <Navigate to={visible[0].path} replace />;
+  }
 
   return (
     <>
       <Typography variant="h5" component="h1" sx={{ mb: 1 }}>
         {t("nav.integrations")}
       </Typography>
-      <Tabs
-        value={visible.some((tab) => tab.path === current) ? current : false}
-        variant="scrollable"
-        scrollButtons="auto"
-        sx={{ mb: 3, borderBottom: 1, borderColor: "divider" }}
-      >
-        {visible.map((tab) => (
-          <Tab
-            key={tab.path}
-            value={tab.path}
-            label={t(tab.label)}
-            component={RouterLink}
-            to={tab.path}
-          />
-        ))}
-      </Tabs>
+      <ModuleTabs tabs={visible} value={current} label={t("nav.integrations")} />
       <SuspenseOutlet />
     </>
   );

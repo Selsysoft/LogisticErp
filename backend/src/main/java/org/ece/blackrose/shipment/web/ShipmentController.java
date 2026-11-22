@@ -43,6 +43,7 @@ import org.ece.blackrose.shipment.web.ShipmentDtos.AssignmentResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.BoardRow;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CancelInvoiceRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CancelWithCostsRequest;
+import org.ece.blackrose.shipment.web.ShipmentDtos.CancellationFee;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CandidatesResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CargoRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CargoResponse;
@@ -525,6 +526,25 @@ public class ShipmentController {
   InvoiceResponse issueInvoice(
       @PathVariable UUID id, @Valid @RequestBody IssueInvoiceRequest request) {
     return mapper.toResponse(finance.issueInvoice(id, request));
+  }
+
+  /** Seferin faturaları (iptal edilenler dahil), yeniden eskiye (P4b-B1). */
+  @GetMapping("/shipments/{id}/invoices")
+  @PreAuthorize(VIEW)
+  List<InvoiceResponse> invoices(@PathVariable UUID id) {
+    return finance.invoicesOf(id).stream().map(mapper::toResponse).toList();
+  }
+
+  /**
+   * İptal edilmiş sefere iptal bedeli faturası (P4b-B1, K-2): önceki iptal bedeli faturası iptal
+   * edildiyse ya da sefer bedelsiz iptal edildiyse. Geçerli fatura varsa 409.
+   */
+  @PostMapping("/shipments/{id}/cancellation-fee")
+  @ResponseStatus(HttpStatus.CREATED)
+  @PreAuthorize(INVOICE)
+  InvoiceResponse issueCancellationFee(
+      @PathVariable UUID id, @Valid @RequestBody CancellationFee request) {
+    return mapper.toResponse(finance.reissueCancellationFee(id, request));
   }
 
   @PostMapping("/invoices/{id}/cancel")

@@ -27,12 +27,15 @@ import org.ece.blackrose.driverapp.web.DriverAppDtos.TripLeg;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.TripResponse;
 import org.ece.blackrose.files.FileService;
 import org.ece.blackrose.fleet.domain.Driver;
+import org.ece.blackrose.fleet.domain.DriverAdvanceTypes.AdvanceChannel;
 import org.ece.blackrose.fleet.domain.Vehicle;
-import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
+import org.ece.blackrose.fleet.service.CurrentDriver;
+import org.ece.blackrose.fleet.service.ExpenseReceiptGuard;
 import org.ece.blackrose.identity.security.AuthenticatedUser;
 import org.ece.blackrose.integration.service.GpsService;
 import org.ece.blackrose.integration.web.IntegrationDtos.PositionRequest;
+import org.ece.blackrose.organization.CompanyResolver;
 import org.ece.blackrose.shipment.domain.Shipment;
 import org.ece.blackrose.shipment.domain.ShipmentEvent;
 import org.ece.blackrose.shipment.domain.ShipmentLeg;
@@ -80,7 +83,6 @@ public class DriverAppService {
   private static final int MAX_NOTE = 500;
 
   @PersistenceContext private EntityManager entityManager;
-  private final DriverRepository drivers;
   private final VehicleRepository vehicles;
   private final ShipmentRepository shipments;
   private final ShipmentLegRepository legs;
@@ -94,9 +96,12 @@ public class DriverAppService {
   private final GpsService gps;
   private final TenantClock clock;
   private final ApplicationEventPublisher publisher;
+  private final CurrentDriver currentDriver;
+  private final CompanyResolver companies;
+  private final ExpenseReceiptGuard receipts;
 
+  @SuppressWarnings("java:S107")
   public DriverAppService(
-      DriverRepository drivers,
       VehicleRepository vehicles,
       ShipmentRepository shipments,
       ShipmentLegRepository legs,
@@ -109,9 +114,14 @@ public class DriverAppService {
       FileService files,
       GpsService gps,
       TenantClock clock,
-      ApplicationEventPublisher publisher) {
+      ApplicationEventPublisher publisher,
+      CurrentDriver currentDriver,
+      CompanyResolver companies,
+      ExpenseReceiptGuard receipts) {
+    this.currentDriver = currentDriver;
+    this.companies = companies;
+    this.receipts = receipts;
     this.publisher = publisher;
-    this.drivers = drivers;
     this.vehicles = vehicles;
     this.shipments = shipments;
     this.legs = legs;
@@ -227,6 +237,7 @@ public class DriverAppService {
       String currency,
       LocalDate date,
       String description,
+      String receiptNo,
       MultipartFile receipt) {
     Driver driver = currentDriver();
     requireOwnTrip(driver, shipmentId);
@@ -246,6 +257,10 @@ public class DriverAppService {
       throw new BusinessException(
           HttpStatus.BAD_REQUEST, "CURRENCY_INVALID", "Para birimi geçersiz.");
     }
+    UUID branchId = shipments.findById(shipmentId).orElseThrow().getBranchId();
+    UUID companyId = companies.companyOf(branchId);
+    // Fiş no girildiyse aynı fişin ofisten/araç masrafından girilmiş olması 409 (P4b-B3).
+    receipts.requireUniqueFromDriver(companyId, receiptNo, date);
     UUID fileId =
         receipt == null || receipt.isEmpty() ? null : storeImage(shipmentId, "masraf", receipt);
     DriverExpense expense =
@@ -253,11 +268,16 @@ public class DriverAppService {
             new DriverExpense(
                 driver.getId(),
                 shipmentId,
+                null,
+                branchId,
+                companyId,
+                AdvanceChannel.DRIVER_PWA,
                 kind,
                 amount,
                 currency,
                 date,
                 trim(description),
+                trim(receiptNo),
                 fileId));
     finish(clientId, expense.getId());
     publisher.publishEvent(
@@ -333,21 +353,11 @@ public class DriverAppService {
   }
 
   private Driver currentDriver() {
-    UUID userId = AuthenticatedUser.current().orElseThrow().id();
-    return drivers
-        .findByUserId(userId)
-        .orElseThrow(
-            () ->
-                new BusinessException(
-                    HttpStatus.FORBIDDEN,
-                    "DRIVER_NOT_LINKED",
-                    "Hesabınız bir sürücü kaydına bağlı değil. Filo yöneticinizle görüşün."));
+    return currentDriver.require();
   }
 
   private void requireOwnTrip(Driver driver, UUID shipmentId) {
-    if (!legs.existsByShipmentIdAndDriverId(shipmentId, driver.getId())) {
-      throw new BusinessException(HttpStatus.NOT_FOUND, "TRIP_NOT_FOUND", "Sefer bulunamadı.");
-    }
+    currentDriver.requireOwnTrip(driver, shipmentId);
   }
 
   /**

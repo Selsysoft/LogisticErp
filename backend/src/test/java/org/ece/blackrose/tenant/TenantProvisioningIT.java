@@ -72,7 +72,7 @@ class TenantProvisioningIT extends AbstractIntegrationTest {
     assertThat(
             jdbc.queryForObject(
                 "select count(*) from \"%s\".account_document_type".formatted(schema), Long.class))
-        .isEqualTo(31);
+        .isEqualTo(32);
     assertThat(
             jdbc.queryForList(
                 ("select r.code from \"%1$s\".role_permission p join \"%1$s\".role r"

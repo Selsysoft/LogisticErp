@@ -52,6 +52,7 @@ import org.ece.blackrose.identity.service.AuditService;
 import org.ece.blackrose.organization.BranchScopeService;
 import org.ece.blackrose.organization.CompanyResolver;
 import org.ece.blackrose.tenant.TenantClock;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -73,6 +74,16 @@ public class SettlementService {
 
   /** Genel masrafa bağlı ödemenin iptal ekranı (409 {@code SETTLEMENT_SOURCE_MANAGED}; 12.7 F1). */
   static final String EXPENSE_ROUTE = "/zto-finans/genel-masraflar";
+
+  /** Sürücü avansı/ödemesinin ekranı (P4b-B2a). */
+  static final String DRIVER_ROUTE = "/operations/driver-requests";
+
+  /**
+   * Sürücü avansı ({@code dar:}) ve sürücü ödemesi ({@code dpay:}) settlement anahtarları
+   * (P4b-B2a). Bu kayıtlar düzeltilemez: bağlı talep/tahakkuk eski kayda bağlı kalırdı. Ters kayıt
+   * serbesttir (olayla bağlı kayıtlar güncellenir).
+   */
+  private static final List<String> DRIVER_KEY_PREFIXES = List.of("dar:", "dpay:");
 
   private final SettlementRepository settlements;
   private final AccountRepository accounts;
@@ -96,6 +107,7 @@ public class SettlementService {
   private final TenantClock clock;
   private final InstrumentRepository instrumentRecords;
   private final CheckLeafRepository leaves;
+  private final ApplicationEventPublisher events;
 
   @PersistenceContext private EntityManager entityManager;
 
@@ -122,7 +134,9 @@ public class SettlementService {
       AccountBankAccountRepository bankAccounts,
       TenantClock clock,
       InstrumentRepository instrumentRecords,
-      CheckLeafRepository leaves) {
+      CheckLeafRepository leaves,
+      ApplicationEventPublisher events) {
+    this.events = events;
     this.instrumentRecords = instrumentRecords;
     this.leaves = leaves;
     this.allocations = allocations;
@@ -461,6 +475,8 @@ public class SettlementService {
     if (mode == ReverseMode.USER) {
       audit.record(AuditEvent.SETTLEMENT_REVERSED, "SETTLEMENT:" + id, "date=" + date);
     }
+    // Bağlı kayıtlar (sürücü avans talebi, sürücü ödemesi tahakkuku) aynı işlemde güncellenir.
+    events.publishEvent(new SettlementReversedEvent(id, date, reason));
     return settlement;
   }
 
@@ -738,6 +754,18 @@ public class SettlementService {
     return created;
   }
 
+  private static void requireNotDriverManaged(Settlement settlement) {
+    String key = settlement.getIdempotencyKey();
+    if (key != null && DRIVER_KEY_PREFIXES.stream().anyMatch(key::startsWith)) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "SETTLEMENT_SOURCE_MANAGED",
+          "Sürücü avansı ya da sürücü ödemesine bağlı kayıt düzenlenemez; iptal edip yeniden"
+              + " ödeyin.",
+          List.of("route=" + DRIVER_ROUTE));
+    }
+  }
+
   /** Düzeltme uygunluğu (§3.6 adım 4–5); kilitten önce ve sonra çağrılır. */
   private void requireCorrectable(Settlement old) {
     if (old.getStatus() == SettlementStatus.REVERSED) {
@@ -758,6 +786,7 @@ public class SettlementService {
     // kullanıcı
     // genel "düzenlenemez" yerine iptal ekranını söyleyen 409 SETTLEMENT_SOURCE_MANAGED alır.
     requireUnlinked(old, ReverseMode.USER);
+    requireNotDriverManaged(old);
     if (old.getAccountId() == null) {
       throw new BusinessException(
           HttpStatus.CONFLICT, "SETTLEMENT_NOT_CORRECTABLE", "Bu kayıt düzenlenemez.");

@@ -2,10 +2,11 @@ import {
   Box,
   Checkbox,
   Chip,
+  FormControl,
   FormControlLabel,
   FormGroup,
+  FormLabel,
   Stack,
-  TextField,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
@@ -14,6 +15,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet } from "../../api/client";
+import { DateField } from "../../components/DateField";
 import { useActiveCompanyId } from "../../auth/companyStore";
 import { branchLabel } from "./branchOptions";
 import { withCompany } from "./companyQuery";
@@ -81,36 +83,33 @@ function DailySection() {
           <ToggleButton value="PAYMENT">{t("finance.settlementType.PAYMENT")}</ToggleButton>
           <ToggleButton value="COLLECTION">{t("finance.settlementType.COLLECTION")}</ToggleButton>
         </ToggleButtonGroup>
-        <TextField
-          size="small"
-          type="date"
-          label={t("finance.field.date")}
-          value={date}
-          onChange={(event) => setDate(event.target.value)}
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
+        <DateField size="small" label={t("finance.field.date")} value={date} onChange={setDate} />
       </SectionHeader>
-      <FormGroup row sx={{ mb: 2 }}>
-        {visible.map((branch) => (
-          <FormControlLabel
-            key={branch.id}
-            label={branchLabel(branch, multiCompany)}
-            control={
-              <Checkbox
-                size="small"
-                checked={selected.includes(branch.id)}
-                onChange={(event) =>
-                  setSelected(
-                    event.target.checked
-                      ? [...selected, branch.id]
-                      : selected.filter((id) => id !== branch.id),
-                  )
-                }
-              />
-            }
-          />
-        ))}
-      </FormGroup>
+      {/* P4b-F5: iş yeri onay kutularının grup adı (boşsa tüm iş yerleri raporlanır). */}
+      <FormControl component="fieldset" sx={{ mb: 2, display: "block" }}>
+        <FormLabel component="legend">{t("finance.listing.branchGroup")}</FormLabel>
+        <FormGroup row>
+          {visible.map((branch) => (
+            <FormControlLabel
+              key={branch.id}
+              label={branchLabel(branch, multiCompany)}
+              control={
+                <Checkbox
+                  size="small"
+                  checked={selected.includes(branch.id)}
+                  onChange={(event) =>
+                    setSelected(
+                      event.target.checked
+                        ? [...selected, branch.id]
+                        : selected.filter((id) => id !== branch.id),
+                    )
+                  }
+                />
+              }
+            />
+          ))}
+        </FormGroup>
+      </FormControl>
       <QueryState isPending={report.isPending} error={report.error} />
       {report.data && (
         <Stack spacing={2}>
@@ -207,14 +206,7 @@ function AgingSection() {
           <ToggleButton value="RECEIVABLE">{t("finance.accountType.CUSTOMER")}</ToggleButton>
           <ToggleButton value="PAYABLE">{t("finance.accountType.SUPPLIER")}</ToggleButton>
         </ToggleButtonGroup>
-        <TextField
-          size="small"
-          type="date"
-          label={t("finance.field.date")}
-          value={asOf}
-          onChange={(event) => setAsOf(event.target.value)}
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
+        <DateField size="small" label={t("finance.field.date")} value={asOf} onChange={setAsOf} />
       </SectionHeader>
       {multiCompany && !companyId && (
         // Konsolide yaşlandırma şirket kırılımlı FIFO ile hesaplanır (12.1a §4.14 karar 2).

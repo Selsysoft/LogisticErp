@@ -8,6 +8,7 @@ import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import DirectionsCarIcon from "@mui/icons-material/DirectionsCar";
+import DirectionsBusIcon from "@mui/icons-material/DirectionsBus";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import GroupIcon from "@mui/icons-material/Group";
 import HandshakeIcon from "@mui/icons-material/Handshake";
@@ -18,6 +19,7 @@ import LogoutIcon from "@mui/icons-material/Logout";
 import MenuIcon from "@mui/icons-material/Menu";
 import PersonIcon from "@mui/icons-material/Person";
 import PublicIcon from "@mui/icons-material/Public";
+import SmartphoneIcon from "@mui/icons-material/Smartphone";
 import WarehouseIcon from "@mui/icons-material/Warehouse";
 import {
   alpha,
@@ -48,6 +50,8 @@ import { Link as RouterLink, useLocation } from "react-router-dom";
 import { SuspenseOutlet } from "./lazyPage";
 import { hasPermission, useAuthStore } from "../auth/authStore";
 import { TOKENS } from "../theme";
+import { SELF_SERVICE_PATH } from "../pages/selfservice/access";
+import { visuallyHidden } from "./a11y";
 import { ActiveCompanySwitcher } from "./ActiveCompanySwitcher";
 import { BrandLogo } from "./BrandLogo";
 
@@ -70,6 +74,11 @@ type NavItem = {
   permission?: string;
   Icon: SvgIconComponent;
   section: Section;
+  /**
+   * false: ofis yan menüsünde ve ana sayfa kartlarında çizilmez (P4b-F0: `/driver` sürücü PWA'sı
+   * kullanıcı menüsüne taşındı). Öğe MODULE_ITEMS'ta kalır: rol açılış yolu seçeneği ve rota.
+   */
+  inMenu?: boolean;
 };
 
 /** Modül bağlantıları. Metinler ve hedefler e2e seçicileridir; değiştirilmez. */
@@ -96,18 +105,19 @@ export const MODULE_ITEMS: NavItem[] = [
     Icon: LocalShippingIcon,
     section: "logistics",
   },
-  {
-    path: "/crm",
-    label: "nav.crm",
-    permission: "CRM_VIEW",
-    Icon: HandshakeIcon,
-    section: "logistics",
-  },
+  // P4b-F0 sırası: Operasyon · (Araçlar · Sürücüler) · Filo · Satış/CRM · Depo · Gümrük.
   {
     path: "/fleet",
     label: "nav.fleet",
     permission: "FLEET_VIEW",
     Icon: DirectionsCarIcon,
+    section: "logistics",
+  },
+  {
+    path: "/crm",
+    label: "nav.crm",
+    permission: "CRM_VIEW",
+    Icon: HandshakeIcon,
     section: "logistics",
   },
   {
@@ -130,6 +140,7 @@ export const MODULE_ITEMS: NavItem[] = [
     permission: "DRIVER_APP",
     Icon: BadgeIcon,
     section: "logistics",
+    inMenu: false,
   },
   {
     path: "/integrations",
@@ -178,23 +189,53 @@ const ADMIN_ITEMS: NavItem[] = [
   },
 ];
 
-const NAV_ITEMS = [...MODULE_ITEMS, ...ADMIN_ITEMS];
+/**
+ * Lojistik bölümünde Filo sekmelerine kısayollar (P4b-F0, kullanıcı kararları 3 ve 5): "Araçlar" ve
+ * "Sürücüler" Filo içinde sekme olarak da kalır. MODULE_ITEMS'ta değildir (ayrı rota/ana sayfa kartı
+ * ya da açılış yolu üretmez); menüde Operasyon'dan sonra çizilir.
+ */
+const FLEET_SHORTCUTS: NavItem[] = [
+  {
+    path: "/fleet/vehicles",
+    label: "nav.vehicles",
+    permission: "FLEET_VIEW",
+    Icon: DirectionsBusIcon,
+    section: "logistics",
+  },
+  {
+    path: "/fleet/drivers",
+    label: "nav.drivers",
+    permission: "FLEET_VIEW",
+    Icon: BadgeIcon,
+    section: "logistics",
+  },
+];
+
+const NAV_ITEMS = [
+  ...MODULE_ITEMS.filter((item) => item.inMenu !== false).flatMap((item) =>
+    item.path === "/operations" ? [item, ...FLEET_SHORTCUTS] : [item],
+  ),
+  ...ADMIN_ITEMS,
+];
+
+/** Kullanıcı menüsündeki sürücü uygulaması bağlantısı (MODULE_ITEMS'taki `/driver` öğesi). */
+const DRIVER_APP_ITEM = MODULE_ITEMS.find((item) => item.path === "/driver")!;
+
+/**
+ * Etkin menü öğesi: adres öğenin yoluna eşit ya da altındaysa eşleşir; birden çok eşleşmede en uzun
+ * yol kazanır (/fleet/drivers'ta yalnız "Sürücüler", /fleet/expenses'ta "Filo" seçili).
+ */
+export function activeNavPath(pathname: string, paths: readonly string[]): string | undefined {
+  return paths
+    .filter((path) => pathname === path || pathname.startsWith(`${path}/`))
+    .reduce<string | undefined>(
+      (best, path) => (best === undefined || path.length > best.length ? path : best),
+      undefined,
+    );
+}
 
 /** Uygulama sürümü: vite.config.ts derlemede tanımlar (commit · tarih); tanımsızsa "geliştirme". */
 const APP_VERSION = (import.meta.env.VITE_APP_VERSION as string | undefined) || undefined;
-
-/** Ekranda gizli, ekran okuyucuda okunur (raydaki bölüm başlıkları). */
-const visuallyHidden = {
-  position: "absolute",
-  width: 1,
-  height: 1,
-  overflow: "hidden",
-  clip: "rect(0 0 0 0)",
-  whiteSpace: "nowrap",
-  border: 0,
-  p: 0,
-  m: "-1px",
-} as const;
 
 function readRail(): boolean {
   try {
@@ -232,15 +273,17 @@ export function AppShell() {
     writeRail(next);
   };
 
-  const isActive = (path: string) =>
-    location.pathname === path || location.pathname.startsWith(`${path}/`);
+  const visibleItems = NAV_ITEMS.filter((item) => hasPermission(me, item.permission));
+  const activePath = activeNavPath(
+    location.pathname,
+    visibleItems.map((item) => item.path),
+  );
+  const isActive = (path: string) => path === activePath;
 
   const renderNav = (asRail: boolean) => (
     <Box component="nav" id={MENU_ID} aria-label={t("nav.mainMenu")} sx={{ pb: 1 }}>
       {SECTIONS.map((section) => {
-        const items = NAV_ITEMS.filter(
-          (item) => item.section === section && hasPermission(me, item.permission),
-        );
+        const items = visibleItems.filter((item) => item.section === section);
         if (items.length === 0) return null;
         const headingId = `${MENU_ID}-${section}`;
         return (
@@ -474,6 +517,23 @@ export function AppShell() {
               </ListItemIcon>
               {t("nav.account")}
             </MenuItem>
+            {hasPermission(me, DRIVER_APP_ITEM.permission) && (
+              <MenuItem component={RouterLink} to={DRIVER_APP_ITEM.path} onClick={closeUserMenu}>
+                <ListItemIcon>
+                  <SmartphoneIcon fontSize="small" />
+                </ListItemIcon>
+                {t(DRIVER_APP_ITEM.label)}
+              </MenuItem>
+            )}
+            {/* P4b-F3b: bağlı sürücüsü olan ofis kullanıcısı kendi Hesabım'ına buradan gider. */}
+            {!!me?.linkedDriverId && hasPermission(me, DRIVER_APP_ITEM.permission) && (
+              <MenuItem component={RouterLink} to={SELF_SERVICE_PATH} onClick={closeUserMenu}>
+                <ListItemIcon>
+                  <BadgeIcon fontSize="small" />
+                </ListItemIcon>
+                {t("driverSelf.menu")}
+              </MenuItem>
+            )}
             <MenuItem
               onClick={() => {
                 closeUserMenu();

@@ -1,8 +1,21 @@
-import { Alert, Box, Button, Chip, Paper, Stack, TextField, Typography } from "@mui/material";
+import FilterListIcon from "@mui/icons-material/FilterList";
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Collapse,
+  Paper,
+  Stack,
+  Typography,
+  useMediaQuery,
+  useTheme,
+} from "@mui/material";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
+import { DateField, formatDisplayDate } from "../DateField";
 import { CLIENT_LIMIT, type ClientFacetState } from "./clientFacets";
 import { Facet, FacetFilterCard, FacetValue } from "./FacetFilterCard";
 
@@ -73,6 +86,9 @@ export function filterApiParams(search: URLSearchParams, config: FacetFilterConf
  * Sunucu modunda adetler `fetchFacets`'ten gelir; sunucu her alanı kendi süzgeci hariç sayar (kaskad).
  * İstemci modunda (P4-UI1a, `client`) adetler sayfanın `useClientFacets` hesabından gelir, kart içi
  * arama da istemcide yapılır; liste tam yüklenmediyse uyarı gösterilir.
+ * P4b-F0: kök `id` + `data-testid="facet-filter-bar"`; değeri ve seçimi olmayan kart çizilmez;
+ * `sm` altında kartlar ve tarih aralığı "Süzgeçler (n)" düğmesiyle açılır (çipler ve etkin süzgeç
+ * özeti her zaman görünür, tablo ilk ekranda kalır); tarih alanları `DateField` (GG.AA.YYYY).
  */
 export function FacetFilterBar({
   id,
@@ -93,6 +109,9 @@ export function FacetFilterBar({
   | { client: ClientFacetState; queryKey?: undefined; fetchFacets?: undefined }
 )) {
   const { t } = useTranslation();
+  const theme = useTheme();
+  const narrow = useMediaQuery(theme.breakpoints.down("sm"));
+  const [expanded, setExpanded] = useState(false);
   const [search, setSearch] = useSearchParams();
   const apiParams = filterApiParams(search, config);
   const filterKey = apiParams.toString();
@@ -181,8 +200,8 @@ export function FacetFilterBar({
       if (value) {
         active.push({
           key,
-          name: `${label}: ${value}`,
-          label: `${label}: ${value}`,
+          name: `${label}: ${formatDisplayDate(value) || value}`,
+          label: `${label}: ${formatDisplayDate(value) || value}`,
           remove: () => setSingle(key, ""),
         });
       }
@@ -204,31 +223,14 @@ export function FacetFilterBar({
   const chipFacet = chips ? byField.get(chips.field) : undefined;
   const selectedChips = chips ? search.getAll(chips.urlKey) : [];
 
-  return (
-    <Stack spacing={1.5} sx={{ mb: 2 }}>
-      {chips && (
-        <Box
-          role="group"
-          aria-label={chips.label}
-          sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}
-          data-testid={`${id}-cipler`}
-        >
-          {(chipFacet?.values ?? []).map((value) => {
-            const pressed = selectedChips.includes(value.value);
-            return (
-              <Chip
-                key={value.value}
-                clickable
-                aria-pressed={pressed}
-                color={pressed ? "primary" : "default"}
-                variant={pressed ? "filled" : "outlined"}
-                label={`${value.label} ${value.count}`}
-                onClick={() => toggle(chips.urlKey, value.value, !pressed)}
-              />
-            );
-          })}
-        </Box>
-      )}
+  const panelId = `${id}-kartlar`;
+  // Değeri ve seçimi olmayan kart çizilmez (yüklenirken de; boş kutu kalabalığı olmasın).
+  const visibleCards = config.cards.filter(
+    (def) =>
+      (byField.get(def.field)?.values.length ?? 0) > 0 || search.getAll(def.urlKey).length > 0,
+  );
+  const grid: ReactNode =
+    visibleCards.length > 0 || range ? (
       <Box
         sx={{
           display: "grid",
@@ -237,7 +239,7 @@ export function FacetFilterBar({
           alignItems: "start",
         }}
       >
-        {config.cards.map((def) => (
+        {visibleCards.map((def) => (
           <FacetFilterCard
             key={def.field}
             id={`${id}-${def.urlKey}`}
@@ -265,25 +267,69 @@ export function FacetFilterBar({
             >
               {range.label}
             </Typography>
-            <TextField
+            <DateField
               id={`${id}-${range.fromKey}`}
-              type="date"
               label={range.fromLabel}
               value={search.get(range.fromKey) ?? ""}
-              onChange={(event) => setSingle(range.fromKey, event.target.value)}
-              InputLabelProps={{ shrink: true }}
+              onChange={(value) => setSingle(range.fromKey, value)}
             />
-            <TextField
+            <DateField
               id={`${id}-${range.toKey}`}
-              type="date"
               label={range.toLabel}
               value={search.get(range.toKey) ?? ""}
-              onChange={(event) => setSingle(range.toKey, event.target.value)}
-              InputLabelProps={{ shrink: true }}
+              onChange={(value) => setSingle(range.toKey, value)}
             />
           </Paper>
         )}
       </Box>
+    ) : null;
+
+  return (
+    <Stack id={id} data-testid="facet-filter-bar" spacing={1.5} sx={{ mb: 2 }}>
+      {chips && (
+        <Box
+          role="group"
+          aria-label={chips.label}
+          sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}
+          data-testid={`${id}-cipler`}
+        >
+          {(chipFacet?.values ?? []).map((value) => {
+            const pressed = selectedChips.includes(value.value);
+            return (
+              <Chip
+                key={value.value}
+                clickable
+                aria-pressed={pressed}
+                color={pressed ? "primary" : "default"}
+                variant={pressed ? "filled" : "outlined"}
+                label={`${value.label} ${value.count}`}
+                onClick={() => toggle(chips.urlKey, value.value, !pressed)}
+              />
+            );
+          })}
+        </Box>
+      )}
+      {narrow && grid ? (
+        <Box>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<FilterListIcon />}
+            aria-expanded={expanded}
+            aria-controls={panelId}
+            onClick={() => setExpanded((open) => !open)}
+          >
+            {t("common.filters.toggle", { count: active.length })}
+          </Button>
+          <Box id={panelId}>
+            <Collapse in={expanded} unmountOnExit>
+              <Box sx={{ pt: 1.5 }}>{grid}</Box>
+            </Collapse>
+          </Box>
+        </Box>
+      ) : (
+        grid
+      )}
       {client && !client.complete && (
         <Alert severity="info" variant="outlined" role="note" data-testid={`${id}-kismi`}>
           {client.serverPaged

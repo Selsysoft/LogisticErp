@@ -1,10 +1,15 @@
 import { Alert, Button, Stack, ToggleButton, ToggleButtonGroup } from "@mui/material";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
 import { useActiveCompanyId } from "../../auth/companyStore";
+import type { ClientFacetAccessors } from "../../components/filters/clientFacets";
+import { FacetFilterBar, type FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { useHybridList } from "../../components/filters/hybridList";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import {
   DataTable,
   FieldDef,
@@ -24,12 +29,12 @@ import {
   useCurrencies,
   useFunds,
   useMultiCompany,
-  usePaging,
   type Column,
 } from "./common";
 import { companyOfBranch, defaultBranchValue, fundsOfCompany } from "./branchOptions";
 import { withCompany } from "./companyQuery";
 import { useSettlementCheck } from "./fundApi";
+import { useListEmpty } from "./listEmpty";
 import {
   allocationWarningText,
   checkKey,
@@ -48,15 +53,77 @@ import {
   ExpenseItem,
   Instrument,
   Page,
-  Settlement,
   SettlementBody,
   SettlementCheck,
+  SettlementListItem,
 } from "./types";
 
 type Kind = "payments" | "collections";
 type Adding = { method: string; key: string; fundAccountId?: string };
 
 const money: MoneyFormat = (amount, currency) => `${formatAmount(amount)} ${currency}`;
+
+const SEARCH_KEY = "ara";
+/** Adreste ödeme/tahsilat seçimi (`tur=tahsilat`; yoksa ödeme). */
+const KIND_KEY = "tur";
+const STATUSES = ["POSTED", "REVERSED"];
+const METHODS = ["BANK", "CREDIT_CARD", "CASH", "CHECK", "NOTE"];
+
+/**
+ * Ödeme/Tahsilat süzgeci (P4b-F5): durum çipi; cari, yöntem, banka/kasa, iş yeri kartları; işlem
+ * tarihi aralığı; açıklama/belge no/cari araması. ≤ 200 kayıtta istemcide, fazlasında `GET
+ * /finance/payments|collections` süzgeçleriyle sunucu sayfalı.
+ */
+export function settlementFilterConfig(t: TFunction): FacetFilterConfig {
+  return {
+    chips: {
+      field: "status",
+      urlKey: "durum",
+      apiParam: "status",
+      label: t("finance.field.status"),
+    },
+    cards: [
+      {
+        field: "account",
+        urlKey: "cari",
+        apiParam: "accountId",
+        label: t("finance.field.account"),
+      },
+      { field: "method", urlKey: "yontem", apiParam: "method", label: t("finance.field.method") },
+      {
+        field: "fund",
+        urlKey: "hesap",
+        apiParam: "fundAccountIds",
+        label: t("finance.field.fund"),
+      },
+      {
+        field: "branch",
+        urlKey: "isyeri",
+        apiParam: "branchIds",
+        label: t("finance.field.branch"),
+      },
+    ],
+    dateRange: {
+      label: t("finance.listing.settlementDate"),
+      fromKey: "baslangic",
+      toKey: "bitis",
+      fromParam: "from",
+      toParam: "to",
+      fromLabel: t("common.filters.from"),
+      toLabel: t("common.filters.to"),
+    },
+    extra: [{ urlKey: SEARCH_KEY, apiParam: "q" }],
+  };
+}
+
+/** Uç `status` ve `accountId`'yi tekil alır: birden çok seçimde sunucuya gitmez (istemci süzer). */
+export function settlementApiParams(params: URLSearchParams) {
+  const next = new URLSearchParams(params);
+  for (const key of ["status", "accountId"]) {
+    if (next.getAll(key).length > 1) next.delete(key);
+  }
+  return next;
+}
 
 export function SettlementsPage() {
   const { t } = useTranslation();
@@ -66,36 +133,90 @@ export function SettlementsPage() {
   // ZTO Banka/Kasa Hareketleri "Yeni Ödeme/Tahsilat" (OK-12.2-22): `?new=…&method=…&fundAccountId=…`
   // ile pencere fon ön seçili açılır. İlk çizimde okunur; kapanınca parametreler silinir.
   const [initial] = useState(() => parseNewSettlement(params));
-  const [kind, setKind] = useState<Kind>(
-    initial?.type === "COLLECTION" ? "collections" : "payments",
-  );
+  const kindParam = params.get(KIND_KEY);
+  const kind: Kind =
+    kindParam === "tahsilat" || (kindParam === null && initial?.type === "COLLECTION")
+      ? "collections"
+      : "payments";
+  const setKind = (next: Kind) =>
+    setParams(
+      (previous) => {
+        const updated = new URLSearchParams(previous);
+        if (next === "collections") updated.set(KIND_KEY, "tahsilat");
+        else updated.set(KIND_KEY, "odeme");
+        return updated;
+      },
+      { replace: true },
+    );
   const [adding, setAdding] = useState<Adding | null>(() =>
     initial && canPost
       ? { method: initial.method, key: crypto.randomUUID(), fundAccountId: initial.fundAccountId }
       : null,
   );
-  const paging = usePaging();
   const accounts = useAccounts();
   const companyId = useActiveCompanyId();
   const multiCompany = useMultiCompany();
   const companyName = useCompanyName();
 
-  const list = useQuery({
-    queryKey: ["finance", kind, paging.page, paging.size, companyId],
-    queryFn: () =>
-      apiGet<Page<Settlement>>(
-        withCompany(
-          `/finance/${kind}?page=${paging.page}&size=${paging.size}&sort=settlementDate,desc`,
-          companyId,
-        ),
-      ),
-    placeholderData: keepPreviousData,
-  });
   // Ters çevirme penceresi (12.2a §3.5, §5.14): tarih varsayılanı max(bugün, kayıt tarihi), gerekçe
   // isteğe bağlı (`reverse_reason`).
-  const [reversing, setReversing] = useState<Settlement | null>(null);
+  const [reversing, setReversing] = useState<SettlementListItem | null>(null);
   const accountName = (id: string | null) =>
     accounts.data?.find((account) => account.id === id)?.name ?? "—";
+  const nameOf = (row: SettlementListItem) => row.accountName ?? accountName(row.accountId);
+
+  const config = settlementFilterConfig(t);
+  const accessors = (
+    rows: readonly SettlementListItem[] | undefined,
+  ): ClientFacetAccessors<SettlementListItem> => {
+    // Kimlik → ad eşlemesi yüklü satırlardan (cari, fon, iş yeri adları liste yanıtında gelir).
+    const names = (pick: (row: SettlementListItem) => [string | null, string | null]) => {
+      const map = new Map<string, string>();
+      for (const row of rows ?? []) {
+        const [id, name] = pick(row);
+        if (id && name) map.set(id, name);
+      }
+      return (value: string) => map.get(value) ?? value;
+    };
+    const methodOf = (row: SettlementListItem) => row.displayMethod ?? row.method;
+    return {
+      fields: {
+        status: {
+          value: (r) => r.status,
+          label: (v) => t(`finance.settlementStatus.${v}`),
+          options: STATUSES,
+        },
+        account: { value: (r) => r.accountId, label: names((r) => [r.accountId, nameOf(r)]) },
+        method: {
+          value: methodOf,
+          label: (v) => t(`finance.paymentMethod.${v}`),
+          options: METHODS.filter((m) => (rows ?? []).some((r) => methodOf(r) === m)),
+        },
+        fund: { value: (r) => r.fundAccountId, label: names((r) => [r.fundAccountId, r.fundName]) },
+        branch: { value: (r) => r.branchId, label: names((r) => [r.branchId, r.branchName]) },
+      },
+      date: (r) => r.settlementDate,
+      text: {
+        urlKey: SEARCH_KEY,
+        of: (r) => [r.description, r.documentNo, nameOf(r), r.instrumentNumber].join(" "),
+      },
+    };
+  };
+  const list = useHybridList({
+    queryKey: ["finance", kind, companyId],
+    fetchPage: (query) =>
+      apiGet<Page<SettlementListItem>>(withCompany(`/finance/${kind}?${query}`, companyId)),
+    sort: "settlementDate,desc",
+    config,
+    accessors,
+    toApiParams: settlementApiParams,
+  });
+  const empty = useListEmpty(config, {
+    title: t(
+      kind === "payments" ? "finance.listing.paymentsEmpty" : "finance.listing.collectionsEmpty",
+    ),
+    description: t("finance.listing.settlementsEmptyHint"),
+  });
 
   const closeDialog = () => {
     setAdding(null);
@@ -106,17 +227,17 @@ export function SettlementsPage() {
     }
   };
 
-  const columns: Column<Settlement>[] = [
+  const columns: Column<SettlementListItem>[] = [
     { header: t("finance.field.date"), render: (r) => formatDate(r.settlementDate) },
     ...(multiCompany
       ? [
           {
             header: t("finance.field.company"),
-            render: (r: Settlement) => companyName(r.companyId),
+            render: (r: SettlementListItem) => companyName(r.companyId),
           },
         ]
       : []),
-    { header: t("finance.field.account"), render: (r) => accountName(r.accountId) },
+    { header: t("finance.field.account"), render: (r) => (r.accountId ? nameOf(r) : "—") },
     { header: t("finance.field.method"), render: (r) => t(`finance.method.${r.method}`) },
     { header: t("finance.field.description"), render: (r) => r.description },
     {
@@ -151,15 +272,17 @@ export function SettlementsPage() {
           size="small"
           value={kind}
           onChange={(_, value: Kind | null) => {
-            if (value) {
-              setKind(value);
-              paging.setPage(0);
-            }
+            if (value) setKind(value);
           }}
         >
           <ToggleButton value="payments">{t("finance.settlementType.PAYMENT")}</ToggleButton>
           <ToggleButton value="collections">{t("finance.settlementType.COLLECTION")}</ToggleButton>
         </ToggleButtonGroup>
+        <UrlSearchField
+          id="odeme-ara"
+          urlKey={SEARCH_KEY}
+          label={t("finance.listing.searchSettlements")}
+        />
         {canPost &&
           ["BANK", "CASH", "CHECK"].map((method) => (
             <Button
@@ -175,19 +298,15 @@ export function SettlementsPage() {
             </Button>
           ))}
       </SectionHeader>
+      <FacetFilterBar id="odeme-suzgec" config={config} client={list.state} />
       <QueryState isPending={list.isPending} error={list.error} />
-      {list.data && (
+      {list.ready && (
         <DataTable
-          rows={list.data.content}
+          rows={list.rows}
           rowKey={(row) => row.id}
           columns={columns}
-          pagination={{
-            count: list.data.totalElements,
-            page: paging.page,
-            size: paging.size,
-            onPage: paging.setPage,
-            onSize: paging.setSize,
-          }}
+          pagination={list.pagination}
+          empty={empty}
         />
       )}
       {reversing && (

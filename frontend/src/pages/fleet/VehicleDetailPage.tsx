@@ -1,4 +1,6 @@
-import { useParams } from "react-router-dom";
+import { Link } from "@mui/material";
+import { useTranslation } from "react-i18next";
+import { Link as RouterLink, useParams } from "react-router-dom";
 import { useUrlTab, VEHICLE_TABS } from "./fleetDrawerParams";
 import { VehicleCard } from "./VehicleDrawer";
 import { FleetBox } from "./vehicleForm";
@@ -8,10 +10,14 @@ import { FleetBox } from "./vehicleForm";
  * adreste (`?sekme=`).
  */
 export function VehicleDetailPage() {
+  const { t } = useTranslation();
   const { id = "" } = useParams();
   const { tab, setTab } = useUrlTab(VEHICLE_TABS);
   return (
     <FleetBox tone="primary">
+      <Link component={RouterLink} to="/fleet/vehicles" sx={{ display: "inline-block", mb: 1 }}>
+        {t("fleet.vehicleOps.backToList")}
+      </Link>
       <VehicleCard
         vehicleId={id}
         tab={tab}

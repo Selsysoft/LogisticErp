@@ -792,6 +792,8 @@ class SettlementMigrationIT extends AccountTestSupport {
             companyA,
             "settlement_id",
             ids.get("cash"),
+            "paid_by",
+            "FUND",
             "deleted",
             true));
     insert(
@@ -805,7 +807,9 @@ class SettlementMigrationIT extends AccountTestSupport {
             "company_id",
             companyA,
             "settlement_id",
-            ids.get("card")));
+            ids.get("card"),
+            "paid_by",
+            "FUND"));
     inTenant(
         w,
         () -> {

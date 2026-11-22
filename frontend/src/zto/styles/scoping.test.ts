@@ -433,6 +433,31 @@ describe("zto-finans.css giriş sırası (ZTO _ExpertLayout ile birebir)", () =>
   });
 });
 
+describe("P4b-F0 kabuk eki (K-1: yalnız taşma ve TOPLAM satırı)", () => {
+  it("dar ekran taşması içerik alanında kaydırılır; geniş ekranda kaydırma kabı yok (sticky)", async () => {
+    const css = (await scope(read("zto-overrides.css"))).replace(/\s+/g, " ");
+    expect(css).toMatch(
+      /@media \(max-width: 899\.95px\) \{ \.zto-finans \{ height: auto; \} \.zto-finans \.zto-finans-layout > \.zto-finans-content \{ overflow-x: auto; min-height: calc\(100vh - 88px\); \} \}/,
+    );
+    // Medya sorgusu dışında overflow kuralı yok.
+    const outside = css.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
+    expect(outside).not.toContain("overflow-x");
+  });
+
+  it("Sevk Nakliye TOPLAM satırı ZTO'daki gibi #667eea zeminde beyaz (satır içi !important portu)", async () => {
+    const css = await scope(
+      read("pages/scoped/sales-truck-expenses.css"),
+      "F:/p/frontend/src/zto/styles/pages/scoped/sales-truck-expenses.css",
+    );
+    const rules = css.split("}").filter((rule) => rule.includes(".total-row {"));
+    // Son kural (Blackrose eki) ZTO'nun açık gri kuralından sonra gelir ve onu ezer.
+    const last = rules[rules.length - 1].replace(/\s+/g, " ");
+    expect(last).toContain(".zto-finans.zto-page-sales-truck-expenses .total-row {");
+    expect(last).toContain("background-color: #667eea !important;");
+    expect(last).toContain("color: white !important;");
+  });
+});
+
 describe("12.7 sayfa CSS'leri (12.7 §5.3)", () => {
   it("ZTO @keyframes pulse önekli; Razor kaçışı kalmaz; kurallar sayfa kökü altında", async () => {
     const general = read("pages/scoped/general-expenses.css");

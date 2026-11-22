@@ -5,13 +5,16 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.ece.blackrose.common.audit.AuditableEntity;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.common.money.RebillOwner;
 import org.ece.blackrose.fleet.domain.FleetTypes.ExpenseKind;
+import org.ece.blackrose.fleet.domain.FleetTypes.ExpensePayer;
 import org.ece.blackrose.fleet.web.FleetDtos.SaveVehicleExpenseRequest;
 import org.hibernate.annotations.SQLRestriction;
 
@@ -20,6 +23,8 @@ import org.hibernate.annotations.SQLRestriction;
 @Table(name = "vehicle_expense")
 @SQLRestriction("deleted = false")
 public class VehicleExpense extends AuditableEntity {
+
+  private static final BigDecimal HUNDRED = new BigDecimal("100");
 
   @Id private UUID id;
   private UUID vehicleId;
@@ -49,11 +54,41 @@ public class VehicleExpense extends AuditableEntity {
 
   private UUID rebillAccountId;
 
+  @Enumerated(EnumType.STRING)
+  private ExpensePayer paidBy;
+
+  private UUID driverId;
+  private String receiptNo;
+  private BigDecimal vatRate;
+  private BigDecimal netAmount;
+
+  /** Oluşturma isteğinde sefere bağlandıysa sefer gideri; saklanmaz (bağ trip_cost'tadır). */
+  @Transient private UUID tripCostId;
+
   protected VehicleExpense() {}
 
   public VehicleExpense(
-      UUID vehicleId, SaveVehicleExpenseRequest request, BigDecimal tlAmount, UUID companyId) {
+      UUID vehicleId,
+      SaveVehicleExpenseRequest request,
+      ExpensePayer paidBy,
+      BigDecimal tlAmount,
+      UUID companyId) {
     this.id = UUID.randomUUID();
+    this.paidBy = paidBy;
+    this.driverId = request.driverId();
+    this.receiptNo =
+        request.receiptNo() == null || request.receiptNo().isBlank()
+            ? null
+            : request.receiptNo().trim();
+    this.vatRate = request.vatRate();
+    if (request.vatRate() != null) {
+      this.netAmount =
+          request
+              .money()
+              .amount()
+              .multiply(HUNDRED)
+              .divide(HUNDRED.add(request.vatRate()), 4, RoundingMode.HALF_UP);
+    }
     this.vehicleId = vehicleId;
     this.kind = request.kind();
     this.expenseDate = request.date();
@@ -83,6 +118,12 @@ public class VehicleExpense extends AuditableEntity {
 
   public UUID getRebillAccountId() {
     return rebillAccountId;
+  }
+
+  /** Masraf paylarının özeti (P4b-B4): geçerli müşteri payı varsa CUSTOMER ve ilk müşterisi. */
+  public void assignRebill(RebillOwner owner, UUID accountId) {
+    this.rebill = owner;
+    this.rebillAccountId = owner == RebillOwner.CUSTOMER ? accountId : null;
   }
 
   public void linkSettlement(UUID settlementId) {
@@ -159,5 +200,33 @@ public class VehicleExpense extends AuditableEntity {
 
   public UUID getCompanyId() {
     return companyId;
+  }
+
+  public ExpensePayer getPaidBy() {
+    return paidBy;
+  }
+
+  public UUID getDriverId() {
+    return driverId;
+  }
+
+  public String getReceiptNo() {
+    return receiptNo;
+  }
+
+  public BigDecimal getVatRate() {
+    return vatRate;
+  }
+
+  public BigDecimal getNetAmount() {
+    return netAmount;
+  }
+
+  public UUID getTripCostId() {
+    return tripCostId;
+  }
+
+  public void linkedTo(UUID tripCostId) {
+    this.tripCostId = tripCostId;
   }
 }

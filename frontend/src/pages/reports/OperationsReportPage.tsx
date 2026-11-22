@@ -3,17 +3,15 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet } from "../../api/client";
-import { formatAmount, QueryState, SectionHeader, shiftDays, today } from "../finance/common";
+import { formatAmount, QueryState, SectionHeader } from "../finance/common";
 import { formatPercent, reportQuery } from "./common";
-import { PeriodFilter, StatGrid, StatTile } from "./components";
+import { defaultPeriod, PeriodFilter, StatGrid, StatTile } from "./components";
 import { KpiReport } from "./types";
-
-const DEFAULT_RANGE_DAYS = 30;
 
 export function OperationsReportPage() {
   const { t } = useTranslation();
-  const [from, setFrom] = useState(shiftDays(today(), -DEFAULT_RANGE_DAYS));
-  const [to, setTo] = useState(shiftDays(today(), DEFAULT_RANGE_DAYS));
+  const [from, setFrom] = useState(() => defaultPeriod().from);
+  const [to, setTo] = useState(() => defaultPeriod().to);
   const [branchId, setBranchId] = useState("");
   const kpi = useQuery({
     queryKey: ["reports", "kpi", from, to, branchId],

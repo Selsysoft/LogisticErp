@@ -13,7 +13,9 @@ public enum NotificationTopic {
   PAYMENT_APPROVAL(Permission.FINANCE_APPROVE),
   PAYMENT_DUE(Permission.FINANCE_PAYMENT_CREATE),
   PLAN_DECISION(Permission.FINANCE_PAYMENT_CREATE),
-  EXPENSE_DECISION(Permission.DRIVER_APP);
+  EXPENSE_DECISION(Permission.DRIVER_APP),
+  /** Yeni sürücü avans talebi (P4b-B2a): finansa iletecek filo yetkilisi, girilince hemen. */
+  DRIVER_ADVANCE(Permission.FLEET_EDIT);
 
   private final Permission permission;
 

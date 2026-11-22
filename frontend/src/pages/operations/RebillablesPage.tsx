@@ -1,8 +1,11 @@
-import { Chip, Link, MenuItem, TextField, Typography } from "@mui/material";
+import { Button, Chip, Link, MenuItem, TextField, Typography } from "@mui/material";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { apiGet } from "../../api/client";
+import { useCanEditShares } from "../../components/costs/costsApi";
+import { ShareInvoiceDialog } from "../../components/costs/ShareInvoiceDialog";
 import {
   FacetFilterBar,
   FacetFilterConfig,
@@ -20,6 +23,7 @@ import {
 } from "../finance/common";
 import { Page } from "../finance/types";
 import { rebillSummaryText, useRebillSummary } from "./rebill";
+import { useListEmpty } from "./listTools";
 import { RebillCost } from "./types";
 
 const PAGE_KEY = "sayfa";
@@ -106,6 +110,9 @@ export function RebillablesPage() {
     placeholderData: keepPreviousData,
   });
   const summary = useRebillSummary({});
+  const canEditShares = useCanEditShares();
+  const [issuing, setIssuing] = useState<RebillCost | null>(null);
+  const listEmpty = useListEmpty(config);
   const setParam = (key: string, value: string | null) =>
     setSearch((previous) => {
       const next = new URLSearchParams(previous);
@@ -129,7 +136,12 @@ export function RebillablesPage() {
   return (
     <>
       <SectionHeader title={t("operations.rebill.title")}>
-        <UrlSearchField id="tahsil-ara" urlKey={SEARCH_KEY} label={t("operations.rebill.search")} />
+        <UrlSearchField
+          id="tahsil-ara"
+          urlKey={SEARCH_KEY}
+          label={t("operations.lists.search")}
+          helperText={t("operations.rebill.search")}
+        />
         <TextField
           id="tahsil-sirala"
           select
@@ -169,6 +181,10 @@ export function RebillablesPage() {
         <DataTable
           rows={rows.data.content}
           rowKey={(row) => `${row.source}-${row.id}`}
+          empty={listEmpty({
+            title: t("operations.lists.rebill.empty"),
+            description: t("operations.lists.rebill.emptyHint"),
+          })}
           pagination={{
             count: rows.data.totalElements,
             page,
@@ -246,7 +262,32 @@ export function RebillablesPage() {
                 />
               ),
             },
+            {
+              id: "actions",
+              header: "",
+              render: (r) =>
+                canEditShares && r.invoiceMode === "REFLECTION_INVOICE" && r.shareId ? (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    aria-label={t("costs.shareInvoice.issue.action", {
+                      name: r.description ?? r.accountName ?? "",
+                    })}
+                    onClick={() => setIssuing(r)}
+                  >
+                    {t("costs.shareInvoice.issue.title")}
+                  </Button>
+                ) : null,
+            },
           ]}
+        />
+      )}
+      {issuing?.shareId && (
+        <ShareInvoiceDialog
+          shareId={issuing.shareId}
+          mode="issue"
+          summary={`${issuing.accountName ?? ""} · ${formatMoney(issuing.money)}`}
+          onClose={() => setIssuing(null)}
         />
       )}
     </>

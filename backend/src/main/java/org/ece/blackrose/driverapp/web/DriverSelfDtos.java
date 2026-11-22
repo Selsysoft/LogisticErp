@@ -1,0 +1,92 @@
+package org.ece.blackrose.driverapp.web;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import org.ece.blackrose.driverapp.web.DriverAppDtos.TripCargo;
+import org.ece.blackrose.driverapp.web.DriverAppDtos.TripLeg;
+import org.ece.blackrose.fleet.domain.FleetTypes.DriverStatus;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.StopKind;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.StopStatus;
+
+/**
+ * Sürücü "Hesabım" yanıtları (P4b-B2b). Fiyat, cari ve düz kişisel veri (T.C. no, adres) bilerek
+ * yoktur; kimlik yalnız maskeli, adres yalnız "var" bayrağıyla.
+ */
+public final class DriverSelfDtos {
+
+  private DriverSelfDtos() {}
+
+  /** Gelecek: QUOTED/PLANNED/LOADED/IN_TRANSIT; geçmiş: DELIVERED/INVOICED/CLOSED. */
+  public enum TripScope {
+    UPCOMING,
+    PAST
+  }
+
+  public record DriverSelfResponse(
+      UUID id,
+      String code,
+      String fullName,
+      String phone,
+      String licenseClass,
+      DriverStatus status,
+      UUID branchId,
+      String branchName,
+      UUID companyId,
+      String companyName,
+      String nationalIdMasked,
+      boolean hasAddress,
+      String currentVehiclePlate,
+      List<DriverSelfDocument> documents) {}
+
+  /**
+   * Kendi belgesi: uygunluk belgesinde {@code code} belge türü ({@code name} boş), personel
+   * belgesinde tip kodu ve adı. {@code expiresOn} süresiz belgede boş.
+   */
+  public record DriverSelfDocument(String code, String name, LocalDate expiresOn) {}
+
+  /** {@code confirmed=false}: teklif aşamasında, kesinleşmedi. */
+  public record DriverTripListItem(
+      UUID id,
+      String number,
+      ShipmentStatus status,
+      boolean confirmed,
+      String origin,
+      String destination,
+      Instant plannedPickup,
+      Instant plannedDelivery,
+      String vehiclePlate) {}
+
+  public record DriverTripDetailResponse(
+      UUID id,
+      String number,
+      ShipmentStatus status,
+      boolean confirmed,
+      String origin,
+      String destination,
+      Instant plannedPickup,
+      Instant plannedDelivery,
+      String shipperName,
+      String consigneeName,
+      List<TripLeg> legs,
+      List<TripCargo> cargo,
+      List<DriverTripStop> stops) {}
+
+  /** İrtibat adı/telefonu yalnız gelecek seferde dolu. */
+  public record DriverTripStop(
+      int sequenceNo,
+      StopKind kind,
+      StopStatus status,
+      String name,
+      String address,
+      String city,
+      String district,
+      BigDecimal latitude,
+      BigDecimal longitude,
+      Instant plannedAt,
+      String contactName,
+      String contactPhone) {}
+}

@@ -17,6 +17,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { FormEvent, KeyboardEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
+import { SIDE_DRAWER_PAPER_OFFSET } from "../../components/sideDrawer";
 import { apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
 import {
@@ -37,6 +38,7 @@ import {
 } from "../finance/common";
 import { Page } from "../finance/types";
 import { useShipmentOptions } from "./common";
+import { useListEmpty } from "./listTools";
 import { mapsUrl } from "./StopsSection";
 import { LocationPoint, SaveLocationPointRequest } from "./types";
 
@@ -334,7 +336,7 @@ function PointDrawer() {
       open={!!id}
       slotProps={{
         paper: {
-          sx: { width: { xs: "100%", md: 560 }, p: 2, boxShadow: 8 },
+          sx: { width: { xs: "100%", md: 560 }, p: 2, boxShadow: 8, ...SIDE_DRAWER_PAPER_OFFSET },
           role: "region",
           "aria-labelledby": "nokta-cekmece-baslik",
           onKeyDown: (event: KeyboardEvent) => {
@@ -403,11 +405,17 @@ export function LocationPointsPage() {
       return next;
     });
   const open = (id: string) => setParam(POINT_PARAM, id);
+  const listEmpty = useListEmpty(config);
 
   return (
     <>
       <SectionHeader title={t("operations.points.title")}>
-        <UrlSearchField id="nokta-ara" urlKey={SEARCH_KEY} label={t("operations.points.search")} />
+        <UrlSearchField
+          id="nokta-ara"
+          urlKey={SEARCH_KEY}
+          label={t("operations.lists.search")}
+          helperText={t("operations.points.search")}
+        />
         {canEdit && (
           <Button variant="contained" onClick={() => open(NEW_POINT)}>
             {t("operations.points.new")}
@@ -425,6 +433,15 @@ export function LocationPointsPage() {
         <DataTable
           rows={points.data.content}
           rowKey={(row) => row.id}
+          empty={listEmpty({
+            title: t("operations.lists.points.empty"),
+            description: t("operations.lists.points.emptyHint"),
+            action: canEdit ? (
+              <Button variant="contained" onClick={() => open(NEW_POINT)}>
+                {t("operations.points.new")}
+              </Button>
+            ) : undefined,
+          })}
           pagination={{
             count: points.data.totalElements,
             page,

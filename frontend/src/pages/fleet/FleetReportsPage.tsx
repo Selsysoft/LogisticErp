@@ -1,4 +1,5 @@
-import { Alert, TextField } from "@mui/material";
+import { Alert } from "@mui/material";
+import { DateField } from "../../components/DateField";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,22 +29,8 @@ export function FleetReportsPage() {
   return (
     <>
       <SectionHeader title={t("fleet.sections.costReport")}>
-        <TextField
-          size="small"
-          type="date"
-          label={t("finance.field.from")}
-          value={from}
-          onChange={(event) => setFrom(event.target.value)}
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
-        <TextField
-          size="small"
-          type="date"
-          label={t("finance.field.to")}
-          value={to}
-          onChange={(event) => setTo(event.target.value)}
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
+        <DateField size="small" label={t("finance.field.from")} value={from} onChange={setFrom} />
+        <DateField size="small" label={t("finance.field.to")} value={to} onChange={setTo} />
       </SectionHeader>
       <Alert severity="info" sx={{ mb: 2 }}>
         {t("fleet.sections.generalExpenseNote")}

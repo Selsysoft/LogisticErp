@@ -130,7 +130,8 @@ function slug(route: string) {
 async function inspect(page: Page) {
   return page.evaluate(() => {
     const text = (el: Element) => (el.textContent ?? "").replace(/\s+/g, " ").trim();
-    const buttons = Array.from(document.querySelectorAll("main button, main a[role=button]"))
+    // P4b-F0: düğme görünümlü bağlantılar (RouterLink Button) da sayılır.
+    const buttons = Array.from(document.querySelectorAll("main button, main a"))
       .filter((b) => (b as HTMLElement).offsetParent !== null)
       .map((b) => text(b) || b.getAttribute("aria-label") || "")
       .filter(Boolean);
@@ -146,7 +147,8 @@ async function inspect(page: Page) {
       rows,
       buttons: [...new Set(buttons)].slice(0, 40),
       hasAdd: buttons.some((b) => /yeni|ekle|oluştur|tanımla|kaydet|\+/i.test(b)),
-      filterBars: document.querySelectorAll("[id$='-suzgec'], [data-testid*='filter']").length,
+      // P4b-F0: FacetFilterBar kökü data-testid="facet-filter-bar" taşır.
+      filterBars: document.querySelectorAll("[data-testid='facet-filter-bar']").length,
       errorText: /bir sorun oluştu|hata oluştu|yüklenemedi/i.test(body),
       emptyText: /kayıt yok|kayıt bulunamadı|veri yok|henüz/i.test(body),
       sample: body.slice(0, 300),

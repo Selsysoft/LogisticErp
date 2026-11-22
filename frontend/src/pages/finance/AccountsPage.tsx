@@ -21,6 +21,7 @@ import { apiGet, apiRequest } from "../../api/client";
 import { ClientFacetAccessors } from "../../components/filters/clientFacets";
 import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
 import { useHybridList } from "../../components/filters/hybridList";
+import { DateField } from "../../components/DateField";
 import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { cancelDocument, useAccountBalances } from "./accountApi";
 import { useAuthStore } from "../../auth/authStore";
@@ -244,6 +245,8 @@ export function AccountsPage() {
                   : "";
                 return (
                   <>
+                    {/* P4b-F5: hareketsiz caride boş hücre yerine "—". */}
+                    {account.balances.length === 0 && !amounts && "—"}
                     {account.balances.map((balance) => (
                       <div key={balance.currency}>
                         {formatAmount(balance.balance)} {balance.currency}
@@ -424,22 +427,8 @@ export function AccountDetailPage() {
             </MenuItem>
           ))}
         </TextField>
-        <TextField
-          size="small"
-          type="date"
-          label={t("finance.field.from")}
-          value={from}
-          onChange={(event) => setFrom(event.target.value)}
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
-        <TextField
-          size="small"
-          type="date"
-          label={t("finance.field.to")}
-          value={to}
-          onChange={(event) => setTo(event.target.value)}
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
+        <DateField size="small" label={t("finance.field.from")} value={from} onChange={setFrom} />
+        <DateField size="small" label={t("finance.field.to")} value={to} onChange={setTo} />
       </SectionHeader>
       <QueryState isPending={statement.isPending} error={statement.error} />
       {statement.data && (

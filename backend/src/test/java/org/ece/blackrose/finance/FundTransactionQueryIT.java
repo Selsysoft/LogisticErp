@@ -478,6 +478,12 @@ class FundTransactionQueryIT extends AccountTestSupport {
         employee);
     String advance = settle(w, "payments", "CASH", employee, w.a1(), w.fundA1(), "60", null);
     String advanceTx = fundTx(w, "SETTLEMENT", advance, null);
+    // Sürücü/personel ödemesi açıklaması adı ve ödeme türünü taşır (P4b güvenlik bulgusu).
+    jdbc.update(
+        "update \"%s\".fund_transaction set description = 'Maaş ödemesi (elden) · Zeynep'"
+                .formatted(w.schema())
+            + " where id = ?::uuid",
+        advanceTx);
     manual(w, w.fundA2(), "IN", "11", TODAY, null, "A2 girişi");
     manual(w, w.fundB1(), "IN", "22", TODAY, null, "B1 girişi");
 
@@ -493,6 +499,19 @@ class FundTransactionQueryIT extends AccountTestSupport {
     assertThat(rows.get(advanceTx).get("accountId").isNull()).isTrue();
     assertThat(rows.get(advanceTx).get("accountName").isNull()).isTrue();
     assertThat(rows.get(advanceTx).get("accountingType").asText()).isEqualTo("ACCOUNT_PAYMENT");
+    // Açıklama da maskelenir; açıklamayla arama personel satırını bulmaz.
+    assertThat(rows.get(advanceTx).get("description").isNull()).isTrue();
+    assertThat(
+            search(w, finance, range(TODAY, TODAY).param("q", "Maaş ödemesi"))
+                .get("totalElements")
+                .asLong())
+        .isZero();
+    assertThat(detail(w, finance, advanceTx).get("description").isNull()).isTrue();
+    assertThat(
+            search(w, null, range(TODAY, TODAY).param("q", "Maaş ödemesi"))
+                .get("totalElements")
+                .asLong())
+        .isEqualTo(1);
     assertThat(
             search(w, finance, range(TODAY, TODAY).param("q", "zeynep"))
                 .get("totalElements")

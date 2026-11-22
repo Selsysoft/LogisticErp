@@ -89,4 +89,13 @@ export default {
     openTransits: "Açık transit",
     overdueTransits: "Süresi geçmiş transit",
   },
+  // P4b-F5: rapor dönemi hazır seçimleri (varsayılan: bu ay).
+  period: {
+    preset: "Dönem",
+    custom: "Özel aralık",
+    thisMonth: "Bu ay",
+    lastMonth: "Geçen ay",
+    last30: "Son 30 gün",
+    thisYear: "Bu yıl",
+  },
 };

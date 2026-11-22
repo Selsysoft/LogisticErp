@@ -1,0 +1,104 @@
+import { Card, CardContent, Chip, Stack, Typography } from "@mui/material";
+import type { ChipProps } from "@mui/material";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { ErrorState } from "../../components/ErrorState";
+import { formatAmount } from "../finance/common";
+import type { AdvanceStatus, LeaveStatus, SelfTripStatus } from "./types";
+
+type Tone = ChipProps["color"];
+
+const TRIP_TONE: Record<SelfTripStatus, Tone> = {
+  QUOTED: "default",
+  PLANNED: "primary",
+  LOADED: "info",
+  IN_TRANSIT: "warning",
+  DELIVERED: "success",
+  INVOICED: "success",
+  CLOSED: "default",
+  CANCELLED: "error",
+};
+
+const ADVANCE_TONE: Record<AdvanceStatus, Tone> = {
+  SUBMITTED: "info",
+  SENT_TO_FINANCE: "warning",
+  APPROVED: "primary",
+  PAID: "success",
+  REJECTED: "error",
+  CANCELLED: "default",
+};
+
+const LEAVE_TONE: Record<LeaveStatus, Tone> = {
+  SUBMITTED: "info",
+  APPROVED: "success",
+  REJECTED: "error",
+  CANCELLED: "default",
+};
+
+export function TripStatusChip({ status }: { status: SelfTripStatus }) {
+  const { t } = useTranslation();
+  return (
+    <Chip size="small" color={TRIP_TONE[status]} label={t(`driverSelf.tripStatus.${status}`)} />
+  );
+}
+
+export function AdvanceStatusChip({ status }: { status: AdvanceStatus }) {
+  const { t } = useTranslation();
+  return (
+    <Chip
+      size="small"
+      color={ADVANCE_TONE[status]}
+      label={t(`driverSelf.advanceStatus.${status}`)}
+    />
+  );
+}
+
+export function LeaveStatusChip({ status }: { status: LeaveStatus }) {
+  const { t } = useTranslation();
+  return (
+    <Chip size="small" color={LEAVE_TONE[status]} label={t(`driverSelf.leaveStatus.${status}`)} />
+  );
+}
+
+/** Başlıklı çerçeveli kutu: Hesabım sayfalarının tek kart düzeni. */
+export function Section({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Card variant="outlined" component="section" aria-label={title}>
+      <CardContent>
+        <Stack
+          direction="row"
+          sx={{
+            mb: 1.5,
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 1,
+          }}
+        >
+          <Typography variant="h6" component="h2">
+            {title}
+          </Typography>
+          {action}
+        </Stack>
+        {children}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function formatSelfAmount(amount: number | string, currency: string) {
+  return `${formatAmount(amount)} ${currency}`;
+}
+
+/** Sorgu hatası (bağsız kullanıcı hatası kabukta karşılanır). */
+export function SelfError({ error }: { error: unknown }) {
+  return error ? <ErrorState error={error} /> : null;
+}

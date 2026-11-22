@@ -20,7 +20,17 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  KeyboardEvent,
+  MouseEvent,
+  ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Control, Controller, useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
@@ -33,6 +43,7 @@ import {
   isMultiCompany,
   useActiveCompanyId,
 } from "../../auth/companyStore";
+import { DateField } from "../../components/DateField";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { branchOptions } from "./branchOptions";
@@ -397,7 +408,20 @@ export function FormDialog({
                 name={field.name}
                 control={control}
                 render={({ field: input }) =>
-                  field.type === "checkbox" ? (
+                  field.type === "date" ? (
+                    // P4b-F0: tarih biçimi tarayıcı dilinden bağımsız GG.AA.YYYY; değer ISO kalır.
+                    <DateField
+                      label={field.label}
+                      required={field.required}
+                      value={typeof input.value === "string" ? input.value : ""}
+                      onChange={input.onChange}
+                      onBlur={input.onBlur}
+                      error={!!errors[field.name]}
+                      helperText={
+                        errors[field.name] ? String(errors[field.name]?.message) : field.helperText
+                      }
+                    />
+                  ) : field.type === "checkbox" ? (
                     <FormControlLabel
                       label={field.label}
                       control={
@@ -411,13 +435,7 @@ export function FormDialog({
                     <TextField
                       label={field.label}
                       select={field.type === "select"}
-                      type={
-                        field.type === "date"
-                          ? "date"
-                          : field.type === "datetime"
-                            ? "datetime-local"
-                            : "text"
-                      }
+                      type={field.type === "datetime" ? "datetime-local" : "text"}
                       required={field.required}
                       value={input.value}
                       onChange={input.onChange}
@@ -426,10 +444,7 @@ export function FormDialog({
                         errors[field.name] ? String(errors[field.name]?.message) : field.helperText
                       }
                       slotProps={{
-                        inputLabel:
-                          field.type === "date" || field.type === "datetime"
-                            ? { shrink: true }
-                            : undefined,
+                        inputLabel: field.type === "datetime" ? { shrink: true } : undefined,
                         htmlInput:
                           field.type === "amount" || field.type === "signedAmount"
                             ? { inputMode: "decimal" }
@@ -570,15 +585,34 @@ export interface Column<T> {
   render: (row: T) => ReactNode;
 }
 
+/** Satır içindeki etkileşimli öğeden gelen tıklama/tuş satırı açmaz (düğme, bağlantı, alan). */
+const INTERACTIVE = "button, a, input, select, textarea, label, [role='button'], [role='checkbox']";
+
+function fromInteractive(target: EventTarget, row: HTMLElement): boolean {
+  const element = target instanceof Element ? target.closest(INTERACTIVE) : null;
+  return element !== null && element !== row && row.contains(element);
+}
+
+/**
+ * Ortak tablo. P4b-F0 ekleri: `empty` boş durumda açıklama + birincil eylem (başlık verilmezse
+ * "Kayıt yok."); `onRowClick` satırı tıklanır ve klavyeyle (Enter/Boşluk) açılır kılar — satır
+ * içi düğme/bağlantı satırı açmaz; `selectedKey` açık kaydın satırını işaretler (`aria-current`).
+ */
 export function DataTable<T>({
   rows,
   columns,
   rowKey,
   pagination,
+  empty,
+  onRowClick,
+  selectedKey,
 }: {
   rows: T[];
   columns: Column<T>[];
   rowKey: (row: T) => string;
+  empty?: { title?: string; description?: ReactNode; action?: ReactNode };
+  onRowClick?: (row: T) => void;
+  selectedKey?: string | null;
   pagination?: {
     count: number;
     page: number;
@@ -589,7 +623,13 @@ export function DataTable<T>({
 }) {
   const { t } = useTranslation();
   if (rows.length === 0) {
-    return <EmptyState title={t("finance.empty")} />;
+    return (
+      <EmptyState
+        title={empty?.title ?? t("finance.empty")}
+        description={empty?.description}
+        action={empty?.action}
+      />
+    );
   }
   return (
     <TableContainer>
@@ -604,15 +644,40 @@ export function DataTable<T>({
           </TableRow>
         </TableHead>
         <TableBody>
-          {rows.map((row) => (
-            <TableRow key={rowKey(row)} hover>
-              {columns.map((column, index) => (
-                <TableCell key={column.id ?? index} align={column.align}>
-                  {column.render(row)}
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
+          {rows.map((row) => {
+            const key = rowKey(row);
+            const selected = selectedKey != null && key === selectedKey;
+            return (
+              <TableRow
+                key={key}
+                hover
+                selected={selected}
+                aria-current={selected ? "true" : undefined}
+                {...(onRowClick && {
+                  tabIndex: 0,
+                  sx: { cursor: "pointer" },
+                  onClick: (event: MouseEvent<HTMLTableRowElement>) => {
+                    if (!fromInteractive(event.target, event.currentTarget)) onRowClick(row);
+                  },
+                  onKeyDown: (event: KeyboardEvent<HTMLTableRowElement>) => {
+                    if (
+                      (event.key === "Enter" || event.key === " ") &&
+                      event.target === event.currentTarget
+                    ) {
+                      event.preventDefault();
+                      onRowClick(row);
+                    }
+                  },
+                })}
+              >
+                {columns.map((column, index) => (
+                  <TableCell key={column.id ?? index} align={column.align}>
+                    {column.render(row)}
+                  </TableCell>
+                ))}
+              </TableRow>
+            );
+          })}
         </TableBody>
       </Table>
       {pagination && (

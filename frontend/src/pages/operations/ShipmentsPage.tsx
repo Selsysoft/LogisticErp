@@ -30,7 +30,7 @@ import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import KeyboardArrowRightIcon from "@mui/icons-material/KeyboardArrowRight";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MouseEvent, ReactNode, useState } from "react";
+import { MouseEvent, ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
@@ -41,6 +41,7 @@ import {
   filterApiParams,
 } from "../../components/filters/FacetFilterBar";
 import { Facet } from "../../components/filters/FacetFilterCard";
+import { EmptyState } from "../../components/EmptyState";
 import { formatAmount, formatMoney, QueryState, SectionHeader, useCan } from "../finance/common";
 import {
   CancelMode,
@@ -48,32 +49,30 @@ import {
   CancelShipmentDialog,
   hasCancelStep,
 } from "./CancelShipmentDialog";
-import { formatDateTime, STATUS_COLORS } from "./common";
+import { formatDateTime, STATUS_COLORS, STATUSES } from "./common";
+import { useListEmpty } from "./listTools";
 import { NewShipmentDialog } from "./NewShipmentDialog";
 import { ShipmentDrawer } from "./ShipmentDrawer";
 import { DrawerTab, useShipmentDrawer } from "./shipmentDrawerParams";
 import {
   NextStep,
   Shipment,
+  ShipmentStatus,
   ShipmentListResponse,
   ShipmentListRow,
   ShipmentListTotals,
 } from "./types";
-/** Ekranda görünmeyen, ekran okuyucunun okuduğu metin. */
-const visuallyHidden = {
-  position: "absolute",
-  width: 1,
-  height: 1,
-  overflow: "hidden",
-  clip: "rect(0 0 0 0)",
-  whiteSpace: "nowrap",
-} as const;
-
+// P4b-F0: ortak 1 px gizli metin (yerel `width: 1` %100 sayılıyor, sayfa 1378 px taşıyordu).
+import { visuallyHidden } from "../../components/a11y";
 /** Adres anahtarları (paylaşılabilir bağlantı); süzgeç anahtarları `FacetFilterConfig`'te. */
 const PAGE_KEY = "sayfa";
 const SIZE_KEY = "boyut";
 const SORT_KEY = "sirala";
 const SEARCH_KEY = "ara";
+/** P4b-F1: tek sefer durumu (ana sayfa kutucukları: yoldaki, fatura bekleyen); uçta `status`. */
+const STATUS_KEY = "asama";
+/** P4b-F1: `?yeni=1` yeni sefer diyaloğunu açar (ana sayfa hızlı işlem, pano boş durumu). */
+const NEW_KEY = "yeni";
 const DEFAULT_SORT = "plannedPickup,desc";
 const SIZES = [20, 50, 100, 200];
 /** Müşteriye e-posta gönderen durumlar (yola çıkış, teslim); listeden onayla ilerler. */
@@ -152,8 +151,36 @@ function useShipmentFilterConfig(): FacetFilterConfig {
   };
 }
 
-const fetchFacets = (params: URLSearchParams) =>
-  apiGet<Facet[]>(`/shipment/shipments/facets${params.size > 0 ? `?${params}` : ""}`);
+/**
+ * Süzgeç değerleri; `status` (adresteki `asama`) eklenir. "Planlandı" grubu teklifleri de saydığı
+ * için etiketi "Planlandı / teklif" olarak gösterilir (P4b-F1; sunucu etiketi değişmez).
+ */
+function useFetchFacets(status: ShipmentStatus | null) {
+  const { t } = useTranslation();
+  return async (params: URLSearchParams) => {
+    const query = new URLSearchParams(params);
+    if (status) query.set("status", status);
+    const result = await apiGet<Facet[]>(
+      `/shipment/shipments/facets${query.size > 0 ? `?${query}` : ""}`,
+    );
+    return result.map((facet) =>
+      facet.field === "statusGroup"
+        ? {
+            ...facet,
+            values: facet.values.map((value) =>
+              value.value === "PLANNED"
+                ? { ...value, label: t("operations.lists.shipments.plannedGroup") }
+                : value,
+            ),
+          }
+        : facet,
+    );
+  };
+}
+
+function statusOf(value: string | null): ShipmentStatus | null {
+  return STATUSES.find((status) => status === value) ?? null;
+}
 
 function parseSort(value: string | null): { field: string; direction: "asc" | "desc" } {
   const [field, direction] = (value ?? DEFAULT_SORT).split(",");
@@ -449,6 +476,8 @@ interface ColumnDef {
   /** Sunucu sıralama alanı; yoksa sıralanmaz. */
   sort?: string;
   align?: "left" | "right";
+  /** P4b-F1: hücre metni kırılmaz (sefer no, tarih). */
+  nowrap?: boolean;
   render: (row: ShipmentListRow) => ReactNode;
 }
 
@@ -467,7 +496,7 @@ export function ShipmentsPage() {
   const config = useShipmentFilterConfig();
   const drawer = useShipmentDrawer();
   const [search, setSearch] = useSearchParams();
-  const [adding, setAdding] = useState(false);
+  const [addingState, setAdding] = useState(false);
   const [confirming, setConfirming] = useState<{ row: ShipmentListRow; step: NextStep } | null>(
     null,
   );
@@ -480,7 +509,27 @@ export function ShipmentsPage() {
   const sizeParam = Number(search.get(SIZE_KEY) ?? 20);
   const size = SIZES.includes(sizeParam) ? sizeParam : 20;
   const sort = parseSort(search.get(SORT_KEY));
+  const statusFilter = statusOf(search.get(STATUS_KEY));
   const filters = filterApiParams(search, config);
+  if (statusFilter) filters.set("status", statusFilter);
+  const fetchFacets = useFetchFacets(statusFilter);
+  const listEmpty = useListEmpty(config, [STATUS_KEY]);
+  // `?yeni=1`: sevk yetkisinde diyalog açılır, parametre adresten silinir (yenilemede tekrar açılmaz).
+  const wantsNew = search.get(NEW_KEY) === "1";
+  const adding = addingState || (wantsNew && canDispatch);
+  useEffect(() => {
+    if (wantsNew && canDispatch) {
+      setAdding(true);
+      setSearch(
+        (previous) => {
+          const next = new URLSearchParams(previous);
+          next.delete(NEW_KEY);
+          return next;
+        },
+        { replace: true },
+      );
+    }
+  }, [wantsNew, canDispatch, setSearch]);
 
   const setParams = (values: Record<string, string | null>, replace = false) =>
     setSearch(
@@ -552,6 +601,7 @@ export function ShipmentsPage() {
       id: "number",
       header: field("number"),
       sort: "number",
+      nowrap: true,
       render: (r) => (
         <Link component={RouterLink} to={`/operations/shipments/${r.id}`} onClick={stop}>
           {r.number}
@@ -567,8 +617,9 @@ export function ShipmentsPage() {
     },
     {
       id: "plannedPickup",
-      header: field("plannedPickup"),
+      header: t("operations.lists.shipments.plannedPickup"),
       sort: "plannedPickup",
+      nowrap: true,
       render: (r) => formatDateTime(r.plannedPickup),
     },
     {
@@ -628,6 +679,15 @@ export function ShipmentsPage() {
       [PAGE_KEY]: null,
     });
   const titleId = "sefer-listesi-baslik";
+  const empty = listEmpty({
+    title: t("operations.lists.shipments.empty"),
+    description: t("operations.lists.shipments.emptyHint"),
+    action: canDispatch ? (
+      <Button variant="contained" onClick={() => setAdding(true)}>
+        {t("operations.action.newShipment")}
+      </Button>
+    ) : undefined,
+  });
   const rows = shipments.data?.content ?? [];
   const colSpan = columns.length + 3;
 
@@ -636,12 +696,16 @@ export function ShipmentsPage() {
       <SectionHeader title={t("operations.tabs.shipments")}>
         <TextField
           id="sefer-ara"
-          label={t("operations.listExtra.search")}
+          size="small"
+          label={t("operations.lists.search")}
+          placeholder={t("operations.lists.shipments.searchHint")}
+          title={t("operations.lists.shipments.searchHint")}
           value={search.get(SEARCH_KEY) ?? ""}
           onChange={(event) =>
             setParams({ [SEARCH_KEY]: event.target.value, [PAGE_KEY]: null }, true)
           }
-          inputProps={{ spellCheck: false }}
+          slotProps={{ inputLabel: { shrink: true }, htmlInput: { spellCheck: false } }}
+          sx={{ minWidth: { xs: "100%", sm: 320 } }}
         />
         {canDispatch && (
           <Button variant="contained" onClick={() => setAdding(true)}>
@@ -649,10 +713,30 @@ export function ShipmentsPage() {
           </Button>
         )}
       </SectionHeader>
+      {statusFilter && (
+        <Box sx={{ mb: 1 }}>
+          <Chip
+            color="primary"
+            label={t("operations.lists.shipments.status", {
+              status: t(`operations.status.${statusFilter}`),
+            })}
+          />
+          <Button
+            size="small"
+            sx={{ ml: 1 }}
+            aria-label={t("operations.lists.shipments.removeStatus", {
+              status: t(`operations.status.${statusFilter}`),
+            })}
+            onClick={() => setParams({ [STATUS_KEY]: null, [PAGE_KEY]: null })}
+          >
+            {t("common.filters.clear")}
+          </Button>
+        </Box>
+      )}
       <FacetFilterBar
         id="sefer-suzgec"
         config={config}
-        queryKey={["shipment", "list"]}
+        queryKey={["shipment", "list", statusFilter]}
         fetchFacets={fetchFacets}
       />
       {move.isError && <ErrorState error={move.error} />}
@@ -665,10 +749,18 @@ export function ShipmentsPage() {
           <Box role="status" sx={visuallyHidden}>
             {t("operations.list.summary", { count: shipments.data.totalElements, sort: sortText })}
           </Box>
-          <TableContainer role="region" aria-labelledby={titleId} tabIndex={0}>
+          {/* position: relative: başlıktaki gizli metinler (visuallyHidden, position: absolute) konumlu
+              atayı kaydırma kabında bulur; yoksa geniş tabloda <body>'ye göre konumlanıp sayfayı yatay
+              taşırıyordu (/operations @ 1440 px, 145 px). */}
+          <TableContainer
+            role="region"
+            aria-labelledby={titleId}
+            tabIndex={0}
+            sx={{ position: "relative" }}
+          >
             <Table size="small" aria-labelledby={titleId}>
               <TableHead>
-                <TableRow>
+                <TableRow sx={{ "& th": { whiteSpace: "nowrap" } }}>
                   <TableCell data-column-id="expand" padding="checkbox">
                     <Box component="span" sx={visuallyHidden}>
                       {t("operations.list.details")}
@@ -705,7 +797,14 @@ export function ShipmentsPage() {
               <TableBody>
                 {rows.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={colSpan}>{t("finance.empty")}</TableCell>
+                    <TableCell colSpan={colSpan}>
+                      <EmptyState
+                        dense
+                        title={empty.title ?? ""}
+                        description={empty.description}
+                        action={empty.action}
+                      />
+                    </TableCell>
                   </TableRow>
                 )}
                 {rows.flatMap((row) => {
@@ -739,11 +838,15 @@ export function ShipmentsPage() {
                         </IconButton>
                       </TableCell>
                       {columns.map((column) => (
-                        <TableCell key={column.id} align={column.align}>
+                        <TableCell
+                          key={column.id}
+                          align={column.align}
+                          sx={column.nowrap ? { whiteSpace: "nowrap" } : undefined}
+                        >
                           {column.render(row)}
                         </TableCell>
                       ))}
-                      <TableCell onClick={stop}>
+                      <TableCell onClick={stop} sx={{ whiteSpace: "nowrap" }}>
                         {canDispatch && (
                           <StepButton
                             row={row}

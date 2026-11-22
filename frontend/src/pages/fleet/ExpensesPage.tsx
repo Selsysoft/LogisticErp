@@ -1,9 +1,11 @@
-import { Button } from "@mui/material";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, Menu, MenuItem, Stack, Typography } from "@mui/material";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
-import { ErrorState } from "../../components/ErrorState";
+import { CostSharesDialog } from "../../components/costs/CostSharesDialog";
+import { useDriverOptions } from "../../components/costs/costsApi";
 import { ClientFacetAccessors } from "../../components/filters/clientFacets";
 import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
 import { useHybridList } from "../../components/filters/hybridList";
@@ -13,6 +15,7 @@ import {
   formatAmount,
   formatDate,
   formatMoney,
+  FormDialog,
   QueryState,
   SectionHeader,
   today,
@@ -20,13 +23,28 @@ import {
   useCan,
 } from "../finance/common";
 import { Page } from "../finance/types";
-import { EXPENSE_KINDS, ExpenseDialog } from "./ExpenseDialog";
+import { useListEmpty } from "../operations/listTools";
+import { ALL_EXPENSE_KINDS, CreatedExpense, ExpenseDialog } from "./ExpenseDialog";
 import { Vehicle, VehicleExpense } from "./types";
 
 const SEARCH_KEY = "ara";
+const C = "costs.expense";
 
-/** Liste satırı: yanıt iş yerini de taşır (FleetDtos.VehicleExpenseResponse). */
-type ExpenseRow = VehicleExpense & { branchId?: string | null };
+/**
+ * Masraf girişi adres sözleşmesi (P4b-F2 ⋮ "Masraf gir", araç kartı): `?yeni=1` tür menüsünü açar;
+ * `surucu=<id>` sürücüyü (ve sürücünün güncel aracını), `arac=<id>` aracı önceden seçer.
+ */
+export const NEW_KEY = "yeni";
+export const DRIVER_KEY = "surucu";
+export const VEHICLE_KEY = "arac";
+
+/** Liste satırı: yanıt iş yeri ve P4b-B3 alanlarını da taşır (FleetDtos.VehicleExpenseResponse). */
+type ExpenseRow = VehicleExpense & {
+  branchId?: string | null;
+  paidBy?: "SUPPLIER" | "FUND" | "DRIVER" | null;
+  driverId?: string | null;
+  receiptNo?: string | null;
+};
 
 /**
  * Araç masrafı listesi süzgeci: tür, plaka, iş yeri, tarih, arama. ≤ 200 kayıtta istemcide (P4-UI1a);
@@ -58,27 +76,53 @@ export function ExpensesPage() {
   const client = useQueryClient();
   const canEdit = useCan("FLEET_EDIT");
   const branches = useBranches();
+  const [search, setSearch] = useSearchParams();
   const [adding, setAdding] = useState<string | null>(null);
+  // "auto": `?yeni=1` gelince tür menüsü kendiliğinden açılır; kullanıcı kapatınca "closed".
+  const [menuState, setMenuState] = useState<"auto" | "open" | "closed">("auto");
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  const [reversing, setReversing] = useState<ExpenseRow | null>(null);
+  const [sharing, setSharing] = useState<CreatedExpense | null>(null);
 
   const vehicles = useQuery({
     queryKey: ["fleet", "vehicles", "options"],
     queryFn: () => apiGet<Page<Vehicle>>("/fleet/vehicles?size=200&sort=plate"),
     select: (page) => page.content,
   });
+  const drivers = useDriverOptions();
   const refresh = () => client.invalidateQueries({ queryKey: ["fleet"] });
-  const reverse = useMutation({
-    mutationFn: (id: string) =>
-      apiRequest("POST", `/fleet/expenses/${id}/reverse`, { date: today() }),
-    onSuccess: refresh,
-  });
   const plate = (id: string) => vehicles.data?.find((v) => v.id === id)?.plate ?? "—";
+  const driverName = (id: string | null | undefined) =>
+    (id ? drivers.data?.find((d) => d.id === id)?.fullName : null) ?? "—";
+
+  const wantsNew = canEdit && search.get(NEW_KEY) === "1";
+  const menu =
+    anchor !== null && (menuState === "open" || (menuState === "auto" && wantsNew && !adding));
+  const setMenu = (open: boolean) => setMenuState(open ? "open" : "closed");
+  const presetDriver = search.get(DRIVER_KEY) ?? undefined;
+  const presetVehicle =
+    search.get(VEHICLE_KEY) ??
+    (presetDriver
+      ? (drivers.data?.find((d) => d.id === presetDriver)?.currentVehicleId ?? undefined)
+      : undefined);
+  const clearPreset = () =>
+    setSearch(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        [NEW_KEY, DRIVER_KEY, VEHICLE_KEY].forEach((key) => next.delete(key));
+        return next;
+      },
+      { replace: true },
+    );
+
   const config = useExpenseFilter();
+  const listEmpty = useListEmpty(config);
   const accessors: ClientFacetAccessors<ExpenseRow> = {
     fields: {
       kind: {
         value: (r) => r.kind,
-        label: (v) => t(`fleet.expenseKind.${v}`),
-        options: EXPENSE_KINDS,
+        label: (v) => t(`costs.expenseKind.${v}`, { defaultValue: v }),
+        options: [...ALL_EXPENSE_KINDS],
       },
       vehicle: { value: (r) => r.vehicleId, label: plate },
       branch: {
@@ -89,7 +133,10 @@ export function ExpensesPage() {
     date: (r) => r.expenseDate,
     text: {
       urlKey: SEARCH_KEY,
-      of: (r) => `${plate(r.vehicleId)} ${r.description ?? ""} ${r.station ?? ""}`,
+      of: (r) =>
+        `${plate(r.vehicleId)} ${r.description ?? ""} ${r.station ?? ""} ${r.receiptNo ?? ""} ${
+          r.driverId ? driverName(r.driverId) : ""
+        }`,
     },
   };
   const list = useHybridList({
@@ -99,53 +146,141 @@ export function ExpensesPage() {
     config,
     accessors,
   });
+  const rowName = (r: ExpenseRow) =>
+    `${plate(r.vehicleId)} ${formatDate(r.expenseDate)} ${t(`costs.expenseKind.${r.kind}`, {
+      defaultValue: r.kind,
+    })}`;
+  const addLabel = t(`${C}.add`);
 
   return (
     <>
       <SectionHeader title={t("fleet.tabs.expenses")}>
         <UrlSearchField id="masraf-ara" urlKey={SEARCH_KEY} label={t("finance.field.search")} />
-        {canEdit &&
-          EXPENSE_KINDS.map((value) => (
-            <Button key={value} variant="outlined" onClick={() => setAdding(value)}>
-              {t(`fleet.expenseKind.${value}`)}
+        {canEdit && (
+          <>
+            <Button
+              ref={setAnchor}
+              id="gider-ekle"
+              variant="contained"
+              aria-haspopup="menu"
+              aria-expanded={menu}
+              aria-controls={menu ? "gider-turu" : undefined}
+              onClick={() => setMenu(true)}
+            >
+              {addLabel}
             </Button>
-          ))}
+            <Menu
+              id="gider-turu"
+              anchorEl={anchor}
+              open={menu}
+              onClose={() => {
+                setMenu(false);
+                if (wantsNew) clearPreset();
+              }}
+              slotProps={{ list: { "aria-label": t(`${C}.addMenu`) } }}
+            >
+              {ALL_EXPENSE_KINDS.map((value) => (
+                <MenuItem
+                  key={value}
+                  onClick={() => {
+                    setMenu(false);
+                    setAdding(value);
+                  }}
+                >
+                  {t(`costs.expenseKind.${value}`)}
+                </MenuItem>
+              ))}
+            </Menu>
+          </>
+        )}
       </SectionHeader>
       <FacetFilterBar id="masraf-suzgec" config={config} client={list.state} />
-      {reverse.isError && <ErrorState error={reverse.error} />}
       <QueryState isPending={list.isPending} error={list.error} />
       {list.ready && (
         <DataTable
           rows={list.rows}
           rowKey={(row) => row.id}
+          empty={listEmpty({
+            title: t(`${C}.emptyTitle`),
+            description: t(`${C}.emptyHelp`),
+            action: canEdit ? (
+              <Button variant="contained" onClick={() => setMenu(true)}>
+                {addLabel}
+              </Button>
+            ) : undefined,
+          })}
           columns={[
-            { header: t("finance.field.date"), render: (r) => formatDate(r.expenseDate) },
-            { header: t("fleet.field.plate"), render: (r) => plate(r.vehicleId) },
-            { header: t("fleet.field.kind"), render: (r) => t(`fleet.expenseKind.${r.kind}`) },
-            { header: t("finance.field.description"), render: (r) => r.description },
             {
+              id: "date",
+              header: t("finance.field.date"),
+              render: (r) => formatDate(r.expenseDate),
+            },
+            { id: "plate", header: t("fleet.field.plate"), render: (r) => plate(r.vehicleId) },
+            {
+              id: "kind",
+              header: t("fleet.field.kind"),
+              render: (r) => t(`costs.expenseKind.${r.kind}`, { defaultValue: r.kind }),
+            },
+            {
+              id: "driver",
+              header: t(`${C}.column.driver`),
+              render: (r) => (r.driverId ? driverName(r.driverId) : "—"),
+            },
+            {
+              id: "paidBy",
+              header: t(`${C}.column.paidBy`),
+              render: (r) => (r.paidBy ? t(`costs.paidBy.${r.paidBy}`) : "—"),
+            },
+            {
+              id: "receiptNo",
+              header: t(`${C}.column.receiptNo`),
+              render: (r) => r.receiptNo ?? "—",
+            },
+            {
+              id: "description",
+              header: t("finance.field.description"),
+              render: (r) => r.description,
+            },
+            {
+              id: "odometer",
               header: t("fleet.field.odometerKm"),
               align: "right",
               render: (r) => (r.odometerKm ? formatAmount(r.odometerKm) : ""),
             },
             {
+              id: "amount",
               header: t("finance.field.amount"),
               align: "right",
               render: (r) => formatMoney(r.money),
             },
             {
+              id: "actions",
               header: t("common.actions"),
               align: "right",
               render: (r) =>
                 canEdit && (
-                  <Button
-                    size="small"
-                    color="error"
-                    disabled={reverse.isPending}
-                    onClick={() => reverse.mutate(r.id)}
+                  <Stack
+                    direction="row"
+                    spacing={0.5}
+                    useFlexGap
+                    sx={{ justifyContent: "flex-end", flexWrap: "wrap" }}
                   >
-                    {t("finance.action.reverse")}
-                  </Button>
+                    <Button
+                      size="small"
+                      aria-label={t("costs.share.actionFor", { name: rowName(r) })}
+                      onClick={() => setSharing({ id: r.id, label: rowName(r) })}
+                    >
+                      {t("costs.share.action")}
+                    </Button>
+                    <Button
+                      size="small"
+                      color="error"
+                      aria-label={t(`${C}.reverseFor`, { name: rowName(r) })}
+                      onClick={() => setReversing(r)}
+                    >
+                      {t("finance.action.reverse")}
+                    </Button>
+                  </Stack>
                 ),
             },
           ]}
@@ -156,11 +291,58 @@ export function ExpensesPage() {
         <ExpenseDialog
           kind={adding}
           vehicles={vehicles.data}
-          onClose={() => setAdding(null)}
-          onSaved={() => {
+          initial={{ vehicleId: presetVehicle, driverId: presetDriver }}
+          onClose={() => {
             setAdding(null);
+            clearPreset();
+          }}
+          onSaved={(split) => {
+            setAdding(null);
+            clearPreset();
+            setSharing(split);
             void refresh();
           }}
+        />
+      )}
+      {reversing && (
+        // Ters kayıt tarihli onay penceresi (P4b denetim bulgusu 10): onaysız ve bugüne sabit değil.
+        <FormDialog
+          title={t(`${C}.reverseTitle`)}
+          submitLabel={t(`${C}.reverseConfirm`)}
+          fields={[
+            {
+              name: "date",
+              label: t(`${C}.reverseDate`),
+              type: "date",
+              required: true,
+              defaultValue: today(),
+            },
+          ]}
+          notice={() => (
+            <Typography variant="body2">
+              {t(`${C}.reverseBody`, {
+                plate: plate(reversing.vehicleId),
+                date: formatDate(reversing.expenseDate),
+                amount: formatMoney(reversing.money),
+              })}
+            </Typography>
+          )}
+          onClose={() => setReversing(null)}
+          onSubmit={(values) =>
+            apiRequest("POST", `/fleet/expenses/${reversing.id}/reverse`, { date: values.date })
+          }
+          onSaved={() => {
+            setReversing(null);
+            void refresh();
+          }}
+        />
+      )}
+      {sharing && (
+        <CostSharesDialog
+          sourceType="VEHICLE_EXPENSE"
+          sourceId={sharing.id}
+          name={sharing.label}
+          onClose={() => setSharing(null)}
         />
       )}
     </>

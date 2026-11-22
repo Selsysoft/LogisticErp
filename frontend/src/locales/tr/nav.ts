@@ -10,7 +10,11 @@ export default {
   fleet: "Filo",
   warehouse: "Depo",
   customs: "Gümrük",
-  driver: "Sürücü",
+  // P4b-F0: sürücü PWA'sı ofis menüsünde değil, kullanıcı menüsünde (DRIVER_APP).
+  driver: "Sürücü uygulaması",
+  // P4b-F0: Lojistik bölümünde Filo sekmelerine kısayollar (kullanıcı kararı 3 ve 5).
+  vehicles: "Araçlar",
+  drivers: "Sürücüler",
   users: "Kullanıcılar",
   roles: "Roller ve İzinler",
   audit: "Denetim Günlüğü",

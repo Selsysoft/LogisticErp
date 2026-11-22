@@ -1,6 +1,6 @@
 // "translation" ad alanı: account.* anahtarları.
 export default {
-  title: "Hesabım",
+  title: "Hesap ayarları",
   changePassword: "Şifre değiştir",
   currentPassword: "Mevcut şifre",
   passwordChanged: "Şifreniz değişti. Lütfen yeniden giriş yapın.",
@@ -23,5 +23,6 @@ export default {
     PAYMENT_DUE: "Vadesi yaklaşan ve geciken ödemeler",
     PLAN_DECISION: "Girdiğim ödeme planı onaylanınca veya reddedilince (hemen)",
     EXPENSE_DECISION: "Masrafım onaylanınca veya reddedilince (hemen)",
+    DRIVER_ADVANCE: "Yeni sürücü avans talepleri (girilince hemen)",
   },
 };

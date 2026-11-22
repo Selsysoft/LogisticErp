@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuthStore } from "./auth/authStore";
 import { LandingRedirect, RequireAuth, RequirePermission } from "./auth/guards";
-import { AppShell, MODULE_ITEMS } from "./components/AppShell";
+import { MODULE_ITEMS } from "./components/AppShell";
 import { EmptyState } from "./components/EmptyState";
 import { lazyPage, PageLoading } from "./components/lazyPage";
 import { ZtoRequirePermission } from "./zto/components/ZtoRequirePermission";
@@ -17,6 +17,8 @@ import { LoginPage } from "./pages/LoginPage";
 import { ModulePage } from "./pages/ModulePage";
 import { OperationsLayout } from "./pages/operations/OperationsLayout";
 import { ReportsLayout } from "./pages/reports/ReportsLayout";
+import { SelfServiceLayout } from "./pages/selfservice/SelfServiceLayout";
+import { ShellSwitch } from "./pages/selfservice/ShellSwitch";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
 import { WarehouseLayout } from "./pages/warehouse/WarehouseLayout";
 
@@ -108,6 +110,24 @@ const DriverTripsPage = lazyPage(() => import("./pages/driver/DriverApp"), "Driv
 const DriverTripPage = lazyPage(() => import("./pages/driver/DriverTripPage"), "DriverTripPage");
 const HomePage = lazyPage(() => import("./pages/HomePage"), "HomePage");
 const AccountPage = lazyPage(() => import("./pages/identity/AccountPage"), "AccountPage");
+// P4b-F3b: sürücü "Hesabım" yalın kabuğu ve sayfaları.
+const SelfAdvancesPage = lazyPage(
+  () => import("./pages/selfservice/SelfAdvancesPage"),
+  "SelfAdvancesPage",
+);
+const SelfLeavesPage = lazyPage(
+  () => import("./pages/selfservice/SelfLeavesPage"),
+  "SelfLeavesPage",
+);
+const SelfSummaryPage = lazyPage(
+  () => import("./pages/selfservice/SelfSummaryPage"),
+  "SelfSummaryPage",
+);
+const SelfTripDetailPage = lazyPage(
+  () => import("./pages/selfservice/SelfTripsPage"),
+  "SelfTripDetailPage",
+);
+const SelfTripsPage = lazyPage(() => import("./pages/selfservice/SelfTripsPage"), "SelfTripsPage");
 const AuditLogPage = lazyPage(() => import("./pages/identity/AuditLogPage"), "AuditLogPage");
 const RolesPage = lazyPage(() => import("./pages/identity/RolesPage"), "RolesPage");
 const UsersPage = lazyPage(() => import("./pages/identity/UsersPage"), "UsersPage");
@@ -127,6 +147,10 @@ const BoardPage = lazyPage(() => import("./pages/operations/BoardPage"), "BoardP
 const DriverExpenseReviewPage = lazyPage(
   () => import("./pages/operations/DriverExpenseReviewPage"),
   "DriverExpenseReviewPage",
+);
+const DriverRequestsPage = lazyPage(
+  () => import("./pages/operations/DriverAdvanceRequestsPage"),
+  "DriverRequestsPage",
 );
 const ProfitPage = lazyPage(() => import("./pages/operations/ProfitPage"), "ProfitPage");
 const LocationPointsPage = lazyPage(
@@ -429,6 +453,23 @@ export function App() {
             <Route path="trips/:id" element={<DriverTripPage />} />
             <Route path="expenses" element={<DriverExpensesPage />} />
           </Route>
+          {/* P4b-F3b: sürücü "Hesabım" — ofis kabuğu dışında yalın kabuk; sürücü-yalnız kullanıcının
+              ofis adresleri ShellSwitch ile buraya döner. */}
+          <Route
+            path="/hesabim"
+            element={
+              <RequirePermission permission="DRIVER_APP">
+                <SelfServiceLayout />
+              </RequirePermission>
+            }
+          >
+            <Route index element={<SelfSummaryPage />} />
+            <Route path="seferler" element={<SelfTripsPage />} />
+            <Route path="seferler/:id" element={<SelfTripDetailPage />} />
+            <Route path="avanslar" element={<SelfAdvancesPage />} />
+            <Route path="izinler" element={<SelfLeavesPage />} />
+            <Route path="ayarlar" element={<AccountPage />} />
+          </Route>
           {/* Ekstre yazdırma sayfası (ZTO Statement, Layout = null): uygulama kabuğu dışında, yeni sekme. */}
           <Route
             path="/zto-finans-yazdir/cari-ekstre/:id"
@@ -494,7 +535,7 @@ export function App() {
               </RequirePermission>
             }
           />
-          <Route element={<AppShell />}>
+          <Route element={<ShellSwitch />}>
             <Route path="/" element={<LandingRedirect />} />
             <Route path="/dashboard" element={<HomePage />} />
             <Route
@@ -880,6 +921,7 @@ export function App() {
               <Route path="board" element={<BoardPage />} />
               <Route path="profit" element={<ProfitPage />} />
               <Route path="driver-expenses" element={<DriverExpenseReviewPage />} />
+              <Route path="driver-requests" element={<DriverRequestsPage />} />
               <Route path="points" element={<LocationPointsPage />} />
               <Route path="rebill" element={<RebillablesPage />} />
             </Route>

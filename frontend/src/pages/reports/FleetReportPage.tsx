@@ -4,17 +4,15 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
 import { apiGet } from "../../api/client";
-import { DataTable, QueryState, SectionHeader, shiftDays, today } from "../finance/common";
+import { DataTable, QueryState, SectionHeader } from "../finance/common";
 import { formatPercent, reportQuery } from "./common";
-import { ExportButtons, PeriodFilter } from "./components";
+import { defaultPeriod, ExportButtons, PeriodFilter } from "./components";
 import { DriverRow } from "./types";
-
-const DEFAULT_RANGE_DAYS = 30;
 
 export function FleetReportPage() {
   const { t } = useTranslation();
-  const [from, setFrom] = useState(shiftDays(today(), -DEFAULT_RANGE_DAYS));
-  const [to, setTo] = useState(shiftDays(today(), DEFAULT_RANGE_DAYS));
+  const [from, setFrom] = useState(() => defaultPeriod().from);
+  const [to, setTo] = useState(() => defaultPeriod().to);
   const [branchId, setBranchId] = useState("");
   const drivers = useQuery({
     queryKey: ["reports", "drivers", from, to, branchId],

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Call = { method: string; path: string; body?: unknown };
 const calls: Call[] = [];
+let extraRows: RebillCost[] = [];
 
 vi.mock("../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof import("../../api/client")>();
@@ -92,10 +93,10 @@ function respond(path: string): unknown {
   }
   if (path.startsWith("/shipment/rebill-costs?")) {
     return {
-      content: [row("r1"), row("r2", { pendingDays: 3 })],
+      content: [row("r1"), row("r2", { pendingDays: 3 }), ...extraRows],
       page: 0,
       size: 20,
-      totalElements: 2,
+      totalElements: 2 + extraRows.length,
       totalPages: 1,
     };
   }
@@ -113,6 +114,7 @@ function wrap(node: React.ReactNode, entry = "/operations/rebill") {
 
 beforeEach(() => {
   calls.length = 0;
+  extraRows = [];
   useAuthStore.setState({
     me: {
       id: "u1",
@@ -249,5 +251,34 @@ describe("müşteriden tahsil edilecekler süzgeci (P4-UI2b)", { timeout: 30_000
         ),
       ).toBe(true),
     );
+  });
+  it("sefersiz müşteri payına listeden yansıtma faturası kesilir", async () => {
+    extraRows = [
+      row("r9", {
+        source: "VEHICLE_EXPENSE",
+        shipmentId: null,
+        shipmentNumber: null,
+        shipmentStatus: null,
+        pendingDays: 1,
+        shareId: "sh9",
+        invoiceMode: "REFLECTION_INVOICE",
+      }),
+    ];
+    wrap(<RebillablesPage />);
+    const issue = await screen.findByRole("button", { name: "Yansıtma faturası kes: Gider r9" });
+    // Sefere bağlı satırda eylem yok (navlun faturasına eklenir).
+    expect(screen.queryByRole("button", { name: "Yansıtma faturası kes: Gider r1" })).toBeNull();
+    fireEvent.click(issue);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Belge no"), { target: { value: "YF-9" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Faturayı kes" }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === "POST" && c.path === "/costs/shares/sh9/invoice")).toBe(
+        true,
+      ),
+    );
+    const post = calls.find((c) => c.path === "/costs/shares/sh9/invoice");
+    expect(post?.body).toMatchObject({ documentNo: "YF-9" });
+    expect((post?.body as { date: string }).date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });

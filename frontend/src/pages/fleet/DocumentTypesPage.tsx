@@ -1,4 +1,17 @@
-import { Button, Chip, FormControlLabel, Stack, Switch } from "@mui/material";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import {
+  Box,
+  Button,
+  Chip,
+  FormControlLabel,
+  IconButton,
+  Stack,
+  Switch,
+  Typography,
+  useMediaQuery,
+  useTheme,
+} from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,6 +28,7 @@ import {
 } from "../finance/common";
 import { useDocumentTypes } from "./personnelApi";
 import { PersonnelDocumentType } from "./personnelTypes";
+import { Column } from "../finance/common";
 
 const P = "fleet.personnel";
 
@@ -39,6 +53,8 @@ export function DocumentTypesPage() {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canEdit = useCan("FLEET_EDIT");
+  // P4b-F2: dar ekranda evet/hayır kolonları tek "Özellikler" hücresinde, eylemler simge düğmesi.
+  const narrow = useMediaQuery(useTheme().breakpoints.down("sm"));
   const [showInactive, setShowInactive] = useState(false);
   const [editing, setEditing] = useState<PersonnelDocumentType | "new" | null>(null);
   const types = useDocumentTypes(!showInactive);
@@ -109,6 +125,126 @@ export function DocumentTypesPage() {
       : []),
   ];
 
+  const editLabel = (r: PersonnelDocumentType) => `${r.name} ${t("common.edit")}`;
+  const deleteLabel = (r: PersonnelDocumentType) => `${r.name} ${t(`${P}.action.delete`)}`;
+  const confirmDelete = async (r: PersonnelDocumentType) => {
+    if (await ask(`${r.name} — ${t(`${P}.action.deleteConfirm`)}`)) {
+      remove.mutate(r.id);
+    }
+  };
+  const flagsOf = (r: PersonnelDocumentType) =>
+    [
+      r.hasExpiry ? `${t(`${P}.field.hasExpiry`)} · ${r.warningDays}` : null,
+      r.required ? t(`${P}.field.required`) : null,
+      r.driverOnly ? t(`${P}.field.driverOnly`) : null,
+      r.active ? null : t("fleet.overview.passive"),
+    ].filter((flag): flag is string => flag !== null);
+  const narrowColumns: Column<PersonnelDocumentType>[] = [
+    {
+      id: "name",
+      header: t(`${P}.field.name`),
+      render: (r) => (
+        <Box>
+          <Typography variant="body2">{r.name}</Typography>
+          <Typography variant="caption" color="text.secondary">
+            {r.code}
+          </Typography>
+        </Box>
+      ),
+    },
+    {
+      id: "flags",
+      header: t("fleet.overview.properties"),
+      render: (r) => (
+        <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
+          {flagsOf(r).map((flag) => (
+            <Chip key={flag} size="small" variant="outlined" label={flag} />
+          ))}
+        </Stack>
+      ),
+    },
+    {
+      id: "actions",
+      header: "",
+      align: "right",
+      render: (r) =>
+        canEdit && (
+          <Stack direction="row" sx={{ justifyContent: "flex-end" }}>
+            <IconButton size="small" aria-label={editLabel(r)} onClick={() => setEditing(r)}>
+              <EditOutlinedIcon fontSize="small" />
+            </IconButton>
+            <IconButton
+              size="small"
+              color="error"
+              aria-label={deleteLabel(r)}
+              onClick={() => void confirmDelete(r)}
+            >
+              <DeleteOutlineIcon fontSize="small" />
+            </IconButton>
+          </Stack>
+        ),
+    },
+  ];
+  const wideColumns: Column<PersonnelDocumentType>[] = [
+    { id: "code", header: t(`${P}.field.code`), render: (r) => r.code },
+    { id: "name", header: t(`${P}.field.name`), render: (r) => r.name },
+    {
+      id: "hasExpiry",
+      header: t(`${P}.field.hasExpiry`),
+      render: (r) => <Flag value={r.hasExpiry} />,
+    },
+    {
+      id: "warningDays",
+      header: t(`${P}.field.warningDays`),
+      align: "right",
+      render: (r) => (r.hasExpiry ? r.warningDays : "—"),
+    },
+    {
+      id: "required",
+      header: t(`${P}.field.required`),
+      render: (r) => <Flag value={r.required} />,
+    },
+    {
+      id: "driverOnly",
+      header: t(`${P}.field.driverOnly`),
+      render: (r) => <Flag value={r.driverOnly} />,
+    },
+    {
+      id: "active",
+      header: t(`${P}.field.active`),
+      render: (r) => <Flag value={r.active} />,
+    },
+    {
+      id: "actions",
+      header: "",
+      align: "right",
+      render: (r) =>
+        canEdit && (
+          <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
+            <Button
+              size="small"
+              aria-label={`${r.name} ${t("common.edit")}`}
+              onClick={() => setEditing(r)}
+            >
+              {t("common.edit")}
+            </Button>
+            <Button
+              size="small"
+              color="error"
+              aria-label={`${r.name} ${t(`${P}.action.delete`)}`}
+              onClick={async () => {
+                if (await ask(`${r.name} — ${t(`${P}.action.deleteConfirm`)}`)) {
+                  remove.mutate(r.id);
+                }
+              }}
+            >
+              {t(`${P}.action.delete`)}
+            </Button>
+          </Stack>
+        ),
+    },
+  ];
+
   return (
     <>
       <SectionHeader title={t(`${P}.section.documentTypes`)}>
@@ -133,65 +269,7 @@ export function DocumentTypesPage() {
         <DataTable
           rows={types.data}
           rowKey={(row) => row.id}
-          columns={[
-            { id: "code", header: t(`${P}.field.code`), render: (r) => r.code },
-            { id: "name", header: t(`${P}.field.name`), render: (r) => r.name },
-            {
-              id: "hasExpiry",
-              header: t(`${P}.field.hasExpiry`),
-              render: (r) => <Flag value={r.hasExpiry} />,
-            },
-            {
-              id: "warningDays",
-              header: t(`${P}.field.warningDays`),
-              align: "right",
-              render: (r) => (r.hasExpiry ? r.warningDays : "—"),
-            },
-            {
-              id: "required",
-              header: t(`${P}.field.required`),
-              render: (r) => <Flag value={r.required} />,
-            },
-            {
-              id: "driverOnly",
-              header: t(`${P}.field.driverOnly`),
-              render: (r) => <Flag value={r.driverOnly} />,
-            },
-            {
-              id: "active",
-              header: t(`${P}.field.active`),
-              render: (r) => <Flag value={r.active} />,
-            },
-            {
-              id: "actions",
-              header: "",
-              align: "right",
-              render: (r) =>
-                canEdit && (
-                  <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
-                    <Button
-                      size="small"
-                      aria-label={`${r.name} ${t("common.edit")}`}
-                      onClick={() => setEditing(r)}
-                    >
-                      {t("common.edit")}
-                    </Button>
-                    <Button
-                      size="small"
-                      color="error"
-                      aria-label={`${r.name} ${t(`${P}.action.delete`)}`}
-                      onClick={async () => {
-                        if (await ask(`${r.name} — ${t(`${P}.action.deleteConfirm`)}`)) {
-                          remove.mutate(r.id);
-                        }
-                      }}
-                    >
-                      {t(`${P}.action.delete`)}
-                    </Button>
-                  </Stack>
-                ),
-            },
-          ]}
+          columns={narrow ? narrowColumns : wideColumns}
         />
       )}
       {editing && (

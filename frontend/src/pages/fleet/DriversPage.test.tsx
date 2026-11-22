@@ -1,8 +1,19 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Paralel koşuda (tüm paket) çekmece + süzgeç çizimi 1 sn varsayılanı aşabilir.
+configure({ asyncUtilTimeout: 5000 });
 
 type Call = { method: string; path: string; body?: unknown };
 const calls: Call[] = [];
@@ -47,6 +58,13 @@ const DRIVER = {
   nationalIdMasked: "100******46",
   hasAddress: true,
   missingDocumentTypes: ["TACHOGRAPH_CARD", "SGK_ENTRY"],
+  activity: "ON_TRIP",
+  currentVehicleId: "v1",
+  currentVehiclePlate: "34ABC01",
+  pendingAdvanceRequests: 2,
+  pendingExpenseApprovals: 0,
+  pendingLeaveRequests: 1,
+  drivingDays: 12,
 };
 
 const TYPES = [
@@ -66,6 +84,12 @@ function respond(call: Call): unknown {
         fullName: "Ayşe Kaya",
         status: "ON_LEAVE",
         missingDocumentTypes: [],
+        activity: "ON_LEAVE",
+        currentVehicleId: null,
+        currentVehiclePlate: null,
+        pendingAdvanceRequests: 0,
+        pendingLeaveRequests: 0,
+        drivingDays: 0,
       },
     ]);
   }
@@ -99,8 +123,66 @@ function respond(call: Call): unknown {
   if (method === "GET" && path.startsWith("/organization/branches")) {
     return page([{ id: "b1", name: "Merkez", companyId: "A", active: true }]);
   }
+  if (method === "GET" && path === "/fleet/options") {
+    return {
+      suppliers: [],
+      funds: [
+        { id: "f1", label: "Kasa TL", kind: "CASH", currency: "TRY", companyId: "A" },
+        { id: "f2", label: "Başka şirket kasası", kind: "CASH", currency: "TRY", companyId: "B" },
+      ],
+    };
+  }
+  if (method === "GET" && path === "/finance/currencies") {
+    return [
+      { code: "TRY", name: "Türk lirası" },
+      { code: "EUR", name: "Euro" },
+    ];
+  }
+  if (method === "GET" && path.startsWith("/shipment/shipments?")) {
+    return page([
+      {
+        id: "s1",
+        number: "SF-1",
+        status: "IN_TRANSIT",
+        origin: "İstanbul",
+        destination: "Ankara",
+        plannedPickup: "2026-11-20T08:00:00Z",
+        vehiclePlates: ["34ABC01"],
+      },
+    ]);
+  }
+  if (method === "GET" && path.startsWith("/shipment/driver-expenses?")) {
+    return page([
+      {
+        id: "e1",
+        driverName: "Ali Veli",
+        shipmentNumber: null,
+        kind: "TOLL",
+        money: { amount: 150, currency: "TRY" },
+        date: "2026-11-19",
+        status: "PENDING",
+        receiptNo: "F-9",
+      },
+    ]);
+  }
+  if (method === "GET" && path === "/finance/accounts/a1") {
+    return { id: "a1", balances: [{ currency: "TRY", balance: 2500, tlBalance: 2500 }] };
+  }
+  if (method === "GET" && path.startsWith("/finance/accounts/a1/statement")) {
+    return {
+      currency: "TRY",
+      openingBalance: 0,
+      lines: [],
+      page: 0,
+      size: 20,
+      totalElements: 0,
+      totalPages: 0,
+    };
+  }
   if (method === "GET") return [];
   if (method === "POST" && path === "/fleet/drivers") return { id: "d9" };
+  if (method === "POST" && path.startsWith("/fleet/drivers/d1/")) return { id: "r1" };
+  if (method === "POST" && path === "/shipment/driver-expenses") return { id: "e9" };
   if (method === "POST" && path === "/fleet/vehicles/v2/drivers") return {};
   throw new Error(`yanıt yok ${method} ${path}`);
 }
@@ -159,28 +241,47 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Sürücü listesi (DA-2 2.4, 2.9, 2.10)", { timeout: 30_000 }, () => {
-  it("T.C. no yalnız maskeli; eksik belge rozeti sayı ve tip adlarıyla", async () => {
+  it("listede düz T.C. no yok; talep ve belge simgeleri metinli adla", async () => {
     renderAt("/fleet/drivers");
     const table = await screen.findByRole("table");
-    expect(within(table).getAllByText("100******46")).toHaveLength(2);
     expect(table.textContent).not.toContain("10000000146");
 
-    const badge = within(table).getByText("2 eksik belge");
-    expect(within(table).getByText("Belgeler tam")).toBeTruthy();
-    // İpucu metni ekran okuyucuya açıklama olarak bağlı (describeChild); tip adları çözülür.
-    const chip = badge.closest("[tabindex='0']") as HTMLElement;
-    // Tip adları yüklenince koddan ada çözülür.
+    // Talep simgeleri (karar 7): sayılı ve adlı; talep yoksa simge yok.
+    expect(within(table).getByRole("img", { name: "2 bekleyen avans talebi" })).toBeTruthy();
+    expect(within(table).getByRole("img", { name: "1 bekleyen izin talebi" })).toBeTruthy();
+    expect(within(table).queryByRole("img", { name: /masraf onay/ })).toBeNull();
+    // Belge uyarısı tip adlarını çözer.
     await waitFor(() =>
-      expect(chip.getAttribute("title")).toBe("Eksik: Takograf kartı, SGK girişi"),
-    );
-    fireEvent.mouseOver(chip);
-    expect((await screen.findByRole("tooltip")).textContent).toBe(
-      "Eksik: Takograf kartı, SGK girişi",
+      expect(
+        within(table).getByRole("img", {
+          name: "Belge uyarısı: Takograf kartı, SGK girişi",
+        }),
+      ).toBeTruthy(),
     );
 
-    // Kolonlar kararlı kimlik taşır.
-    expect(table.querySelector("th[data-column-id='documents']")).not.toBeNull();
-    expect(table.querySelector("th[data-column-id='nationalId']")).not.toBeNull();
+    // Durum, eşlenmiş araç ve sürüş günü kolonları; puan kolonu yok (K-7).
+    const first = rows()[0];
+    expect(within(first).getByText("Yolda")).toBeTruthy();
+    expect(within(first).getByRole("link", { name: "34ABC01" }).getAttribute("href")).toBe(
+      "/fleet/vehicles?arac=v1",
+    );
+    expect(table.querySelector("th[data-column-id='drivingDays']")).not.toBeNull();
+    expect(within(first).getByText("12")).toBeTruthy();
+    expect(table.textContent).not.toMatch(/Puan/);
+  });
+
+  it("ay seçimi sürüş gününü o ay için ister; ay adreste", async () => {
+    renderAt("/fleet/drivers?ay=2026-01");
+    await screen.findByRole("table");
+    expect(calls.some((c) => c.path.includes("month=2026-01"))).toBe(true);
+    expect(screen.getByRole("combobox", { name: "Ay" }).textContent).toBe("Ocak 2026");
+    // Geçersiz ay bu aya düşer.
+    cleanup();
+    calls.length = 0;
+    renderAt("/fleet/drivers?ay=2026-13");
+    await screen.findByRole("table");
+    expect(calls.some((c) => c.path.includes("month=2026-13"))).toBe(false);
+    expect(calls.some((c) => /month=\d{4}-\d{2}/.test(c.path))).toBe(true);
   });
 
   it("11 haneli arama boşluksuz T.C. no olarak gider", async () => {
@@ -235,16 +336,45 @@ describe("Sürücü listesi süzgeci ve çekmecesi (P4-UI1b)", { timeout: 30_000
     await screen.findByRole("table");
     expect(rows()).toHaveLength(2);
     const chips = screen.getByTestId("surucu-suzgec-cipler");
+    // Çipler (karar 6): yolda / müsait / izinde / belge eksik / bekleyen talep.
+    expect(within(chips).getByRole("button", { name: "Yolda 1" })).toBeTruthy();
+    expect(within(chips).getByRole("button", { name: "Müsait 0" })).toBeTruthy();
+    expect(within(chips).getByRole("button", { name: "Belge eksik 1" })).toBeTruthy();
+    expect(within(chips).getByRole("button", { name: "Bekleyen talep 1" })).toBeTruthy();
     fireEvent.click(within(chips).getByRole("button", { name: "İzinde 1" }));
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(within(rows()[0]).getByText("Ayşe Kaya")).toBeTruthy();
     expect(address()).toContain("durum=ON_LEAVE");
-    const docs = screen.getByRole("region", { name: "Belge durumu" });
-    // Kaskad: belge kartı durum süzgeciyle sayılır.
-    expect(within(docs).getByLabelText("Eksik ya da süresi dolmuş (0)")).toBeTruthy();
-    expect(within(docs).getByLabelText("Tam (1)")).toBeTruthy();
+    // Kaskad: eşlenmiş araç kartı durum süzgeciyle sayılır (izindeki sürücünün aracı yok).
+    expect(screen.queryByRole("region", { name: "Eşlenmiş araç" })).toBeNull();
     const branch = screen.getByRole("region", { name: /Şube/ });
     await waitFor(() => expect(within(branch).getByLabelText("Merkez (1)")).toBeTruthy());
+    // "Ad soyad" kartı kalktı.
+    expect(screen.queryByRole("region", { name: "Ad soyad" })).toBeNull();
+  });
+
+  it("bekleyen talep çipi ve eşlenmiş araç kartı süzer", async () => {
+    renderAt("/fleet/drivers");
+    await screen.findByRole("table");
+    const vehicle = screen.getByRole("region", { name: "Eşlenmiş araç" });
+    fireEvent.click(within(vehicle).getByLabelText("34ABC01 (1)"));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(address()).toContain("plaka=v1");
+    fireEvent.click(
+      within(screen.getByTestId("surucu-suzgec-cipler")).getByRole("button", {
+        name: "Bekleyen talep 1",
+      }),
+    );
+    await waitFor(() => expect(address()).toContain("durum=PENDING"));
+    expect(within(rows()[0]).getByText("Ali Veli")).toBeTruthy();
+  });
+
+  it("satır tıklaması çekmeceyi açar ve satırı işaretler", async () => {
+    renderAt("/fleet/drivers");
+    await screen.findByRole("table");
+    fireEvent.click(within(rows()[1]).getByText("Ayşe Kaya").closest("td")!.previousSibling!);
+    await waitFor(() => expect(address()).toContain("surucu=d2"));
+    await waitFor(() => expect(rows()[1].getAttribute("aria-current")).toBe("true"));
   });
 
   it("ad çekmeceyi açar; eşleme sekmesinden araç değiştirilir (dorse listelenmez)", async () => {
@@ -291,5 +421,222 @@ describe("Sürücü detayı", { timeout: 30_000 }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Kişisel veriyi göster" }));
     expect(await screen.findByText("10000000146")).toBeTruthy();
     expect(screen.getByText("Ankara")).toBeTruthy();
+  });
+});
+
+function grant(...permissions: string[]) {
+  const me = useAuthStore.getState().me!;
+  useAuthStore.setState({ me: { ...me, permissions } });
+}
+
+async function openMenuItem(driverName: string, item: string) {
+  fireEvent.click(await screen.findByRole("button", { name: `${driverName} işlemleri` }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+  return formDialog();
+}
+
+/** Form diyaloğu (P4b-F3a: veri gelene kadar aynı başlıklı yükleme penceresi açık durur). */
+async function formDialog(name?: string | RegExp) {
+  return waitFor(() => {
+    const dialog = screen.getByRole("dialog", name ? { name } : undefined);
+    if (!dialog.querySelector("form")) throw new Error("diyalog yükleniyor");
+    return dialog;
+  });
+}
+
+function pick(dialog: HTMLElement, label: RegExp, option: string) {
+  fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: label }));
+  fireEvent.click(screen.getByRole("option", { name: option }));
+}
+
+const posted = (path: string) => calls.find((c) => c.method === "POST" && c.path === path);
+
+describe("Sürücü satırı ⋮ menüsü (P4b-F2, karar 8)", { timeout: 30_000 }, () => {
+  it("öğeler izne göre görünür; menü satırı açmaz", async () => {
+    grant("FLEET_VIEW");
+    renderAt("/fleet/drivers");
+    fireEvent.click(await screen.findByRole("button", { name: "Ali Veli işlemleri" }));
+    const menu = await screen.findByRole("menu");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((i) => i.textContent),
+    ).toEqual(["Araç eşlemesi"]);
+    expect(address()).not.toContain("surucu=");
+    cleanup();
+
+    grant(
+      "FLEET_VIEW",
+      "FLEET_EDIT",
+      "FINANCE_PAYMENT_CREATE",
+      "SHIPMENT_DISPATCH",
+      "FINANCE_VIEW",
+      "FINANCE_EMPLOYEE_VIEW",
+    );
+    renderAt("/fleet/drivers");
+    fireEvent.click(await screen.findByRole("button", { name: "Ali Veli işlemleri" }));
+    const full = await screen.findByRole("menu");
+    expect(
+      within(full)
+        .getAllByRole("menuitem")
+        .map((i) => i.textContent),
+    ).toEqual([
+      "Avans öde",
+      "Avans talebi kaydet",
+      "Masraf gir",
+      "Maaş / prim / harcırah ödemesi",
+      "Belge yükle",
+      "İzin kaydet",
+      "Cari ekstre",
+      "Araç eşlemesi",
+    ]);
+    fireEvent.click(within(full).getByRole("menuitem", { name: "Cari ekstre" }));
+    await waitFor(() => expect(address()).toContain("surucu=d1"));
+    expect(address()).toContain("sekme=ekstre");
+  });
+
+  it("avans talebi telefon kanalıyla sürücü adına kaydedilir", async () => {
+    renderAt("/fleet/drivers");
+    const dialog = await openMenuItem("Ali Veli", "Avans talebi kaydet");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /Tutar/ }), {
+      target: { value: "1500" },
+    });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /Neden/ }), {
+      target: { value: "Yakıt" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(posted("/fleet/drivers/d1/advance-requests")).toBeTruthy());
+    expect(posted("/fleet/drivers/d1/advance-requests")?.body).toEqual({
+      kind: "TRIP",
+      money: { amount: "1500", currency: "TRY" },
+      reason: "Yakıt",
+      channel: "PHONE",
+    });
+    // Diyalog tıklamaları satıra kabarcıklanıp çekmeceyi açmaz.
+    expect(address()).not.toContain("surucu=");
+  });
+
+  it("maaş ödemesi sürücünün şirketinin kasasından, fon para birimiyle", async () => {
+    grant("FLEET_VIEW", "FINANCE_PAYMENT_CREATE");
+    renderAt("/fleet/drivers");
+    const dialog = await openMenuItem("Ali Veli", "Maaş / prim / harcırah ödemesi");
+    pick(dialog, /Ödeme türü/, "Maaş (elden)");
+    fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: /Banka\/Kasa/ }));
+    expect(screen.queryByRole("option", { name: "Başka şirket kasası" })).toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: "Kasa TL" }));
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /Tutar/ }), {
+      target: { value: "30000" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(posted("/fleet/drivers/d1/payments")).toBeTruthy());
+    expect(posted("/fleet/drivers/d1/payments")?.body).toMatchObject({
+      kind: "SALARY_CASH",
+      money: { amount: "30000", currency: "TRY" },
+      fundAccountId: "f1",
+      note: null,
+    });
+  });
+
+  it("avans öde iş yerini sürücüden alır", async () => {
+    grant("FLEET_VIEW", "FINANCE_PAYMENT_CREATE");
+    renderAt("/fleet/drivers");
+    const dialog = await openMenuItem("Ali Veli", "Avans öde");
+    expect(within(dialog).queryByRole("combobox", { name: /Şube/ })).toBeNull();
+    pick(dialog, /Banka\/Kasa/, "Kasa TL");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /Tutar/ }), {
+      target: { value: "500" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Öde" }));
+    await waitFor(() => expect(posted("/fleet/drivers/d1/advances")).toBeTruthy());
+    expect(posted("/fleet/drivers/d1/advances")?.body).toMatchObject({
+      branchId: "b1",
+      fundAccountId: "f1",
+      money: { amount: "500", currency: "TRY" },
+    });
+  });
+
+  it("izin kaydı ve ofisten masraf girişi mevcut uçlara gider", async () => {
+    grant("FLEET_VIEW", "FLEET_EDIT", "SHIPMENT_DISPATCH");
+    renderAt("/fleet/drivers");
+    let dialog = await openMenuItem("Ali Veli", "İzin kaydet");
+    pick(dialog, /İzin türü/, "Ücretsiz");
+    pick(dialog, /Kanal/, "Ofis");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(posted("/fleet/drivers/d1/leave-requests")).toBeTruthy());
+    expect(posted("/fleet/drivers/d1/leave-requests")?.body).toMatchObject({
+      leaveType: "UNPAID",
+      channel: "OFFICE",
+      reason: null,
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    dialog = await openMenuItem("Ali Veli", "Masraf gir");
+    pick(dialog, /Gider türü/, "Geçiş");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /Tutar/ }), {
+      target: { value: "120" },
+    });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /Fiş no/ }), {
+      target: { value: "F-1" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(posted("/shipment/driver-expenses")).toBeTruthy());
+    expect(posted("/shipment/driver-expenses")?.body).toMatchObject({
+      driverId: "d1",
+      vehicleId: "v1",
+      kind: "TOLL",
+      money: { amount: "120", currency: "TRY" },
+      receiptNo: "F-1",
+      channel: "PHONE",
+    });
+  });
+});
+
+describe("Sürücü kartı sekmeleri (P4b-F2)", { timeout: 30_000 }, () => {
+  it("genel özet: güncel araç, sürüş günü, bekleyen talepler; cari bakiye yalnız izinle", async () => {
+    renderAt("/fleet/drivers?surucu=d1");
+    const drawer = await screen.findByRole("region", { name: "S1 · Ali Veli · Aktif" });
+    const summary = await within(drawer).findByLabelText("Sürücü özeti");
+    expect(within(summary).getByRole("link", { name: "34ABC01" })).toBeTruthy();
+    expect(
+      within(summary).getByText("2 bekleyen avans talebi · 1 bekleyen izin talebi"),
+    ).toBeTruthy();
+    expect(within(summary).queryByText("Cari bakiye")).toBeNull();
+    // Ekstre sekmesi FINANCE_EMPLOYEE_VIEW olmadan yok; seferler SHIPMENT_VIEW olmadan yok.
+    expect(within(drawer).queryByRole("tab", { name: "Ekstre" })).toBeNull();
+    expect(within(drawer).queryByRole("tab", { name: "Seferler" })).toBeNull();
+  });
+
+  it("seferler, masraflar ve ekstre sürücünün kaydıyla dolar", async () => {
+    grant("FLEET_VIEW", "SHIPMENT_VIEW", "FINANCE_VIEW", "FINANCE_EMPLOYEE_VIEW");
+    renderAt("/fleet/drivers?surucu=d1&sekme=seferler");
+    const drawer = await screen.findByRole("region", { name: "S1 · Ali Veli · Aktif" });
+    expect(await within(drawer).findByRole("link", { name: "SF-1" })).toBeTruthy();
+    expect(calls.some((c) => c.path.startsWith("/shipment/shipments?driverId=d1"))).toBe(true);
+    expect(
+      within(drawer).getByRole("link", { name: "Sefer listesinde aç" }).getAttribute("href"),
+    ).toBe("/operations?surucu=d1");
+
+    fireEvent.click(within(drawer).getByRole("tab", { name: "Masraflar" }));
+    expect(await within(drawer).findByText("F-9")).toBeTruthy();
+    const expensePath = calls.find((c) => c.path.startsWith("/shipment/driver-expenses?"))?.path;
+    expect(expensePath).toContain("driverId=d1");
+    expect(expensePath).toContain("status=PENDING&status=APPROVED&status=REJECTED");
+
+    fireEvent.click(within(drawer).getByRole("tab", { name: "Ekstre" }));
+    expect(await within(drawer).findByText("Bu aralıkta hareket yok.")).toBeTruthy();
+    expect(
+      calls.some((c) => c.path.startsWith("/finance/accounts/a1/statement?currency=TRY")),
+    ).toBe(true);
+    fireEvent.click(within(drawer).getByRole("tab", { name: "Genel" }));
+    expect(await within(drawer).findByText("2.500,00 TRY")).toBeTruthy();
+  });
+
+  it("izni olmayan sekme adreste olsa da genel sekme açılır", async () => {
+    renderAt("/fleet/drivers?surucu=d1&sekme=ekstre");
+    const drawer = await screen.findByRole("region", { name: "S1 · Ali Veli · Aktif" });
+    expect(within(drawer).getByRole("tab", { name: "Genel" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(calls.some((c) => c.path.includes("/statement"))).toBe(false);
   });
 });

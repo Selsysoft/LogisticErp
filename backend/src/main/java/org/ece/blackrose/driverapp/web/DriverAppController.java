@@ -11,20 +11,20 @@ import org.ece.blackrose.common.web.PageResponse;
 import org.ece.blackrose.driverapp.domain.DriverExpense;
 import org.ece.blackrose.driverapp.service.DriverAppService;
 import org.ece.blackrose.driverapp.service.DriverExpenseReviewService;
+import org.ece.blackrose.driverapp.service.DriverExpenseReviewService.Filter;
+import org.ece.blackrose.driverapp.web.DriverAppDtos.ApproveExpenseRequest;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.ClientOpResponse;
+import org.ece.blackrose.driverapp.web.DriverAppDtos.CreateDriverExpenseRequest;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.DriverPositionRequest;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.DriverUserResponse;
+import org.ece.blackrose.driverapp.web.DriverAppDtos.ExpenseFacet;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.LinkDriverUserRequest;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.MyExpenseResponse;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.RejectExpenseRequest;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.ReviewExpenseResponse;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.TripEventRequest;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.TripResponse;
-import org.ece.blackrose.fleet.domain.Driver;
-import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
-import org.ece.blackrose.shipment.domain.Shipment;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
-import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -49,18 +49,10 @@ public class DriverAppController {
 
   private final DriverAppService app;
   private final DriverExpenseReviewService review;
-  private final DriverRepository drivers;
-  private final ShipmentRepository shipments;
 
-  public DriverAppController(
-      DriverAppService app,
-      DriverExpenseReviewService review,
-      DriverRepository drivers,
-      ShipmentRepository shipments) {
+  public DriverAppController(DriverAppService app, DriverExpenseReviewService review) {
     this.app = app;
     this.review = review;
-    this.drivers = drivers;
-    this.shipments = shipments;
   }
 
   @GetMapping("/api/v1/driver/trips")
@@ -105,8 +97,10 @@ public class DriverAppController {
       @RequestParam String currency,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
       @RequestParam(required = false) String description,
+      @RequestParam(required = false) String receiptNo,
       @RequestParam(required = false) MultipartFile receipt) {
-    return app.addExpense(id, clientId, kind, amount, currency, date, description, receipt);
+    return app.addExpense(
+        id, clientId, kind, amount, currency, date, description, receiptNo, receipt);
   }
 
   @GetMapping("/api/v1/driver/expenses")
@@ -136,24 +130,68 @@ public class DriverAppController {
 
   // Ofis tarafı
 
+  /**
+   * Süzgeç: arama (sürücü, fiş no, açıklama, sefer no), durum (çoklu; boşsa PENDING), sürücü,
+   * sefer, tür, iş yeri, masraf tarihi aralığı. Sıralama: date, createdAt (varsayılan azalan),
+   * status, driverName.
+   */
   @GetMapping("/api/v1/shipment/driver-expenses")
   @PreAuthorize(REVIEW_VIEW)
   PageResponse<ReviewExpenseResponse> reviewList(
-      @RequestParam(defaultValue = "PENDING") DriverExpense.Status status, Pageable pageable) {
-    return PageResponse.from(review.list(status, pageable), this::toReview);
+      @RequestParam(required = false) String search,
+      @RequestParam(required = false) List<DriverExpense.Status> status,
+      @RequestParam(required = false) List<UUID> driverId,
+      @RequestParam(required = false) List<UUID> shipmentId,
+      @RequestParam(required = false) List<CostKind> kind,
+      @RequestParam(required = false) List<UUID> branchId,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      Pageable pageable) {
+    return PageResponse.from(
+        review.list(
+            new Filter(search, status, driverId, shipmentId, kind, branchId, from, to), pageable),
+        row -> row);
   }
 
+  /** Süzgeç alanları: status, driver, kind, branch; kendi alanı hariç diğer süzgeçlerle sayılır. */
+  @GetMapping("/api/v1/shipment/driver-expenses/facets")
+  @PreAuthorize(REVIEW_VIEW)
+  List<ExpenseFacet> reviewFacets(
+      @RequestParam(required = false) String search,
+      @RequestParam(required = false) List<DriverExpense.Status> status,
+      @RequestParam(required = false) List<UUID> driverId,
+      @RequestParam(required = false) List<UUID> shipmentId,
+      @RequestParam(required = false) List<CostKind> kind,
+      @RequestParam(required = false) List<UUID> branchId,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      @RequestParam(required = false) String facet,
+      @RequestParam(required = false) String q) {
+    return review.facets(
+        new Filter(search, status, driverId, shipmentId, kind, branchId, from, to), facet, q);
+  }
+
+  /** Ofisten sürücü adına masraf (kanal OFFICE/PHONE); onaya düşer. */
+  @PostMapping("/api/v1/shipment/driver-expenses")
+  @ResponseStatus(HttpStatus.CREATED)
+  @PreAuthorize(REVIEW)
+  ReviewExpenseResponse createForDriver(@Valid @RequestBody CreateDriverExpenseRequest request) {
+    return review.create(request);
+  }
+
+  /** Gövde isteğe bağlı; {@code withoutTrip=true} kapalı/iptal seferde sefersiz onaylar. */
   @PostMapping("/api/v1/shipment/driver-expenses/{id}/approve")
   @PreAuthorize(REVIEW)
-  ReviewExpenseResponse approve(@PathVariable UUID id) {
-    return toReview(review.approve(id));
+  ReviewExpenseResponse approve(
+      @PathVariable UUID id, @RequestBody(required = false) ApproveExpenseRequest request) {
+    return review.approve(id, request != null && Boolean.TRUE.equals(request.withoutTrip()));
   }
 
   @PostMapping("/api/v1/shipment/driver-expenses/{id}/reject")
   @PreAuthorize(REVIEW)
   ReviewExpenseResponse reject(
       @PathVariable UUID id, @Valid @RequestBody RejectExpenseRequest request) {
-    return toReview(review.reject(id, request.note()));
+    return review.reject(id, request.note());
   }
 
   @GetMapping("/api/v1/fleet/drivers/{id}/user")
@@ -167,20 +205,5 @@ public class DriverAppController {
   DriverUserResponse link(
       @PathVariable UUID id, @Valid @RequestBody LinkDriverUserRequest request) {
     return new DriverUserResponse(review.link(id, request.email()));
-  }
-
-  private ReviewExpenseResponse toReview(DriverExpense row) {
-    return new ReviewExpenseResponse(
-        row.getId(),
-        drivers.findById(row.getDriverId()).map(Driver::getFullName).orElse(null),
-        row.getShipmentId(),
-        shipments.findById(row.getShipmentId()).map(Shipment::getNumber).orElse(null),
-        row.getKind(),
-        new Money(row.getAmount(), row.getCurrency()),
-        row.getExpenseDate(),
-        row.getDescription(),
-        row.getStatus(),
-        row.getReviewNote(),
-        row.getReceiptFileId());
   }
 }

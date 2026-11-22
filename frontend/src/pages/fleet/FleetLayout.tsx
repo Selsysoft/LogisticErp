@@ -1,7 +1,8 @@
-import { Tab, Tabs, Typography } from "@mui/material";
+import { Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { SuspenseOutlet } from "../../components/lazyPage";
+import { ModuleTabs } from "../../components/ModuleTabs";
 
 const TABS = [
   { path: "/fleet", label: "fleet.tabs.dashboard" },
@@ -25,22 +26,7 @@ export function FleetLayout() {
       <Typography variant="h5" component="h1" sx={{ mb: 1 }}>
         {t("nav.fleet")}
       </Typography>
-      <Tabs
-        value={current}
-        variant="scrollable"
-        scrollButtons="auto"
-        sx={{ mb: 3, borderBottom: 1, borderColor: "divider" }}
-      >
-        {TABS.map((tab) => (
-          <Tab
-            key={tab.path}
-            value={tab.path}
-            label={t(tab.label)}
-            component={RouterLink}
-            to={tab.path}
-          />
-        ))}
-      </Tabs>
+      <ModuleTabs tabs={TABS} value={current} label={t("nav.fleet")} />
       <SuspenseOutlet />
     </>
   );

@@ -1,4 +1,4 @@
-# Devreye Alma Koşusu — Uygulama Planı (Paket 1–4)
+# Devreye Alma Koşusu — Uygulama Planı (Paket 1–4b)
 
 > **Ajanlar için:** yalnız kendi kartını uygula. Ölçüt: [05_UYGULAMA_STANDARTLARI.md](../05_UYGULAMA_STANDARTLARI.md) (kart sonu kontrol listesi §8). Backend servis/uçlarda `superpowers:test-driven-development`, bitirmeden önce `superpowers:verification-before-completion`. Keşfettiğin yol/karar kartın "Notlar" satırına yazılır (orkestratör işler).
 
@@ -161,6 +161,240 @@ Backend zinciri (tek `mvn`, sırayla): **B1a → B1b → B2a → B2b → B3**. �
 - **P4-UI3:** kullanıcı yönetimi ekranları (Kullanıcılar listesi de `FacetFilterBar` ile), ilk girişte şifre değiştirme akışı, SaaS konsolunda kiracı sınırları.
 
 **Paket 4 kabul:** yoldaki sefer iki gerçekleşen giderle kısmi bedelle iptal edildi, tedarikçi carisi ve "iptal zararı" doğru; ruhsatı dolmuş araç engellendi; duraklı sefer ve nokta kartı çekmeceden yönetildi; müşteriye yansıtılacak gider faturaya eklendi; yönetici bir sürücüye şifre tanımladı, sürücü girdi; kiracı sınırı konsoldan değişti; araç, sürücü, teklif, fatura ve masraf listelerinde aramalı süzgeç kartları; araç kartı tek ekranda; D-9 düzeldi. Tam doğrulama + PG15 + Playwright yeşil.
+
+
+---
+
+## Paket 4b — Ekran/UX denetimi, sürücü yönetimi, avans/izin talebi, masraf paylaştırma (2026-11-21)
+
+Kaynak: ekran denetimi (`e2e/ui-audit.spec.ts`, 86 sayfa × 2 genişlik), 7 denetim ajanı, Fable kart planı (aşağıda olduğu gibi) ve kullanıcı kararları (GUNLUK "Kararlar … Paket 4b", 1–10 ve aşağıdakiler).
+
+### Geçerli değişiklikler (Fable planının ÜSTÜNDE geçerlidir)
+
+- **K-1 ZTO (kullanıcı):** yalnız taşma düzeltilir (kabuk eki `zto-overrides.css`, dar ekran) ve TOPLAM satırı port düzeltmesi; "Faz 12.x" düğmeleri kalır; ZTO sayfa CSS'ine sarma kuralı eklenmez.
+- **K-2 İptal bedeli (kullanıcı):** bedelsiz iptal edilmiş sefere de sonradan kesilebilir.
+- **K-3 Basit ödeme (kullanıcı):** maaş/prim/harcırah ödemesiyle aynı tutarda tahakkuk (alacak) belgesi yazılır; avansta yazılmaz.
+- **K-4 İzin talebi (kullanıcı listede simge istedi):** asgari `driver_leave_request` bu pakette (Fable "Hesabım" danışmanlığı, aşağıda).
+- **K-5 Sürücü web girişi (kullanıcı: "sürücü yalnız kendi bilgilerini gördüğü ve şifre değiştirdiği sayfa; web girişi"):** F3 ikiye bölünür: **F3a** ofis avans/izin ekranları; **F3b** `/hesabim` yalın kabuk (`SelfServiceLayout`, `ShellSwitch`, `LandingRedirect` standalone istisnası; DRIVER rolü `landing_path='/hesabim'`). `pages/driver/**` değişmez. Ayrıntı: aşağıdaki "Fable — Hesabım danışmanlığı".
+- **K-6 B2 bölünür:** **B2a** (V56) avans talebi + sürücüye ödeme (tahakkuklu) + sürücü liste verisi (`activity`, güncel araç, bekleyen avans/masraf/izin sayıları, `drivingDays`) + `MeResponse.linkedDriverId`; **B2b** (V57) izin talebi + `CurrentDriver` çıkarımı + `GET /driver/me`, `/driver/trips/list`, `/driver/trips/{id}/detail` + DRIVER `landing_path`. Sonrakiler: **B3 → V58**, **B4 → V59**. (Numara yazıldığı anda sıradaki boş numaradır.)
+- **K-7 Puan:** DA-4; 4b'de puan kolonu yok.
+- Zincir: backend **B1 → B2a → B2b → B3 → B4**. Frontend: **F0** baştan; F1, F5, F6 F0'dan sonra; F2 F0+B2a+B3'ten sonra; F3a F2+B2b'den sonra; F3b F0+B2b'den sonra; F4 F0+B1+B3+B4'ten sonra.
+
+### Fable kart planı (2026-11-21)
+
+PAKET 4b — DOĞRULANMIŞ BULGULAR VE KART PLANI
+Depo kökü: f:/visual studio zto/LogisticErp (aşağıdaki yollar buna göredir; `BE` = backend/src/main/java/org/ece/blackrose, `FE` = frontend/src). Yalnız kod okundu; dosya değişmedi, test/mvn/docker koşulmadı.
+
+## (a) Doğrulanmış bulgu özeti (ciddiyet sırasıyla)
+
+Koda bakarak doğrulananlar "D" ile işaretli; diğerleri denetçi raporundan alındı, kodla yeniden doğrulanmadı.
+
+YÜKSEK
+1. D — /operations yatay taşma (1378 px / 1109 px): `FE/pages/operations/ShipmentsPage.tsx:63-70` yerel `visuallyHidden` `sx` ile `width: 1, height: 1` (= %100); taşıran öğe :211 gizli neden metni, konumlu atası yok. Aynı kalıp `FE/components/AppShell.tsx:187-197` (bugün görünmüyor).
+2. D — Menüde "Sürücü" sürücü PWA'sına gidiyor (`AppShell.tsx:127-133`); sürücü listesi yalnız Filo sekmesinde. `isActive` (:235) önek eşleşmesi iki öğeyi birden seçer.
+3. D — Sürücü kartında yalnız genel/belgeler/eşleme (`FE/pages/fleet/fleetDrawerParams.ts:15`); sefer, masraf, avans, ekstre yok; satır tıklanmıyor.
+4. D — Avans ödemesi yalnız FLEET_EDIT ile korunuyor (`BE/fleet/web/FleetController.java:279-288`); `DriverAdvanceService.java:40-73` `SettlementService.create` kullanıyor (`createByUser` kapısı atlanıyor), fon `findById`, iş yeri sürücüyle karşılaştırılmıyor, açıklama sabit "Sürücü avansı". Talep/onay tablosu yok.
+5. D — İptal bedeli faturası arayüzden iptal edilemiyor ve yeniden kesilemiyor: düğme yalnız INVOICED'da (`FE/pages/operations/FinanceSections.tsx:58`); `TripFinanceService.issueCancellationFee` (:741) private ve yalnız iptal anında çağrılıyor; `invoiceOf` (:371) yalnız ISSUED döndürüyor.
+6. D — Paylaştırma yalnız satırın tamamı için CUSTOMER/OURS (V54:9-17); tutar/yüzde, sürücü ve taşeron payı yok. `freight_invoice_line.trip_cost_id NOT NULL` (V54:27): sefersiz "müşteriye yansıtılacak" araç masrafı faturalanamıyor.
+7. D — Araç masraf formunda 4 tür var (`FleetTypes.java:108`, `ExpenseDialog.tsx:11`); sürücü, sefer, "sürücü ödedi", fiş no yok. `driver_expense.shipment_id NOT NULL` (V13:33): sefersiz sürücü masrafı girilemiyor.
+8. D — Sürücü masrafı onayı sürücü carisine ancak sefer kapanışında yazıyor (`DriverExpenseReviewService.java:64-85`); kapalı/iptal seferde onay 409 ile PENDING'de takılıyor.
+9. Aynı fişin PWA + /fleet/expenses + 12.8 masrafından girilmesi çift sayım; fiş no alanı ve mükerrer denetimi yok.
+10. D — Onaysız yıkıcı eylemler: `customs/CrossingsPage.tsx:82`, `TransitsPage.tsx:106`, `warehouse/BillingPage.tsx:289`, `finance/InvoicesPage.tsx:199`, `integrations/DistancesPage.tsx:64`, `GpsPage.tsx:96`, `fleet/ExpensesPage.tsx:145` (ters kayıt bugünün tarihiyle). `useConfirm` hazır (`finance/common.tsx:518`).
+11. D — ZTO alanında dar ekranda sayfa taşması: `.zto-finans-content` taşma kuralı yok (`FE/zto/styles/pages/zt-sidebar.css:280-283`).
+12. D — ZTO Sevk Nakliye TOPLAM satırı okunmuyor: satır içi stil `!important` taşımıyor (`SubcontractCostsPage.tsx:40,279` ↔ `sales-truck-expenses.css:118`). Port hatası; düzeltmek ZTO görünümünü geri getirir.
+13. D — /audit'te süzgeç yok; uç yalnız Pageable alıyor (`IdentityAdminController.java:207-212`).
+
+ORTA
+14. D — Boş durum: `DataTable` yalnız "Kayıt yok." (`finance/common.tsx:591-593`); `EmptyState` eylem almıyor. Çek/Senet, sürücü masrafları, depo hareketleri, içe aktarmalar düğmesiz boş görünüyor.
+15. D — FacetFilterBar yalnız 11 sayfada. Eksikler: operations board/profit/driver-expenses, crm opportunities/contracts/tariffs, finance settlements/funds/instruments/plans, warehouse/*, customs/*, integrations e-belge/banka/GPS/mesafe/içe aktarma, audit.
+16. D — FacetFilterBar dar ekranda katlanmıyor (:231-238), değersiz kartlar çiziliyor, kökte kimlik yok (denetim sayacı `filterBars=0`; `e2e/ui-audit.spec.ts:149`).
+17. D — Tarih alanları yerel `type="date"` (16 dosya + FormDialog `common.tsx:415`); biçimi tarayıcı dili belirliyor.
+18. D — 8 modül düzeninde `scrollButtons="auto"`, `allowScrollButtonsMobile` yok: dar ekranda sekmeler gizli.
+19. D — Durum grubu "Planlandı" teklifleri de sayıyor (`ShipmentTypes.java:142`); yalnız etiket sorunu.
+20. D — Sefer gider formu yardım metni yanlış (`FinanceSections.tsx:268`): sunucu listesi CARRIER/SUPPLIER/EMPLOYEE (`ShipmentController.java:700`).
+21. Araç maliyeti raporu sefer giderlerini ve sürücü masraflarını saymıyor; vehicle_expense brüt, 12.8 net toplanıyor (`FleetInsightService.java:431-470`).
+22. Filo Özet eksik zorunlu belgeleri göstermiyor; /fleet/expenses'ta birincil düğme yok; rol matrisi ve /users dar ekranda kullanışsız; banka mutabakatı hesap seçilmeden boş; MUI "Şube" ↔ ZTO "İş Yeri" terim çakışması.
+
+DÜŞÜK
+23. Sefer tablosunda başlık/düğme kırılması, pano "Atanmadı" yanlış sütunda, "Faz 8" ve ham `MANUAL` metinleri, ana sayfa kutucukları tıklanamıyor, arama etiketleri tutarsız, araç kartında "Kasa tipi" boş, boş bakiye hücresi, abonelik boşluğu, rapor dışa aktarma eksikleri.
+
+DENETÇİ BULGULARINDA DÜZELTİLENLER
+- "`finance/common.tsx:248` HIDDEN_REGION aynı hata" YANLIŞ: düz `style` ile kullanılıyor (:277), 1 px doğru. Elendi.
+- "`.zto-finans-content { overflow-x: auto }`" olduğu gibi uygulanamaz: ZTO CSS'inde 16 `position: sticky` kuralı var (8 dosya; cari kartlar, cari hareketler, transfer merkezi dahil). Kaydırma kabı yapışkan başlıkları bozar. Kural yalnız dar ekranda (`max-width: 899.95px`) uygulanmalı; geniş ekrandaki transfer merkezi taşması sayfa kuralı gerektirir (bkz. e-1).
+- "@mui/x-date-pickers kullanın": paket ve dayjs/date-fns `package.json`'da yok. Yeni bağımlılık yerine bağımlılıksız `DateField` öneriyorum (kart F0).
+- Taşeron yansıtma faturası için yeni `share_invoice` tablosu gereksiz: `AccountDocumentService` (V28; RECEIVABLE → BORÇ, belge no/vade/KDV, iptal = ters kayıt, LedgerService kaynağı ACCOUNT_DOCUMENT) bunu karşılıyor. Yeni belge türü satırı yeterli.
+- İptal bedeli ucunda "aynı istek → 200" kuralı çıkarıldı: geçerli fatura varsa her zaman 409; çift tıklamayı `freight_invoice_active_uq` (V7:148) keser.
+- "Karar 32" atfı yanlış: sürücüye yaz = karar 23 / 9.26; karar 32 yakıt paylaştırması; karar 35 = yansıtma araç maliyetini düşürmez.
+- ZTO ölü düğmelerini gizlemek ve ZTO sayfa CSS'ine sarma kuralı eklemek ZTO içerik/görünüm kuralına girer (GUNLUK D-5 "ayrı karar"): karta alınmadı.
+
+## (b) Kart listesi (11 kart: 4 backend sıralı, 7 frontend)
+
+Ortak kurallar: TDD; her kart kendi testleriyle. Çeviri anahtarları yalnız kartın kendi `locales/tr/*` dosyasına. Kartlar arası bağ dosya paylaşımıyla değil adres sözleşmesiyle kurulur. ZTO (`FE/zto/**`) ve `FE/pages/driver/**` yalnız açıkça yazılan yerde değişir. Göç numarası yazıldığı anda sıradaki boş numaradır; aşağıdakiler B1→B4 sırasına göredir.
+
+### P4b-B1 — İptal bedeli faturasını yeniden kesme + denetim günlüğü süzgeci
+Göç: yok. Bağımlılık: yok.
+Kapsam:
+- `POST /api/v1/shipment/shipments/{id}/cancellation-fee` (201, SHIPMENT_INVOICE), gövde mevcut `CancellationFee` (`ShipmentDtos.java:644`).
+- `TripFinanceService.reissueCancellationFee`: `shipmentService.lock` → sefer CANCELLED değilse 409 `CANCELLATION_FEE_NOT_ALLOWED` → ISSUED fatura varsa 409 `INVOICE_ALREADY_ISSUED` → vade < tarih 400 → `requireRate` 422 → mevcut `issueCancellationFee` (FreightInvoice döndürecek biçimde) → denetim olayı. Sefer CANCELLED kalır. `DataIntegrityViolation` 409'a çevrilir.
+- Bedelsiz iptal edilmiş sefere de kesilebilir (bkz. e-3; varsayılan evet).
+- `GET /shipments/{id}/invoices` (iptal edilenler dahil geçmiş).
+- `/identity/audit-logs`: `eventType` (çoklu), `actor`, `from`, `to`, `search` + facet ucu.
+Dosyalar: `BE/shipment/web/ShipmentController.java`, `ShipmentDtos.java`, `BE/shipment/service/TripFinanceService.java` (yalnız iptal bedeli/fatura okuma), fatura deposu; `BE/identity/web/IdentityAdminController.java`, denetim deposu; testler `ShipmentCancelWithCostsIT`, yeni `AuditLogFilterIT`.
+Kabul: iptal → yeniden kes 201, yeni numara, bakiye = yeni toplam, ISSUED sayısı 1; ikinci istek 409 ve cari hareket sayısı değişmez; CANCELLED olmayan sefer 409; kur yok 422 ve hiçbir şey yazılmaz; izinsiz/başka iş yeri LIMITED 403; yeniden kesilen fatura iptal edilince bakiye 0; kârlılık yeni bedeli gösterir; denetim süzgeci tür+tarih+arama ile doğru sayfa döner.
+
+### P4b-B2 — Sürücü avans talebi, sürücüye ödeme, sürücü liste verisi
+Göç: V56 `driver_advance_request`, `driver_advance_request_event`, `company_setting(driver_advance_auto_limit, currency)`. Bağımlılık: B1 (mvn zinciri).
+Kapsam:
+- Tablo: `request_no`, `driver_id`, `company_id`+`branch_id` (bileşik FK, MX5), `kind` (TRIP|SALARY), `shipment_id` (isteğe bağlı), `amount`, `currency`, `reason`, `status` (SUBMITTED, SENT_TO_FINANCE, APPROVED, PAID, REJECTED, CANCELLED), `reject_reason` (REJECTED'da zorunlu), `channel` (DRIVER_WEB|DRIVER_PWA|OFFICE|PHONE; karar 9), talep eden/yönlendiren/karar veren/ödeyen kullanıcı ve zaman, `settlement_id` UNIQUE, `version`. Saklı bakiye yok.
+- Sürücü uçları (DRIVER_APP, oturumdaki sürücüye kilitli, kimlik parametresi yok): `GET/POST /driver/advance-requests`, `POST …/{id}/cancel`, `GET /driver/account-summary` (açık avans, talepler).
+- Yönetici (FLEET_EDIT): `GET /fleet/advance-requests` (durum, sürücü, iş yeri, tarih + facet), `GET/POST /fleet/drivers/{id}/advance-requests`, `…/forward`, `…/reject`.
+- Finans: `…/approve`, `…/reject` (FINANCE_APPROVE); `…/pay {fundAccountId, date, note}` (FINANCE_PAYMENT_CREATE). Doğrudan ödeme: eşik altında onay atlanır; üstünde ayrıca FINANCE_APPROVE, yoksa 403 `ADVANCE_APPROVAL_REQUIRED`.
+- Ödeme `SettlementService` üzerinden, anahtar `"dar:"+talep.id`; fon `findVisible` + `requireActive` + kilit; iş yeri sürücüden türetilir (farklıysa 422 `DRIVER_BRANCH_MISMATCH`); açıklama sunucuda: "Sürücü avansı #no · sürücü · sefer · ödeyen: <UserAccount.fullName>". Ters kayıtta talep APPROVED'a döner.
+- Mevcut `POST /fleet/drivers/{id}/advances` aynı servise bağlanır (OFFICE kanallı talep açıp PAID yapar), izin FINANCE_PAYMENT_CREATE.
+- Sürücüye ödeme (karar 8): `POST /fleet/drivers/{id}/payments {kind: SALARY_OFFICIAL|SALARY_CASH|BONUS|PER_DIEM, amount, fundAccountId, date, note}`; tahakkuk kuralı e-4'e göre.
+- Liste verisi (karar 6-7): `GET /fleet/drivers` yanıtına `activity` (ON_TRIP|AVAILABLE|ON_LEAVE), güncel araç (D-19, N+1'siz), bekleyen avans talebi ve masraf onayı sayıları, `drivingDays` (`month` parametresi; etapların yükleme–teslim takvim günleri, çakışan gün bir kez).
+- `MeResponse.linkedDriverId`; `NotificationTopic.DRIVER_ADVANCE`.
+Dosyalar: V56; yeni `BE/fleet/domain/DriverAdvanceRequest*.java`, `BE/fleet/service/DriverAdvanceRequestService.java`, `BE/fleet/web/DriverAdvanceController.java`; `DriverAdvanceService.java`, `FleetController.java` (sürücü listesi + advances), `FleetDtos.java`, `FleetRegistryService`; `BE/driverapp/web/DriverAppController.java` (yalnız sürücü uçları); `BE/identity/web/IdentityDtos.java`, `AuthController.java`; `NotificationTopic.java`; testler `DriverAdvanceRequestIT`, `DriverPaymentIT`, `DriverListIT`, göç IT.
+Kabul: sürücü talebi → ilet → onay → öde zinciri; her adımda yanlış izin 403; talep eden sürücü başkasının talebini göremez; çift ödeme tek settlement; eşik altı doğrudan ödeme, üstü onaysız 403; açıklamada ödeyen adı; pasif fon 409; başka şirket fonu/iş yeri 422; ters kayıt sonrası durum APPROVED ve bakiye eski; `drivingDays` çakışan günü bir kez sayar.
+
+### P4b-B3 — Masraf girişi: araç + sürücü + sefer tek kayıtta
+Göç: V57 (`vehicle_expense`: `driver_id`, `receipt_no`, `paid_by` SUPPLIER|FUND|DRIVER, `vat_rate`, `net_amount`; `driver_expense`: `shipment_id` NULL olabilir, `vehicle_id`, `channel`, `receipt_no`). Bağımlılık: B2.
+Kapsam:
+- `ExpenseKind`'e TOLL, FINE, WASH, PARKING, OTHER; gider kalemi eşlemesi.
+- Araç masrafında isteğe bağlı sürücü (o tarihteki eşleme önerilir) ve sefer; sefer verilirse aynı işlemde `trip_cost` bağı (mevcut `linkExpense`, tekil dizin korunur).
+- `paid_by=DRIVER`: sürücü EMPLOYEE carisine ALACAK, LedgerService kaynağı VEHICLE_EXPENSE/id; sürücü şirketi farklıysa 422.
+- Ofisten sürücü masrafı: `POST /shipment/driver-expenses` (sürücü zorunlu, sefer/araç isteğe bağlı, kanal OFFICE|PHONE).
+- Onay sürücü carisine hemen yazar (sefere bağlıysa kaynak TRIP_COST/id korunur, kapanış yeniden yazmaz; sefersizse DRIVER_EXPENSE/id). Kapalı/iptal seferde "sefersiz onayla" yolu.
+- İnceleme listesi: `driverId`, `shipmentId`, `kind`, `from/to`, `search`, çoklu durum + facet.
+- Mükerrer fiş: (şirket, fiş no, tarih, tedarikçi/istasyon) vehicle_expense + driver_expense üzerinde 409 `DUPLICATE_RECEIPT`; `allowDuplicate=true` ile aşılır.
+Dosyalar: V57; `BE/fleet/service/VehicleExpenseService.java`, `VehicleExpense`, `FleetTypes.java`, `FleetController.java`/`FleetDtos.java` (yalnız gider uçları); `BE/driverapp/service/DriverExpenseReviewService.java`, `DriverAppService.java` (yalnız fiş no), `DriverAppController.java` (ofis uçları), `DriverAppRepositories.java`, `DriverExpense`; `TripFinanceService.java` (yalnız addCost/anında yazım); testler `VehicleExpenseEntryIT`, `DriverExpenseOfficeIT`, `RebillCostIT` güncellemesi.
+Kabul: araç+sürücü+sefer tek istekte kayıt ve tek `trip_cost` bağı; sürücü ödedi → sürücü carisi ALACAK, kasa hareketi yok; onay anında cari yazılır, sefer kapanışında ikinci kayıt oluşmaz; kapalı seferde sefersiz onay; aynı fiş ikinci kaynaktan 409; iptal ters kayıt; eski 4 tür ve mevcut uçlar geriye uyumlu.
+
+### P4b-B4 — Masraf paylaştırma (cost_share), yansıtma faturası, toplamlar
+Göç: V58 (`cost_share`; `freight_invoice_line.cost_share_id` NULL olabilir + kısmi tekil dizin; `account_document_type` için `YANSITMA_FATURASI` satırı, `selectable=false`; V54 `rebill=CUSTOMER` satırlarının cost_share'e veri göçü). Bağımlılık: B3.
+Kapsam:
+- `cost_share`: `company_id`, `source_type` (VEHICLE_EXPENSE|TRIP_COST|EXPENSE|DRIVER_EXPENSE) + `source_id`, `party` (CUSTOMER|SUBCONTRACTOR|DRIVER|OURS), `account_id` (OURS'ta boş, CHECK), `basis` (AMOUNT|PERCENT) + `percent`, `amount`, `currency`, `tl_amount`, `carrier_mode` (DEDUCT|SEPARATE; yalnız SUBCONTRACTOR), `status` (OPEN|POSTED|INVOICED|REVERSED), `account_document_id`, `offset_cost_id`, `replaced_by_id`.
+- Kurallar: paylar tam takım kaydedilir, Σ pay = masraf (yüzde sunucuda tutara çevrilir, yuvarlama farkı OURS/son paya); değişiklik = eski satırlar REVERSED + yenileri; masrafın tedarikçi yazımı değişmez; vehicle_expense'ten bağlanan trip_cost payları kaynaktan devralır.
+- DRIVER payı: sürücü carisine hemen BORÇ, LedgerService kaynağı COST_SHARE/id (9.26 `driver_charge` yerine); şirket farklıysa 422.
+- CUSTOMER payı: sefere bağlıysa navlun faturasına pay tutarıyla kalem (`cost_share_id`); sefersizse `AccountDocumentService` ile yansıtma faturası (müşteri carisine BORÇ).
+- SUBCONTRACTOR payı: her iki kipte `AccountDocumentService` ile yansıtma faturası (taşeron carisine BORÇ). DEDUCT: pay taşeron `trip_cost`'una bağlanır, ödeme planı "ödenecek − pay" açılır. SEPARATE: plan değişmez, ekstrede ayrı açık kalem. `trip_cost.deduction_amount` kullanılmaz (çift düşme).
+- Uçlar: `GET/PUT /costs/shares?sourceType&sourceId`, yansıtma faturası kes/iptal; "tahsil edilecekler" listesi (`RebillQuery`) paylardan okur.
+- Toplamlar: araç maliyetine etap aracı üzerinden trip_cost (SUBCONTRACTOR ve vehicle_expense'e bağlı olanlar hariç) ve onaylı sürücü masrafları; her yerde net TL (`net_amount` varsa); "müşteriden / taşerondan / sürücüden geri kazanılan" ayrı sütun, brüt maliyet düşmez (karar 35); sefer kârlılığında CUSTOMER payı gelir.
+Dosyalar: V58; yeni `BE/costshare/**`; `TripFinanceService.java` (rebillLines, close/plan), `RebillQuery.java`, `SubcontractCostService` (yalnız plan tutarı), `AccountDocumentService.java` (iç komut), `FleetInsightService.java`, `ReportService`; testler `CostShareIT`, `CostShareCarrierIT`, `VehicleCostReportIT`, `RebillCostIT`, göç IT.
+Kabul: 1000 TL masraf %40 müşteri / 200 TL sürücü / kalan bize → üç satır, toplam 1000; Σ ≠ masraf 422; sürücü carisi +200 BORÇ tek kayıt; taşeron DEDUCT'ta belge kesilir, plan = navlun − pay, taşeron bakiyesi bir kez düşer; SEPARATE'te plan değişmez; pay değişikliği ters kayıt + yeni; V54 verisi göç sonrası aynı faturalanabilir tutarı verir; sefersiz müşteri payı faturalanabilir; araç maliyeti raporunda çift sayım yok.
+
+### P4b-F0 — Ortak temel: kabuk, menü, taşma, liste bileşenleri (ilk koşar)
+Bağımlılık: yok (B1 ile paralel).
+Kapsam:
+- Yeni `FE/components/a11y.ts` (`@mui/utils` `visuallyHidden`); ShipmentsPage ve AppShell yerel nesneleri kaldırılır.
+- Menü: Lojistik = Operasyon · Araçlar (`/fleet/vehicles`) · Sürücüler (`/fleet/drivers`) · Filo · Satış/CRM · Depo · Gümrük; `/driver` MODULE_ITEMS'tan çıkar, kullanıcı menüsüne "Sürücü uygulaması" (DRIVER_APP); `isActive` en uzun eşleşme; HomePage modül kartları uyumlu.
+- `EmptyState`: `action`, `dense`. `DataTable`: `empty {title, description, action}`, `onRowClick`, `selectedKey`.
+- FacetFilterBar: kökte `data-testid="facet-filter-bar"` + `id`; değeri ve seçimi olmayan kart çizilmez; `sm` altında "Süzgeçler (n)" ile açılan Collapse (çipler ve etkin süzgeçler görünür).
+- Yeni `FE/components/DateField.tsx` (bağımlılıksız: GG.AA.YYYY metin alanı + takvim düğmesi gizli yerel seçiciyi `showPicker()` ile açar; değer ISO). FacetFilterBar tarih aralığı, FormDialog `date` ve `reports/components.tsx` PeriodFilter bunu kullanır.
+- 8 modül düzenine `allowScrollButtonsMobile` (ortak `ModuleTabs`).
+- ZTO kabuk eki (yalnız `zto-overrides.css`): dar ekranda `.zto-finans-content { overflow-x: auto }`, içerik zemini `min-height`; TOPLAM satırı port düzeltmesi (`sales-truck-expenses.css` Blackrose eki).
+- `e2e/ui-audit.spec.ts` seçicileri (`facet-filter-bar`, `main a`) + kalıcı taşma testi; yeni boş çeviri dosyaları `locales/tr/costs.ts`, `driverSelf.ts` kaydedilir.
+Dosyalar: `components/{a11y.ts,AppShell.tsx,EmptyState.tsx,DateField.tsx,ModuleTabs.tsx}`, `components/filters/*`, `pages/finance/common.tsx`, `pages/HomePage.tsx`, `pages/*/…Layout.tsx` (8), `pages/reports/components.tsx`, `pages/operations/ShipmentsPage.tsx` (yalnız visuallyHidden), `locales/tr/{nav,common}.ts` + dizin, `zto/styles/zto-overrides.css`, `zto/styles/pages/scoped/sales-truck-expenses.css` (yalnız ek), `e2e/{ui-audit,navigation}.spec.ts`.
+Kabul: /operations 1440 ve 390'da `scrollWidth <= innerWidth`; menüde Araçlar/Sürücüler var, /fleet/drivers'ta yalnız "Sürücüler" seçili; ofis menüsünde /driver yok; DateField "22.11.2026" gösterir, ISO yazar, geçersiz girişi reddeder; 390'da süzgeçler kapalı açılır ve tablo ilk ekranda; boş DataTable açıklama + eylem çizer; ZTO 1440'ta yapışkan başlıklar çalışır, ZTO görsel taban görüntüleri (geniş) değişmez; TOPLAM satırı #667eea zeminde beyaz.
+
+### P4b-F1 — Operasyon ve CRM listeleri
+Bağımlılık: F0.
+Kapsam: Pano, Kârlılık (alt toplam, "zarar edenler"), Fırsatlar, Sözleşmeler, Tarifelere `UrlSearchField` + FacetFilterBar (`useHybridList`), tarih aralığı adreste; boş durum metinleri ve birincil eylemler; sefer tablosu `nowrap`, kısa başlıklar; "Planlandı" grubu etiketi; panoda "Atanmadı" Araç sütununda + "Ata" (çekmece etaplar sekmesi); "Faz 8" metinleri ve `MANUAL` çevirisi; arama etiketleri; ana sayfa `StatTile` bağlantıları ve hızlı işlemler.
+Dosyalar: `pages/operations/{BoardPage,ProfitPage,ShipmentsPage,LocationPointsPage,RebillablesPage}.tsx` (FinanceSections ve DriverExpenseReviewPage HARİÇ), `pages/crm/**`, `pages/reports/DashboardWidgets.tsx`, `pages/HomePage.tsx` (F0'dan sonra), `locales/tr/{operations,crm}.ts`.
+Kabul: her sayfada arama + süzgeç adrese yazılır ve yenilemede korunur; boş listede eylem düğmesi; kârlılık alt toplamı süzgece uyar; vitest + ilgili e2e yeşil.
+
+### P4b-F2 — Sürücüler/Araçlar listesi ve sürücü işlem sayfası
+Bağımlılık: F0, B2, B3 (masraf süzgeci).
+Kapsam:
+- Sürücü listesi (karar 6-8): çipler yolda/müsait/izinde/belge eksik/bekleyen talep; kartlar iş yeri, eşlenmiş araç, ehliyet; "Ad soyad" kartı kalkar; ay seçimi + "sürüş günü" sütunu; talep simgeleri (avans, masraf onayı, belge uyarısı); satır tıklaması çekmeceyi açar; ⋮ menüsü: avans öde / avans talebi kaydet, masraf gir (`/fleet/expenses?yeni=1&surucu=<id>`), ödeme (maaş/prim/harcırah), belge yükle, izinde işaretle, cari ekstre, araç eşlemesi.
+- `DRIVER_TABS` += seferler (`/shipment/shipments?driverId=` + "/operations?surucu=" bağlantısı), masraflar, ekstre (`driver.accountId`; FINANCE_EMPLOYEE_VIEW yoksa gizli). Genel sekmesine özet: telefon, ehliyet, iş yeri, güncel araç, cari bakiye, açık avans.
+- Araçlar: satır tıklaması, "Plaka" kartı kalkar, Sürücüler ile aynı FleetBox düzeni, kasa tipi '—', güncel sürücü bağlantısı, detay sayfalarına geri bağlantı.
+- Filo Özet: eksik belgeli araç/sürücü kartları (süzgeçli listeye gider); Uygunluk: ad bağlantısı + durum çipleri; Belge tipleri dar ekran.
+Dosyalar: `pages/fleet/**` (ExpensesPage, ExpenseDialog HARİÇ), `locales/tr/fleet.ts`.
+Kabul: menüden Sürücüler → liste → satır → çekmece; her çip doğru süzer; ⋮ eylemleri izne göre görünür; seferler/masraflar/ekstre sekmeleri doğru sürücüyle dolar; 390'da tablo ilk ekranda.
+
+### P4b-F3 — Avans talebi ekranları ve sürücü "Hesabım"
+Bağımlılık: F2, B2.
+Kapsam:
+- Sürücü çekmecesine "Avanslar" sekmesi: talepler (durum, ret nedeni, kanal), ödenenler; eylemler ilet / reddet / onayla / öde / doğrudan öde (izne göre); talep kaydet diyaloğu (tür, sefer, tutar, neden, kanal TELEFON). Avans diyaloğu: yükleme göstergesi, iş yeri sürücüden ve kilitli, başarı bildirimi.
+- Operasyon > "Sürücü talepleri" altında "Avans talepleri" listesi (FacetFilterBar: durum, sürücü, iş yeri, tarih).
+- Sürücüye ödeme diyaloğu (tür + tutar + banka/kasa).
+- Sürücü "Hesabım" (9.27 ilk dilim, mobil düzen): açık avans, talepler, "Avans talep et". Rota `/driver/account`, bileşen `FE/pages/selfservice/` (yeni klasör; `pages/driver/**` değişmez). `/account` başlığı "Hesap ayarları".
+Dosyalar: yeni `pages/fleet/advance/**`, `pages/operations/DriverAdvanceRequestsPage.tsx`, `pages/selfservice/**`; `pages/fleet/DriverDrawer.tsx` + `fleetDrawerParams.ts` (F2'den devralır), `pages/operations/OperationsLayout.tsx`, `App.tsx` (rotalar), `locales/tr/{driverSelf,account}.ts`.
+Kabul: sürücü 390'da talep girer → ofis listesinde görünür → ilet/onay/öde → sürücü ekranında "Ödendi"; ret nedeni sürücüye görünür; ödeme düğmesi FINANCE_PAYMENT_CREATE olmadan çıkmaz; ekstrede açıklamada ödeyen adı.
+
+### P4b-F4 — Masraf ekleme, paylaştırma ve iptal bedeli arayüzü
+Bağımlılık: F0, B1 (iptal bedeli), B3, B4. İptal bedeli dilimi B1'den sonra tek başına bitirilebilir.
+Kapsam:
+- /fleet/expenses: tek "Gider ekle" (tür menüsü), yeni türler, araç + sürücü + sefer + ödeme şekli + fiş no; mükerrer fiş uyarısı; ters kayıt tarihli onay diyaloğuyla; `?yeni=1&surucu=|arac=` sözleşmesi.
+- Ortak `ShareEditor` (tutar/% satırları, kalan göstergesi, taşeronda "bakiyeden düş / ayrı satır"); ExpenseDialog, sefer gider formu, sürücü masrafı onay diyaloğu ve 12.8 masrafı için MUI çekmecesinde kullanılır.
+- Sürücü masrafları sayfası: FacetFilterBar (durum, sürücü, tür, sefer, tarih), "Ofisten ekle", boş durum açıklaması.
+- Sefer gider formu yardım metni ve cari gruplama.
+- InvoiceSection: CANCELLED seferde "İptal bedeli faturası kes" / "…iptal et", fatura geçmişi.
+Dosyalar: `pages/fleet/{ExpensesPage,ExpenseDialog}.tsx`, `pages/operations/{FinanceSections,DriverExpenseReviewPage,CancelShipmentDialog,InvoiceDialogs}.tsx`, yeni `components/costs/**`, `locales/tr/costs.ts`.
+Kabul: paylar toplamı masrafa eşit değilken kayıt düğmesi pasif; taşeron payında kip sorusu zorunlu; kayıttan sonra carilerde beklenen satırlar; CANCELLED seferde düğme görünürlüğü durum × fatura matrisine uyar; ters kayıt onaysız çalışmaz.
+
+### P4b-F5 — Finans (MUI), raporlar ve yönetim listeleri
+Bağımlılık: F0, B1 (denetim süzgeci).
+Kapsam: Ödeme/Tahsilat, Banka/Kasa, Çek/Senet, Ödeme Planı'na arama + FacetFilterBar; Çek/Senet'e "Çek/Senet ile ödeme/tahsilat" düğmeleri (`parseNewSettlement` yolu); fatura iptali ve fon pasifleştirme `useConfirm`; boş bakiye '—'; raporlarda iş yeri grup etiketi, varsayılan dönem ay başı–bugün + hazır dönemler; /audit FacetFilterBar + olay/hedef Türkçe etiketleri (D-19 olayları dahil); rol matrisi (yapışkan ilk sütun, modül grupları, arama); /users dar ekran ve süzgeç-boş durumu; abonelik boşluğu.
+Dosyalar: `pages/finance/**` (common.tsx HARİÇ), `pages/reports/**` (components.tsx F0'dan sonra), `pages/identity/**`, `pages/saas/SubscriptionPage.tsx`, `locales/tr/{finance,reports,identity,audit}.ts`.
+Kabul: dört finans listesinde süzgeç adreste; iptal/pasifleştirme onaysız çalışmaz; denetim günlüğü sunucu süzgeciyle sayfalanır, ham enum/UUID görünmez.
+
+### P4b-F6 — Depo, gümrük ve entegrasyon listeleri
+Bağımlılık: F0.
+Kapsam: depo hareket/stok/sayım/sözleşme, gümrük dört liste, e-Belge, mesafe, GPS olayları, içe aktarma ayrıntısı: `useHybridList` istemci kipi + FacetFilterBar (uçlar tam dizi döndürdüğü için backend gerekmez); tüm sil/iptal/yok say eylemleri `useConfirm`; boş durum metinleri ve eylemler ("Depo ekle", "Göz ekle", GPS sağlayıcı bağlantısı); banka mutabakatında tek hesap otomatik seçimi, pasif düğme nedeni; Entegrasyonlar yetkisiz ilk sekme yönlendirmesi; "Faz 8" metni.
+Dosyalar: `pages/warehouse/**`, `pages/customs/**`, `pages/integrations/**`, `locales/tr/{warehouse,customs,integrations}.ts`.
+Kabul: her listede arama + süzgeç; yıkıcı eylem onay ister; boş depoda başlangıç eylemi görünür.
+
+## (c) Bağımlılık sırası
+
+- Backend tek mvn zinciri: B1 → B2 (V56) → B3 (V57) → B4 (V58).
+- Frontend: F0 önce (B1 ile paralel). Sonra paralel: F1, F5 (denetim dilimi B1'den sonra), F6.
+- F2: F0 + B2 + B3'ten sonra. F3: F2 + B2'den sonra. F4: F0 + B1 (iptal bedeli dilimi), kalanı B3 + B4'ten sonra.
+- Dosya devirleri (sıralı, çakışmasız): `ShipmentsPage.tsx` F0 → F1; `HomePage.tsx` F0 → F1; `DriverDrawer.tsx`/`fleetDrawerParams.ts` F2 → F3; `OperationsLayout.tsx` F0 → F3; `reports/components.tsx` F0 → F5; `App.tsx` yalnız F3; `TripFinanceService.java`, `FleetController.java`, `FleetDtos.java`, `DriverAppController.java` B1 → B2 → B3 → B4 sırasıyla.
+
+## (d) Kapsam dışı bırakılanlar ve gerekçe
+
+- ZTO ölü "Faz 12.x ile gelecek" düğmeleri, ZTO sayfa CSS'ine dar ekran sarma kuralları (cari hareketler, bankalar, transfer merkezi başlığı), cari kodu sütunu, ZtoDataTable araç çubuğu: ZTO içerik/görünüm kuralı (bkz. e-1).
+- Sürücü PWA'sına (`pages/driver/**`) "Hesabım" bağlantısı ve PWA avans ekranı: DA-10 (bkz. e-2).
+- 9.27'nin kalan dilimleri (maaş, izin kesintisi, zimmet, geçmiş seferler), izin talebi/izin kaydı (9.11), puantaj (9.10), bordro tahakkuku: DA-9. Listede "izin talebi" simgesi bu yüzden yok; "izinde" yalnız sürücü durumundan gelir.
+- 7.22'nin UTTS / yakıt kartı / anlaşmalı istasyon ödeme şekilleri ve ödeme↔yakıt karşılaştırması: DA-7; B3 yalnız tedarikçi/fon/sürücü ödedi yolunu kapsar.
+- 12.8 masraf bağlamının çoklu hale getirilmesi (ZTO formu değişemez) ve ZTO masraf raporlarına filo masraflarının eklenmesi: paylar MUI çekmecesinden yönetilir; birleşik "Tüm masraflar" raporu sonraki pakete.
+- V54 `rebill` sütunlarının düşürülmesi: veri cost_share'e göç eder, sütunlar bu pakette kalır (geri dönüş güvenliği).
+- Performans puanı kolonu: karar 10 gereği DA-4.
+- Gümrük/depo/e-Belge uçlarının sunucu sayfalaması: bugünkü veriyle istemci kipi yeterli; 200 üstü için ayrı iş.
+- Rapor dışa aktarma eksikleri (KPI, tahsilat), /fleet/reports ↔ /reports/fleet birleştirme, MUI "Şube/İş Yeri" terim hizalaması, dar ekranda tablo yerine kart görünümü, `width: 1` için ESLint kuralı: düşük öncelik; terim değişikliği ayrıca tüm e2e seçicilerini etkiler.
+
+## (e) Kullanıcıya sorulacak gerçek kararlar
+
+1. ZTO ekranları: (i) çalışmayan "Faz 12.4/12.5/12.6/12.9" düğmeleri gizlensin mi, (ii) ZTO sayfalarına yalnız dar ekran için sarma kuralları ve geniş ekranda transfer merkezi başlığına sarma eklensin mi? Bu, "ZTO içerik/görünüm değişmez" kuralına istisnadır. Varsayılan: dokunulmaz; yalnız kabuk eki ve TOPLAM satırı düzeltilir, geniş ekranda transfer merkezi 110 px taşması kalır.
+2. Sürücü "Hesabım" sayfasına giriş: `pages/driver/**` değişmezse sürücü sayfaya yalnız doğrudan adresle (`/driver/account`, yer imi/bağlantı) ulaşır. PWA alt menüsüne tek bir "Hesabım" bağlantısı eklemek için istisna verilsin mi? Varsayılan: verilmez, DA-10'a kalır.
+3. Bedel kesilmeden iptal edilmiş sefere sonradan iptal bedeli faturası kesilebilsin mi? Varsayılan: evet.
+4. Maaş/prim/harcırah "basit ödeme" (karar 8): tahakkuk olmadan yalnız ödeme yazılırsa sürücü carisi o tutar kadar borçlu görünür. Ödemeyle birlikte aynı tutarda tahakkuk (alacak) belgesi de yazılsın mı? Varsayılan: evet (bakiye sıfırlanır; DA-9 bordrosu geldiğinde tahakkuk oradan gelir, bu yol kapanır). Avans ödemesinde tahakkuk yazılmaz.
+
+### Fable — Hesabım danışmanlığı (2026-11-21)
+
+**1) Bugünkü yönlenme:** `LoginPage.tsx:55-57` her zaman `/` → `App.tsx:498` `LandingRedirect` → `guards.tsx:48-51` `me.landingPath` (en yüksek öncelikli rolün yolu, `UserAccount.java:84-89`) → DRIVER rolünde `/driver` (`V2__create_identity.sql:103`) → `DriverLayout` (AppShell dışında, `App.tsx:420-431`). Delikler: açılış rol verisidir (kopyalanan sürücü rolü `/dashboard`'a düşer); PWA ad düğmesi `/account`'a gider (`DriverApp.tsx:157-165`) ve `/account` AppShell içindedir (`App.tsx:1002`) — sürücü bugün ofis kabuğunu görüyor (`e2e/driver.spec.ts:90-93` buna bağlı); `/dashboard` izinsiz açılıyor (`App.tsx:499`).
+
+**2) Tasarım:**
+- Yalın kabuk `SelfServiceLayout`, rota `/hesabim`, AppShell dışında, `RequireAuth` + `DRIVER_APP`, `theme.ts:332` `driverTheme`. Sekmeler: Özet (kişisel bilgi + açık avans + sıradaki sefer) · Seferlerim (gelecek/geçmiş, ayrıntıda duraklar) · Avanslarım · İzinlerim · Ayarlar (`AccountPage` bütün olarak; başlık "Hesap ayarları"). "Maaş" için boş yer (DA-9).
+- PWA'ya dokunmadan erişim: AppShell rotası `ShellSwitch` ile sarılır; sürücü-yalnız kullanıcıda (`me.linkedDriverId` dolu ve `DRIVER_APP` dışında izin yok) AppShell yerine `SelfServiceLayout` çizilir. `/account` aynı adreste yalın kabukta açılır (e2e :92 bozulmaz); `/dashboard` ve bilinmeyen yollar `/hesabim`'e döner.
+- Geri dönüş: Hesabım başlığında "Sefer uygulaması" (`/driver`), aktif sefer kartında `/driver/trips/{id}`.
+- Varsayılan açılış: tarayıcıda Hesabım, kurulu PWA'da `/driver`. V57'de `UPDATE role SET landing_path='/hesabim' WHERE code='DRIVER' AND landing_path='/driver'`; `LandingRedirect`'e istisna: `matchMedia('(display-mode: standalone)')` ve `DRIVER_APP` → `/driver` (manifest `start_url=/driver`). `e2e/driver.spec.ts:38` (`/driver$` bekliyor) güncellenir.
+- Karma kullanıcı (ofis izni + bağlı sürücü): AppShell kalır; kullanıcı menüsüne "Sürücü hesabım".
+
+**3) Güvenlik ve uçlar:**
+- Kilit deseni `DriverAppService.java:335-345` `currentDriver()` (yoksa 403 `DRIVER_NOT_LINKED`) ve `:347-351` `requireOwnTrip` (başkasının seferi 404) ortak `CurrentDriver` bileşenine çıkarılır. Sınır sunucudadır.
+- Olduğu gibi: `POST /auth/password` (`AuthController.java:116-120`), `GET /auth/me` (:99; `linkedDriverId` eklenir), `GET /driver/expenses` (`DriverAppController.java:112-128`), `GET /driver/trips` (:66-70) yalnız aktif sefer kartı için — yanıtı DEĞİŞMEZ (PWA çevrimdışı önbelleği).
+- Kullanılamaz: `/fleet/drivers/{id}*` (kimlik parametreli, ofis izinli), `/fleet/drivers/{id}/personal-data` (düz T.C.).
+- Yeni (hepsi `DRIVER_APP`, kimlik parametresi yok): `GET /driver/me` (ad, kod, telefon, ehliyet, iş yeri, şirket, durum, `nationalIdMasked`, `hasAddress`, güncel araç plakası, kendi belgeleri tip+bitiş; düz T.C./adres yok); `GET /driver/trips/list?scope=UPCOMING|PAST&page&size` (yeni sorgu; UPCOMING = QUOTED/PLANNED/LOADED/IN_TRANSIT, QUOTED "kesinleşmedi" etiketi; PAST = DELIVERED/INVOICED/CLOSED; CANCELLED hariç); `GET /driver/trips/{id}/detail` (duraklar `ShipmentStopRepository` üzerinden: tür, ad, adres, il/ilçe, enlem/boylam; irtibat adı/telefonu yalnız UPCOMING'de; fiyat ve cari yok); avans `GET/POST /driver/advance-requests`, `…/{id}/cancel`, `GET /driver/account-summary` (B2a); izin `GET/POST /driver/leave-requests`, `…/{id}/cancel` (B2b).
+- Hesabım sorguları PWA IndexedDB önbelleğini kullanmaz.
+
+**4) F3b kabul:** sürücü tarayıcıdan girer → `/hesabim`; ofis menüsü hiçbir adreste görünmez (`/dashboard`, `/account`, `/fleet` denenir); standalone'da açılış `/driver`; PWA ad düğmesi → yalın kabukta ayarlar, şifre değişir ve yeniden giriş ister; geçmiş seferler sayfalı; koordinatlı durakta harita bağlantısı (`geo:`/harita), koordinatsızda adres; 390 px'te avans talebi → ofis listesinde görünür → "Ödendi" sürücüde görünür; başka sürücünün sefer/talep kimliği 404; bağlı sürücüsü olmayan `DRIVER_APP` kullanıcısı "hesabınız sürücü kaydına bağlı değil" görür; `/driver` akışı ve mevcut PWA e2e adımları değişmeden geçer. Dosyalar: yeni `FE/pages/selfservice/**`; `FE/App.tsx` (rotalar; F3b → F3a sırası); `FE/auth/guards.tsx` + test; `FE/auth/authStore.ts` (`linkedDriverId`); `FE/components/AppShell.tsx` (yalnız kullanıcı menüsü öğesi); `FE/locales/tr/{driverSelf,account}.ts`; `frontend/e2e/driver.spec.ts` (:38) + yeni `e2e/driver-self.spec.ts`. `FE/pages/driver/**` ve `AccountPage.tsx` değişmez.
+
+**B2 ekleri:** avans POST'unda kanal sunucuda `DRIVER_WEB` (PHONE yalnız ofis ucundan); `shipmentId` verilirse `requireOwnTrip`; isteğe bağlı `clientId` ile çift gönderim koruması; aynı türde açık talep varken ikinci talep 409; sürücü yanıtlarında fon, ödeyen ve finans notu yok, ret nedeni var; `DriverSelfServiceIT` (başka sürücü 404, bağsız kullanıcı 403, fiyat alanı yok).
+
+**İzin talebi (B2b):** `driver_leave_request` (`driver_id`, `company_id`+`branch_id` bileşik FK, `start_date`, `end_date`, `leave_type` PAID|UNPAID, `reason`, `channel`, `status` SUBMITTED|APPROVED|REJECTED|CANCELLED, `reject_reason`, karar veren ve zamanı, `version`); sürücü uçları `GET/POST /driver/leave-requests` + `…/{id}/cancel`; ofis (FLEET_EDIT) `GET /fleet/leave-requests` (+facet), `POST /fleet/drivers/{id}/leave-requests` (kanal PHONE/OFFICE), `…/{id}/approve|reject`. "İzinde" saklanmaz, türetilir: bugünü kapsayan onaylı izin ya da `Driver.status=ON_LEAVE` → `activity=ON_LEAVE`. Etap tarihleri onaylı izinle çakışırsa engel değil uyarı (`DRIVER_ON_LEAVE`). Liste yanıtına `pendingLeaveRequests`. Kesinti (9.28) DA-9'da; `leave_type` şimdiden tutulur.
 
 ## İnceleme odağı (testle bağlanacak)
 

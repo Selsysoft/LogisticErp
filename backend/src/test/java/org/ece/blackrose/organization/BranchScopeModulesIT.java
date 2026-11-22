@@ -767,6 +767,16 @@ class BranchScopeModulesIT extends AbstractIntegrationTest {
     values.put("currency", "TRY");
     values.put("expense_date", TODAY);
     values.put("status", "PENDING");
+    // P4b-B3: masraf iş yeri/şirketini (seferin) ve kanalını taşır.
+    Map<String, Object> scope =
+        jdbc.queryForMap(
+            "select s.branch_id, b.company_id from \"%s\".shipment s join \"%s\".branch b"
+                    .formatted(w.schema(), w.schema())
+                + " on b.id = s.branch_id where s.id = ?",
+            shipment);
+    values.put("branch_id", scope.get("branch_id"));
+    values.put("company_id", scope.get("company_id"));
+    values.put("channel", "DRIVER_PWA");
     return new SchemaRows(jdbc).insert(w.schema(), "driver_expense", values);
   }
 

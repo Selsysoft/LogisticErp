@@ -12,7 +12,20 @@ export const VEHICLE_TABS = ["genel", "esleme", "km", "belgeler", "cihaz", "yaki
 export type VehicleTab = (typeof VEHICLE_TABS)[number];
 
 export const DRIVER_PARAM = "surucu";
-export const DRIVER_TABS = ["genel", "belgeler", "esleme"] as const;
+/**
+ * P4b-F2: seferler, masraflar ve cari ekstre sekmeleri; P4b-F3a: avanslar ve izinler (izne göre
+ * görünür).
+ */
+export const DRIVER_TABS = [
+  "genel",
+  "belgeler",
+  "esleme",
+  "seferler",
+  "masraflar",
+  "avanslar",
+  "izinler",
+  "ekstre",
+] as const;
 export type DriverTab = (typeof DRIVER_TABS)[number];
 
 export function tabOf<T extends string>(tabs: readonly T[], value: string | null): T {

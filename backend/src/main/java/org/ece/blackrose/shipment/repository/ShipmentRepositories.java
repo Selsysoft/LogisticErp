@@ -229,6 +229,9 @@ public final class ShipmentRepositories {
 
     Optional<FreightInvoice> findByShipmentIdAndStatus(UUID shipmentId, InvoiceStatus status);
 
+    /** Seferin tüm faturaları (iptal edilenler dahil), yeniden eskiye (P4b-B1). */
+    List<FreightInvoice> findByShipmentIdOrderByCreatedAtDesc(UUID shipmentId);
+
     List<FreightInvoice> findByStatus(InvoiceStatus status);
 
     List<FreightInvoice> findByShipmentIdInAndStatus(

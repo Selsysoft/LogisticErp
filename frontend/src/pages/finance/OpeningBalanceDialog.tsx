@@ -16,6 +16,7 @@ import { ChangeEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiUpload } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
+import { DateField } from "../../components/DateField";
 import { DataTable, formatAmount, today, useBranchOptions } from "./common";
 import { OPENING_BALANCE_SAMPLE, downloadCsv } from "../importSamples";
 
@@ -122,16 +123,14 @@ export function OpeningBalanceDialog({
                 </MenuItem>
               ))}
             </TextField>
-            <TextField
+            <DateField
               size="small"
-              type="date"
               label={t("finance.opening.date")}
               value={date}
-              onChange={(event) => {
-                setDate(event.target.value);
+              onChange={(iso) => {
+                setDate(iso);
                 reset();
               }}
-              slotProps={{ inputLabel: { shrink: true } }}
             />
             <Button variant="outlined" component="label">
               {file ? file.name : t("finance.opening.pick")}

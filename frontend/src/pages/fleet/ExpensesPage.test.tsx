@@ -1,0 +1,172 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+configure({ asyncUtilTimeout: 5000 });
+
+type Call = { method: string; path: string; body?: unknown };
+const calls: Call[] = [];
+let expenses: unknown[] = [];
+
+vi.mock("../../api/client", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../api/client")>();
+  const handle = async (call: Call) => {
+    calls.push(call);
+    return respond(call);
+  };
+  return {
+    ...original,
+    apiGet: (path: string) => handle({ method: "GET", path }),
+    apiRequest: (method: string, path: string, body?: unknown) => handle({ method, path, body }),
+  };
+});
+
+import "../../i18n";
+import { useAuthStore } from "../../auth/authStore";
+import { useCompanyStore } from "../../auth/companyStore";
+import { ExpensesPage } from "./ExpensesPage";
+
+const page = (content: unknown[]) => ({ content, totalElements: content.length });
+
+function respond(call: Call): unknown {
+  const { method, path } = call;
+  if (method === "GET" && path.startsWith("/fleet/expenses?")) return page(expenses);
+  if (method === "GET" && path.startsWith("/fleet/vehicles?")) {
+    return page([{ id: "v1", plate: "34 AB 1", branchId: "b1" }]);
+  }
+  if (method === "GET" && path.startsWith("/fleet/drivers")) {
+    return page([
+      { id: "d1", code: "S1", fullName: "Ali Veli", accountId: "a1", currentVehicleId: "v1" },
+    ]);
+  }
+  if (method === "GET" && path === "/fleet/options") return { suppliers: [], funds: [] };
+  if (method === "GET" && path === "/finance/currencies") return [{ code: "TRY", name: "TL" }];
+  if (method === "GET" && path.startsWith("/organization/branches")) {
+    return page([{ id: "b1", name: "Merkez", companyId: null, active: true }]);
+  }
+  if (method === "GET" && path.includes("/current-assignment")) {
+    return { driverId: null, driverName: null };
+  }
+  if (method === "GET") return page([]);
+  return {};
+}
+
+function Location() {
+  return <div data-testid="adres">{useLocation().search}</div>;
+}
+
+function renderAt(url: string) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[url]}>
+        <Routes>
+          <Route path="/fleet/expenses" element={<ExpensesPage />} />
+        </Routes>
+        <Location />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  calls.length = 0;
+  expenses = [];
+  useCompanyStore.setState({ activeCompanyId: null });
+  useAuthStore.setState({
+    me: {
+      id: "u1",
+      email: "x@y.z",
+      fullName: "X",
+      tenant: "acme",
+      permissions: ["FLEET_VIEW", "FLEET_EDIT"],
+      roles: [],
+      landingPath: "/",
+      twoFactorEnabled: false,
+      companies: [],
+    },
+  });
+});
+
+afterEach(cleanup);
+
+describe("Araç masrafları (P4b-F4)", { timeout: 30_000 }, () => {
+  it("boş listede açıklama ve 'Gider ekle'; tek düğme tür menüsünü açar (yeni türler dahil)", async () => {
+    renderAt("/fleet/expenses");
+    await screen.findByText("Henüz araç masrafı yok.");
+    const buttons = screen.getAllByRole("button", { name: "Gider ekle" });
+    expect(buttons.length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(buttons[0]);
+    const menu = await screen.findByRole("menu", { name: "Gider türü seçin" });
+    for (const kind of ["Yakıt", "Geçiş ücreti", "Trafik cezası", "Yıkama", "Otopark"]) {
+      expect(within(menu).getByRole("menuitem", { name: kind })).toBeTruthy();
+    }
+  });
+
+  it("?yeni=1&surucu= sözleşmesi: menü açılır; seçilen türde sürücü ve 'Sürücü ödedi' hazır", async () => {
+    renderAt("/fleet/expenses?yeni=1&surucu=d1");
+    const menu = await screen.findByRole("menu", { name: "Gider türü seçin" });
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Geçiş ücreti" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Geçiş ücreti gideri")).toBeTruthy();
+    await waitFor(() =>
+      expect(within(dialog).getByRole("combobox", { name: "Sürücü" }).textContent).toContain(
+        "Ali Veli",
+      ),
+    );
+    expect(within(dialog).getByRole("combobox", { name: /Kim ödedi/ }).textContent).toContain(
+      "Sürücü ödedi",
+    );
+    expect(within(dialog).getByRole("combobox", { name: /Araç/ }).textContent).toContain("34 AB 1");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Vazgeç" }));
+    await waitFor(() => expect(screen.getByTestId("adres").textContent).not.toContain("yeni"));
+  });
+
+  it("ters kayıt tarihli onay penceresi ister; onaysız istek gitmez", async () => {
+    expenses = [
+      {
+        id: "x1",
+        vehicleId: "v1",
+        kind: "TOLL",
+        expenseDate: "2026-11-20",
+        odometerKm: null,
+        description: null,
+        money: { amount: "100.00", currency: "TRY" },
+        tlAmount: 100,
+        liters: null,
+        station: null,
+        tirePosition: null,
+        nextDueDate: null,
+        nextDueKm: null,
+        branchId: "b1",
+        paidBy: "DRIVER",
+        driverId: "d1",
+        receiptNo: "F-9",
+      },
+    ];
+    renderAt("/fleet/expenses");
+    const table = await screen.findByRole("table");
+    await waitFor(() => expect(table.textContent).toContain("Sürücü ödedi"));
+    expect(table.textContent).toContain("F-9");
+    fireEvent.click(within(table).getByRole("button", { name: /ters kayıt$/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("Masrafı ters kayıtla kapat");
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ters kayda al" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST")?.path).toBe("/fleet/expenses/x1/reverse"),
+    );
+  });
+});

@@ -394,7 +394,7 @@ class AccountMigrationIT extends AccountTestSupport {
 
           List<AccountDocumentType> types =
               documentTypes.findAllByActiveTrueOrderBySideAscSortOrderAsc();
-          assertThat(types).hasSize(31);
+          assertThat(types).hasSize(32);
           AccountDocumentType service =
               documentTypes
                   .findById(new AccountDocumentType.Key(AccountDocumentSide.PAYABLE, "CEZA_BIZE"))
@@ -726,8 +726,8 @@ class AccountMigrationIT extends AccountTestSupport {
                 Long.class))
         .isEqualTo(7);
     assertThat(count(s, "account_group where type_default")).isEqualTo(7);
-    assertThat(count(s, "account_document_type")).isEqualTo(31);
-    assertThat(count(s, "account_document_type where side = 'RECEIVABLE'")).isEqualTo(11);
+    assertThat(count(s, "account_document_type")).isEqualTo(32);
+    assertThat(count(s, "account_document_type where side = 'RECEIVABLE'")).isEqualTo(12);
     assertThat(count(s, "account_document_type where side = 'PAYABLE'")).isEqualTo(20);
     assertThat(
             jdbc.queryForObject(

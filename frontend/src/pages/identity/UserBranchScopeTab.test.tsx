@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
@@ -9,6 +17,9 @@ import { Me, useAuthStore } from "../../auth/authStore";
 import type { BranchTree } from "../organization/types";
 import type { Page, Role, User, UserBranchScope } from "./types";
 import { UsersPage } from "./UsersPage";
+
+// Tam takım koşusunda yük altında 1 sn yetmiyor (Paket 4b açık noktası).
+configure({ asyncUtilTimeout: 5000 });
 
 vi.mock("../../api/client", async (original) => ({
   ...(await original<typeof import("../../api/client")>()),

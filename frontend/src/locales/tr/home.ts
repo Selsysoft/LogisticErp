@@ -18,4 +18,6 @@ export default {
     integrations: "e-Belge, HGS/OGS, yakıt kartı, banka ekstresi, GPS ve mesafe.",
     reports: "Kârlılık, operasyon göstergeleri, nakit öngörüsü ve sürücü performansı.",
   },
+  // P4b-F1: ana sayfa hızlı işlemleri.
+  quickActions: "Hızlı işlemler",
 };

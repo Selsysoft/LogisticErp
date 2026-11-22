@@ -125,7 +125,7 @@ export default {
     taxRate: "Vergi oranı",
     manualNet: "Elle net tutar",
     priceHelp: "Öncelik: teklif, elle tutar, tarife. Sözleşmeli müşteride fiyat sözleşmeden gelir.",
-    kmHelp: "Harita servisi Faz 8'de; mesafe şimdilik elle girilir.",
+    kmHelp: "Mesafe elle girilir; harita servisiyle otomatik hesap henüz etkin değil.",
     cargoDescription: "Mal tanımı",
     quantity: "Miktar",
     packaging: "Ambalaj",
@@ -196,8 +196,9 @@ export default {
     newValue: "Yeni",
   },
   notice: {
-    notLegalInvoice: "Bu fatura yasal e-Fatura değildir. GİB bağlantısı Faz 8'de eklenecek.",
-    notLegalWaybill: "İrsaliye GİB'e gönderilmez. Gerçek e-İrsaliye gönderimi Faz 8'de eklenecek.",
+    notLegalInvoice:
+      "Bu fatura yasal e-Fatura değildir; GİB'e gönderilmez. e-Fatura entegrasyonu henüz etkin değil.",
+    notLegalWaybill: "Bu irsaliye GİB'e gönderilmez; e-İrsaliye entegrasyonu henüz etkin değil.",
     closeExplain:
       "Kapanışta cariye bağlı giderler borç ve taslak ödeme planı olarak yazılır. Bu işlem geri alınamaz.",
     warnings: "Atama yapıldı, ancak dikkat edilmesi gerekenler var:",
@@ -440,6 +441,62 @@ export default {
       shipment: "Sefer",
       paidOn: "Ödeme tarihi",
       pendingDays: "Bekleyen",
+    },
+  },
+  // P4b-F1: operasyon listeleri (arama + süzgeç adreste, boş durum, kısa başlıklar, pano ataması).
+  lists: {
+    emptyFiltered: "Bu süzgece uyan kayıt yok.",
+    emptyFilteredHint: "Süzgeçleri temizleyip yeniden deneyin.",
+    search: "Ara",
+    shipments: {
+      searchHint: "Sefer no, çıkış, varış, fatura/irsaliye no, taşeron plakası",
+      plannedGroup: "Planlandı / teklif",
+      status: "Aşama: {{status}}",
+      removeStatus: "Aşama süzgecini kaldır: {{status}}",
+      plannedPickup: "Yükleme",
+      empty: "Henüz sefer yok.",
+      emptyHint: "Yeni sefer açın ya da kabul edilmiş tekliften sefer oluşturun.",
+    },
+    board: {
+      searchHint: "Sefer no, güzergâh, plaka, sürücü, taşeron",
+      status: "Durum",
+      assignment: "Atama",
+      plate: "Plaka",
+      driver: "Sürücü",
+      carrier: "Taşeron",
+      own: "Özmal",
+      subcontracted: "Taşeron",
+      unassigned: "Atanmadı",
+      assign: "Ata",
+      assignLabel: "{{number}} etap ataması",
+      empty: "Bu tarih aralığında etap yok.",
+      emptyHint: "Tarih aralığını genişletin ya da yeni sefer açın.",
+    },
+    profit: {
+      searchHint: "Sefer no, müşteri",
+      result: "Sonuç",
+      loss: "Zarar edenler",
+      gain: "Kâr edenler",
+      unpriced: "Geliri belirsiz",
+      customer: "Müşteri",
+      status: "Durum",
+      cancellationLoss: "İptal zararı",
+      totals: "Süzgeç toplamı",
+      totalsLine: "Gelir {{revenue}} TL · Gider {{cost}} TL · Kâr {{margin}} TL",
+      unpricedCount_one: "{{count}} seferin geliri belirsiz, toplama katılmadı.",
+      unpricedCount_other: "{{count}} seferin geliri belirsiz, toplama katılmadı.",
+      empty: "Bu tarih aralığında sefer yok.",
+      emptyHint: "Tarih aralığını genişletin; kârlılık planlanan yükleme tarihine göre listelenir.",
+    },
+    points: {
+      empty: "Henüz nokta yok.",
+      emptyHint:
+        "Sık kullanılan yükleme ve teslim adreslerini kaydedin; sefer duraklarında seçilir.",
+    },
+    rebill: {
+      empty: "Müşteriden tahsil edilecek gider yok.",
+      emptyHint:
+        'Sefer giderinde ya da araç masrafında "müşteriye yansıtılacak" seçilen kalemler burada listelenir.',
     },
   },
 };

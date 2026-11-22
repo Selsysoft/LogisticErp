@@ -116,4 +116,61 @@ describe("FacetFilterBar", { timeout: 30_000 }, () => {
     await waitFor(() => expect(search).toBe(""));
     expect(screen.queryByRole("group", { name: "Etkin süzgeçler" })).toBeNull();
   });
+
+  it("kökte data-testid ve id; tarih özeti GG.AA.YYYY (P4b-F0)", async () => {
+    renderBar("/liste?bas=2026-11-01");
+    const root = screen.getByTestId("facet-filter-bar");
+    expect(root.id).toBe("t");
+    const summary = await screen.findByRole("group", { name: "Etkin süzgeçler" });
+    expect(within(summary).getByText("Başlangıç: 01.11.2026")).toBeTruthy();
+    expect((screen.getByLabelText("Başlangıç") as HTMLInputElement).value).toBe("01.11.2026");
+  });
+
+  it("değeri ve seçimi olmayan kart çizilmez; seçili değer varsa kart kalır (P4b-F0)", async () => {
+    fetchFacets.mockImplementationOnce(async () => [
+      { field: "kind", truncated: false, values: [] },
+      { field: "owner", truncated: false, values: [] },
+    ]);
+    renderBar("/liste");
+    await waitFor(() => expect(fetchFacets).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole("region", { name: /^Sahip/ })).toBeNull());
+    cleanup();
+    fetchFacets.mockImplementationOnce(async () => [
+      { field: "owner", truncated: false, values: [] },
+    ]);
+    renderBar("/liste?sahip=o9");
+    expect(await screen.findByRole("region", { name: "Sahip (1)" })).toBeTruthy();
+  });
+});
+
+describe("FacetFilterBar dar ekran (P4b-F0)", { timeout: 30_000 }, () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      // Yalnız "sm altı" sorgusu eşleşir.
+      matches: query.includes("max-width"),
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    }));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("kartlar 'Süzgeçler (n)' düğmesiyle açılır; çipler ve etkin süzgeçler hep görünür", async () => {
+    renderBar("/liste?sahip=o1");
+    const toggle = await screen.findByRole("button", { name: "Süzgeçler (1)" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    const panel = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    expect(panel).not.toBeNull();
+    // Kapalıyken kart kutuları erişilebilirlik ağacında yok.
+    expect(screen.queryByRole("region", { name: /^Sahip/ })).toBeNull();
+    expect(await screen.findByRole("group", { name: "Tür" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Etkin süzgeçler" })).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(await screen.findByRole("region", { name: "Sahip (1)" })).toBeTruthy();
+  });
 });

@@ -1,6 +1,7 @@
 package org.ece.blackrose.identity.web;
 
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -8,11 +9,13 @@ import java.util.Map;
 import java.util.UUID;
 import org.ece.blackrose.common.web.PageResponse;
 import org.ece.blackrose.identity.domain.Permission;
-import org.ece.blackrose.identity.repository.IdentityRepositories.AuditLogRepository;
+import org.ece.blackrose.identity.service.AuditLogSearchService;
 import org.ece.blackrose.identity.service.RoleService;
 import org.ece.blackrose.identity.service.UserBranchScopeService;
 import org.ece.blackrose.identity.service.UserSecurityAdminService;
 import org.ece.blackrose.identity.service.UserService;
+import org.ece.blackrose.identity.web.IdentityDtos.AuditLogFacet;
+import org.ece.blackrose.identity.web.IdentityDtos.AuditLogFacetValue;
 import org.ece.blackrose.identity.web.IdentityDtos.AuditLogResponse;
 import org.ece.blackrose.identity.web.IdentityDtos.BranchScopeRequest;
 import org.ece.blackrose.identity.web.IdentityDtos.InviteUserRequest;
@@ -29,6 +32,7 @@ import org.ece.blackrose.tenant.TenantContext;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -38,6 +42,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -45,9 +50,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/identity")
 public class IdentityAdminController {
 
+  private static final String AUDIT_VIEW = "hasAuthority('AUDIT_VIEW')";
+
   private final UserService users;
   private final RoleService roles;
-  private final AuditLogRepository auditLogs;
+  private final AuditLogSearchService auditSearch;
   private final IdentityMapper mapper;
   private final MailEventService mailEvents;
   private final UserBranchScopeService branchScopes;
@@ -56,7 +63,7 @@ public class IdentityAdminController {
   public IdentityAdminController(
       UserService users,
       RoleService roles,
-      AuditLogRepository auditLogs,
+      AuditLogSearchService auditSearch,
       IdentityMapper mapper,
       MailEventService mailEvents,
       UserBranchScopeService branchScopes,
@@ -65,7 +72,7 @@ public class IdentityAdminController {
     this.branchScopes = branchScopes;
     this.users = users;
     this.roles = roles;
-    this.auditLogs = auditLogs;
+    this.auditSearch = auditSearch;
     this.mapper = mapper;
     this.mailEvents = mailEvents;
   }
@@ -204,10 +211,52 @@ public class IdentityAdminController {
         .toList();
   }
 
+  /**
+   * Denetim günlüğü (P4b-B1). Çoklu değerli süzgeçler aynı adla tekrarlanır ({@code
+   * ?eventType=a&eventType=b}); {@code from}/{@code to} kiracı gününe göre dahil; arama tür,
+   * kullanıcı, hedef ve ayrıntıda. Sıralama: createdAt (varsayılan, yeniden eskiye), eventType,
+   * actorEmail.
+   */
   @GetMapping("/audit-logs")
-  @PreAuthorize("hasAuthority('AUDIT_VIEW')")
+  @PreAuthorize(AUDIT_VIEW)
   PageResponse<AuditLogResponse> listAuditLogs(
+      @RequestParam(required = false) List<String> eventType,
+      @RequestParam(required = false) List<String> actor,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      @RequestParam(required = false) String search,
       @PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-    return PageResponse.from(auditLogs.findAll(pageable), mapper::toResponse);
+    return PageResponse.from(
+        auditSearch.list(
+            new AuditLogSearchService.Filter(eventType, actor, from, to, search), pageable),
+        mapper::toResponse);
+  }
+
+  /**
+   * Süzgeç alanları (eventType, actor) değer + adet; adet alanın kendi süzgeci hariç sayılır.
+   * {@code facet} verilirse yalnız o alan, {@code q} değerde aranır; alan başına en çok 50 değer.
+   */
+  @GetMapping("/audit-logs/facets")
+  @PreAuthorize(AUDIT_VIEW)
+  List<AuditLogFacet> auditLogFacets(
+      @RequestParam(required = false) List<String> eventType,
+      @RequestParam(required = false) List<String> actor,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      @RequestParam(required = false) String search,
+      @RequestParam(required = false) String facet,
+      @RequestParam(required = false) String q) {
+    return auditSearch
+        .facets(new AuditLogSearchService.Filter(eventType, actor, from, to, search), facet, q)
+        .stream()
+        .map(
+            f ->
+                new AuditLogFacet(
+                    f.field(),
+                    f.values().stream()
+                        .map(v -> new AuditLogFacetValue(v.value(), v.value(), v.count()))
+                        .toList(),
+                    f.truncated()))
+        .toList();
   }
 }

@@ -1,8 +1,9 @@
 import { Alert, Box, Button, Chip, Stack, Tooltip, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiDownload, apiGet, apiRequest } from "../../api/client";
+import { CostSharesDialog } from "../../components/costs/CostSharesDialog";
 import { ErrorState } from "../../components/ErrorState";
 import {
   DataTable,
@@ -20,7 +21,7 @@ import {
 import { orNull } from "../crm/common";
 import { useShipmentOptions } from "./common";
 import { InvoiceLinesTable, IssueInvoiceDialog } from "./InvoiceDialogs";
-import { rebillBody, rebillFields, rebillSummaryText } from "./rebill";
+import { rebillSummaryText } from "./rebill";
 import { FreightInvoice, LinkableExpense, Profit, Shipment, TripCost } from "./types";
 
 const COST_KINDS = ["FUEL", "TOLL", "PER_DIEM", "OTHER"];
@@ -30,13 +31,14 @@ export function InvoiceSection({ shipment }: { shipment: Shipment }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canInvoice = useCan("SHIPMENT_INVOICE");
-  const [dialog, setDialog] = useState<"issue" | "cancel" | "close" | null>(null);
-  const invoice = useQuery({
-    queryKey: ["shipment", "invoice", shipment.id],
-    queryFn: async () =>
-      (await apiGet<FreightInvoice | undefined>(`/shipment/shipments/${shipment.id}/invoice`)) ??
-      null,
+  const [dialog, setDialog] = useState<"issue" | "cancel" | "close" | "fee" | null>(null);
+  // P4b-F4: fatura geçmişi (iptal edilenler dahil, yeniden eskiye); geçerli fatura ISSUED olandır.
+  const invoices = useQuery({
+    queryKey: ["shipment", "invoices", shipment.id],
+    queryFn: () => apiGet<FreightInvoice[]>(`/shipment/shipments/${shipment.id}/invoices`),
   });
+  const issued = invoices.data?.find((row) => row.status === "ISSUED") ?? null;
+  const cancelledShipment = shipment.status === "CANCELLED";
   const pdf = useMutation({
     mutationFn: (row: FreightInvoice) =>
       apiDownload(`/shipment/invoices/${row.id}/pdf`, `${row.number}.pdf`),
@@ -46,6 +48,10 @@ export function InvoiceSection({ shipment }: { shipment: Shipment }) {
     void client.invalidateQueries({ queryKey: ["shipment"] });
     void client.invalidateQueries({ queryKey: ["finance"] });
   };
+  const cancelTitle =
+    issued?.kind === "CANCELLATION_FEE"
+      ? t("costs.invoice.cancelFee")
+      : t("operations.action.cancelInvoice");
 
   return (
     <Box>
@@ -65,50 +71,121 @@ export function InvoiceSection({ shipment }: { shipment: Shipment }) {
             </Button>
           </>
         )}
+        {/* P4b-F4 (K-2): iptal edilmiş seferde durum × fatura matrisi. */}
+        {canInvoice && cancelledShipment && invoices.data && issued && (
+          <Button color="error" onClick={() => setDialog("cancel")}>
+            {t("costs.invoice.cancelFee")}
+          </Button>
+        )}
+        {canInvoice && cancelledShipment && invoices.data && !issued && (
+          <Button variant="contained" onClick={() => setDialog("fee")}>
+            {t("costs.invoice.issueFee")}
+          </Button>
+        )}
       </SectionHeader>
-      <QueryState isPending={invoice.isPending} error={invoice.error} />
+      <QueryState isPending={invoices.isPending} error={invoices.error} />
       {pdf.isError && <ErrorState error={pdf.error} />}
       <Alert severity="info" sx={{ mb: 2 }}>
         {t("operations.notice.notLegalInvoice")}
       </Alert>
-      {invoice.data && (
-        <DataTable
-          rows={[invoice.data]}
-          rowKey={(row) => row.id}
-          columns={[
-            { header: t("finance.field.number"), render: (r) => r.number },
-            {
-              header: t("operations.field.invoiceDate"),
-              render: (r) => formatDate(r.invoiceDate),
-            },
-            { header: t("operations.field.dueDate"), render: (r) => formatDate(r.dueDate) },
-            { header: t("crm.field.net"), align: "right", render: (r) => formatMoney(r.net) },
-            { header: t("crm.field.vat"), align: "right", render: (r) => formatMoney(r.vat) },
-            {
-              header: t("crm.field.withholding"),
-              align: "right",
-              render: (r) => formatMoney(r.withholding),
-            },
-            { header: t("crm.field.total"), align: "right", render: (r) => formatMoney(r.total) },
-            {
-              header: t("common.actions"),
-              align: "right",
-              render: (r) => (
-                <Button size="small" onClick={() => pdf.mutate(r)}>
-                  {t("operations.action.pdf")}
-                </Button>
-              ),
-            },
-          ]}
-        />
+      {cancelledShipment && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {t("costs.invoice.cancelledNotice")}
+        </Alert>
       )}
-      {invoice.data && <InvoiceLinesTable invoiceId={invoice.data.id} />}
+      {invoices.data && invoices.data.length > 0 && (
+        <>
+          <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>
+            {t("costs.invoice.history")}
+          </Typography>
+          <DataTable
+            rows={invoices.data}
+            rowKey={(row) => row.id}
+            selectedKey={issued?.id ?? null}
+            columns={[
+              { id: "number", header: t("finance.field.number"), render: (r) => r.number },
+              {
+                id: "kind",
+                header: t("costs.invoice.kindColumn"),
+                render: (r) => t(`costs.invoice.kind.${r.kind}`, { defaultValue: r.kind }),
+              },
+              {
+                id: "status",
+                header: t("costs.invoice.statusColumn"),
+                render: (r) => (
+                  <Chip
+                    size="small"
+                    color={r.status === "ISSUED" ? "success" : "default"}
+                    label={t(`costs.invoice.status.${r.status}`)}
+                  />
+                ),
+              },
+              {
+                id: "invoiceDate",
+                header: t("operations.field.invoiceDate"),
+                render: (r) => formatDate(r.invoiceDate),
+              },
+              {
+                id: "dueDate",
+                header: t("operations.field.dueDate"),
+                render: (r) => formatDate(r.dueDate),
+              },
+              {
+                id: "net",
+                header: t("crm.field.net"),
+                align: "right",
+                render: (r) => formatMoney(r.net),
+              },
+              {
+                id: "vat",
+                header: t("crm.field.vat"),
+                align: "right",
+                render: (r) => formatMoney(r.vat),
+              },
+              {
+                id: "withholding",
+                header: t("crm.field.withholding"),
+                align: "right",
+                render: (r) => formatMoney(r.withholding),
+              },
+              {
+                id: "total",
+                header: t("crm.field.total"),
+                align: "right",
+                render: (r) => formatMoney(r.total),
+              },
+              {
+                id: "actions",
+                header: t("common.actions"),
+                align: "right",
+                render: (r) => (
+                  <Button
+                    size="small"
+                    aria-label={`${r.number} ${t("operations.action.pdf")}`}
+                    onClick={() => pdf.mutate(r)}
+                  >
+                    {t("operations.action.pdf")}
+                  </Button>
+                ),
+              },
+            ]}
+          />
+        </>
+      )}
+      {issued && <InvoiceLinesTable invoiceId={issued.id} />}
       {dialog === "issue" && (
         <IssueInvoiceDialog shipment={shipment} onClose={() => setDialog(null)} onSaved={refresh} />
       )}
-      {dialog === "cancel" && invoice.data && (
+      {dialog === "fee" && (
+        <CancellationFeeDialog
+          shipment={shipment}
+          onClose={() => setDialog(null)}
+          onSaved={refresh}
+        />
+      )}
+      {dialog === "cancel" && issued && (
         <FormDialog
-          title={t("operations.action.cancelInvoice")}
+          title={cancelTitle}
           fields={[
             {
               name: "date",
@@ -120,7 +197,7 @@ export function InvoiceSection({ shipment }: { shipment: Shipment }) {
           ]}
           onClose={() => setDialog(null)}
           onSubmit={(values) =>
-            apiRequest("POST", `/shipment/invoices/${invoice.data?.id}/cancel`, {
+            apiRequest("POST", `/shipment/invoices/${issued.id}/cancel`, {
               date: values.date,
             })
           }
@@ -171,6 +248,73 @@ export function InvoiceSection({ shipment }: { shipment: Shipment }) {
   );
 }
 
+/**
+ * İptal edilmiş sefere iptal bedeli faturası (P4b-B1, K-2): bedelsiz iptal edilmiş sefere de
+ * sonradan kesilir; geçerli fatura varsa sunucu 409 döner (düğme o durumda görünmez).
+ */
+function CancellationFeeDialog({
+  shipment,
+  onClose,
+  onSaved,
+}: {
+  shipment: Shipment;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { t } = useTranslation();
+  const options = useShipmentOptions();
+  if (!options.data) {
+    return options.error ? <ErrorState error={options.error} /> : null;
+  }
+  return (
+    <FormDialog
+      title={t("costs.invoice.issueFee")}
+      fields={[
+        {
+          name: "net",
+          label: t("costs.invoice.feeNet", { currency: shipment.total.currency }),
+          type: "amount",
+          required: true,
+        },
+        {
+          name: "taxRateId",
+          label: t("costs.invoice.taxRate"),
+          type: "select",
+          required: true,
+          options: options.data.taxRates.map((rate) => ({ value: rate.id, label: rate.label })),
+        },
+        {
+          name: "date",
+          label: t("costs.invoice.date"),
+          type: "date",
+          required: true,
+          defaultValue: today(),
+        },
+        {
+          name: "dueDate",
+          label: t("costs.invoice.dueDate"),
+          type: "date",
+          required: true,
+          defaultValue: shiftDays(today(), DEFAULT_DUE_DAYS),
+        },
+      ]}
+      onClose={onClose}
+      onSubmit={(values) => {
+        if (values.dueDate < values.date) {
+          return Promise.reject(new Error(t("costs.invoice.dueBefore")));
+        }
+        return apiRequest("POST", `/shipment/shipments/${shipment.id}/cancellation-fee`, {
+          net: values.net,
+          taxRateId: values.taxRateId,
+          date: values.date,
+          dueDate: values.dueDate,
+        });
+      }}
+      onSaved={onSaved}
+    />
+  );
+}
+
 function LinkExpenseDialog({
   shipmentId,
   onClose,
@@ -181,7 +325,6 @@ function LinkExpenseDialog({
   onSaved: () => void;
 }) {
   const { t } = useTranslation();
-  const options = useShipmentOptions();
   const expenses = useQuery({
     queryKey: ["shipment", "linkable", shipmentId],
     queryFn: () => apiGet<LinkableExpense[]>(`/shipment/shipments/${shipmentId}/linkable-expenses`),
@@ -213,20 +356,43 @@ function LinkExpenseDialog({
             label: t(`operations.costKind.${kind}`),
           })),
         },
-        // Boş sahip: araç masrafındaki değer alınır (sunucu varsayılanı).
-        ...rebillFields(t, options.data?.customers ?? [], { optional: true }),
       ]}
       onClose={onClose}
+      // P4b-B4: bağlanan araç masrafının payları masrafta kalır (sahip gönderilmez).
       onSubmit={(values) =>
         apiRequest("POST", `/shipment/shipments/${shipmentId}/costs`, {
           kind: values.kind,
           vehicleExpenseId: values.vehicleExpenseId,
-          ...rebillBody(values),
         })
       }
       onSaved={onSaved}
     />
   );
+}
+
+/**
+ * Gider carileri (sunucu: taşıyıcı, tedarikçi, personel; `ShipmentController` options): taşıyıcılar
+ * başta ve önekli, kalanlar ad sırasıyla (P4b-F4 cari gruplama; seçenek türü yanıtta yok).
+ */
+export function groupedCostAccounts(
+  costAccounts: { id: string; label: string }[],
+  carriers: { id: string; label: string }[],
+  carrierPrefix: string,
+) {
+  const carrierIds = new Set(carriers.map((carrier) => carrier.id));
+  const collator = new Intl.Collator("tr");
+  const byLabel = (a: { label: string }, b: { label: string }) =>
+    collator.compare(a.label, b.label);
+  return [
+    ...costAccounts
+      .filter((account) => carrierIds.has(account.id))
+      .sort(byLabel)
+      .map((account) => ({ value: account.id, label: `${carrierPrefix} · ${account.label}` })),
+    ...costAccounts
+      .filter((account) => !carrierIds.has(account.id))
+      .sort(byLabel)
+      .map((account) => ({ value: account.id, label: account.label })),
+  ];
 }
 
 function AddCostDialog({
@@ -236,11 +402,13 @@ function AddCostDialog({
 }: {
   shipmentId: string;
   onClose: () => void;
-  onSaved: () => void;
+  /** "Kaydettikten sonra paylaştır" işaretliyse oluşan gider. */
+  onSaved: (split: TripCost | null) => void;
 }) {
   const { t } = useTranslation();
   const options = useShipmentOptions();
   const currencies = useCurrencies();
+  const created = useRef<TripCost | null>(null);
   if (!options.data || !currencies.data) {
     return null;
   }
@@ -263,9 +431,12 @@ function AddCostDialog({
           label: t("operations.field.account"),
           type: "select",
           required: true,
-          options: options.data.costAccounts.map((a) => ({ value: a.id, label: a.label })),
-          helperText:
-            "Gideri bağlayacağınız müşteri veya taşıyıcı/tedarikçi firmayı seçin. Sürücü personel kayıtları bu listede yer almaz.",
+          options: groupedCostAccounts(
+            options.data.costAccounts,
+            options.data.carriers,
+            t("costs.tripCost.carrierPrefix"),
+          ),
+          helperText: t("costs.tripCost.accountHelp"),
         },
         { name: "amount", label: t("finance.field.amount"), type: "amount", required: true },
         {
@@ -284,20 +455,26 @@ function AddCostDialog({
           defaultValue: today(),
         },
         { name: "description", label: t("finance.field.description") },
-        ...rebillFields(t, options.data.customers),
+        {
+          name: "split",
+          label: t("costs.share.splitAfter"),
+          type: "checkbox",
+          helperText: t("costs.share.splitAfterHelp"),
+        },
       ]}
       onClose={onClose}
-      onSubmit={(values) =>
-        apiRequest("POST", `/shipment/shipments/${shipmentId}/costs`, {
+      onSubmit={async (values, flags) => {
+        const cost = await apiRequest<TripCost>("POST", `/shipment/shipments/${shipmentId}/costs`, {
           kind: values.kind,
           accountId: values.accountId,
           money: { amount: values.amount, currency: values.currency },
           date: values.date,
           description: orNull(values.description),
-          ...rebillBody(values),
-        })
-      }
-      onSaved={onSaved}
+        });
+        created.current = flags.split ? cost : null;
+        return cost;
+      }}
+      onSaved={() => onSaved(created.current)}
     />
   );
 }
@@ -308,8 +485,8 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
   const canDispatch = useCan("SHIPMENT_DISPATCH");
   const open = shipment.status !== "CLOSED" && shipment.status !== "CANCELLED";
   const [dialog, setDialog] = useState<"add" | "link" | null>(null);
-  const [rebilling, setRebilling] = useState<TripCost | null>(null);
-  const options = useShipmentOptions();
+  // P4b-F4: paylaştırılan sefer gideri (sunucu araç masrafına bağlıysa kaynağı masrafa çevirir).
+  const [sharing, setSharing] = useState<TripCost | null>(null);
   const costs = useQuery({
     queryKey: ["shipment", "costs", shipment.id],
     queryFn: () => apiGet<TripCost[]>(`/shipment/shipments/${shipment.id}/costs`),
@@ -320,9 +497,13 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
   });
   const refresh = () => {
     setDialog(null);
-    setRebilling(null);
+    setSharing(null);
     void client.invalidateQueries({ queryKey: ["shipment"] });
   };
+  const costLabel = (c: TripCost) =>
+    [t(`operations.costKind.${c.kind}`, { defaultValue: c.kind }), c.accountName]
+      .filter(Boolean)
+      .join(" · ");
   const remove = useMutation({
     mutationFn: (id: string) => apiRequest("DELETE", `/shipment/costs/${id}`),
     onSuccess: refresh,
@@ -426,8 +607,12 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
                   sx={{ justifyContent: "flex-end", flexWrap: "wrap" }}
                 >
                   {canDispatch && !c.rebillInvoiceId && c.kind !== "SUBCONTRACTOR" && (
-                    <Button size="small" onClick={() => setRebilling(c)}>
-                      {t("operations.rebill.change")}
+                    <Button
+                      size="small"
+                      aria-label={t("costs.share.actionFor", { name: costLabel(c) })}
+                      onClick={() => setSharing(c)}
+                    >
+                      {t("costs.share.action")}
                     </Button>
                   )}
                   {c.postedAt || (c.status && c.status !== "OPEN") ? (
@@ -461,25 +646,21 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
         </Stack>
       )}
       {dialog === "add" && (
-        <AddCostDialog shipmentId={shipment.id} onClose={() => setDialog(null)} onSaved={refresh} />
+        <AddCostDialog
+          shipmentId={shipment.id}
+          onClose={() => setDialog(null)}
+          onSaved={(split) => {
+            refresh();
+            setSharing(split);
+          }}
+        />
       )}
-      {rebilling && (
-        <FormDialog
-          title={t("operations.rebill.change")}
-          fields={rebillFields(t, options.data?.customers ?? []).map((field) => ({
-            ...field,
-            defaultValue:
-              field.name === "rebill"
-                ? (rebilling.rebill ?? "OURS")
-                : rebilling.rebill === "CUSTOMER"
-                  ? (rebilling.rebillAccountId ?? "")
-                  : "",
-          }))}
-          onClose={() => setRebilling(null)}
-          onSubmit={(values) =>
-            apiRequest("PUT", `/shipment/costs/${rebilling.id}/rebill`, rebillBody(values))
-          }
-          onSaved={refresh}
+      {sharing && (
+        <CostSharesDialog
+          sourceType="TRIP_COST"
+          sourceId={sharing.id}
+          name={costLabel(sharing)}
+          onClose={() => setSharing(null)}
         />
       )}
       {dialog === "link" && (

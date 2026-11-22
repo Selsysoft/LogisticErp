@@ -3,27 +3,18 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet } from "../../api/client";
-import {
-  DataTable,
-  formatAmount,
-  QueryState,
-  SectionHeader,
-  shiftDays,
-  today,
-  usePaging,
-} from "../finance/common";
+import { DataTable, formatAmount, QueryState, SectionHeader, usePaging } from "../finance/common";
 import { formatPercent, reportQuery } from "./common";
-import { ExportButtons, PeriodFilter, StatGrid, StatTile } from "./components";
+import { defaultPeriod, ExportButtons, PeriodFilter, StatGrid, StatTile } from "./components";
 import { ProfitGroup, ProfitReport } from "./types";
 
 const GROUPS: ProfitGroup[] = ["SHIPMENT", "CUSTOMER", "ROUTE", "VEHICLE", "OWNERSHIP"];
-const DEFAULT_RANGE_DAYS = 30;
 
 export function ProfitabilityReportPage() {
   const { t } = useTranslation();
   const [group, setGroup] = useState<ProfitGroup>("CUSTOMER");
-  const [from, setFrom] = useState(shiftDays(today(), -DEFAULT_RANGE_DAYS));
-  const [to, setTo] = useState(shiftDays(today(), DEFAULT_RANGE_DAYS));
+  const [from, setFrom] = useState(() => defaultPeriod().from);
+  const [to, setTo] = useState(() => defaultPeriod().to);
   const [branchId, setBranchId] = useState("");
   const paging = usePaging(50);
   const filters = { group, from, to, branchId };

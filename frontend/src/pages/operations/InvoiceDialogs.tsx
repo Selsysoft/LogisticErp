@@ -16,6 +16,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet, apiRequest } from "../../api/client";
+import { DateField } from "../../components/DateField";
 import { ErrorState } from "../../components/ErrorState";
 import { DataTable, formatMoney, normalizeAmount, shiftDays, today } from "../finance/common";
 import { Page } from "../finance/types";
@@ -98,23 +99,21 @@ export function IssueInvoiceDialog({
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
             {save.isError && <ErrorState error={save.error} />}
-            <TextField
+            {/* P4b-F4: tarih biçimi tarayıcı dilinden bağımsız GG.AA.YYYY; değer ISO. */}
+            <DateField
               id="fatura-tarih"
-              type="date"
               required
               label={t("operations.field.invoiceDate")}
               value={values.invoiceDate}
-              onChange={set("invoiceDate")}
-              slotProps={{ inputLabel: { shrink: true } }}
+              onChange={(iso) => setValues((current) => ({ ...current, invoiceDate: iso }))}
             />
-            <TextField
+            <DateField
               id="fatura-vade"
-              type="date"
               required
               label={t("operations.field.dueDate")}
               value={values.dueDate}
-              onChange={set("dueDate")}
-              slotProps={{ inputLabel: { shrink: true } }}
+              min={values.invoiceDate || undefined}
+              onChange={(iso) => setValues((current) => ({ ...current, dueDate: iso }))}
             />
             {foreign && (
               <TextField

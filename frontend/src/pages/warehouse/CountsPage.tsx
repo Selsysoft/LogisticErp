@@ -5,6 +5,9 @@ import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
+import { useClientFacets, useClientPaging } from "../../components/filters/clientFacets";
+import { FacetFilterBar, type FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { orNull } from "../crm/common";
 import {
   DataTable,
@@ -17,9 +20,42 @@ import {
   today,
   useCan,
 } from "../finance/common";
-import { useBins, useStockItems, useWarehouses } from "./common";
+import { useBins, useListEmpty, useStockItems, useWarehouses } from "./common";
 import { CountDetail, CountLine, CountSummary } from "./types";
 
+const COUNT_SEARCH_KEY = "ara";
+
+export function useCountFilter(): FacetFilterConfig {
+  const { t } = useTranslation();
+  return {
+    chips: {
+      field: "status",
+      urlKey: "durum",
+      apiParam: "status",
+      label: t("warehouse.filter.status"),
+    },
+    cards: [
+      {
+        field: "warehouse",
+        urlKey: "depo",
+        apiParam: "warehouseId",
+        label: t("warehouse.field.warehouse"),
+      },
+    ],
+    dateRange: {
+      label: t("warehouse.filter.date"),
+      fromKey: "baslangic",
+      toKey: "bitis",
+      fromParam: "from",
+      toParam: "to",
+      fromLabel: t("common.filters.from"),
+      toLabel: t("common.filters.to"),
+    },
+    extra: [{ urlKey: COUNT_SEARCH_KEY, apiParam: "search" }],
+  };
+}
+
+/** Sayımlar (P4b-F6): uç tam dizi döner; süzgeç, adet ve sayfalama istemcide. */
 export function CountsPage() {
   const { t } = useTranslation();
   const client = useQueryClient();
@@ -31,21 +67,52 @@ export function CountsPage() {
     queryKey: ["warehouse", "counts"],
     queryFn: () => apiGet<CountSummary[]>("/warehouse/counts"),
   });
+  const config = useCountFilter();
+  const filter = useClientFacets(counts.data, counts.data?.length, config, {
+    fields: {
+      status: {
+        value: (r) => r.status,
+        label: (v) => t(`warehouse.countStatus.${v}`),
+        options: ["OPEN", "POSTED"],
+      },
+      warehouse: {
+        value: (r) => r.warehouseId,
+        label: (v) => counts.data?.find((r) => r.warehouseId === v)?.warehouseName ?? v,
+      },
+    },
+    date: (r) => r.date,
+    text: { urlKey: COUNT_SEARCH_KEY, of: (r) => `${r.number} ${r.warehouseName}` },
+  });
+  const paging = useClientPaging(filter.rows, filter.filterKey);
+  const empty = useListEmpty(config);
+  const openButton = canEdit && (
+    <Button variant="contained" onClick={() => setOpening(true)}>
+      {t("warehouse.action.openCount")}
+    </Button>
+  );
 
   return (
     <>
       <SectionHeader title={t("warehouse.tabs.counts")}>
-        {canEdit && (
-          <Button variant="contained" onClick={() => setOpening(true)}>
-            {t("warehouse.action.openCount")}
-          </Button>
-        )}
+        <UrlSearchField
+          id="sayim-ara"
+          urlKey={COUNT_SEARCH_KEY}
+          label={t("warehouse.filter.searchCounts")}
+        />
+        {openButton}
       </SectionHeader>
+      <FacetFilterBar id="sayim-suzgec" config={config} client={filter.state} />
       <QueryState isPending={counts.isPending} error={counts.error} />
       {counts.data && (
         <DataTable
-          rows={counts.data}
+          rows={paging.pageRows}
           rowKey={(row) => row.id}
+          pagination={paging.pagination}
+          empty={empty({
+            title: t("warehouse.empty.counts"),
+            description: t("warehouse.empty.countsHint"),
+            action: openButton,
+          })}
           columns={[
             {
               header: t("finance.field.number"),

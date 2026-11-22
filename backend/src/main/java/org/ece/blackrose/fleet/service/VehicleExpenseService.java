@@ -7,6 +7,8 @@ import java.util.UUID;
 import org.ece.blackrose.common.ListFilters;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.money.RebillOwner;
+import org.ece.blackrose.costshare.domain.CostShareTypes.SourceType;
+import org.ece.blackrose.costshare.service.CostShareService;
 import org.ece.blackrose.finance.domain.ExpenseItem;
 import org.ece.blackrose.finance.domain.FinanceTypes.Direction;
 import org.ece.blackrose.finance.domain.FinanceTypes.SettlementMethod;
@@ -17,13 +19,17 @@ import org.ece.blackrose.finance.repository.FinanceRepositories.AccountRepositor
 import org.ece.blackrose.finance.repository.FinanceRepositories.ExpenseItemRepository;
 import org.ece.blackrose.finance.repository.FinanceRepositories.FundAccountRepository;
 import org.ece.blackrose.finance.service.ExchangeRateService;
+import org.ece.blackrose.finance.service.LedgerDescriptions;
 import org.ece.blackrose.finance.service.LedgerService;
 import org.ece.blackrose.finance.service.LedgerService.Posting;
 import org.ece.blackrose.finance.service.SettlementService;
 import org.ece.blackrose.finance.web.FinanceDtos.SettlementRequest;
+import org.ece.blackrose.fleet.domain.Driver;
 import org.ece.blackrose.fleet.domain.FleetTypes.ExpenseKind;
+import org.ece.blackrose.fleet.domain.FleetTypes.ExpensePayer;
 import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.domain.VehicleExpense;
+import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleExpenseRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
 import org.ece.blackrose.fleet.web.FleetDtos.SaveVehicleExpenseRequest;
@@ -55,6 +61,10 @@ public class VehicleExpenseService {
   private final BranchScopeService scope;
   private final AccountRepository accounts;
   private final List<VehicleExpenseReverseGuard> reverseGuards;
+  private final DriverRepository drivers;
+  private final ExpenseReceiptGuard receipts;
+  private final VehicleExpenseTripLink tripLink;
+  private final CostShareService costShares;
 
   @SuppressWarnings("java:S107")
   public VehicleExpenseService(
@@ -68,8 +78,16 @@ public class VehicleExpenseService {
       CompanyResolver companies,
       BranchScopeService scope,
       AccountRepository accounts,
-      List<VehicleExpenseReverseGuard> reverseGuards) {
+      List<VehicleExpenseReverseGuard> reverseGuards,
+      DriverRepository drivers,
+      ExpenseReceiptGuard receipts,
+      VehicleExpenseTripLink tripLink,
+      CostShareService costShares) {
+    this.costShares = costShares;
     this.reverseGuards = reverseGuards;
+    this.drivers = drivers;
+    this.receipts = receipts;
+    this.tripLink = tripLink;
     this.accounts = accounts;
     this.scope = scope;
     this.companies = companies;
@@ -107,6 +125,12 @@ public class VehicleExpenseService {
         pageable);
   }
 
+  /**
+   * Masrafı kaydeder ve ödeyene göre finansa yazar (P4b-B3): SUPPLIER → tedarikçi carisine ALACAK,
+   * FUND → banka/kasadan ödeme, DRIVER → sürücü carisine ALACAK (kaynak {@code VEHICLE_EXPENSE}/id,
+   * kasa hareketi yok). Sefer verilirse aynı işlemde sefer giderine bağlanır. Herhangi bir adım
+   * başarısızsa hiçbir şey yazılmaz.
+   */
   @Transactional
   public VehicleExpense create(UUID vehicleId, SaveVehicleExpenseRequest request) {
     Vehicle vehicle =
@@ -117,10 +141,19 @@ public class VehicleExpenseService {
                     new BusinessException(
                         HttpStatus.NOT_FOUND, "VEHICLE_NOT_FOUND", "Araç bulunamadı."));
     scope.requireVisible(vehicle.getBranchId());
+    scope.requireVisible(request.branchId());
+    ExpensePayer payer = payer(request);
     validate(request);
     validateRebill(request);
-    var conversion = rates.convert(request.money(), request.date(), request.exchangeRate());
     UUID companyId = companies.companyOf(request.branchId());
+    Driver driver = request.driverId() == null ? null : driver(request.driverId(), companyId);
+    if (payer == ExpensePayer.DRIVER && driver.getAccountId() == null) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "DRIVER_ACCOUNT_MISSING",
+          "Sürücünün carisi yok; sürücü kartını kaydedip yeniden deneyin.");
+    }
+    var conversion = rates.convert(request.money(), request.date(), request.exchangeRate());
     // Gider, fonuyla birlikte kaydedildiği için şirket uyumu kayıttan önce denetlenir (aksi halde
     // vehicle_expense_fund_company_fk genel bir çakışma hatası verirdi).
     if (request.fundAccountId() != null) {
@@ -135,26 +168,118 @@ public class VehicleExpenseService {
                     "Kasa/banka hesabı seçilen iş yerinin şirketine ait değil.");
               });
     }
+    receipts.requireUnique(
+        companyId,
+        request.receiptNo(),
+        request.date(),
+        ExpenseReceiptGuard.party(request.supplierAccountId(), request.station()),
+        request.allowDuplicate());
     VehicleExpense expense =
-        expenses.save(new VehicleExpense(vehicleId, request, conversion.tlAmount(), companyId));
+        expenses.save(
+            new VehicleExpense(vehicleId, request, payer, conversion.tlAmount(), companyId));
     String description = describe(vehicle, request);
-    if (request.supplierAccountId() != null) {
-      ledger.post(
-          new Posting(
-              request.supplierAccountId(),
-              request.branchId(),
-              Direction.CREDIT,
-              request.money(),
-              request.date(),
-              description,
-              SOURCE_VEHICLE_EXPENSE,
-              expense.getId(),
-              request.exchangeRate()));
-    } else {
-      expense.linkSettlement(payDirectly(expense.getId(), request, description).getId());
+    switch (payer) {
+      case SUPPLIER -> post(request.supplierAccountId(), expense, request, description);
+      case DRIVER ->
+          post(
+              driver.getAccountId(),
+              expense,
+              request,
+              LedgerDescriptions.fit(description + " · sürücü ödedi: " + driver.getFullName()));
+      case FUND ->
+          expense.linkSettlement(payDirectly(expense.getId(), request, description).getId());
     }
     vehicle.recordOdometer(request.odometerKm());
+    // Müşteriye yansıtılacak masraf (1.40): tamamı müşteri payı (P4b-B4); sefere bağlanınca sefer
+    // gideri payları masraftan devralır.
+    if (request.rebill() == RebillOwner.CUSTOMER) {
+      costShares.syncOwner(
+          SourceType.VEHICLE_EXPENSE,
+          expense.getId(),
+          RebillOwner.CUSTOMER,
+          request.rebillAccountId());
+    }
+    if (request.shipmentId() != null) {
+      expense.linkedTo(tripLink.link(request.shipmentId(), request.legId(), expense));
+    }
     return expense;
+  }
+
+  private void post(
+      UUID accountId,
+      VehicleExpense expense,
+      SaveVehicleExpenseRequest request,
+      String description) {
+    ledger.post(
+        new Posting(
+            accountId,
+            request.branchId(),
+            Direction.CREDIT,
+            request.money(),
+            request.date(),
+            description,
+            SOURCE_VEHICLE_EXPENSE,
+            expense.getId(),
+            request.exchangeRate()));
+  }
+
+  /**
+   * Ödeyen: verilmişse yalnız onun alanı dolu olmalı; verilmemişse (eski istemci) tedarikçi ya da
+   * kasa alanından türetilir.
+   */
+  private static ExpensePayer payer(SaveVehicleExpenseRequest request) {
+    boolean supplier = request.supplierAccountId() != null;
+    boolean fund = request.fundAccountId() != null;
+    ExpensePayer payer = request.paidBy();
+    if (payer == null) {
+      if (supplier == fund) {
+        throw targetRequired();
+      }
+      return supplier ? ExpensePayer.SUPPLIER : ExpensePayer.FUND;
+    }
+    boolean valid =
+        switch (payer) {
+          case SUPPLIER -> supplier && !fund;
+          case FUND -> fund && !supplier;
+          case DRIVER -> !supplier && !fund;
+        };
+    if (!valid) {
+      throw targetRequired();
+    }
+    if (payer == ExpensePayer.DRIVER && request.driverId() == null) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST,
+          "EXPENSE_DRIVER_REQUIRED",
+          "Sürücünün ödediği masrafta sürücü seçilmelidir.");
+    }
+    return payer;
+  }
+
+  private static BusinessException targetRequired() {
+    return new BusinessException(
+        HttpStatus.BAD_REQUEST,
+        "EXPENSE_TARGET_REQUIRED",
+        "Tedarikçi, banka/kasa hesabı veya sürücüden yalnız biri seçilmelidir.");
+  }
+
+  /** Sürücü görünür olmalı; iş yeri başka şirketteyse 422 {@code DRIVER_COMPANY_MISMATCH}. */
+  private Driver driver(UUID driverId, UUID companyId) {
+    Driver driver =
+        drivers
+            .findById(driverId)
+            .orElseThrow(
+                () ->
+                    new BusinessException(
+                        HttpStatus.NOT_FOUND, "DRIVER_NOT_FOUND", "Sürücü bulunamadı."));
+    scope.requireVisible(driver.getBranchId());
+    if (driver.getBranchId() != null
+        && !companies.companyOf(driver.getBranchId()).equals(companyId)) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "DRIVER_COMPANY_MISMATCH",
+          "Sürücü masrafın şirketinde çalışmıyor.");
+    }
+    return driver;
   }
 
   /** Gideri silmek yerine finans kaydını ters çevirir ve gideri raporlardan çıkarır. */
@@ -169,6 +294,8 @@ public class VehicleExpenseService {
                         HttpStatus.NOT_FOUND, "EXPENSE_NOT_FOUND", "Gider bulunamadı."));
     scope.requireVisible(expense.getBranchId());
     reverseGuards.forEach(guard -> guard.ensureReversible(id));
+    // Payların cari etkileri (sürücü borcu, yansıtma faturası) de ters kayıtla kapanır.
+    costShares.reverseAllFor(SourceType.VEHICLE_EXPENSE, id, date);
     String description = "Araç gideri iptali";
     if (expense.getSettlementId() != null) {
       settlements.reverseManaged(expense.getSettlementId(), date, description);
@@ -213,6 +340,11 @@ public class VehicleExpenseService {
           case FUEL -> "FUEL";
           case TIRE -> "TIRE";
           case MAINTENANCE, REPAIR -> "REPAIR";
+          case TOLL -> "TOLL";
+          case FINE -> "FINE";
+          case WASH -> "WASH";
+          case PARKING -> "PARKING";
+          case OTHER -> "VEHICLE_OTHER";
         };
     return expenseItems
         .findByCode(code)
@@ -226,14 +358,6 @@ public class VehicleExpenseService {
   }
 
   private static void validate(SaveVehicleExpenseRequest request) {
-    boolean supplier = request.supplierAccountId() != null;
-    boolean fund = request.fundAccountId() != null;
-    if (supplier == fund) {
-      throw new BusinessException(
-          HttpStatus.BAD_REQUEST,
-          "EXPENSE_TARGET_REQUIRED",
-          "Tedarikçi veya banka/kasa hesabından yalnız biri seçilmelidir.");
-    }
     if (request.money().amount().signum() <= 0) {
       throw new BusinessException(
           HttpStatus.BAD_REQUEST, "AMOUNT_INVALID", "Tutar sıfırdan büyük olmalıdır.");

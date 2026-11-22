@@ -5,9 +5,13 @@ import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
+import { useClientFacets, useClientPaging } from "../../components/filters/clientFacets";
+import { FacetFilterBar, type FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { orNull } from "../crm/common";
 import {
   DataTable,
+  useConfirm,
   FormDialog,
   formatAmount,
   formatDate,
@@ -18,10 +22,16 @@ import {
   useCan,
   useCurrencies,
 } from "../finance/common";
-import { nextDeclarationStatuses, useCustomsOptions } from "./common";
+import {
+  isDestructiveStatus,
+  nextDeclarationStatuses,
+  useCustomsOptions,
+  useListEmpty,
+} from "./common";
 import { Declaration, DeclarationStatus } from "./types";
 
 const TYPES = ["EXPORT", "IMPORT", "TRANSIT"];
+const STATUSES = ["DRAFT", "SUBMITTED", "CLEARED", "REJECTED", "CANCELLED"];
 const STATUS_COLORS = {
   DRAFT: "default",
   SUBMITTED: "info",
@@ -29,7 +39,41 @@ const STATUS_COLORS = {
   REJECTED: "error",
   CANCELLED: "default",
 } as const;
+const SEARCH_KEY = "ara";
 
+export function useDeclarationFilter(): FacetFilterConfig {
+  const { t } = useTranslation();
+  return {
+    chips: {
+      field: "status",
+      urlKey: "durum",
+      apiParam: "status",
+      label: t("customs.filter.status"),
+    },
+    cards: [
+      { field: "type", urlKey: "tur", apiParam: "type", label: t("customs.field.type") },
+      {
+        field: "office",
+        urlKey: "idare",
+        apiParam: "office",
+        label: t("customs.field.office"),
+        searchable: true,
+      },
+    ],
+    dateRange: {
+      label: t("customs.filter.date"),
+      fromKey: "baslangic",
+      toKey: "bitis",
+      fromParam: "from",
+      toParam: "to",
+      fromLabel: t("common.filters.from"),
+      toLabel: t("common.filters.to"),
+    },
+    extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
+  };
+}
+
+/** Gümrük beyanları (P4b-F6): uç tam dizi döner; süzgeç, adet ve sayfalama istemcide. */
 export function DeclarationsPage() {
   const { t } = useTranslation();
   const client = useQueryClient();
@@ -41,24 +85,56 @@ export function DeclarationsPage() {
     queryKey: ["customs", "declarations"],
     queryFn: () => apiGet<Declaration[]>("/customs/declarations"),
   });
+  const config = useDeclarationFilter();
+  const filter = useClientFacets(declarations.data, declarations.data?.length, config, {
+    fields: {
+      status: {
+        value: (r) => r.status,
+        label: (v) => t(`customs.status.${v}`),
+        options: STATUSES,
+      },
+      type: { value: (r) => r.type, label: (v) => t(`customs.type.${v}`) },
+      office: { value: (r) => r.customsOffice },
+    },
+    date: (r) => r.declaredOn,
+    text: {
+      urlKey: SEARCH_KEY,
+      of: (r) => `${r.number} ${r.shipmentNumber} ${r.registrationNo ?? ""}`,
+    },
+  });
+  const paging = useClientPaging(filter.rows, filter.filterKey);
+  const empty = useListEmpty(config);
+  const addButton = canEdit && (
+    <Button variant="contained" onClick={() => setAdding(true)}>
+      {t("customs.action.newDeclaration")}
+    </Button>
+  );
 
   return (
     <>
       <SectionHeader title={t("customs.tabs.declarations")}>
-        {canEdit && (
-          <Button variant="contained" onClick={() => setAdding(true)}>
-            {t("customs.action.newDeclaration")}
-          </Button>
-        )}
+        <UrlSearchField
+          id="beyan-ara"
+          urlKey={SEARCH_KEY}
+          label={t("customs.filter.searchDeclarations")}
+        />
+        {addButton}
       </SectionHeader>
       <Alert severity="info" sx={{ mb: 2 }}>
         {t("customs.notice.manual")}
       </Alert>
+      <FacetFilterBar id="beyan-suzgec" config={config} client={filter.state} />
       <QueryState isPending={declarations.isPending} error={declarations.error} />
       {declarations.data && (
         <DataTable
-          rows={declarations.data}
+          rows={paging.pageRows}
           rowKey={(row) => row.id}
+          pagination={paging.pagination}
+          empty={empty({
+            title: t("customs.empty.declarations"),
+            description: t("customs.empty.declarationsHint"),
+            action: addButton,
+          })}
           columns={[
             {
               header: t("finance.field.number"),
@@ -160,6 +236,29 @@ export function DeclarationDetailPage() {
       apiRequest("POST", `/customs/declarations/${id}/status`, { status }),
     onSuccess: refresh,
   });
+  const confirmDelete = useConfirm({
+    title: t("customs.confirm.title"),
+    confirm: t("customs.confirm.delete"),
+    cancel: t("customs.confirm.cancel"),
+  });
+  const confirmMove = useConfirm({
+    title: t("customs.confirm.title"),
+    confirm: t("customs.confirm.proceed"),
+    cancel: t("customs.confirm.cancel"),
+  });
+  const askRemoveLine = async (lineId: string, hsCode: string) => {
+    if (await confirmDelete.ask(t("customs.confirm.deleteLine", { hsCode }))) {
+      removeLine.mutate(lineId);
+    }
+  };
+  const askMove = async (status: DeclarationStatus) => {
+    if (
+      !isDestructiveStatus(status) ||
+      (await confirmMove.ask(t("customs.confirm.move", { status: t(`customs.status.${status}`) })))
+    ) {
+      move.mutate(status);
+    }
+  };
 
   if (!declaration.data) {
     return <QueryState isPending={declaration.isPending} error={declaration.error} />;
@@ -178,12 +277,14 @@ export function DeclarationDetailPage() {
               variant={status === "SUBMITTED" || status === "CLEARED" ? "contained" : "outlined"}
               color={status === "REJECTED" || status === "CANCELLED" ? "error" : "primary"}
               disabled={move.isPending}
-              onClick={() => (status === "SUBMITTED" ? setTarget(status) : move.mutate(status))}
+              onClick={() => (status === "SUBMITTED" ? setTarget(status) : void askMove(status))}
             >
               {t(`customs.action.to.${status}`)}
             </Button>
           ))}
       </SectionHeader>
+      {confirmDelete.dialog}
+      {confirmMove.dialog}
       {move.isError && <ErrorState error={move.error} />}
       {removeLine.isError && <ErrorState error={removeLine.error} />}
       <Typography variant="body2">
@@ -202,6 +303,10 @@ export function DeclarationDetailPage() {
       <DataTable
         rows={data.lines}
         rowKey={(row) => row.id}
+        empty={{
+          title: t("customs.empty.lines"),
+          description: draft ? t("customs.empty.linesHint") : undefined,
+        }}
         columns={[
           { header: t("customs.field.hsCode"), render: (r) => r.hsCode },
           { header: t("finance.field.description"), render: (r) => r.description },
@@ -226,7 +331,11 @@ export function DeclarationDetailPage() {
             render: (r) =>
               canEdit &&
               draft && (
-                <Button size="small" color="error" onClick={() => removeLine.mutate(r.id)}>
+                <Button
+                  size="small"
+                  color="error"
+                  onClick={() => void askRemoveLine(r.id, r.hsCode)}
+                >
                   {t("common.delete")}
                 </Button>
               ),

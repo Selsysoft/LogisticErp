@@ -39,6 +39,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { apiGet, apiRequest } from "../../api/client";
 import { hasPermission, useAuthStore } from "../../auth/authStore";
@@ -52,6 +53,7 @@ import {
 } from "../../components/filters/clientFacets";
 import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
 import { UrlSearchField } from "../../components/filters/UrlSearchField";
+import { filterUrlKeys } from "../finance/listEmpty";
 import { Page, Role, User } from "./types";
 import { UserBranchScopeTab } from "./UserBranchScopeTab";
 import { UserPasswordDialog } from "./UserPasswordDialog";
@@ -62,6 +64,16 @@ type Editing = { mode: "invite" } | { mode: "edit"; user: User } | null;
 const OWNER_ROLE_CODE = "PATRON";
 const STATUSES = ["ACTIVE", "INVITED", "DISABLED"] as const;
 const SEARCH_KEY = "ara";
+
+/** Dar ekranda (xs) gizlenen sütun (P4b-F5; iş yeri yetkisi kartta ve düzenlemede görünür). */
+const WIDE_ONLY = { display: { xs: "none", sm: "table-cell" } } as const;
+/** İşlemler sütunu yatay kaydırmada sağda sabit kalır. */
+const STICKY_ACTIONS = {
+  position: "sticky",
+  right: 0,
+  bgcolor: "background.paper",
+  whiteSpace: "nowrap",
+} as const;
 
 const isOwner = (user: User) => user.roles.some((role) => role.code === OWNER_ROLE_CODE);
 
@@ -141,6 +153,14 @@ export function UsersPage() {
     text: { urlKey: SEARCH_KEY, of: (u) => `${u.fullName} ${u.email}` },
   };
   const filter = useClientFacets(users.data?.content, users.data?.totalElements, config, accessors);
+  const [, setSearch] = useSearchParams();
+  const clearFilters = () =>
+    setSearch((previous) => {
+      const next = new URLSearchParams(previous);
+      filterUrlKeys(config).forEach((key) => next.delete(key));
+      return next;
+    });
+  const noMatch = users.isSuccess && users.data.totalElements > 0 && filter.rows.length === 0;
   const paging = useClientPaging(filter.rows, filter.filterKey);
   const actorIsOwner = (users.data?.content ?? []).some(
     (user) => user.id === me?.id && isOwner(user),
@@ -216,24 +236,38 @@ export function UsersPage() {
       {resend.isError && <ErrorState error={resend.error} />}
       {users.isSuccess && users.data.totalElements === 0 && <EmptyState title={t("users.empty")} />}
       {users.isPending && <Typography>{t("common.loading")}</Typography>}
-      {users.isSuccess && users.data.totalElements > 0 && (
+      {noMatch && (
+        <EmptyState
+          title={t("users.noMatch")}
+          action={
+            <Button variant="outlined" onClick={clearFilters}>
+              {t("users.clearFilters")}
+            </Button>
+          }
+        />
+      )}
+      {users.isSuccess && users.data.totalElements > 0 && !noMatch && (
         <TableContainer>
-          <Table size="small">
+          <Table size="small" sx={{ "& th": { whiteSpace: "nowrap" } }}>
             <TableHead>
               <TableRow>
                 <TableCell>{t("users.fullName")}</TableCell>
                 <TableCell>{t("users.email")}</TableCell>
                 <TableCell>{t("users.roles")}</TableCell>
                 <TableCell>{t("users.status")}</TableCell>
-                <TableCell>{t("users.scopeColumn")}</TableCell>
-                {canManage && <TableCell align="right">{t("common.actions")}</TableCell>}
+                <TableCell sx={WIDE_ONLY}>{t("users.scopeColumn")}</TableCell>
+                {canManage && (
+                  <TableCell align="right" sx={STICKY_ACTIONS}>
+                    {t("common.actions")}
+                  </TableCell>
+                )}
               </TableRow>
             </TableHead>
             <TableBody>
               {paging.pageRows.map((user) => (
                 <TableRow key={user.id}>
                   <TableCell>{user.fullName}</TableCell>
-                  <TableCell>
+                  <TableCell sx={{ overflowWrap: "anywhere" }}>
                     {user.email}
                     {user.mailIssue && (
                       <Tooltip
@@ -268,13 +302,13 @@ export function UsersPage() {
                       />
                     )}
                   </TableCell>
-                  <TableCell>
+                  <TableCell sx={WIDE_ONLY}>
                     {user.branchScope === "LIMITED"
                       ? t("users.scopeLimitedShort")
                       : t("users.scopeAllShort")}
                   </TableCell>
                   {canManage && (
-                    <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                    <TableCell align="right" sx={STICKY_ACTIONS}>
                       {user.status === "INVITED" && (
                         <Button size="small" onClick={() => resend.mutate(user.id)}>
                           {t("users.resend")}

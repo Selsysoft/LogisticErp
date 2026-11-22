@@ -3,6 +3,7 @@ import { Box, Drawer, IconButton, Link, Stack, Tab, Tabs, Typography } from "@mu
 import { KeyboardEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
+import { SIDE_DRAWER_PAPER_OFFSET } from "../../components/sideDrawer";
 import { QueryState } from "../finance/common";
 import { VehicleRebillWarning } from "../operations/RebillWarning";
 import { useFleetDrawer, VEHICLE_PARAM, VEHICLE_TABS, VehicleTab } from "./fleetDrawerParams";
@@ -114,7 +115,7 @@ export function VehicleDrawer() {
       open={!!id}
       slotProps={{
         paper: {
-          sx: { width: { xs: "100%", md: 760 }, p: 2, boxShadow: 8 },
+          sx: { width: { xs: "100%", md: 760 }, p: 2, boxShadow: 8, ...SIDE_DRAWER_PAPER_OFFSET },
           role: "region",
           "aria-labelledby": "arac-cekmece-baslik",
           onKeyDown: (event: KeyboardEvent) => {

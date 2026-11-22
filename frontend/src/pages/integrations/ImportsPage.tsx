@@ -7,6 +7,7 @@ import {
   MenuItem,
   Stack,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,6 +16,9 @@ import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 import { apiGet, apiRequest, apiUpload } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
+import { useClientFacets, useClientPaging } from "../../components/filters/clientFacets";
+import { FacetFilterBar, type FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import {
   DataTable,
   FormDialog,
@@ -23,9 +27,10 @@ import {
   SectionHeader,
   useBranchOptions,
   useCan,
+  useConfirm,
 } from "../finance/common";
 import { formatDateTime } from "../operations/common";
-import { useIntegrationOptions } from "./common";
+import { useIntegrationOptions, useListEmpty } from "./common";
 import { ImportBatch, ImportDetail, ImportRow } from "./types";
 
 const STATUS_COLORS = {
@@ -35,7 +40,63 @@ const STATUS_COLORS = {
   POSTED: "success",
   IGNORED: "default",
 } as const;
+const ROW_STATUSES = ["MATCHED", "UNMATCHED", "ERROR", "POSTED", "IGNORED"];
+const SEARCH_KEY = "ara";
 
+export function useImportFilter(): FacetFilterConfig {
+  const { t } = useTranslation();
+  return {
+    chips: {
+      field: "kind",
+      urlKey: "tur",
+      apiParam: "kind",
+      label: t("integrations.field.importKind"),
+    },
+    cards: [
+      {
+        field: "payee",
+        urlKey: "cari",
+        apiParam: "payee",
+        label: t("integrations.field.payee"),
+        searchable: true,
+      },
+    ],
+    dateRange: {
+      label: t("integrations.filter.date"),
+      fromKey: "baslangic",
+      toKey: "bitis",
+      fromParam: "from",
+      toParam: "to",
+      fromLabel: t("common.filters.from"),
+      toLabel: t("common.filters.to"),
+    },
+    extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
+  };
+}
+
+export function useImportRowFilter(): FacetFilterConfig {
+  const { t } = useTranslation();
+  return {
+    chips: {
+      field: "status",
+      urlKey: "durum",
+      apiParam: "status",
+      label: t("integrations.filter.status"),
+    },
+    cards: [
+      {
+        field: "plate",
+        urlKey: "plaka",
+        apiParam: "plate",
+        label: t("fleet.field.plate"),
+        searchable: true,
+      },
+    ],
+    extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
+  };
+}
+
+/** HGS/OGS ve yakıt dosyaları (P4b-F6): yükleme alanı + süzgeçli dosya listesi. */
 export function ImportsPage() {
   const { t } = useTranslation();
   const canEdit = useCan("FLEET_EDIT");
@@ -65,6 +126,22 @@ export function ImportsPage() {
       upload.mutate(file);
     }
   };
+  const uploadBlocked = !accountId || !branchId;
+  const config = useImportFilter();
+  const filter = useClientFacets(batches.data, batches.data?.length, config, {
+    fields: {
+      kind: {
+        value: (r) => r.kind,
+        label: (v) => t(`integrations.importKind.${v}`),
+        options: ["TOLL", "FUEL"],
+      },
+      payee: { value: (r) => r.accountName },
+    },
+    date: (r) => r.createdAt,
+    text: { urlKey: SEARCH_KEY, of: (r) => r.fileName },
+  });
+  const paging = useClientPaging(filter.rows, filter.filterKey);
+  const empty = useListEmpty(config);
 
   return (
     <Stack spacing={3}>
@@ -115,24 +192,46 @@ export function ImportsPage() {
                 </MenuItem>
               ))}
             </TextField>
-            <Button
-              variant="contained"
-              component="label"
-              disabled={!accountId || !branchId || upload.isPending}
-            >
-              {t("integrations.action.uploadFile")}
-              <input hidden type="file" accept=".csv,.txt" onChange={onPick} />
-            </Button>
+            <Tooltip title={uploadBlocked ? t("integrations.notice.pickPayeeAndBranch") : ""}>
+              {/* Pasif düğme olay almaz; ipucu sarmalayıcı span üzerinden gösterilir. */}
+              <span>
+                <Button
+                  variant="contained"
+                  component="label"
+                  disabled={uploadBlocked || upload.isPending}
+                >
+                  {t("integrations.action.uploadFile")}
+                  <input hidden type="file" accept=".csv,.txt" onChange={onPick} />
+                </Button>
+              </span>
+            </Tooltip>
           </Stack>
+          {uploadBlocked && (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+              {t("integrations.notice.pickPayeeAndBranch")}
+            </Typography>
+          )}
         </Box>
       )}
       <Box>
-        <SectionHeader title={t("integrations.sections.imports")} />
+        <SectionHeader title={t("integrations.sections.imports")}>
+          <UrlSearchField
+            id="dosya-ara"
+            urlKey={SEARCH_KEY}
+            label={t("integrations.filter.searchImports")}
+          />
+        </SectionHeader>
+        <FacetFilterBar id="dosya-suzgec" config={config} client={filter.state} />
         <QueryState isPending={batches.isPending} error={batches.error} />
         {batches.data && (
           <DataTable
-            rows={batches.data}
+            rows={paging.pageRows}
             rowKey={(row) => row.id}
+            pagination={paging.pagination}
+            empty={empty({
+              title: t("integrations.empty.imports"),
+              description: t("integrations.empty.importsHint"),
+            })}
             columns={[
               {
                 header: t("integrations.field.file"),
@@ -182,6 +281,37 @@ export function ImportDetailPage() {
     mutationFn: (rowId: string) => apiRequest("POST", `/integration/import-rows/${rowId}/ignore`),
     onSuccess: refresh,
   });
+  const confirm = useConfirm({
+    title: t("integrations.confirm.title"),
+    confirm: t("integrations.confirm.ignore"),
+    cancel: t("integrations.confirm.cancel"),
+  });
+  const askIgnore = async (row: ImportRow) => {
+    if (
+      await confirm.ask(
+        t("integrations.confirm.ignoreRow", { lineNo: row.lineNo, plate: row.plate ?? "—" }),
+      )
+    ) {
+      ignore.mutate(row.id);
+    }
+  };
+  const config = useImportRowFilter();
+  const filter = useClientFacets(detail.data?.rows, detail.data?.rows.length, config, {
+    fields: {
+      status: {
+        value: (r) => r.status,
+        label: (v) => t(`integrations.rowStatus.${v}`),
+        options: ROW_STATUSES,
+      },
+      plate: { value: (r) => r.plate },
+    },
+    text: {
+      urlKey: SEARCH_KEY,
+      of: (r) => `${r.plate ?? ""} ${r.place ?? ""} ${r.shipmentNumber ?? ""}`,
+    },
+  });
+  const paging = useClientPaging(filter.rows, filter.filterKey, 50);
+  const empty = useListEmpty(config);
 
   if (!detail.data) {
     return <QueryState isPending={detail.isPending} error={detail.error} />;
@@ -210,9 +340,20 @@ export function ImportDetailPage() {
       </Typography>
       {post.isError && <ErrorState error={post.error} />}
       {ignore.isError && <ErrorState error={ignore.error} />}
+      {confirm.dialog}
+      <Stack direction="row" sx={{ justifyContent: "flex-end" }}>
+        <UrlSearchField
+          id="satir-ara"
+          urlKey={SEARCH_KEY}
+          label={t("integrations.filter.searchRows")}
+        />
+      </Stack>
+      <FacetFilterBar id="satir-suzgec" config={config} client={filter.state} />
       <DataTable
-        rows={rows}
+        rows={paging.pageRows}
         rowKey={(row) => row.id}
+        pagination={paging.pagination}
+        empty={empty({ title: t("integrations.empty.importRows") })}
         columns={[
           { header: "#", render: (r) => r.lineNo },
           { header: t("fleet.field.plate"), render: (r) => r.plate },
@@ -248,7 +389,7 @@ export function ImportDetailPage() {
                   <Button size="small" onClick={() => setAssigning(r)}>
                     {t("integrations.action.assign")}
                   </Button>
-                  <Button size="small" color="error" onClick={() => ignore.mutate(r.id)}>
+                  <Button size="small" color="error" onClick={() => void askIgnore(r)}>
                     {t("integrations.action.ignore")}
                   </Button>
                 </>

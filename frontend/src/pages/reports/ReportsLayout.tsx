@@ -1,7 +1,8 @@
-import { Tab, Tabs, Typography } from "@mui/material";
+import { Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, Navigate, useLocation } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { SuspenseOutlet } from "../../components/lazyPage";
+import { ModuleTabs } from "../../components/ModuleTabs";
 import { hasPermission, useAuthStore } from "../../auth/authStore";
 import { EmptyState } from "../../components/EmptyState";
 
@@ -33,22 +34,7 @@ export function ReportsLayout() {
       <Typography variant="h5" component="h1" sx={{ mb: 1 }}>
         {t("nav.reports")}
       </Typography>
-      <Tabs
-        value={current.path}
-        variant="scrollable"
-        scrollButtons="auto"
-        sx={{ mb: 3, borderBottom: 1, borderColor: "divider" }}
-      >
-        {visible.map((tab) => (
-          <Tab
-            key={tab.path}
-            value={tab.path}
-            label={t(tab.label)}
-            component={RouterLink}
-            to={tab.path}
-          />
-        ))}
-      </Tabs>
+      <ModuleTabs tabs={visible} value={current.path} label={t("nav.reports")} />
       <SuspenseOutlet />
     </>
   );

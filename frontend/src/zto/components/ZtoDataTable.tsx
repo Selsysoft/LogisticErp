@@ -136,6 +136,8 @@ export type ZtoDataTableProps<T> = {
   processing?: boolean;
   /** tfoot içeriği (tr öğeleri). Verilmezse sütunların footer tanımları kullanılır. */
   footer?: ReactNode;
+  /** tfoot sınıfı (ör. ZTO `total-row-foot`: TOPLAM satırını başlığın altına sabitler). */
+  footerClassName?: string;
   /** Sunucu taraflı mod: data yalnız geçerli sayfa; sıralama/arama/sayfa onStateChange ile istenir. */
   manualPagination?: boolean;
   /** Sunucu taraflı: toplam kayıt (recordsTotal). */
@@ -254,6 +256,7 @@ export function ZtoDataTable<T>({
   getRowId,
   processing,
   footer,
+  footerClassName,
   manualPagination = false,
   recordsTotal,
   recordsFiltered,
@@ -583,7 +586,7 @@ export function ZtoDataTable<T>({
         </thead>
         <tbody>{renderBody()}</tbody>
         {hasFooter && (
-          <tfoot>
+          <tfoot className={footerClassName}>
             {footer ?? (
               <tr>
                 {footerGroup.headers.map((header) => (

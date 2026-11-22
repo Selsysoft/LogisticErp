@@ -33,6 +33,7 @@ class EDocumentLinesTest {
         new FreightInvoiceLine(
             UUID.randomUUID(),
             UUID.randomUUID(),
+            UUID.randomUUID(),
             "Yansıtılan gider: yakıt",
             tl("200"),
             tl("40"),

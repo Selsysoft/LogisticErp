@@ -1660,6 +1660,195 @@
         "required" : [ "destination", "origin" ],
         "type" : "object"
       },
+      "AdvanceEventResponse" : {
+        "properties" : {
+          "action" : {
+            "enum" : [ "SUBMITTED", "FORWARDED", "APPROVED", "REJECTED", "CANCELLED", "PAID", "PAYMENT_REVERSED" ],
+            "type" : "string"
+          },
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "fromStatus" : {
+            "enum" : [ "SUBMITTED", "SENT_TO_FINANCE", "APPROVED", "PAID", "REJECTED", "CANCELLED" ],
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "toStatus" : {
+            "enum" : [ "SUBMITTED", "SENT_TO_FINANCE", "APPROVED", "PAID", "REJECTED", "CANCELLED" ],
+            "type" : "string"
+          },
+          "userName" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AdvancePayRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "exchangeRate" : {
+            "type" : "number"
+          },
+          "fundAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "date", "fundAccountId" ],
+        "type" : "object"
+      },
+      "AdvanceRejectRequest" : {
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "AdvanceRequestResponse" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "branchName" : {
+            "type" : "string"
+          },
+          "channel" : {
+            "enum" : [ "DRIVER_WEB", "DRIVER_PWA", "OFFICE", "PHONE" ],
+            "type" : "string"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decidedByName" : {
+            "type" : "string"
+          },
+          "driverCode" : {
+            "type" : "string"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverName" : {
+            "type" : "string"
+          },
+          "forwardedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "forwardedByName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "TRIP", "SALARY" ],
+            "type" : "string"
+          },
+          "paidAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "paidByName" : {
+            "type" : "string"
+          },
+          "paymentNote" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "rejectReason" : {
+            "type" : "string"
+          },
+          "requestNo" : {
+            "type" : "string"
+          },
+          "requestedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "requestedByName" : {
+            "type" : "string"
+          },
+          "settlementId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "shipmentNumber" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "SUBMITTED", "SENT_TO_FINANCE", "APPROVED", "PAID", "REJECTED", "CANCELLED" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AdvanceSettingRequest" : {
+        "properties" : {
+          "autoLimit" : {
+            "type" : "number"
+          },
+          "currency" : {
+            "pattern" : "^[A-Z]{3}$",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AdvanceSettingResponse" : {
+        "properties" : {
+          "autoLimit" : {
+            "type" : "number"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "companyName" : {
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "AgingResponse" : {
         "properties" : {
           "accountCode" : {
@@ -1725,6 +1914,14 @@
           }
         },
         "required" : [ "amount", "targetId", "targetType" ],
+        "type" : "object"
+      },
+      "ApproveExpenseRequest" : {
+        "properties" : {
+          "withoutTrip" : {
+            "type" : "boolean"
+          }
+        },
         "type" : "object"
       },
       "ApprovedCost" : {
@@ -1849,6 +2046,38 @@
               "type" : "string"
             },
             "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "AuditLogFacet" : {
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "values" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AuditLogFacetValue"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "AuditLogFacetValue" : {
+        "properties" : {
+          "count" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -2618,6 +2847,21 @@
         "properties" : {
           "date" : {
             "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "date" ],
+        "type" : "object"
+      },
+      "CancelShareInvoiceRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 200,
+            "minLength" : 0,
             "type" : "string"
           }
         },
@@ -3645,6 +3889,115 @@
         },
         "type" : "object"
       },
+      "CostShareResponse" : {
+        "properties" : {
+          "accountDocumentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "accountName" : {
+            "type" : "string"
+          },
+          "basis" : {
+            "enum" : [ "AMOUNT", "PERCENT" ],
+            "type" : "string"
+          },
+          "carrierMode" : {
+            "enum" : [ "DEDUCT", "SEPARATE" ],
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "money" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "offsetCostId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "party" : {
+            "enum" : [ "CUSTOMER", "SUBCONTRACTOR", "DRIVER", "OURS" ],
+            "type" : "string"
+          },
+          "percent" : {
+            "format" : "decimal",
+            "type" : "string"
+          },
+          "shareDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "sourceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "sourceType" : {
+            "enum" : [ "VEHICLE_EXPENSE", "TRIP_COST", "EXPENSE", "DRIVER_EXPENSE" ],
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "OPEN", "POSTED", "INVOICED", "REVERSED" ],
+            "type" : "string"
+          },
+          "tlAmount" : {
+            "format" : "decimal",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "CostShareSetResponse" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "invoiceMode" : {
+            "enum" : [ "FREIGHT_INVOICE", "REFLECTION_INVOICE" ],
+            "type" : "string"
+          },
+          "money" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "shares" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CostShareResponse"
+            },
+            "type" : "array"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "sourceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "sourceType" : {
+            "enum" : [ "VEHICLE_EXPENSE", "TRIP_COST", "EXPENSE", "DRIVER_EXPENSE" ],
+            "type" : "string"
+          },
+          "tlAmount" : {
+            "format" : "decimal",
+            "type" : "string"
+          },
+          "tripCostId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "CountLineResponse" : {
         "properties" : {
           "accountName" : {
@@ -3735,6 +4088,52 @@
           }
         },
         "required" : [ "date", "warehouseId" ],
+        "type" : "object"
+      },
+      "CreateDriverExpenseRequest" : {
+        "properties" : {
+          "allowDuplicate" : {
+            "type" : "boolean"
+          },
+          "channel" : {
+            "enum" : [ "DRIVER_WEB", "DRIVER_PWA", "OFFICE", "PHONE" ],
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER" ],
+            "type" : "string"
+          },
+          "money" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "receiptNo" : {
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "channel", "date", "driverId", "kind", "money" ],
         "type" : "object"
       },
       "CreateDriverRequest" : {
@@ -4793,6 +5192,59 @@
         },
         "type" : "object"
       },
+      "DriverAccountSummaryResponse" : {
+        "properties" : {
+          "balances" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DriverBalanceLine"
+            },
+            "type" : "array"
+          },
+          "openRequests" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "recentRequests" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MyAdvanceRequestResponse"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "DriverAdvanceFacet" : {
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "values" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DriverAdvanceFacetValue"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "DriverAdvanceFacetValue" : {
+        "properties" : {
+          "count" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "DriverAdvanceRequest" : {
         "properties" : {
           "branchId" : {
@@ -4824,6 +5276,10 @@
       },
       "DriverAdvanceResponse" : {
         "properties" : {
+          "requestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "settlementId" : {
             "format" : "uuid",
             "type" : "string"
@@ -4865,6 +5321,17 @@
         },
         "type" : "object"
       },
+      "DriverBalanceLine" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "currency" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "DriverDocumentResponse" : {
         "properties" : {
           "documentTypeCode" : {
@@ -4897,6 +5364,137 @@
             "type" : "string"
           },
           "number" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "DriverExpenseFacet" : {
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "values" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DriverExpenseFacetValue"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "DriverExpenseFacetValue" : {
+        "properties" : {
+          "count" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "DriverLeaveFacet" : {
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "values" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DriverLeaveFacetValue"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "DriverLeaveFacetValue" : {
+        "properties" : {
+          "count" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "DriverPaymentRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "exchangeRate" : {
+            "type" : "number"
+          },
+          "fundAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "SALARY_OFFICIAL", "SALARY_CASH", "BONUS", "PER_DIEM" ],
+            "type" : "string"
+          },
+          "money" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "date", "fundAccountId", "kind", "money" ],
+        "type" : "object"
+      },
+      "DriverPaymentResponse" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "SALARY_OFFICIAL", "SALARY_CASH", "BONUS", "PER_DIEM" ],
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "settlementId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "POSTED", "REVERSED" ],
             "type" : "string"
           }
         },
@@ -4946,12 +5544,27 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "activity" : {
+            "enum" : [ "ON_TRIP", "AVAILABLE", "ON_LEAVE" ],
+            "type" : "string"
+          },
           "branchId" : {
             "format" : "uuid",
             "type" : "string"
           },
           "code" : {
             "type" : "string"
+          },
+          "currentVehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "currentVehiclePlate" : {
+            "type" : "string"
+          },
+          "drivingDays" : {
+            "format" : "int32",
+            "type" : "integer"
           },
           "fullName" : {
             "type" : "string"
@@ -4981,6 +5594,18 @@
           },
           "nationality" : {
             "type" : "string"
+          },
+          "pendingAdvanceRequests" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "pendingExpenseApprovals" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "pendingLeaveRequests" : {
+            "format" : "int32",
+            "type" : "integer"
           },
           "phone" : {
             "type" : "string"
@@ -5014,6 +5639,213 @@
           "shipments" : {
             "format" : "int64",
             "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "DriverSelfDocument" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "expiresOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "DriverSelfResponse" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "branchName" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "companyName" : {
+            "type" : "string"
+          },
+          "currentVehiclePlate" : {
+            "type" : "string"
+          },
+          "documents" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DriverSelfDocument"
+            },
+            "type" : "array"
+          },
+          "fullName" : {
+            "type" : "string"
+          },
+          "hasAddress" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "licenseClass" : {
+            "type" : "string"
+          },
+          "nationalIdMasked" : {
+            "type" : "string"
+          },
+          "phone" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVE", "ON_LEAVE", "LEFT" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "DriverTripDetailResponse" : {
+        "properties" : {
+          "cargo" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TripCargo"
+            },
+            "type" : "array"
+          },
+          "confirmed" : {
+            "type" : "boolean"
+          },
+          "consigneeName" : {
+            "type" : "string"
+          },
+          "destination" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "legs" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TripLeg"
+            },
+            "type" : "array"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "origin" : {
+            "type" : "string"
+          },
+          "plannedDelivery" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "plannedPickup" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "shipperName" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "QUOTED", "PLANNED", "LOADED", "IN_TRANSIT", "DELIVERED", "INVOICED", "CLOSED", "CANCELLED" ],
+            "type" : "string"
+          },
+          "stops" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DriverTripStop"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "DriverTripListItem" : {
+        "properties" : {
+          "confirmed" : {
+            "type" : "boolean"
+          },
+          "destination" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "origin" : {
+            "type" : "string"
+          },
+          "plannedDelivery" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "plannedPickup" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "QUOTED", "PLANNED", "LOADED", "IN_TRANSIT", "DELIVERED", "INVOICED", "CLOSED", "CANCELLED" ],
+            "type" : "string"
+          },
+          "vehiclePlate" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "DriverTripStop" : {
+        "properties" : {
+          "address" : {
+            "type" : "string"
+          },
+          "city" : {
+            "type" : "string"
+          },
+          "contactName" : {
+            "type" : "string"
+          },
+          "contactPhone" : {
+            "type" : "string"
+          },
+          "district" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "PICKUP", "DELIVERY" ],
+            "type" : "string"
+          },
+          "latitude" : {
+            "type" : "number"
+          },
+          "longitude" : {
+            "type" : "number"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "plannedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "sequenceNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "enum" : [ "PENDING", "ARRIVED", "COMPLETED", "SKIPPED" ],
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -8470,6 +9302,25 @@
         },
         "type" : "object"
       },
+      "InvoiceShareRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "documentNo" : {
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "date" ],
+        "type" : "object"
+      },
       "IssueInvoiceRequest" : {
         "properties" : {
           "dueDate" : {
@@ -8594,6 +9445,91 @@
           "shipments" : {
             "format" : "int64",
             "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "LeaveRejectRequest" : {
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "LeaveRequestResponse" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "branchName" : {
+            "type" : "string"
+          },
+          "channel" : {
+            "enum" : [ "DRIVER_WEB", "DRIVER_PWA", "OFFICE", "PHONE" ],
+            "type" : "string"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "days" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decidedByName" : {
+            "type" : "string"
+          },
+          "driverCode" : {
+            "type" : "string"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverName" : {
+            "type" : "string"
+          },
+          "endDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "leaveType" : {
+            "enum" : [ "PAID", "UNPAID" ],
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "rejectReason" : {
+            "type" : "string"
+          },
+          "requestedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "requestedByName" : {
+            "type" : "string"
+          },
+          "startDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "SUBMITTED", "APPROVED", "REJECTED", "CANCELLED" ],
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -9254,6 +10190,10 @@
           "landingPath" : {
             "type" : "string"
           },
+          "linkedDriverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "mustChangePassword" : {
             "type" : "boolean"
           },
@@ -9366,6 +10306,88 @@
         },
         "type" : "object"
       },
+      "MyAdvanceCreateRequest" : {
+        "properties" : {
+          "clientId" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "TRIP", "SALARY" ],
+            "type" : "string"
+          },
+          "money" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "kind", "money" ],
+        "type" : "object"
+      },
+      "MyAdvanceRequestResponse" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "channel" : {
+            "enum" : [ "DRIVER_WEB", "DRIVER_PWA", "OFFICE", "PHONE" ],
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "TRIP", "SALARY" ],
+            "type" : "string"
+          },
+          "paidAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "rejectReason" : {
+            "type" : "string"
+          },
+          "requestNo" : {
+            "type" : "string"
+          },
+          "requestedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "shipmentNumber" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "SUBMITTED", "SENT_TO_FINANCE", "APPROVED", "PAID", "REJECTED", "CANCELLED" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "MyExpenseResponse" : {
         "properties" : {
           "date" : {
@@ -9395,6 +10417,81 @@
           },
           "status" : {
             "enum" : [ "PENDING", "APPROVED", "REJECTED" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "MyLeaveCreateRequest" : {
+        "properties" : {
+          "clientId" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "endDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "leaveType" : {
+            "enum" : [ "PAID", "UNPAID" ],
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "startDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "endDate", "leaveType", "startDate" ],
+        "type" : "object"
+      },
+      "MyLeaveRequestResponse" : {
+        "properties" : {
+          "channel" : {
+            "enum" : [ "DRIVER_WEB", "DRIVER_PWA", "OFFICE", "PHONE" ],
+            "type" : "string"
+          },
+          "days" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "endDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "leaveType" : {
+            "enum" : [ "PAID", "UNPAID" ],
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "rejectReason" : {
+            "type" : "string"
+          },
+          "requestedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "startDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "SUBMITTED", "APPROVED", "REJECTED", "CANCELLED" ],
             "type" : "string"
           }
         },
@@ -9573,6 +10670,59 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "OfficeAdvanceCreateRequest" : {
+        "properties" : {
+          "channel" : {
+            "enum" : [ "DRIVER_WEB", "DRIVER_PWA", "OFFICE", "PHONE" ],
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "TRIP", "SALARY" ],
+            "type" : "string"
+          },
+          "money" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "channel", "kind", "money" ],
+        "type" : "object"
+      },
+      "OfficeLeaveCreateRequest" : {
+        "properties" : {
+          "channel" : {
+            "enum" : [ "DRIVER_WEB", "DRIVER_PWA", "OFFICE", "PHONE" ],
+            "type" : "string"
+          },
+          "endDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "leaveType" : {
+            "enum" : [ "PAID", "UNPAID" ],
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "startDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "channel", "endDate", "leaveType", "startDate" ],
         "type" : "object"
       },
       "OpenInvoiceResponse" : {
@@ -10128,6 +11278,33 @@
         },
         "type" : "object"
       },
+      "PageResponseAdvanceRequestResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdvanceRequestResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "PageResponseAuditLogResponse" : {
         "properties" : {
           "content" : {
@@ -10344,6 +11521,33 @@
         },
         "type" : "object"
       },
+      "PageResponseDriverTripListItem" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DriverTripListItem"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "PageResponseExpenseListItemResponse" : {
         "properties" : {
           "content" : {
@@ -10403,6 +11607,33 @@
           "content" : {
             "items" : {
               "$ref" : "#/components/schemas/IntercompanyTransferResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PageResponseLeaveRequestResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LeaveRequestResponse"
             },
             "type" : "array"
           },
@@ -11198,7 +12429,7 @@
             "type" : "boolean"
           },
           "topic" : {
-            "enum" : [ "FLEET_REMINDERS", "DRIVER_EXPENSE_APPROVAL", "PAYMENT_APPROVAL", "PAYMENT_DUE", "PLAN_DECISION", "EXPENSE_DECISION" ],
+            "enum" : [ "FLEET_REMINDERS", "DRIVER_EXPENSE_APPROVAL", "PAYMENT_APPROVAL", "PAYMENT_DUE", "PLAN_DECISION", "EXPENSE_DECISION", "DRIVER_ADVANCE" ],
             "type" : "string"
           }
         },
@@ -11833,6 +13064,10 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "invoiceMode" : {
+            "enum" : [ "FREIGHT_INVOICE", "REFLECTION_INVOICE" ],
+            "type" : "string"
+          },
           "invoiceable" : {
             "type" : "boolean"
           },
@@ -11851,6 +13086,10 @@
             "type" : "integer"
           },
           "plate" : {
+            "type" : "string"
+          },
+          "shareId" : {
+            "format" : "uuid",
             "type" : "string"
           },
           "shipmentId" : {
@@ -12220,11 +13459,23 @@
       },
       "ReviewExpenseResponse" : {
         "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "channel" : {
+            "enum" : [ "DRIVER_WEB", "DRIVER_PWA", "OFFICE", "PHONE" ],
+            "type" : "string"
+          },
           "date" : {
             "format" : "date",
             "type" : "string"
           },
           "description" : {
+            "type" : "string"
+          },
+          "driverId" : {
+            "format" : "uuid",
             "type" : "string"
           },
           "driverName" : {
@@ -12245,6 +13496,9 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "receiptNo" : {
+            "type" : "string"
+          },
           "reviewNote" : {
             "type" : "string"
           },
@@ -12257,6 +13511,17 @@
           },
           "status" : {
             "enum" : [ "PENDING", "APPROVED", "REJECTED" ],
+            "type" : "string"
+          },
+          "tripCostId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "vehiclePlate" : {
             "type" : "string"
           }
         },
@@ -13165,6 +14430,32 @@
           }
         },
         "required" : [ "kind" ],
+        "type" : "object"
+      },
+      "SaveCostSharesRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "shares" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ShareLine"
+            },
+            "maxItems" : 20,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "sourceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "sourceType" : {
+            "enum" : [ "VEHICLE_EXPENSE", "TRIP_COST", "EXPENSE", "DRIVER_EXPENSE" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "shares", "sourceId", "sourceType" ],
         "type" : "object"
       },
       "SaveCrossingRequest" : {
@@ -14286,6 +15577,9 @@
       },
       "SaveVehicleExpenseRequest" : {
         "properties" : {
+          "allowDuplicate" : {
+            "type" : "boolean"
+          },
           "branchId" : {
             "format" : "uuid",
             "type" : "string"
@@ -14299,6 +15593,10 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "exchangeRate" : {
             "type" : "number"
           },
@@ -14307,7 +15605,11 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL" ],
+            "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "OTHER" ],
+            "type" : "string"
+          },
+          "legId" : {
+            "format" : "uuid",
             "type" : "string"
           },
           "liters" : {
@@ -14326,11 +15628,24 @@
           "odometerKm" : {
             "type" : "number"
           },
+          "paidBy" : {
+            "enum" : [ "SUPPLIER", "FUND", "DRIVER" ],
+            "type" : "string"
+          },
           "rebill" : {
             "enum" : [ "CUSTOMER", "OURS" ],
             "type" : "string"
           },
           "rebillAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "receiptNo" : {
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "shipmentId" : {
             "format" : "uuid",
             "type" : "string"
           },
@@ -14347,6 +15662,11 @@
             "maxLength" : 50,
             "minLength" : 0,
             "type" : "string"
+          },
+          "vatRate" : {
+            "maximum" : 100,
+            "minimum" : 0,
+            "type" : "number"
           }
         },
         "required" : [ "branchId", "date", "kind", "money" ],
@@ -15128,6 +16448,39 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "ShareLine" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "amount" : {
+            "type" : "number"
+          },
+          "carrierMode" : {
+            "enum" : [ "DEDUCT", "SEPARATE" ],
+            "type" : "string"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "offsetCostId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "party" : {
+            "enum" : [ "CUSTOMER", "SUBCONTRACTOR", "DRIVER", "OURS" ],
+            "type" : "string"
+          },
+          "percent" : {
+            "maximum" : 100,
+            "type" : "number"
+          }
+        },
+        "required" : [ "party" ],
         "type" : "object"
       },
       "ShipmentDocumentResponse" : {
@@ -17715,10 +19068,22 @@
       },
       "VehicleCostRow" : {
         "properties" : {
+          "carrierRecoveredTl" : {
+            "type" : "number"
+          },
           "costPerKmTl" : {
             "type" : "number"
           },
+          "customerRecoveredTl" : {
+            "type" : "number"
+          },
           "distanceKm" : {
+            "type" : "number"
+          },
+          "driverExpenseTl" : {
+            "type" : "number"
+          },
+          "driverRecoveredTl" : {
             "type" : "number"
           },
           "fuelTl" : {
@@ -17748,6 +19113,9 @@
           "totalTl" : {
             "type" : "number"
           },
+          "tripCostTl" : {
+            "type" : "number"
+          },
           "vehicleId" : {
             "format" : "uuid",
             "type" : "string"
@@ -17768,6 +19136,10 @@
           "description" : {
             "type" : "string"
           },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "expenseDate" : {
             "format" : "date",
             "type" : "string"
@@ -17781,7 +19153,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL" ],
+            "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "OTHER" ],
             "type" : "string"
           },
           "liters" : {
@@ -17789,6 +19161,9 @@
           },
           "money" : {
             "$ref" : "#/components/schemas/Money"
+          },
+          "netAmount" : {
+            "type" : "number"
           },
           "nextDueDate" : {
             "format" : "date",
@@ -17800,12 +19175,19 @@
           "odometerKm" : {
             "type" : "number"
           },
+          "paidBy" : {
+            "enum" : [ "SUPPLIER", "FUND", "DRIVER" ],
+            "type" : "string"
+          },
           "rebill" : {
             "enum" : [ "CUSTOMER", "OURS" ],
             "type" : "string"
           },
           "rebillAccountId" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "receiptNo" : {
             "type" : "string"
           },
           "settlementId" : {
@@ -17823,6 +19205,13 @@
             "type" : "string"
           },
           "tlAmount" : {
+            "type" : "number"
+          },
+          "tripCostId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "vatRate" : {
             "type" : "number"
           },
           "vehicleId" : {
@@ -18341,7 +19730,7 @@
     },
     "/api/v1/admin/invoices" : {
       "get" : {
-        "operationId" : "invoices_1",
+        "operationId" : "invoices_2",
         "responses" : {
           "200" : {
             "content" : {
@@ -18362,7 +19751,7 @@
     },
     "/api/v1/admin/invoices/{id}/pay" : {
       "post" : {
-        "operationId" : "pay",
+        "operationId" : "pay_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -19088,7 +20477,7 @@
     },
     "/api/v1/auth/me" : {
       "get" : {
-        "operationId" : "me",
+        "operationId" : "me_1",
         "responses" : {
           "200" : {
             "content" : {
@@ -19200,6 +20589,141 @@
           }
         },
         "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/costs/shares" : {
+      "get" : {
+        "operationId" : "get_5",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "sourceType",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "VEHICLE_EXPENSE", "TRIP_COST", "EXPENSE", "DRIVER_EXPENSE" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sourceId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CostShareSetResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "cost-share-controller" ]
+      },
+      "put" : {
+        "operationId" : "save_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaveCostSharesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CostShareSetResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "cost-share-controller" ]
+      }
+    },
+    "/api/v1/costs/shares/{id}/invoice" : {
+      "post" : {
+        "operationId" : "invoice_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/InvoiceShareRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CostShareResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "cost-share-controller" ]
+      }
+    },
+    "/api/v1/costs/shares/{id}/invoice/cancel" : {
+      "post" : {
+        "operationId" : "cancelInvoice_3",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CancelShareInvoiceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CostShareResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "cost-share-controller" ]
       }
     },
     "/api/v1/crm/activities" : {
@@ -21063,6 +22587,98 @@
         "tags" : [ "customs-controller" ]
       }
     },
+    "/api/v1/driver/account-summary" : {
+      "get" : {
+        "operationId" : "accountSummary",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DriverAccountSummaryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-advance-controller" ]
+      }
+    },
+    "/api/v1/driver/advance-requests" : {
+      "get" : {
+        "operationId" : "myRequests_1",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MyAdvanceRequestResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-advance-controller" ]
+      },
+      "post" : {
+        "operationId" : "submit_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MyAdvanceCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyAdvanceRequestResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "driver-advance-controller" ]
+      }
+    },
+    "/api/v1/driver/advance-requests/{id}/cancel" : {
+      "post" : {
+        "operationId" : "cancelMine_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyAdvanceRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-advance-controller" ]
+      }
+    },
     "/api/v1/driver/expenses" : {
       "get" : {
         "operationId" : "myExpenses",
@@ -21082,6 +22698,98 @@
           }
         },
         "tags" : [ "driver-app-controller" ]
+      }
+    },
+    "/api/v1/driver/leave-requests" : {
+      "get" : {
+        "operationId" : "myRequests",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MyLeaveRequestResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-leave-controller" ]
+      },
+      "post" : {
+        "operationId" : "submit",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MyLeaveCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyLeaveRequestResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "driver-leave-controller" ]
+      }
+    },
+    "/api/v1/driver/leave-requests/{id}/cancel" : {
+      "post" : {
+        "operationId" : "cancelMine",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyLeaveRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-leave-controller" ]
+      }
+    },
+    "/api/v1/driver/me" : {
+      "get" : {
+        "operationId" : "me",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DriverSelfResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-self-controller" ]
       }
     },
     "/api/v1/driver/positions" : {
@@ -21124,6 +22832,67 @@
           }
         },
         "tags" : [ "driver-app-controller" ]
+      }
+    },
+    "/api/v1/driver/trips/list" : {
+      "get" : {
+        "operationId" : "trips_1",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "scope",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "UPCOMING", "PAST" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "pageable",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/Pageable"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseDriverTripListItem"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-self-controller" ]
+      }
+    },
+    "/api/v1/driver/trips/{id}/detail" : {
+      "get" : {
+        "operationId" : "trip",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DriverTripDetailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-self-controller" ]
       }
     },
     "/api/v1/driver/trips/{id}/events" : {
@@ -21215,6 +22984,13 @@
         }, {
           "in" : "query",
           "name" : "description",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "receiptNo",
           "required" : false,
           "schema" : {
             "type" : "string"
@@ -21860,7 +23636,7 @@
     },
     "/api/v1/finance/account-transfers/{id}" : {
       "get" : {
-        "operationId" : "get_7",
+        "operationId" : "get_10",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -22675,7 +24451,7 @@
     },
     "/api/v1/finance/accounts/{id}/invoices" : {
       "get" : {
-        "operationId" : "invoices",
+        "operationId" : "invoices_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -25274,7 +27050,7 @@
     },
     "/api/v1/finance/funds/transfers/{id}" : {
       "get" : {
-        "operationId" : "get_6",
+        "operationId" : "get_9",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -28323,6 +30099,423 @@
         "tags" : [ "finance-controller" ]
       }
     },
+    "/api/v1/fleet/advance-requests" : {
+      "get" : {
+        "operationId" : "list_12",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "SUBMITTED", "SENT_TO_FINANCE", "APPROVED", "PAID", "REJECTED", "CANCELLED" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "driverId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "pageable",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/Pageable"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseAdvanceRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-advance-controller" ]
+      }
+    },
+    "/api/v1/fleet/advance-requests/facets" : {
+      "get" : {
+        "operationId" : "facets_4",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "SUBMITTED", "SENT_TO_FINANCE", "APPROVED", "PAID", "REJECTED", "CANCELLED" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "driverId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "facet",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/DriverAdvanceFacet"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-advance-controller" ]
+      }
+    },
+    "/api/v1/fleet/advance-requests/{id}" : {
+      "get" : {
+        "operationId" : "get_8",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvanceRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-advance-controller" ]
+      }
+    },
+    "/api/v1/fleet/advance-requests/{id}/approve" : {
+      "post" : {
+        "operationId" : "approve_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvanceRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-advance-controller" ]
+      }
+    },
+    "/api/v1/fleet/advance-requests/{id}/events" : {
+      "get" : {
+        "operationId" : "events",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/AdvanceEventResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-advance-controller" ]
+      }
+    },
+    "/api/v1/fleet/advance-requests/{id}/forward" : {
+      "post" : {
+        "operationId" : "forward",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvanceRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-advance-controller" ]
+      }
+    },
+    "/api/v1/fleet/advance-requests/{id}/pay" : {
+      "post" : {
+        "operationId" : "pay_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AdvancePayRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvanceRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-advance-controller" ]
+      }
+    },
+    "/api/v1/fleet/advance-requests/{id}/reject" : {
+      "post" : {
+        "operationId" : "reject_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AdvanceRejectRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvanceRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-advance-controller" ]
+      }
+    },
+    "/api/v1/fleet/advance-settings" : {
+      "get" : {
+        "operationId" : "settings",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/AdvanceSettingResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-advance-controller" ]
+      }
+    },
+    "/api/v1/fleet/advance-settings/{companyId}" : {
+      "put" : {
+        "operationId" : "saveSetting",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "companyId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AdvanceSettingRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvanceSettingResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-advance-controller" ]
+      }
+    },
     "/api/v1/fleet/availability" : {
       "get" : {
         "operationId" : "availability",
@@ -28422,6 +30615,13 @@
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "month",
           "required" : false,
           "schema" : {
             "type" : "string"
@@ -28537,6 +30737,71 @@
         "tags" : [ "fleet-controller" ]
       }
     },
+    "/api/v1/fleet/drivers/{id}/advance-requests" : {
+      "get" : {
+        "operationId" : "driverRequests_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/AdvanceRequestResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-advance-controller" ]
+      },
+      "post" : {
+        "operationId" : "createForDriver_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OfficeAdvanceCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvanceRequestResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "driver-advance-controller" ]
+      }
+    },
     "/api/v1/fleet/drivers/{id}/advances" : {
       "post" : {
         "operationId" : "giveAdvance",
@@ -28579,6 +30844,115 @@
           }
         },
         "tags" : [ "fleet-controller" ]
+      }
+    },
+    "/api/v1/fleet/drivers/{id}/leave-requests" : {
+      "get" : {
+        "operationId" : "driverRequests",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/LeaveRequestResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-leave-controller" ]
+      },
+      "post" : {
+        "operationId" : "createForDriver_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OfficeLeaveCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LeaveRequestResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "driver-leave-controller" ]
+      }
+    },
+    "/api/v1/fleet/drivers/{id}/payments" : {
+      "post" : {
+        "operationId" : "pay",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DriverPaymentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DriverPaymentResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "driver-advance-controller" ]
       }
     },
     "/api/v1/fleet/drivers/{id}/personal-data" : {
@@ -28785,7 +31159,7 @@
           "required" : false,
           "schema" : {
             "items" : {
-              "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL" ],
+              "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "OTHER" ],
               "type" : "string"
             },
             "type" : "array"
@@ -28962,6 +31336,293 @@
           }
         },
         "tags" : [ "fleet-import-controller" ]
+      }
+    },
+    "/api/v1/fleet/leave-requests" : {
+      "get" : {
+        "operationId" : "list_11",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "SUBMITTED", "APPROVED", "REJECTED", "CANCELLED" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "driverId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "leaveType",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "PAID", "UNPAID" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "pageable",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/Pageable"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseLeaveRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-leave-controller" ]
+      }
+    },
+    "/api/v1/fleet/leave-requests/facets" : {
+      "get" : {
+        "operationId" : "facets_3",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "SUBMITTED", "APPROVED", "REJECTED", "CANCELLED" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "driverId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "leaveType",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "PAID", "UNPAID" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "facet",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/DriverLeaveFacet"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-leave-controller" ]
+      }
+    },
+    "/api/v1/fleet/leave-requests/{id}" : {
+      "get" : {
+        "operationId" : "get_7",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LeaveRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-leave-controller" ]
+      }
+    },
+    "/api/v1/fleet/leave-requests/{id}/approve" : {
+      "post" : {
+        "operationId" : "approve_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LeaveRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-leave-controller" ]
+      }
+    },
+    "/api/v1/fleet/leave-requests/{id}/reject" : {
+      "post" : {
+        "operationId" : "reject_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LeaveRejectRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LeaveRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-leave-controller" ]
       }
     },
     "/api/v1/fleet/legs/{legId}/odometer" : {
@@ -30062,6 +32723,49 @@
         "operationId" : "listAuditLogs",
         "parameters" : [ {
           "in" : "query",
+          "name" : "eventType",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "actor",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
           "name" : "pageable",
           "required" : true,
           "schema" : {
@@ -30074,6 +32778,85 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/PageResponseAuditLogResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "identity-admin-controller" ]
+      }
+    },
+    "/api/v1/identity/audit-logs/facets" : {
+      "get" : {
+        "operationId" : "auditLogFacets",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "eventType",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "actor",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "facet",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/AuditLogFacet"
+                  },
+                  "type" : "array"
                 }
               }
             },
@@ -32816,11 +35599,80 @@
         "operationId" : "reviewList",
         "parameters" : [ {
           "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
           "name" : "status",
           "required" : false,
           "schema" : {
-            "default" : "PENDING",
-            "enum" : [ "PENDING", "APPROVED", "REJECTED" ],
+            "items" : {
+              "enum" : [ "PENDING", "APPROVED", "REJECTED" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "driverId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "shipmentId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "kind",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
             "type" : "string"
           }
         }, {
@@ -32844,6 +35696,146 @@
           }
         },
         "tags" : [ "driver-app-controller" ]
+      },
+      "post" : {
+        "operationId" : "createForDriver",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateDriverExpenseRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReviewExpenseResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "driver-app-controller" ]
+      }
+    },
+    "/api/v1/shipment/driver-expenses/facets" : {
+      "get" : {
+        "operationId" : "reviewFacets",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "PENDING", "APPROVED", "REJECTED" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "driverId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "shipmentId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "kind",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "facet",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/DriverExpenseFacet"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-app-controller" ]
       }
     },
     "/api/v1/shipment/driver-expenses/{id}/approve" : {
@@ -32858,6 +35850,15 @@
             "type" : "string"
           }
         } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ApproveExpenseRequest"
+              }
+            }
+          }
+        },
         "responses" : {
           "200" : {
             "content" : {
@@ -33987,7 +36988,7 @@
     },
     "/api/v1/shipment/shipments/{id}" : {
       "get" : {
-        "operationId" : "get_5",
+        "operationId" : "get_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -34079,6 +37080,43 @@
               }
             },
             "description" : "OK"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      }
+    },
+    "/api/v1/shipment/shipments/{id}/cancellation-fee" : {
+      "post" : {
+        "operationId" : "issueCancellationFee",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CancellationFee"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FreightInvoiceResponse"
+                }
+              }
+            },
+            "description" : "Created"
           }
         },
         "tags" : [ "shipment-controller" ]
@@ -34449,6 +37487,36 @@
               }
             },
             "description" : "Created"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      }
+    },
+    "/api/v1/shipment/shipments/{id}/invoices" : {
+      "get" : {
+        "operationId" : "invoices",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/FreightInvoiceResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
           }
         },
         "tags" : [ "shipment-controller" ]

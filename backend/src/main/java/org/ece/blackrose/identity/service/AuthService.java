@@ -9,6 +9,8 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import org.ece.blackrose.common.error.BusinessException;
+import org.ece.blackrose.fleet.domain.Driver;
+import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
 import org.ece.blackrose.identity.domain.AuditEvent;
 import org.ece.blackrose.identity.domain.BranchScope;
 import org.ece.blackrose.identity.domain.RevokedAccessToken;
@@ -51,6 +53,7 @@ public class AuthService {
   private final TextEncryptor totpEncryptor;
   private final AuditService audit;
   private final CompanyService companies;
+  private final DriverRepository drivers;
 
   public AuthService(
       UserAccountRepository users,
@@ -62,7 +65,9 @@ public class AuthService {
       PasswordEncoder passwordEncoder,
       @Qualifier("totpEncryptor") TextEncryptor totpEncryptor,
       AuditService audit,
-      CompanyService companies) {
+      CompanyService companies,
+      DriverRepository drivers) {
+    this.drivers = drivers;
     this.companies = companies;
     this.users = users;
     this.userTokens = userTokens;
@@ -140,7 +145,8 @@ public class AuthService {
         allowed == null ? null : allowed.stream().sorted().toList(),
         user.getDefaultBranchId(),
         companies.meCompanies(),
-        user.isMustChangePassword());
+        user.isMustChangePassword(),
+        drivers.findByUserId(user.getId()).map(Driver::getId).orElse(null));
   }
 
   /** E-postanın kayıtlı olup olmadığı yanıttan anlaşılmaz. */

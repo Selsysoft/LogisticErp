@@ -602,7 +602,10 @@ public final class ShipmentDtos {
           BigDecimal tlAmount,
       LocalDate paidOn,
       long pendingDays,
-      boolean invoiceable) {}
+      boolean invoiceable,
+      // P4b-B4: müşteri payı ve faturalanma yolu (sefere bağlı → navlun faturası kalemi).
+      UUID shareId,
+      org.ece.blackrose.costshare.domain.CostShareTypes.InvoiceMode invoiceMode) {}
 
   public record RebillFacet(String field, List<FacetValue> values, boolean truncated) {}
 

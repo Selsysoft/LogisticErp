@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.UUID;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.money.Money;
+import org.ece.blackrose.costshare.domain.CostShareTypes.InvoiceMode;
 import org.ece.blackrose.organization.BranchScopeService;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
 import org.ece.blackrose.shipment.repository.RebillQuery;
@@ -186,17 +187,20 @@ public class RebillService {
   }
 
   /**
-   * Faturalanabilir: sefer teslim edilmiş, gider seferin müşterisine yansıtılacak ve seferin para
-   * biriminde (navlun faturası kuralı; aksi halde fatura 422 verir).
+   * Faturalanabilir: sefersiz pay her zaman (yansıtma faturası); sefere bağlı pay sefer teslim
+   * edilmiş, seferin müşterisine ait ve seferin para biriminde ise (navlun faturası kuralı; aksi
+   * halde fatura 422 verir).
    */
   private static RebillCostResponse toResponse(Row row, LocalDate today) {
+    boolean onTrip = row.shipmentId() != null;
     boolean invoiceable =
-        row.shipmentStatus() != null
-            && ShipmentStatus.valueOf(row.shipmentStatus()) == ShipmentStatus.DELIVERED
-            && row.accountId() != null
-            && row.accountId().equals(row.shipmentAccountId())
-            && row.currency() != null
-            && row.currency().equals(row.shipmentCurrency());
+        !onTrip
+            || row.shipmentStatus() != null
+                && ShipmentStatus.valueOf(row.shipmentStatus()) == ShipmentStatus.DELIVERED
+                && row.accountId() != null
+                && row.accountId().equals(row.shipmentAccountId())
+                && row.currency() != null
+                && row.currency().equals(row.shipmentCurrency());
     return new RebillCostResponse(
         row.id(),
         row.source(),
@@ -215,6 +219,8 @@ public class RebillService {
         row.tlAmount(),
         row.paidOn(),
         row.paidOn() == null ? 0 : Math.max(0, ChronoUnit.DAYS.between(row.paidOn(), today)),
-        invoiceable);
+        invoiceable,
+        row.shareId(),
+        onTrip ? InvoiceMode.FREIGHT_INVOICE : InvoiceMode.REFLECTION_INVOICE);
   }
 }

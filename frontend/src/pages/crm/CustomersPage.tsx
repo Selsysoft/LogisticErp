@@ -1,6 +1,6 @@
 import { Box, Button, Chip, Link, Stack, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
@@ -55,7 +55,22 @@ export function CustomersPage() {
   const client = useQueryClient();
   const canEdit = useCan("CRM_EDIT");
   const [adding, setAdding] = useState(false);
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  // P4b-F1: `?yeni=1` (ana sayfa hızlı işlemi) ekleme diyaloğunu açar; parametre adresten silinir.
+  const wantsNew = params.get("yeni") === "1" && canEdit;
+  useEffect(() => {
+    if (wantsNew) {
+      setAdding(true);
+      setParams(
+        (previous) => {
+          const next = new URLSearchParams(previous);
+          next.delete("yeni");
+          return next;
+        },
+        { replace: true },
+      );
+    }
+  }, [wantsNew, setParams]);
   // Serbest arama her zaman sunucuda (ad, kod); diğer süzgeçler `useHybridList` kipinde.
   const search = params.get(SEARCH_KEY) ?? "";
 
@@ -79,7 +94,12 @@ export function CustomersPage() {
   return (
     <>
       <SectionHeader title={t("crm.tabs.customers")}>
-        <UrlSearchField id="musteri-ara" urlKey={SEARCH_KEY} label={t("finance.field.search")} />
+        <UrlSearchField
+          id="musteri-ara"
+          urlKey={SEARCH_KEY}
+          label={t("crm.lists.customers.search")}
+          helperText={t("crm.lists.customers.searchHint")}
+        />
         {canEdit && (
           <Button variant="contained" onClick={() => setAdding(true)}>
             {t("crm.action.newCustomer")}

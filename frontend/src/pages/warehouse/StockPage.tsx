@@ -1,8 +1,13 @@
-import { Button, Chip, MenuItem, TextField } from "@mui/material";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, Chip } from "@mui/material";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
+import { DateField } from "../../components/DateField";
+import { FacetFilterBar, type FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { useHybridList } from "../../components/filters/hybridList";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { orNull } from "../crm/common";
 import {
   DataTable,
@@ -13,13 +18,13 @@ import {
   SectionHeader,
   today,
   useCan,
-  usePaging,
 } from "../finance/common";
 import { Page } from "../finance/types";
 import {
   canIssue,
   CUSTOMS_COLORS,
   useBins,
+  useListEmpty,
   useStockItems,
   useWarehouseOptions,
   useWarehouses,
@@ -184,81 +189,133 @@ function ReleaseDialog({
   );
 }
 
+const SEARCH_KEY = "ara";
+const EXPIRES_KEY = "skt";
+
+export function useStockFilter(): FacetFilterConfig {
+  const { t } = useTranslation();
+  return {
+    chips: {
+      field: "customs",
+      urlKey: "gumruk",
+      apiParam: "customsStatus",
+      label: t("warehouse.field.customs"),
+    },
+    cards: [
+      {
+        field: "warehouse",
+        urlKey: "depo",
+        apiParam: "warehouseId",
+        label: t("warehouse.field.warehouse"),
+      },
+      {
+        field: "owner",
+        urlKey: "sahip",
+        apiParam: "accountId",
+        label: t("warehouse.field.owner"),
+        searchable: true,
+      },
+      { field: "item", urlKey: "urun", apiParam: "itemId", label: t("warehouse.field.item") },
+    ],
+    extra: [{ urlKey: SEARCH_KEY, apiParam: "search" }],
+  };
+}
+
+/** Sunucunun süzebildiği parametreler (depo, mal sahibi); kalanlar istemcide süzülür. */
+const SERVER_PARAMS = ["warehouseId", "accountId"];
+function stockApiParams(params: URLSearchParams) {
+  const next = new URLSearchParams();
+  for (const key of SERVER_PARAMS) params.getAll(key).forEach((v) => next.append(key, v));
+  return next;
+}
+
+/**
+ * Stok (P4b-F6): karma liste (≤200 istemci, üstü sunucu sayfalı) + aramalı dinamik süzgeç;
+ * süzgeç ve "bu tarihe kadar bitenler" adreste. Depo yoksa boş durumda "Depo ekle".
+ */
 export function StockPage() {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canEdit = useCan("WAREHOUSE_EDIT");
-  const paging = usePaging();
   const warehouses = useWarehouses();
-  const [warehouseId, setWarehouseId] = useState("");
-  const [expiresBy, setExpiresBy] = useState("");
+  const config = useStockFilter();
+  const [search, setSearch] = useSearchParams();
+  const expiresBy = search.get(EXPIRES_KEY) ?? "";
   const [receipt, setReceipt] = useState(false);
   const [importing, setImporting] = useState(false);
   const [issue, setIssue] = useState<Balance | null>(null);
   const [release, setRelease] = useState<Balance | null>(null);
-
-  const balances = useQuery({
-    queryKey: ["warehouse", "balances", warehouseId, expiresBy, paging.page, paging.size],
-    queryFn: () => {
-      const params = new URLSearchParams({
-        page: String(paging.page),
-        size: String(paging.size),
-      });
-      if (warehouseId) {
-        params.set("warehouseId", warehouseId);
-      }
-      if (expiresBy) {
-        params.set("expiresBy", expiresBy);
-      }
-      return apiGet<Page<Balance>>(`/warehouse/balances?${params}`);
-    },
-    placeholderData: keepPreviousData,
+  const baseParams = new URLSearchParams(expiresBy ? { expiresBy } : {});
+  const list = useHybridList<Balance>({
+    queryKey: ["warehouse", "balances"],
+    fetchPage: (query) => apiGet<Page<Balance>>(`/warehouse/balances?${query}`),
+    baseParams,
+    config,
+    toApiParams: stockApiParams,
+    accessors: (rows) => ({
+      fields: {
+        customs: {
+          value: (r) => r.customsStatus,
+          label: (v) => t(`warehouse.customs.${v}`),
+        },
+        warehouse: {
+          value: (r) => r.warehouseId,
+          label: (v) => warehouses.data?.find((w) => w.id === v)?.name ?? v,
+        },
+        owner: {
+          value: (r) => r.accountId,
+          label: (v) => rows?.find((r) => r.accountId === v)?.accountName ?? v,
+        },
+        item: {
+          value: (r) => r.itemId,
+          label: (v) => {
+            const row = rows?.find((r) => r.itemId === v);
+            return row ? `${row.sku} · ${row.itemName}` : v;
+          },
+        },
+      },
+      text: {
+        urlKey: SEARCH_KEY,
+        of: (r) => `${r.sku} ${r.itemName} ${r.lotNo} ${r.accountName} ${r.binCode}`,
+      },
+    }),
   });
+  const empty = useListEmpty(config, [EXPIRES_KEY]);
   const refresh = () => {
     setReceipt(false);
     setIssue(null);
     setRelease(null);
     void client.invalidateQueries({ queryKey: ["warehouse"] });
   };
+  const noWarehouse = warehouses.data?.length === 0;
 
   return (
     <>
       <SectionHeader title={t("warehouse.tabs.stock")}>
-        <TextField
-          select
+        <UrlSearchField id="stok-ara" urlKey={SEARCH_KEY} label={t("warehouse.filter.search")} />
+        <DateField
+          id="stok-skt"
           size="small"
-          label={t("warehouse.field.warehouse")}
-          value={warehouseId}
-          onChange={(event) => {
-            setWarehouseId(event.target.value);
-            paging.setPage(0);
-          }}
-          sx={{ minWidth: 160 }}
-        >
-          <MenuItem value="">—</MenuItem>
-          {warehouses.data?.map((warehouse) => (
-            <MenuItem key={warehouse.id} value={warehouse.id}>
-              {warehouse.name}
-            </MenuItem>
-          ))}
-        </TextField>
-        <TextField
-          size="small"
-          type="date"
           label={t("warehouse.field.expiresBy")}
           value={expiresBy}
-          onChange={(event) => {
-            setExpiresBy(event.target.value);
-            paging.setPage(0);
-          }}
-          slotProps={{ inputLabel: { shrink: true } }}
+          onChange={(value) =>
+            setSearch(
+              (previous) => {
+                const next = new URLSearchParams(previous);
+                if (value) next.set(EXPIRES_KEY, value);
+                else next.delete(EXPIRES_KEY);
+                return next;
+              },
+              { replace: true },
+            )
+          }
         />
-        {canEdit && (
+        {canEdit && !noWarehouse && (
           <Button variant="outlined" onClick={() => setImporting(true)}>
             {t("warehouse.opening.open")}
           </Button>
         )}
-        {canEdit && (
+        {canEdit && !noWarehouse && (
           <Button variant="contained" onClick={() => setReceipt(true)}>
             {t("warehouse.action.receipt")}
           </Button>
@@ -270,11 +327,37 @@ export function StockPage() {
           onImported={() => void client.invalidateQueries({ queryKey: ["warehouse"] })}
         />
       )}
-      <QueryState isPending={balances.isPending} error={balances.error} />
-      {balances.data && (
+      <FacetFilterBar id="stok-suzgec" config={config} client={list.state} />
+      <QueryState isPending={list.isPending} error={list.error} />
+      {list.ready && (
         <DataTable
-          rows={balances.data.content}
+          rows={list.rows}
           rowKey={(row) => row.id}
+          empty={
+            noWarehouse
+              ? {
+                  title: t("warehouse.empty.noWarehouse"),
+                  description: t("warehouse.empty.noWarehouseHint"),
+                  action: canEdit && (
+                    <Button
+                      variant="contained"
+                      component={RouterLink}
+                      to="/warehouse/definitions?ekle=depo"
+                    >
+                      {t("warehouse.action.newWarehouse")}
+                    </Button>
+                  ),
+                }
+              : empty({
+                  title: t("warehouse.empty.stock"),
+                  description: t("warehouse.empty.stockHint"),
+                  action: canEdit && (
+                    <Button variant="contained" onClick={() => setReceipt(true)}>
+                      {t("warehouse.action.receipt")}
+                    </Button>
+                  ),
+                })
+          }
           columns={[
             { header: t("warehouse.field.owner"), render: (r) => r.accountName },
             { header: t("warehouse.field.sku"), render: (r) => `${r.sku} · ${r.itemName}` },
@@ -319,13 +402,7 @@ export function StockPage() {
                 )),
             },
           ]}
-          pagination={{
-            count: balances.data.totalElements,
-            page: paging.page,
-            size: paging.size,
-            onPage: paging.setPage,
-            onSize: paging.setSize,
-          }}
+          pagination={list.pagination}
         />
       )}
       {receipt && <ReceiptDialog onClose={() => setReceipt(false)} onSaved={refresh} />}

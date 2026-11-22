@@ -109,7 +109,22 @@ public final class FleetTypes {
     MAINTENANCE,
     REPAIR,
     TIRE,
-    FUEL
+    FUEL,
+    TOLL,
+    FINE,
+    WASH,
+    PARKING,
+    OTHER
+  }
+
+  /**
+   * Araç masrafını kim ödedi (P4b-B3): tedarikçi carisine borç, banka/kasadan ödeme ya da sürücü
+   * kendi cebinden (sürücü carisine alacak, kasa hareketi yok).
+   */
+  public enum ExpensePayer {
+    SUPPLIER,
+    FUND,
+    DRIVER
   }
 
   public enum Availability {

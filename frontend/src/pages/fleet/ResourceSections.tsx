@@ -16,6 +16,7 @@ import { ChangeEvent, FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiDownload, apiGet, apiRequest, apiUpload } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
+import { DateField } from "../../components/DateField";
 import { orNull } from "../crm/common";
 import { StoredFile } from "../crm/types";
 import {
@@ -220,19 +221,16 @@ function DocumentDialog({
               value={values.number}
               onChange={set("number")}
             />
-            <TextField
-              type="date"
+            <DateField
               label={t("fleet.field.issuedOn")}
               value={values.issuedOn}
-              onChange={set("issuedOn")}
-              slotProps={{ inputLabel: { shrink: true } }}
+              onChange={(iso) => set("issuedOn")({ target: { value: iso } })}
             />
-            <TextField
-              type="date"
+            <DateField
               required={!openEnded}
               label={t("fleet.field.expiresOn")}
               value={values.expiresOn}
-              onChange={set("expiresOn")}
+              onChange={(iso) => set("expiresOn")({ target: { value: iso } })}
               error={missing("expiresOn")}
               helperText={
                 missing("expiresOn")
@@ -241,7 +239,6 @@ function DocumentDialog({
                     ? t("fleet.openEnded.expiryOptional")
                     : undefined
               }
-              slotProps={{ inputLabel: { shrink: true } }}
             />
             <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
               <Button variant="outlined" component="label">
