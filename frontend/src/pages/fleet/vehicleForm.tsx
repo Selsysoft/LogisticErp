@@ -114,6 +114,13 @@ export function useVehicleFields(vehicle?: Vehicle): { fields: FieldDef[]; ready
     },
     { name: "fuelType", label: t("fleet.field.fuelType"), defaultValue: vehicle?.fuelType ?? "" },
     {
+      name: "tankCapacityLiters",
+      label: t("fuel.field.tankCapacity"),
+      type: "amount",
+      defaultValue: vehicle?.tankCapacityLiters?.toString() ?? "",
+      helperText: t("fuel.field.tankCapacityHint"),
+    },
+    {
       name: "bodyType",
       label: t("fleet.vehicleField.bodyType"),
       type: "select",
@@ -207,6 +214,7 @@ export function vehiclePayload(values: Record<string, string>, flags: Record<str
     capacityM3: orNull(values.capacityM3),
     capacityPallet: orNull(values.capacityPallet),
     fuelType: orNull(values.fuelType),
+    tankCapacityLiters: orNull(values.tankCapacityLiters),
     ownership: values.ownership,
     status: values.status,
     branchId: orNull(values.branchId),

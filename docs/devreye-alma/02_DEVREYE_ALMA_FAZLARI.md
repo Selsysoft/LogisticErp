@@ -113,6 +113,8 @@ Sıralamanın gerekçeleri:
 
 > **Uygulama Notu (koşu Paket 5, 2026-11-22):** Paket 5 (temel çatı) — migration tenant V60 (mali veri/maaş/personel izinleri), V61 (günlük elle kur; giderde saklı kur ve kaynağı), V62 (personel kartı), V63 (eksik durum kural ayarı). Geliştirme/test/CI PostgreSQL 15'e indi (P5-B0, 0.10 kapandı). ✅ 0.17 ayrı `PII_ENCRYPTION_KEY`, yeniden şifreleme çalıştırıcısı ve döndürme yordamı (arama hash'i TOTP anahtarında kaldı). 🟦 0.1 konsol adımları `10_GECIS_REHBERI_TASLAK.md`'de; kiracı açılınca uygulanır. ✅ 1.21/1.32 kur önceliği satır > günlük elle > TCMB, kur giderde saklanır. 🟦 1.10 gider onayda cariye düşer (`/shipment/costs/{id}/approve|reverse`), ekrandaki Onayla/Ters kayıt düğmeleri Paket 6'da. 🟦 1.12 teslimde isteğe bağlı belge + sarı uyarı; fotoğraf zorunluluğu ayarı yok. 🟦 1.25/R.5 FINANCIAL_VIEW maskesi sefer, fatura, gider, araç masrafı ve raporlarda; teklif/tarife Paket 6. ✅ 2.11 sürücünün şirketi iş yerinden türetilir, avans/ödeme o şirketin personel carisine. ✅ 3.7 müşteri kartı ve tarife .csv şablonu (karar: CSV) önizlemeli. ✅ 9.12/9.14 personel kartı, sürücülerden üretim. 🟦 9.23 PAYROLL_VIEW/MANAGE korumalı izin (yalnız sahip verir); elden tutar ayrı izni maaş paketinde (P8). ✅ R.68 + 🟦 R.17 eksik durum çatısı ve "Eksikler" raporu (20 kural; 7 kural şemada karşılığı olmadığı için atlandı). T3 ortak katman + beş ekran ve 4.3-T "İş Yeri" terimi: DA-T notuna bakın. Ayrıntı: `yurutme/GUNLUK.md` O-40…O-48, D-22.
 
+> **Uygulama Notu (koşu Paket 6 ve 7, 2026-11-23):** Paket 6 (`DA-6`, V64–V70): toplu fatura (cariye tek borç, kalıcı liste ve iptal), sefer belge türleri + önizleme + kayıt izi, sefer hareketleri ve tahsilat, etap taşıma bilgileri, birleşik onay kutusu + dekont (payment_evidence; eşik ve ikinci onay ayarı, eski uçlar ikinci onayda kutuya yönlenir), ödeme uyarıları + tam dışa aktarım, taşeron yakıt avansı, takım öneri ucu (🟦 4.1 puan sıralaması P10), araç operasyon durumu, ZTO Ödeme Onay ve 🟦 11.32 Masraf Türleri (yalnız listele/ekle). Paket 7 (`DA-7`, V71–V75): yakıt istasyonu/ekstre (iptal dahil)/depo kapasitesi/kısmi dolum/km geçmişi, km oranlı yakıt paylaştırma ve sürücü tüketimi (yalnız seferlerden), araç ve şoför dökümü, 🟦 9.26 ceza/hasar (sürücüye yaz; maaştan kesinti yarısı P8), servis/parça/garanti/lastik/arıza-duruş, poliçe ve aylara dağıtım (kârlılığa bağlantı P8-B5), demirbaş ve zimmet (🟦 8.5 yalnız liste; tutanak PDF P2). Doğrulama düzeni O-52 (orta kapı). Ayrıntı: `yurutme/GUNLUK.md` Paket 6–7, D-23.
+
 | # | İş | Tür |
 |---|---|---|
 | 🟦 0.1 | Müşteriye uygun plan tanımla ve ata. Araç sayacı dorseleri de sayar (75–80 çekici + dorseler ≈ 160 kayıt); sürücü hesapları bugün kullanıcı sınırına sayılır (80 sürücü + ofis; 3.15 sonrası ayrı sürücü sınırına); kiracı TRIAL durumundaysa ACTIVE yapılır (süresi dolan TRIAL `BillingService` tarafından askıya alınır); aylık sefer sınırı en az 300 (günde ~10 çıkış), artış payıyla 400. | Yapılandırma |
@@ -163,7 +165,7 @@ Sunumda anlatılan akışın eksik halkaları ve günlük operasyonun kaldırama
 | 1.8 | Yumuşak silmelerde denetim olayı; mesafe satırının yumuşak silmeye çevrilmesi. | 7.19 |
 | 🟦 1.9 | Sefer, araç, sürücü, tarife değişikliklerinde alan düzeyinde değişiklik günlüğü; denetim ekranında süzgeç. | 7.21 |
 | 🟦 1.10 | Faturasız kapanış: giderlerin fatura beklemeden cariye düşmesi. | Faz 4 |
-| 1.11 | Dönemsel / çok seferli fatura. | Faz 4 |
+| ✅ 1.11 | Dönemsel / çok seferli fatura. | Faz 4 |
 | 🟦 1.12 | Web tarafında teslimde imzalı belge; fotoğraf zorunluluğunun firma ayarı olması. | 8.7 |
 | 1.13 | HGS/OGS içe aktarımında seferi bulunmayan geçişin araç gideri olarak kaydı. | 7.11 |
 | ✅ 1.14 | Sefer listesi: durum sekmeleri ve sayıları; satır işlem menüsü (düzenle, fatura, gider, ödeme/tahsilat, belge yükle); araç tipi, yük ve tonaj kolonu; tarih, müşteri, yükleme yeri, güzergâh, açan kullanıcı süzgeci; fatura/irsaliye no araması; gelir, gider, marj ve alt toplam satırı. | Rakip F11, F52 |
@@ -171,14 +173,14 @@ Sunumda anlatılan akışın eksik halkaları ve günlük operasyonun kaldırama
 | ✅ 1.16 | Yük kaleminde fiş/kantar no; sefer tonajının kalemlerden hesaplanması. | Rakip F04 |
 | 🟦 1.17 | Sefer durakları: sıra, alım/teslim tipi, gönderen/alıcı cari, il/ilçe, adres, konum, planlanan tarih, yük; durak durumu ve rengi (sürücü uygulamasından güncellenir); durak başına teslim kanıtı ve belge; sefer detayında rota özeti (durak sayısı, teslim edilen/bekleyen, toplam km). | Rakip F15–F18 |
 | ✅ 1.18 | Yükleme/teslim noktası (fabrika, tesis) kartı: ad, adres, il/ilçe, enlem/boylam (isteğe bağlı; 9.27 için), bağlı cari, irtibat; seferde çıkış ve varış bu karttan seçilir, raporlarda süzgeç olur. | Rakip F54 |
-| 1.19 | Sefer ekranından gider ve tahsilat: alış faturasını ya da masrafı sefere bağlama; yakıt, harcırah ve geçiş giderinde isteğe bağlı ödeme kasası/bankası; sefer tahsilatı; sefere bağlı tüm hareketler tek listede, düzeltme ters kayıtla. | Rakip F19, F20, F21, F74 |
+| ✅ 1.19 | Sefer ekranından gider ve tahsilat: alış faturasını ya da masrafı sefere bağlama; yakıt, harcırah ve geçiş giderinde isteğe bağlı ödeme kasası/bankası; sefer tahsilatı; sefere bağlı tüm hareketler tek listede, düzeltme ters kayıtla. | Rakip F19, F20, F21, F74 |
 | 1.20 | Sefer giderinde net/KDV ayrımı; ceza ve komisyon gider türleri; harcırahta etap sürücüsünün carisi kendiliğinden gelir; sefer kâr kartında gider türü kırılımı. | Rakip F07, F20, F23 |
 | ✅ 1.21 | Sefer giderlerinde elle kur alanı (boşsa TCMB); döviz tutar ve TL karşılığı birlikte gösterilir. | Rakip F13 |
-| 1.22 | Tanımlanabilir sefer belge tipleri (kantar fişi, teslim evrakı, arıza, fatura-fiş, diğer), belge no ve açıklama; sefer dosyalarında önizleme. | Rakip F24, F25 |
-| 1.23 | Toplu faturanın ayrıntısı (1.11): müşteri ve tarih aralığıyla sefer seçimi, araç ve sürücü süzgeci; sefer başına kalem ya da tek kalem; sefer başına tek etkin fatura, faturalanmış sefer seçilemez. | Rakip F26, F27 |
+| ✅ 1.22 | Tanımlanabilir sefer belge tipleri (kantar fişi, teslim evrakı, arıza, fatura-fiş, diğer), belge no ve açıklama; sefer dosyalarında önizleme. | Rakip F24, F25 |
+| ✅ 1.23 | Toplu faturanın ayrıntısı (1.11): müşteri ve tarih aralığıyla sefer seçimi, araç ve sürücü süzgeci; sefer başına kalem ya da tek kalem; sefer başına tek etkin fatura, faturalanmış sefer seçilemez. | Rakip F26, F27 |
 | 1.24 | Müşteri ve dönem için logolu sefer icmali / mutabakat PDF'i (tarih, güzergâh, plaka, tutar, faturalı/faturasız). | Rakip F29 |
 | 🟦 1.25 | Mali veri görme izni: izni olmayan kullanıcıya sefer, teklif, araç ve rapor yanıtlarında fiyat, maliyet ve kâr alanları sunucuda gizlenir. | Rakip F87 |
-| 1.26 | Detay ekranlarında oluşturan ve son güncelleyen kişi ile tarih bilgisi. | Rakip F91 |
+| ✅ 1.26 | Detay ekranlarında oluşturan ve son güncelleyen kişi ile tarih bilgisi. | Rakip F91 |
 | 1.27 | Kârlılık raporuna tonaj kolonu ve yükleme/teslim noktası kırılımı. | Rakip F53 |
 | 1.28 | Sefer belgelerinde küçük resimli galeri; sevk fişi PDF'ini süreli bağlantıyla WhatsApp'tan şoföre ya da müşteriye gönderme düğmesi. | Rakip F10 |
 | 1.29 | Müşteri kartında fiyat çarpanı (%): genel tarife fiyatına otomatik uygulanır; yük türü seçilince tarife satırından fiyat önerilir. | Rakip F06 |
@@ -190,9 +192,9 @@ Sunumda anlatılan akışın eksik halkaları ve günlük operasyonun kaldırama
 | 1.35 | Sefer ve araç maliyetinde tek KDV tabanı: yakıt KDV hariç toplanır; MUI sefer kartı Gider toplamı maliyet tablosuyla aynı kalemlerden hesaplanır. | Kapsam: FAZ_12 Ert. 12.8 B4; SMK-12.8-01, SMK-12.8-02; B4-R9-04 |
 | 1.36 | İş yeri kapsamı tamamlama: denetim günlüğü, teklif/sözleşme dışı CRM, route_distance, road_permit ve stock_item uçlarında LIMITED kullanıcıya kapsam süzgeci ya da yazılı kabul. | Kapsam: FAZ_12 12.1 OK-19; 04 §10 |
 | 1.37 | Şirkete bağlı cari kartıyla başka şirketin iş yerinden teklif ya da sefer açılınca 422 COMPANY_MISMATCH ya da onaylı uyarı (MX5 D6, 12.1 OK-28). | Kapsam: FAZ_12 12.1 Açık kalanlar; 12.1 OK-28 |
-| 1.38 | MUI etap atama formunda taşıma şekli (transportMode) seçimi; API zaten kabul ediyor. | Kapsam: 12.7 §0.3 |
+| ✅ 1.38 | MUI etap atama formunda taşıma şekli (transportMode) seçimi; API zaten kabul ediyor. | Kapsam: 12.7 §0.3 |
 | 1.39 | Uluslararası tamamlayıcılar: CMR resmi alanları ve hukuk onayı, transit teminatının finansa yazımı, GTİP, ülke ve gümrük idaresi kod doğrulaması, ADR muafiyet kuralı; BİLGE/NCTS kararı. | Kapsam: FAZ_04 Sapmalar; FAZ_07 Sapmalar; 02 DA-R karar 4 |
-| 🟦 1.40 | Masrafın sahibi (karar 31): sefer ve araç masraflarında (yakıt, geçiş, harcırah, liman/gümrük, bekleme vb.) "müşteriye yansıtılacak / bize ait" seçeneği ve yansıtılacak müşteri (varsayılan: seferin müşterisi). Yansıtılacak masraf faturalanana dek "müşteriden tahsil edilecekler" listesinde (müşteri, sefer, tutar, bizim ödediğimiz tarih, gün) belirgin görünür; sefer kapanışında ve araç detayında faturalanmamış yansıtılacak masraf için uyarı; navlun ya da toplu faturaya (1.11) ek kalem olarak bağlanır (kaynak masraf id, bir masraf tek fatura; cariye fatura ile yazılır, masraf kaydında müşteri carisine ayrı yazım yapılmaz). Kârlılıkta yansıtılan masraf gider + gelir olarak iki yönlü görünür, faturalanmamışsa "tahmini". | 03 S-2 yanıt 1 |
+| ✅ 1.40 | Masrafın sahibi (karar 31): sefer ve araç masraflarında (yakıt, geçiş, harcırah, liman/gümrük, bekleme vb.) "müşteriye yansıtılacak / bize ait" seçeneği ve yansıtılacak müşteri (varsayılan: seferin müşterisi). Yansıtılacak masraf faturalanana dek "müşteriden tahsil edilecekler" listesinde (müşteri, sefer, tutar, bizim ödediğimiz tarih, gün) belirgin görünür; sefer kapanışında ve araç detayında faturalanmamış yansıtılacak masraf için uyarı; navlun ya da toplu faturaya (1.11) ek kalem olarak bağlanır (kaynak masraf id, bir masraf tek fatura; cariye fatura ile yazılır, masraf kaydında müşteri carisine ayrı yazım yapılmaz). Kârlılıkta yansıtılan masraf gider + gelir olarak iki yönlü görünür, faturalanmamışsa "tahmini". | 03 S-2 yanıt 1 |
 
 **Kabul:** planlanmış seferin tarihi ve fiyatı değişti, günlükte eski ve yeni değer görünüyor; kabul edilmiş tekliften tek eylemle sefer açıldı ve teklif e-postası müşteriye ulaştı; faturası kesilmemiş sefer araç ve müşteri kârlılığında "tahmini" olarak göründü; K belgesi dolmuş araç atanamadı.
 
@@ -207,7 +209,7 @@ Sonraki fazların dayandığı veri modeli.
 | # | İş | Kaynak |
 |---|---|---|
 | ✅ 2.1 | Kalıcı araç–sürücü eşlemesi (geçerlilik tarihli, geçmişi saklı) ve çekici–dorse eşlemesi; atamada varsayılan gelir. | 1.13, 2.13, 10.19 |
-| 🟦 2.2 | Km kaydı: araç kartından km girişi, km geçmişi, etapta başlangıç/bitiş sayaç değeri ve gerçekleşen km. | 1.6, 2.4 |
+| ✅ 2.2 | Km kaydı: araç kartından km girişi, km geçmişi, etapta başlangıç/bitiş sayaç değeri ve gerçekleşen km. | 1.6, 2.4 |
 | ✅ 2.3 | Araç kartında takip sağlayıcısı seçimi ve cihaz seri numarası. | 10.18 |
 | ✅ 2.4 | Araç kartına şasi/motor no, ruhsat bilgisi; sürücü kartına T.C. no, işe giriş, adres (ücret DA-9 personel kartında). | Faz 5 |
 | ✅ 2.5 | Araç tipi ve donanım alanları (kasa tipi, soğutma, kapasite) — uygunluk süzgeci için. | 10.4 |
@@ -248,9 +250,9 @@ Sonraki fazların dayandığı veri modeli.
 
 | # | İş | Kaynak |
 |---|---|---|
-| 4.1 | Öneri ucu: sefer kaydedilmeden, güzergâh, tarih ve yük bilgisiyle çalışır; sıralı takım önerisi (çekici + dorsesi + sürücüsü) döner. | 10.14 |
-| 4.2 | Yeni sefer formunda öneri paneli: uygun takımlar kendiliğinden listelenir, tek eylemle atanır. | 10.14 |
-| 4.3 | Yolda gelen kaynaklar: hangi seferde, nerede ve ne zaman boşalacağı; yeni yükleme yerine uzaklık. | 10.5 |
+| 🟦 4.1 | Öneri ucu: sefer kaydedilmeden, güzergâh, tarih ve yük bilgisiyle çalışır; sıralı takım önerisi (çekici + dorsesi + sürücüsü) döner. | 10.14 |
+| ✅ 4.2 | Yeni sefer formunda öneri paneli: uygun takımlar kendiliğinden listelenir, tek eylemle atanır. | 10.14 |
+| ✅ 4.3 | Yolda gelen kaynaklar: hangi seferde, nerede ve ne zaman boşalacağı; yeni yükleme yerine uzaklık. | 10.5 |
 | 4.4 | Uygunluk süzgeci: araç tipi, kapasite, soğutma, ADR; uygun olmayanın nedeni gösterilir. | 10.4 |
 | 4.5 | Performans puanı, 1. aşama (eldeki veriyle). Sürücü: zamanında teslim, sefer sayısı, uzun yol ve uluslararası deneyim, masraf ret oranı, belge durumu. Araç: yaş/yenilik, fiziki durum (araç kartında elle 1–5 değerlendirme ve tarihi), yakıt tasarrufu (tüketim sapması), onarım gideri/km, belge durumu (karar 27). | 2.12, 10.15 |
 | 4.6 | Puan ağırlıklarının firma ayarı olması; puanın nasıl oluştuğunun ekranda görünmesi. | 10.15 |
@@ -317,29 +319,29 @@ Sonraki fazların dayandığı veri modeli.
 
 | # | İş | Kaynak |
 |---|---|---|
-| 7.1 | Araç dökümü: sefer, yakıt, bakım/onarım/lastik, genel masraf, geçiş, zimmet tek kronolojik listede; başlıkta özet (sefer, km, litre, L/100 km, TL/L, TL/km, toplam masraf). | 1.2 |
-| 7.2 | Araca göre sefer listesi; araç×sürücü kırılımı ("bu aracı kullanan sürücüler"). | 1.3, 1.11 |
-| 7.3 | Sefer başına yakıt: filo ekranından yakıt girerken sefer seçimi; sürücü uygulamasında litre ve km; kapanmış sefere sonradan gelen yakıtın işlenmesi; sefer L/100 km. | 1.4 |
-| 7.4 | Ortalama yakıt birim fiyatı (TL/L), yalnız yakıt TL/km; sefer üzerinden yazılan giderlerin araç maliyetine girmesi. | 1.7, 1.8 |
-| 7.5 | Araç detayında giderler bölümü; gider ekranında araç süzgeci. | 1.9 |
-| 7.6 | Şoför dökümü: sefer, masraf, avans, harcırah, prim tek listede; sürücü kartından cari ekstresine geçiş. | 2.1, 2.3 |
-| 7.7 | Sürücü başına toplam/ortalama km, atfedilen yakıt tüketimi, sefer başına ortalama masraf. | 2.4, 2.5, 2.6 |
-| 7.8 | Ceza ve hasar/kaza kaydı: araç ve sürücü eşlemesi; sürücüye yansıtma 9.26 "sürücüye yaz" ile (kısmi tutar). | 2.11 |
-| 7.9 | Bakım planı (süre/km), servis geçmişi; lastik envanteri. | Faz 5 |
+| ✅ 7.1 | Araç dökümü: sefer, yakıt, bakım/onarım/lastik, genel masraf, geçiş, zimmet tek kronolojik listede; başlıkta özet (sefer, km, litre, L/100 km, TL/L, TL/km, toplam masraf). | 1.2 |
+| ✅ 7.2 | Araca göre sefer listesi; araç×sürücü kırılımı ("bu aracı kullanan sürücüler"). | 1.3, 1.11 |
+| ✅ 7.3 | Sefer başına yakıt: filo ekranından yakıt girerken sefer seçimi; sürücü uygulamasında litre ve km; kapanmış sefere sonradan gelen yakıtın işlenmesi; sefer L/100 km. | 1.4 |
+| ✅ 7.4 | Ortalama yakıt birim fiyatı (TL/L), yalnız yakıt TL/km; sefer üzerinden yazılan giderlerin araç maliyetine girmesi. | 1.7, 1.8 |
+| ✅ 7.5 | Araç detayında giderler bölümü; gider ekranında araç süzgeci. | 1.9 |
+| ✅ 7.6 | Şoför dökümü: sefer, masraf, avans, harcırah, prim tek listede; sürücü kartından cari ekstresine geçiş. | 2.1, 2.3 |
+| ✅ 7.7 | Sürücü başına toplam/ortalama km, atfedilen yakıt tüketimi, sefer başına ortalama masraf. | 2.4, 2.5, 2.6 |
+| ✅ 7.8 | Ceza ve hasar/kaza kaydı: araç ve sürücü eşlemesi; sürücüye yansıtma 9.26 "sürücüye yaz" ile (kısmi tutar). | 2.11 |
+| ✅ 7.9 | Bakım planı (süre/km), servis geçmişi; lastik envanteri. | Faz 5 |
 | 7.10 | Dökümlerin, maliyet ve yakıt raporlarının Excel/PDF çıktısı. | 1.12 |
 | 7.11 | Boş km ve bekleme süresi verisi; operasyon göstergelerine eklenmesi. | Faz 9 |
 | 7.12 | Belge satırına dosya ekleme ve görüntüleme, "x gün kaldı" gösterimi, eksik zorunlu belge işareti; araç belge takip çizelgesi (araç × belge türü, kalan gün). | Rakip F59, F80 |
-| 7.13 | Araç gider fişinde poliçe no, başlangıç/bitiş, sigorta şirketi; kayıtla ilgili belge bitişinin güncellenmesi; MTV türü ve taksitleri; yıllık giderin aylara dağıtılması (DA-R kararı 5: süreli giderler kendi aracına ve günlere, genel giderler aktif araçlara km oranında). | Rakip F60, F80 |
-| 7.14 | Bakım/onarım kaydında garanti bitişi ve parça satırları; araç bazında gider-sarfiyat listesi. | Rakip F61 |
+| ✅ 7.13 | Araç gider fişinde poliçe no, başlangıç/bitiş, sigorta şirketi; kayıtla ilgili belge bitişinin güncellenmesi; MTV türü ve taksitleri; yıllık giderin aylara dağıtılması (DA-R kararı 5: süreli giderler kendi aracına ve günlere, genel giderler aktif araçlara km oranında). | Rakip F60, F80 |
+| ✅ 7.14 | Bakım/onarım kaydında garanti bitişi ve parça satırları; araç bazında gider-sarfiyat listesi. | Rakip F61 |
 | 7.15 | Birleşik araç kârlılık raporu: sefer ve yakıt alım sayısı, km, gelir, gider türü kolonları (bakım, maaş, kasko, sigorta, MTV, HGS, muayene, lastik), L/100 km, net kâr; dönem, şube, araç türü, sahiplik süzgeci. | Rakip F62, F80 |
 | 7.16 | Dönüş durumu (boş/yüklü) ve dönüş seferine bağlantı; araç bazında boş dönüş oranı ve atıl km maliyeti (7.11'in ayrıntısı). | Rakip F08 |
 | 7.17 | Sefer raporları: rota-yük listesi, gönderici/alıcı bazlı tonaj ve tonaj × fiyat, sürücü kırılımlı kârlılık; akaryakıt alım raporu (araç, istasyon, dönem); tedarikçi ekstresinde plaka kolonu. | Rakip F77, F79, F80 |
 | 7.18 | Ana panoya grafikler: aylık kâr-zarar, 6 aylık ciro, gelir dağılımı, net kâr %, doluluk %. | Rakip F83 |
 | 7.19 | Firma stoğu (yedek parça, lastik, yağ, sarf): stok kartı, alış faturası ve araç gideriyle giriş-çıkış, depo bazında kalan, en az stok uyarısı, barkodla arama, dönem giren/çıkan/kalan raporu. Lastik envanteri (7.9) bunun üzerine kurulur. Müşteri malı için olan mevcut depo modülünden ayrıdır. | Rakip F71, F72 |
-| 7.20 | Arıza ve duruş kaydı: arıza zamanı ve türü (elle; Arvento rapor servisinde arıza kodu yok — 5.12), yolda/tesiste, servise giriş-çıkış, duruş süresi, onarım bedeli, etkilenen sefer (iptal/devir). | DA-R R.29 |
-| 7.21 | Yakıt tüketiminde kısmi dolum işareti (her alımda depo dolu varsayımı yerine) ve tüketim anomali eşiğinin (bugün sabit %25) firma ayarı olması. | Kapsam: FAZ_05 Sapmalar |
-| 7.22 | Yakıt ödeme şekli (karar 20, 33): araç yakıt girişi isteğe bağlıdır; ödemeyi kim yaptı seçilir. Sürücü ödedi (nakit) → sürücü personel carisine alacak; şirket doğrudan (kasa/banka) → mevcut `fundAccountId` yolu (FundLedgerService); yakıt kartı → kart sağlayıcı carisine borç; anlaşmalı istasyon → istasyon carisine borç; UTTS → yalnız tüketim kaydı, cari yazımı yok (finans UTTS'yi toplu öder, istasyon/dağıtıcı faturasıyla). **Karşılaştırma uyarısı:** "şirket doğrudan" yakıt girişinin ödemesi yoksa ya da araca bağlı yakıt ödemesinin o tarihte yakıt girişi yoksa "yapılması gereken ödemeler" alanında uyarı. Tek yakıt kaydı tek yazım (`VEHICLE_EXPENSE/id`). **Tek kaynak kuralı:** istasyonun dönem faturası ya da gelen e-fatura yakıt kayıtlarına eşlenir, cariye yeniden yazmaz; aynı fişin sürücü masrafı (10.14) ve ofis kaydı olarak iki kez girişi fiş no + istasyon + tarih ile engellenir. Yakıt listesinde ödeme şekli ve istasyon süzgeci. Pilotta yakıt girilecekse yalnız alanlar (ödeme şekli, istasyon) öne alınabilir; cari yazımı DA-7'de. | 03 S6 |
-| 7.23 | Anlaşmalı istasyon tanımı: ad, marka, il/ilçe, bağlı cari (tedarikçi), anlaşma notu, etkin/pasif; yakıt girişinde aramalı açılır liste; istasyon bazında alım raporu (7.17 ile). | 03 S6 |
+| ✅ 7.20 | Arıza ve duruş kaydı: arıza zamanı ve türü (elle; Arvento rapor servisinde arıza kodu yok — 5.12), yolda/tesiste, servise giriş-çıkış, duruş süresi, onarım bedeli, etkilenen sefer (iptal/devir). | DA-R R.29 |
+| ✅ 7.21 | Yakıt tüketiminde kısmi dolum işareti (her alımda depo dolu varsayımı yerine) ve tüketim anomali eşiğinin (bugün sabit %25) firma ayarı olması. | Kapsam: FAZ_05 Sapmalar |
+| ✅ 7.22 | Yakıt ödeme şekli (karar 20, 33): araç yakıt girişi isteğe bağlıdır; ödemeyi kim yaptı seçilir. Sürücü ödedi (nakit) → sürücü personel carisine alacak; şirket doğrudan (kasa/banka) → mevcut `fundAccountId` yolu (FundLedgerService); yakıt kartı → kart sağlayıcı carisine borç; anlaşmalı istasyon → istasyon carisine borç; UTTS → yalnız tüketim kaydı, cari yazımı yok (finans UTTS'yi toplu öder, istasyon/dağıtıcı faturasıyla). **Karşılaştırma uyarısı:** "şirket doğrudan" yakıt girişinin ödemesi yoksa ya da araca bağlı yakıt ödemesinin o tarihte yakıt girişi yoksa "yapılması gereken ödemeler" alanında uyarı. Tek yakıt kaydı tek yazım (`VEHICLE_EXPENSE/id`). **Tek kaynak kuralı:** istasyonun dönem faturası ya da gelen e-fatura yakıt kayıtlarına eşlenir, cariye yeniden yazmaz; aynı fişin sürücü masrafı (10.14) ve ofis kaydı olarak iki kez girişi fiş no + istasyon + tarih ile engellenir. Yakıt listesinde ödeme şekli ve istasyon süzgeci. Pilotta yakıt girilecekse yalnız alanlar (ödeme şekli, istasyon) öne alınabilir; cari yazımı DA-7'de. | 03 S6 |
+| ✅ 7.23 | Anlaşmalı istasyon tanımı: ad, marka, il/ilçe, bağlı cari (tedarikçi), anlaşma notu, etkin/pasif; yakıt girişinde aramalı açılır liste; istasyon bazında alım raporu (7.17 ile). | 03 S6 |
 
 **Kabul:** bir aracın bir aylık dökümü tek ekranda ve Excel'de; sefer satırında litre ve tutar var; bir şoförün dökümünde seferleri, masrafları ve avansları birlikte görünüyor; ceza kaydı sürücü dökümüne düştü.
 
@@ -349,11 +351,11 @@ Sonraki fazların dayandığı veri modeli.
 
 | # | İş | Kaynak |
 |---|---|---|
-| 8.1 | Demirbaş kartı: ad, kategori, seri no ya da adet, değer, sahibi şirket, süreli kalemlerde bitiş tarihi. | 3.1 |
-| 8.2 | Zimmet verme: araca ya da doğrudan sürücüye. Araca verirken sürücü açılır listeden isteğe bağlı seçilir (aracın sabit sürücüsü önerilir), seçilirse kalem sürücüye de yazılır ve sonradan düzenlenebilir; ikinci sürücü açıklamaya elle yazılır; araçta sürücü yoksa yalnız araca yazılır (karar 21). | 3.2, 3.3, 3.7 |
-| 8.3 | İade, kayıp, hurda; kayıt silinmez, kapanır. | 3.4 |
+| ✅ 8.1 | Demirbaş kartı: ad, kategori, seri no ya da adet, değer, sahibi şirket, süreli kalemlerde bitiş tarihi. | 3.1 |
+| ✅ 8.2 | Zimmet verme: araca ya da doğrudan sürücüye. Araca verirken sürücü açılır listeden isteğe bağlı seçilir (aracın sabit sürücüsü önerilir), seçilirse kalem sürücüye de yazılır ve sonradan düzenlenebilir; ikinci sürücü açıklamaya elle yazılır; araçta sürücü yoksa yalnız araca yazılır (karar 21). | 3.2, 3.3, 3.7 |
+| ✅ 8.3 | İade, kayıp, hurda; kayıt silinmez, kapanır. | 3.4 |
 | 8.4 | Devir-teslim: aracın sabit sürücüsü değişince sürücüye de yazılmış açık kalemler için devir önerisi; onaylanınca tek işlemde yeni sürücüye geçer; tutanak. | 3.7 |
-| 8.5 | Zimmet listesi ekranı (araç, sürücü, kategori, durum süzgeci), araç ve sürücü detayında zimmet bölümü; zimmet ve devir tutanağı indirilebilir PDF, liste çıktısı; tutanak PWA'da sürücüye görünür (10.7, karar 22). | 1.10, 3.5 |
+| 🟦 8.5 | Zimmet listesi ekranı (araç, sürücü, kategori, durum süzgeci), araç ve sürücü detayında zimmet bölümü; zimmet ve devir tutanağı indirilebilir PDF, liste çıktısı; tutanak PWA'da sürücüye görünür (10.7, karar 22). | 1.10, 3.5 |
 | 8.6 | Kayıp/hasar bedelinin zimmet kaydından "sürücüye yaz" (9.26) ile kısmi ya da tam tutar olarak sürücü carisine borç yazılması; elden maaştan mahsup edilir (karar 18). | 3.6 |
 | 8.7 | Süreli kalem hatırlatması (yangın tüpü, takograf kartı). | — |
 | 8.8 | Mevcut zimmetlerin Excel'den içe aktarımı. | — |
@@ -437,9 +439,9 @@ Sonraki fazların dayandığı veri modeli.
 
 | # | İş | Kaynak |
 |---|---|---|
-| 11.1 | Onay kapsamı: firma ayarıyla plan zorunluluğu, tutar eşiği, plandan çek/senetle ödeme, isteğe bağlı ikinci onay düzeyi. | 9.1, 9.2 |
-| 11.2 | ZTO ödeme onay panosu, "Tüm Planlar", banka talimatı (Faz 12.4). | 9.6 |
-| 11.3 | Fazla ödeme uyarısı ve eksik fatura tutarının tüm ödeme ekranlarında aynı davranması. | 9.4, 9.5 |
+| ✅ 11.1 | Onay kapsamı: firma ayarıyla plan zorunluluğu, tutar eşiği, plandan çek/senetle ödeme, isteğe bağlı ikinci onay düzeyi. | 9.1, 9.2 |
+| ✅ 11.2 | ZTO ödeme onay panosu, "Tüm Planlar", banka talimatı (Faz 12.4). | 9.6 |
+| ✅ 11.3 | Fazla ödeme uyarısı ve eksik fatura tutarının tüm ödeme ekranlarında aynı davranması. | 9.4, 9.5 |
 | 11.4 | Tek birleşik nakit akış öngörüsü: fatura, ödeme planı, çek, senet, maaş (9.8 tahakkukundan), kredi. | 7.18 |
 | 11.5 | MUI tahsilat ekranında otomatik fatura eşleştirme; faturanın "ödendi" durumu. | 8.11 |
 | 11.6 | Kredi ve leasing takibi (Faz 12.5). | — |
@@ -448,27 +450,27 @@ Sonraki fazların dayandığı veri modeli.
 | 11.9 | Vadeli mevduat (Faz 12.6): açma, faiz, stopaj, vade sonu tahsil ve yenileme, bilanço ve nakit akışında görünme (karar 12). | — |
 | 11.10 | ZTO cari kartında evrak sekmesi: belge adı ve türü, açıklama, yükleme, görüntüleme. | Rakip F56 |
 | 11.11 | Cari mutabakat formu: şirket bazlı bakiye, PDF ve e-postayla gönderim, yanıtın kaydı. | Rakip F57 |
-| 11.12 | Kasa/banka hareket raporunda kasa bazlı alt toplam ve genel toplam; PDF ve Excel. | Rakip F75 |
+| ✅ 11.12 | Kasa/banka hareket raporunda kasa bazlı alt toplam ve genel toplam; PDF ve Excel. | Rakip F75 |
 | 11.13 | Ödeme planı araçları: 4 eşik ve 5 seviye yoğunluk (ZTO ve MUI ısı haritası), ısı haritasına hafta, cari, para birimi ve açık verilen çekler; plan düzenleme, toplu kaydet, hatırlatmada gün/adet. | Kapsam: FAZ_12 12.4; 04 §6.1 K4; MX1 §2.4 #4-#10, §3 #13; MX3 §2.7 |
 | 11.14 | Ödeme planının kaynak belgeye kesin bağı (Z19), cari taşımadaki sezgisel TRIP_COST eşleşmesi yerine; plan tabanlı gecikme performansı; onaylı planın bir kısmı ödenince kalan yeni plan olur. | Kapsam: FAZ_12 12.1 R-20, OK-25; MX3 §3 #14; 04 Z19 |
 | 11.15 | Maaş tahakkuku (9.8), şirket ayarı açıksa maaş ödemesi için ödeme planı satırları üretir (source_type SALARY_ACCRUAL); onay ve nakit akış öngörüsü bunları okur. SGK ve muhtasar satırları yasal bordroyla birlikte sonraya (karar 15). | Kapsam: MX6 §4 Ödeme planı |
 | 11.16 | 11.6 eki: Z18 sözleşme ve taksitleri; eşit taksit, eşit anapara, balon, rotatif tablo BSMV/KKDF ile örnekle doğrulanır; gecikme faizi ve KKDF/BSMV varsayılanları mali müşavirle. | Kapsam: FAZ_12 12.5, Kabul; 04 Z18, §7 #4; MX3 §2.6, §3 #21 |
 | 11.17 | 11.6 eki: kredi ödemesi origin_*, çek/senedin krediye teminat bağı; bilanço ve Hızlı Bakiye'de kredi borcu ve mevduat kartları, nakit akışında taksit, günlük raporda Kredi Ödemeleri; creditDepositPending kalkar. | Kapsam: 12.2a §0.3; 12.3 §0.3; 12.8 §0.3 |
 | 11.18 | Mevcut kredi ve leasing sözleşmelerinin aktarımı: kalan anapara banka carisine açılış kaydı (açılış günü kuru), credit_contract.used_amount ve kalan taksitler. | Kapsam: MX7 §5 KrediBankaCari; FAZ_12 12.5 |
-| 11.19 | Taşeron yakıt avansı: Sevk Nakliye Masrafları'nda Avans(Yakıt) ve Avans Öde; kasa/bankadan gerçek ödeme settlement.origin_* ile etaba bağlanır, hakedişten mahsup edilir. | Kapsam: 12.7 §0.3, OK-12.7-7; 04 §6.2 Y9 |
+| ✅ 11.19 | Taşeron yakıt avansı: Sevk Nakliye Masrafları'nda Avans(Yakıt) ve Avans Öde; kasa/bankadan gerçek ödeme settlement.origin_* ile etaba bağlanır, hakedişten mahsup edilir. | Kapsam: 12.7 §0.3, OK-12.7-7; 04 §6.2 Y9 |
 | 11.20 | Döviz Bozum Raporu'nda ZTO SVG ağaç görünümü (yakınlaştırma, ızgara); pasif 'Faz 12.2b' düğmesi açılır; ödeme listesindeki Boz bağlantısı kaynak ödemeyi ön seçili getirir. | Kapsam: 12.2 OK-12.2-20; MX2 §2.4 BS-1; 12.2a OK-12.2a-23 |
 | 11.21 | TCMB döviz satış kuru: kur tablosuna satış kolonu; borç değerlemesi, kur farkı, bilanço ve nakit akışında kullanımı mali müşavirin 13.7 kararına göre. | Kapsam: 12.8 §0.3, OK-12.8-4, R-4, R-5 |
 | 11.22 | (Sonraya bırakıldı: kredi kartı borç takibi — karar 12; numara korunur.) | — |
 | 11.23 | Teminatlı senet cariye normal senet gibi borç/alacak olarak işlenir, iade ya da tahsilde ters kayıt/kapama yapılır; ZTO senet formunda Teminat Durumu alanı açılır (is_collateral); raporlarda teminat ayrı işaretle görünür (karar 10). | Kapsam: 12.3 §0.3, OK-12.3-7 |
 | 11.24 | 12.8 rapor düzeltmeleri: konsolide nakit akışı grup çek/senedini dışlar, in30/out30 açılış ve iç transferi saymaz, bilanço çek/senedi asOf durumundan, companyName UUID değil, weeks 1–26. | Kapsam: FAZ_12 Ert. 12.8 B3; 12.8 R-13; 12.8 Rev 4 B3-NUM-03/04, F4 |
-| 11.25 | Finans arka uç düzeltmeleri: Türkçe İ/ı kalem adı karşılaştırması, cari taşıma geri alma tarihi denetimi, çek önizlemesinde araç zorunluluğu kalkar, kur farkı N+1, eşzamanlı Idempotency-Key yanıtı. | Kapsam: FAZ_12 Ert. 12.7, 12.8; 12.1 Rev 2; F-12.2-R4 |
-| 11.26 | Finans veri tutarlılığı: etap başına tek etkin taşeron satırı (temizlik ve kısmi tekil indeks), FX_SETTLEMENT taşıma kaynağı, cari taşıma sonrası eşleşme gösterimi, eşzamanlı onaysız ödemede cari kilidi. | Kapsam: 12.7 R2; 12.2a R-7; 12.2 R-6; SMK-12.8-03 |
+| ✅ 11.25 | Finans arka uç düzeltmeleri: Türkçe İ/ı kalem adı karşılaştırması, cari taşıma geri alma tarihi denetimi, çek önizlemesinde araç zorunluluğu kalkar, kur farkı N+1, eşzamanlı Idempotency-Key yanıtı. | Kapsam: FAZ_12 Ert. 12.7, 12.8; 12.1 Rev 2; F-12.2-R4 |
+| ✅ 11.26 | Finans veri tutarlılığı: etap başına tek etkin taşeron satırı (temizlik ve kısmi tekil indeks), FX_SETTLEMENT taşıma kaynağı, cari taşıma sonrası eşleşme gösterimi, eşzamanlı onaysız ödemede cari kilidi. | Kapsam: 12.7 R2; 12.2a R-7; 12.2 R-6; SMK-12.8-03 |
 | 11.27 | Faz 12 test borcu: düzeltmede kur IT'si, pasif fonda plan ödemesi, taşıma ile çek kilitlenme, candidates null, ExchangeRateServiceTest, kur ve personel dalları, ShipmentDtos null, TCMB'siz kur farkı e2e. | Kapsam: FAZ_12 Açık/Ertelenen 12.1–12.8; 12.1 Rev 2 K-F6, K-F7; 12.2a goc-defter:F1 |
 | 11.28 | Finans ön yüz borcu: MUI SettlementsPage çek no 7 hane ve Ters çevir'in reversible bayrağına bağlanması, blob URL bırakma, EXPENSE kaydında masrafa rota, ZtoMenuButton kaydırmada kapanma, ölü kod. | Kapsam: 12.3 Rev 2; 12.2a FE-3; 12.7 §11 Rev 1; 12.7 Ert.; 12.8 Rev 3-4 |
 | 11.29 | ZTO birebirlik kapanışı: sayfa başına Playwright ile ZTO ekran görüntüsü karşılaştırması; Excel/Yazdır/PDF biçimi, sütun genişlikleri, köşe ve dolgu, çek yaprağı eğimi, keyframes, hover ve klavye. | Kapsam: FAZ_12 Kabul #1; Ert. 12.3, 12.7, 12.8; MX4 §B.3 adım 7 |
 | 11.30 | ZTO cari eksikleri: Son 30 Hareket bakiye grafiği, sezon başına devir öncesi bakiye, Detaylı ekstrede İndirim ve Diğer vergiler, taşınan satırda kaynak cari kodu. | Kapsam: 12.1 Rev 2 U-28, U-29; FAZ_12 12.1 Açık kalanlar |
 | 11.31 | ZTO Müşteri Alacakları ekranı (bugün menüde pasif): müşteri bazlı alacak, tahsilat, net, kayıt sayısı, ilk-son tarih, detay ve ters kayıt ile yeni kayıt düzeltmesi. | Kapsam: MX3 §2.5 AccountCredits |
-| 11.32 | ZTO Masraf Türleri ekranı (liste, ekle, düzenle, pasifleştir); ödeme ve tahsilat kaydına dekont/belge eki, ZTO ödeme modallarında ve hareket detayında gösterim. | Kapsam: 12.7 OK-12.7-20; MX2 §2.6 |
+| 🟦 11.32 | ZTO Masraf Türleri ekranı (liste, ekle, düzenle, pasifleştir); ödeme ve tahsilat kaydına dekont/belge eki, ZTO ödeme modallarında ve hareket detayında gösterim. | Kapsam: 12.7 OK-12.7-20; MX2 §2.6 |
 | 11.33 | 11.7 eki: risk limiti tüm şirketlerin toplam bakiyesiyle denetlenir; gerekirse şirket bazlı limit (account_company_limit). | Kapsam: MX5 §3.2 D7 |
 | 11.34 | Bildirimler: günlük özete çek/senet vadesi ve kredi taksiti bölümleri; anlık e-postanın avans, zimmet, sefer ataması, e-belge reddi ve belge bitişine yayılması, kullanıcı tercihiyle. | Kapsam: MX9 D.1; 03_BACKLOG X2 |
 | 11.35 | Cari döviz çevirme belgesi: bir carinin dövizli bakiyesini seçilen kurla başka para birimine çeviren belge; iki bacaklı kayıt LedgerService ile, kur farkı raporuna girer (karar 12). | Kapsam: MX7 §7-S2(b) |
@@ -518,7 +520,7 @@ TMS'te tek ortak entegrasyon katmanı; üç uygulama aynı sözleşmeyle konuşu
 | 13.10 | Muhasebe aktarımı için hesap planı eşlemesi ve yevmiye fişi üretimi; sistemde defter-i kebir tutulmayacağı kararı yazılır. (kaynak: 03 §5 (FAZ_02:76)) |
 | 13.11 | Ekstreyle eşleşmiş fon hareketine bağlı ödeme/tahsilatın iptali ya da düzeltmesi: önce eşleşme çözülür, ekstre satırı yeniden eşleşme bekleyene düşer. (kaynak: FAZ_12 12.2a Açık kalanlar; 12.2a R-14; MX2 mutabakat) |
 | 13.12 | Ekstre satırından talimatlı ödeme planını seçip ödeme kaydı oluşturma ve satırı aynı işlemde eşleştirme; talimatlı planlar öneri listesinde önce gelir. (kaynak: MX7 §7-S5(b)) |
-| 13.13 | ZTO finans tablolarında Excel, CSV ve yazdır çıktısı süzgeçli tüm satırları verir (sunucu dışa aktarım ucu), yalnız geçerli sayfayı değil. (kaynak: 12.1 OK-20, S-12; 12.2 §0.4) |
+| ✅ 13.13 | ZTO finans tablolarında Excel, CSV ve yazdır çıktısı süzgeçli tüm satırları verir (sunucu dışa aktarım ucu), yalnız geçerli sayfayı değil. (kaynak: 12.1 OK-20, S-12; 12.2 §0.4) |
 
 ## DA-14 — Ticari SaaS hazırlığı
 

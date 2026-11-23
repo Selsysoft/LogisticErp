@@ -358,7 +358,7 @@ Kaldırılanlar: paket başına kod incelemesi ajanı, paket başına güvenlik 
 **P7-B1 — Yakıt girişi: depo, istasyon, ekstre, km** · 7.21, 7.22, 7.23, 2.2 · V71 · hat B · opus
 - Araçta **depo kapasitesi (L)**; yakıt alımında "depo dolmadı" işareti; anormal tüketim eşiği firma ayarı (bugün sabit %25). Kapasiteyi aşan litre girişi uyarı verir.
 - **İstasyon kartı:** ad, marka, il/ilçe, bağlı tedarikçi carisi, **iskonto oranı (%)** ve anlaşma notu (fiyat anlaşması yok). Yakıt girişinde aramalı liste.
-- **Ödeme:** şirket hesabından/veresiye → istasyon carisine borç; sürücü nakit ödedi → sürücü carisine alacak (Paket 4b yolu). UTTS yalnız tüketim kaydı.
+- **Ödeme:** şirket hesabından/veresiye → istasyon carisine alacak ( borçluyuz); sürücü nakit ödedi → sürücü carisine alacak (Paket 4b yolu). UTTS yalnız tüketim kaydı.
 - **Yakıt ekstresi girişi:** istasyon + dönem seçilir, satırlar plaka + tarih + litre + tutar olarak tablo halinde girilir; her satır araca bağlanır, km isteğe bağlı. Aynı fiş/aynı satır ikinci kez girilemez.
 - Gider girişindeki km, km geçmişine `EXPENSE` kaynağıyla düşer; aynı gün iki etabın sayaç sırası etap saatine göre kurulur (2.2).
 - Kabul: (1) 20 satırlık ekstre tek işlemde 20 araç gideri ve istasyon carisinde tek toplam; (2) çift satır 409; (3) kısmi dolum tüketim hesabında bir sonraki tam doluma kadar birleşiyor; (4) gider km'si km geçmişinde, geriye giden km uyarı; (5) sürücü nakit ödemesi sürücü carisinde alacak.

@@ -26,13 +26,16 @@ import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.service.AssignmentService;
 import org.ece.blackrose.fleet.service.DriverAdvanceRequestService.DirectAdvance;
 import org.ece.blackrose.fleet.service.DriverAdvanceService;
+import org.ece.blackrose.fleet.service.DriverLedgerService;
 import org.ece.blackrose.fleet.service.DriverOverviewService;
 import org.ece.blackrose.fleet.service.DriverOverviewService.DriverStats;
 import org.ece.blackrose.fleet.service.FleetInsightService;
 import org.ece.blackrose.fleet.service.FleetRegistryService;
+import org.ece.blackrose.fleet.service.FuelAllocationService;
 import org.ece.blackrose.fleet.service.OdometerService;
 import org.ece.blackrose.fleet.service.PersonnelDocumentTypeService;
 import org.ece.blackrose.fleet.service.VehicleExpenseService;
+import org.ece.blackrose.fleet.service.VehicleLedgerService;
 import org.ece.blackrose.fleet.service.VehicleOperationStatusService;
 import org.ece.blackrose.fleet.service.VehicleOperationStatusService.OperationPage;
 import org.ece.blackrose.fleet.web.FleetDtos.AssignDriverRequest;
@@ -77,6 +80,9 @@ import org.ece.blackrose.fleet.web.FleetDtos.VehicleCostRow;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleExpenseResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleOperationResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleResponse;
+import org.ece.blackrose.fleet.web.LedgerDtos.DriverLedgerResponse;
+import org.ece.blackrose.fleet.web.LedgerDtos.VehicleDriverBreakdownResponse;
+import org.ece.blackrose.fleet.web.LedgerDtos.VehicleLedgerResponse;
 import org.ece.blackrose.organization.BranchScopeService;
 import org.ece.blackrose.tenant.TenantClock;
 import org.springframework.data.domain.Page;
@@ -123,6 +129,9 @@ public class FleetController {
   private final PersonnelDocumentTypeService personnelDocuments;
   private final DriverOverviewService overview;
   private final VehicleOperationStatusService operations;
+  private final FuelAllocationService fuelAllocation;
+  private final VehicleLedgerService vehicleLedger;
+  private final DriverLedgerService driverLedger;
 
   @SuppressWarnings("java:S107")
   public FleetController(
@@ -139,7 +148,13 @@ public class FleetController {
       OdometerService odometer,
       PersonnelDocumentTypeService personnelDocuments,
       DriverOverviewService overview,
-      VehicleOperationStatusService operations) {
+      VehicleOperationStatusService operations,
+      FuelAllocationService fuelAllocation,
+      VehicleLedgerService vehicleLedger,
+      DriverLedgerService driverLedger) {
+    this.vehicleLedger = vehicleLedger;
+    this.driverLedger = driverLedger;
+    this.fuelAllocation = fuelAllocation;
     this.operations = operations;
     this.overview = overview;
     this.personnelDocuments = personnelDocuments;
@@ -232,13 +247,16 @@ public class FleetController {
     Page<Driver> page = registry.listDrivers(search, pageable);
     Map<UUID, List<String>> missing = personnelDocuments.missingFor(page.getContent());
     Map<UUID, DriverStats> stats = overview.stats(page.getContent(), month);
+    Map<UUID, BigDecimal> fuel =
+        fuelAllocation.driverAverages(page.getContent().stream().map(Driver::getId).toList());
     return PageResponse.from(
         page,
         driver ->
             mapper.toResponse(
                 driver,
                 missing.getOrDefault(driver.getId(), List.of()),
-                stats.getOrDefault(driver.getId(), DriverOverviewService.empty())));
+                stats.getOrDefault(driver.getId(), DriverOverviewService.empty()),
+                fuel.get(driver.getId())));
   }
 
   @GetMapping("/drivers/{id}")
@@ -590,6 +608,44 @@ public class FleetController {
     return insights.fuelConsumption(id);
   }
 
+  /**
+   * Araç dökümü (P7-B3): sefer, yakıt, bakım, masraf, masraf payı tek kronolojik listede; {@code
+   * type} tek tür ya da {@code EXPENSE} (yalnız giderler). Dorse için de çalışır. Tarih boşsa son
+   * 12 ay. Tutarlar mali görme izni yoksa null.
+   */
+  @GetMapping("/vehicles/{id}/ledger")
+  @PreAuthorize(VIEW)
+  VehicleLedgerResponse vehicleLedger(
+      @PathVariable UUID id,
+      @RequestParam(required = false) String type,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      Pageable pageable) {
+    return vehicleLedger.ledger(id, type, from, to, pageable);
+  }
+
+  /** Aracın sürücü başına sefer, km, yakıt ve masraf kırılımı (P7-B3). */
+  @GetMapping("/vehicles/{id}/driver-breakdown")
+  @PreAuthorize(VIEW)
+  List<VehicleDriverBreakdownResponse> vehicleDriverBreakdown(
+      @PathVariable UUID id,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+    return vehicleLedger.driverBreakdown(id, from, to);
+  }
+
+  /** Sürücü dökümü (P7-B3): sefer, masraf, avans, harcırah, prim tek listede. */
+  @GetMapping("/drivers/{id}/ledger")
+  @PreAuthorize(VIEW)
+  DriverLedgerResponse driverLedger(
+      @PathVariable UUID id,
+      @RequestParam(required = false) String type,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      Pageable pageable) {
+    return driverLedger.ledger(id, type, from, to, pageable);
+  }
+
   @GetMapping("/reports/vehicle-costs")
   @PreAuthorize(VIEW_FINANCIAL)
   List<VehicleCostRow> vehicleCosts(
@@ -616,7 +672,8 @@ public class FleetController {
     return mapper.toDetailResponse(
         driver,
         personnelDocuments.missingFor(List.of(driver)).getOrDefault(driver.getId(), List.of()),
-        overview.stats(List.of(driver), null).get(driver.getId()));
+        overview.stats(List.of(driver), null).get(driver.getId()),
+        fuelAllocation.driverAverages(List.of(driver.getId())).get(driver.getId()));
   }
 
   private static FleetSettingsResponse toResponse(FleetSettings settings) {
@@ -627,7 +684,8 @@ public class FleetController {
         List.copyOf(settings.getRequiredDriverDocuments()),
         settings.isPersonnelDocumentsRequired(),
         settings.getReminderDays(),
-        settings.isReminderEmail());
+        settings.isReminderEmail(),
+        settings.getFuelAnomalyPct());
   }
 
   /** P5-B1: {@code FINANCIAL_VIEW} yoksa masraf tutarları (tutar, TL, net) boş. */
@@ -661,6 +719,10 @@ public class FleetController {
         e.receiptNo(),
         e.vatRate(),
         null,
-        e.tripCostId());
+        e.tripCostId(),
+        e.partialFill(),
+        e.fuelStationId(),
+        e.fuelStatementId(),
+        e.warnings());
   }
 }

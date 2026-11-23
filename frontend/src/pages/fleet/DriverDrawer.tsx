@@ -22,13 +22,7 @@ import {
 import { Page } from "../finance/types";
 import { BlocksSection, DocumentsSection } from "./ResourceSections";
 import { Driver, DriverAssignment, Vehicle } from "./types";
-import {
-  DriverExpensesTab,
-  DriverStatementTab,
-  DriverSummary,
-  DriverTripsTab,
-  useDriverTabAccess,
-} from "./DriverActivitySections";
+import { DriverStatementTab, DriverSummary, useDriverTabAccess } from "./DriverActivitySections";
 import { DriverAdvancesTab, DriverLeavesTab } from "./advance/DriverRequestTabs";
 import { AdvancePayDialog } from "./driverDialogs";
 import { DriverUserSection } from "./DriverUserSection";
@@ -39,6 +33,8 @@ import {
   PersonnelDocumentsSection,
   VehicleHistorySection,
 } from "./DriverSections";
+import { AssignAssetDialog } from "./assets/AssignAssetDialog";
+import { DriverLedgerTab } from "./ledger/DriverLedgerTab";
 import { DRIVER_PARAM, DRIVER_TABS, DriverTab, useFleetDrawer } from "./fleetDrawerParams";
 
 const P = "fleet.personnel";
@@ -124,7 +120,7 @@ export function useDriverFields(driver?: Driver): FieldDef[] {
 
 /**
  * Sürücü çekmecesi adres kancası:
- * `?surucu=<id>&sekme=genel|belgeler|esleme|seferler|masraflar|avanslar|izinler|ekstre`.
+ * `?surucu=<id>&sekme=genel|belgeler|esleme|dokum|avanslar|izinler|ekstre`.
  */
 export function useDriverDrawer() {
   return useFleetDrawer(DRIVER_PARAM, DRIVER_TABS);
@@ -214,6 +210,7 @@ function DriverGeneralTab({ driver }: { driver: Driver }) {
   const canPay = useCan("FINANCE_PAYMENT_CREATE");
   const [editing, setEditing] = useState(false);
   const [advancing, setAdvancing] = useState(false);
+  const [assigningAsset, setAssigningAsset] = useState(false);
   const fields = useDriverFields(driver);
   return (
     <Stack spacing={3}>
@@ -229,11 +226,22 @@ function DriverGeneralTab({ driver }: { driver: Driver }) {
               {t("fleet.action.giveAdvance")}
             </Button>
           )}
+          {canEdit && driver.status !== "LEFT" && (
+            <Button variant="outlined" onClick={() => setAssigningAsset(true)}>
+              {t("assets.assign.title")}
+            </Button>
+          )}
         </Stack>
       )}
       <DriverSummary driver={driver} />
       <PersonalSection driver={driver} />
       <DriverUserSection driverId={driver.id} />
+      {assigningAsset && (
+        <AssignAssetDialog
+          target={{ kind: "DRIVER", id: driver.id, label: driver.fullName }}
+          onClose={() => setAssigningAsset(false)}
+        />
+      )}
       {advancing && <AdvancePayDialog driver={driver} onClose={() => setAdvancing(false)} />}
       {editing && (
         <FormDialog
@@ -267,7 +275,7 @@ function DriverDocumentsTab({ driverId }: { driverId: string }) {
 /**
  * Sürücü kartı (P4-UI1b, P4b-F2): Genel (özet, kişisel bilgi, kullanıcı, düzenleme, avans), Belgeler
  * (personel belgeleri, uyum belgeleri + dosya, takvim, dosyalar), Eşleme (araç ata/değiştir + geçmiş),
- * Seferler, Masraflar, Avanslar ve İzinler (P4b-F3a), Ekstre (izne göre). Çekmece ve
+ * Döküm (sefer, masraf, avans, harcırah, prim), Avanslar ve İzinler (P4b-F3a), Ekstre (izne göre). Çekmece ve
  * `DriverDetailPage` aynı bileşeni kullanır.
  */
 export function DriverCard({
@@ -343,8 +351,7 @@ export function DriverCard({
             {shown === "genel" && <DriverGeneralTab driver={data} />}
             {shown === "belgeler" && <DriverDocumentsTab driverId={data.id} />}
             {shown === "esleme" && <DriverAssignmentsTab driverId={data.id} />}
-            {shown === "seferler" && <DriverTripsTab driver={data} />}
-            {shown === "masraflar" && <DriverExpensesTab driver={data} />}
+            {shown === "dokum" && <DriverLedgerTab driverId={data.id} />}
             {shown === "avanslar" && <DriverAdvancesTab driver={data} />}
             {shown === "izinler" && <DriverLeavesTab driver={data} />}
             {shown === "ekstre" && <DriverStatementTab driver={data} />}

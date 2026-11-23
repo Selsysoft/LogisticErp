@@ -1128,6 +1128,15 @@ public class TripFinanceService {
     };
   }
 
+  /** Verilen seferlerin kârlılığı tek geçişte (P7-B3 araç dökümü geliri); kapsam çağıranda. */
+  @Transactional(readOnly = true)
+  public List<ProfitResponse> profitOf(java.util.Collection<UUID> shipmentIds) {
+    if (shipmentIds.isEmpty()) {
+      return List.of();
+    }
+    return profitRows(shipments.findAllById(shipmentIds));
+  }
+
   @Transactional(readOnly = true)
   public ProfitResponse profit(UUID shipmentId) {
     Shipment shipment = shipments.findById(shipmentId).orElseThrow();

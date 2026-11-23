@@ -2,6 +2,7 @@
 // Anahtar ağacı eski tek dosya i18n.ts ile birebir aynıdır; t("finance.title") gibi çağrılar değişmez.
 import account from "./account";
 import approvals from "./approvals";
+import assets from "./assets";
 import audit from "./audit";
 import bulkInvoice from "./bulkInvoice";
 import common from "./common";
@@ -18,10 +19,13 @@ import finance from "./finance";
 import fleet from "./fleet";
 import forbidden from "./forbidden";
 import forgot from "./forgot";
+import fuel from "./fuel";
 import home from "./home";
+import incidents from "./incidents";
 import integrations from "./integrations";
 import legTransport from "./legTransport";
 import login from "./login";
+import maintenance from "./maintenance";
 import moduleTexts from "./module";
 import nav from "./nav";
 import notFound from "./notFound";
@@ -36,6 +40,7 @@ import shipmentMovements from "./shipmentMovements";
 import subscription from "./subscription";
 import tracking from "./tracking";
 import users from "./users";
+import vehicleLedger from "./vehicleLedger";
 import vehicleStatus from "./vehicleStatus";
 import warehouse from "./warehouse";
 
@@ -82,4 +87,10 @@ export default {
   vehicleStatus,
   shipmentMovements,
   legTransport,
+  // P7-F0: Paket 7 (filo yakıt, bakım, ceza/hasar, demirbaş, araç hesabı) ad alanları.
+  fuel,
+  maintenance,
+  incidents,
+  assets,
+  vehicleLedger,
 };

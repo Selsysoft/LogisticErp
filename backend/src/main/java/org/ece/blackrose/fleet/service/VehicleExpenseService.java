@@ -1,8 +1,10 @@
 package org.ece.blackrose.fleet.service;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.ece.blackrose.common.ListFilters;
 import org.ece.blackrose.common.error.BusinessException;
@@ -29,6 +31,8 @@ import org.ece.blackrose.fleet.domain.FleetTypes.ExpenseKind;
 import org.ece.blackrose.fleet.domain.FleetTypes.ExpensePayer;
 import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.domain.VehicleExpense;
+import org.ece.blackrose.fleet.fuel.FuelStation;
+import org.ece.blackrose.fleet.fuel.FuelStationService;
 import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleExpenseRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
@@ -65,6 +69,8 @@ public class VehicleExpenseService {
   private final ExpenseReceiptGuard receipts;
   private final VehicleExpenseTripLink tripLink;
   private final CostShareService costShares;
+  private final OdometerService odometer;
+  private final FuelStationService fuelStations;
 
   @SuppressWarnings("java:S107")
   public VehicleExpenseService(
@@ -82,7 +88,11 @@ public class VehicleExpenseService {
       DriverRepository drivers,
       ExpenseReceiptGuard receipts,
       VehicleExpenseTripLink tripLink,
-      CostShareService costShares) {
+      CostShareService costShares,
+      OdometerService odometer,
+      FuelStationService fuelStations) {
+    this.odometer = odometer;
+    this.fuelStations = fuelStations;
     this.costShares = costShares;
     this.reverseGuards = reverseGuards;
     this.drivers = drivers;
@@ -130,6 +140,11 @@ public class VehicleExpenseService {
    * FUND → banka/kasadan ödeme, DRIVER → sürücü carisine ALACAK (kaynak {@code VEHICLE_EXPENSE}/id,
    * kasa hareketi yok). Sefer verilirse aynı işlemde sefer giderine bağlanır. Herhangi bir adım
    * başarısızsa hiçbir şey yazılmaz.
+   *
+   * <p>P7-B1: UTTS yalnız yakıt tüketim kaydıdır (cari/kasa yok). İstasyon kartı verilirse
+   * veresiyede tedarikçi boşsa istasyon carisine yazılır. Km, km geçmişine {@code EXPENSE}
+   * kaynağıyla düşer; geriye giden km ve depo kapasitesini aşan litre engellemez, yanıtın {@code
+   * warnings} alanında döner.
    */
   @Transactional
   public VehicleExpense create(UUID vehicleId, SaveVehicleExpenseRequest request) {
@@ -142,7 +157,9 @@ public class VehicleExpenseService {
                         HttpStatus.NOT_FOUND, "VEHICLE_NOT_FOUND", "Araç bulunamadı."));
     scope.requireVisible(vehicle.getBranchId());
     scope.requireVisible(request.branchId());
-    ExpensePayer payer = payer(request);
+    FuelStation station =
+        request.fuelStationId() == null ? null : fuelStations.require(request.fuelStationId());
+    ExpensePayer payer = payer(request, station == null ? null : station.getAccountId());
     validate(request);
     validateRebill(request);
     UUID companyId = companies.companyOf(request.branchId());
@@ -168,20 +185,23 @@ public class VehicleExpenseService {
                     "Kasa/banka hesabı seçilen iş yerinin şirketine ait değil.");
               });
     }
+    VehicleExpense created =
+        new VehicleExpense(vehicleId, request, payer, conversion.tlAmount(), companyId);
+    if (station != null) {
+      created.useStation(station.getId(), station.getAccountId(), station.getName());
+    }
     receipts.requireUnique(
         companyId,
         request.receiptNo(),
         request.date(),
-        ExpenseReceiptGuard.party(request.supplierAccountId(), request.station()),
+        ExpenseReceiptGuard.party(created.getSupplierAccountId(), created.getStation()),
         request.allowDuplicate());
-    VehicleExpense created =
-        new VehicleExpense(vehicleId, request, payer, conversion.tlAmount(), companyId);
     // Giriş anındaki kur ve kaynağı saklanır; cari kaydı da bu kurla yazılır (P5-B2).
     created.fixRate(conversion.rate(), conversion.origin());
     VehicleExpense expense = expenses.save(created);
     String description = describe(vehicle, request);
     switch (payer) {
-      case SUPPLIER -> post(request.supplierAccountId(), expense, request, description);
+      case SUPPLIER -> post(expense.getSupplierAccountId(), expense, request, description);
       case DRIVER ->
           post(
               driver.getAccountId(),
@@ -190,8 +210,15 @@ public class VehicleExpenseService {
               LedgerDescriptions.fit(description + " · sürücü ödedi: " + driver.getFullName()));
       case FUND ->
           expense.linkSettlement(payDirectly(expense.getId(), request, description).getId());
+      case UTTS -> {
+        // Yalnız tüketim kaydı: cari ve kasa hareketi yok.
+      }
     }
-    vehicle.recordOdometer(request.odometerKm());
+    tankWarning(vehicle, request.kind() == ExpenseKind.FUEL ? request.liters() : null)
+        .ifPresent(expense::warn);
+    odometer
+        .recordExpense(vehicle, expense.getId(), request.date(), request.odometerKm())
+        .ifPresent(expense::warn);
     // Müşteriye yansıtılacak masraf (1.40): tamamı müşteri payı (P4b-B4); sefere bağlanınca sefer
     // gideri payları masraftan devralır.
     if (request.rebill() == RebillOwner.CUSTOMER) {
@@ -226,14 +253,75 @@ public class VehicleExpenseService {
   }
 
   /**
-   * Ödeyen: verilmişse yalnız onun alanı dolu olmalı; verilmemişse (eski istemci) tedarikçi ya da
-   * kasa alanından türetilir.
+   * Ekstre satırı (P7-B1): araç kilitlenir, gider istasyon carisine borçlu yakıt gideri olarak
+   * yazılır; cari hareketi ekstre toplamındadır. Km geçmişi ve uyarılar tekil girişle aynıdır.
    */
-  private static ExpensePayer payer(SaveVehicleExpenseRequest request) {
+  @Transactional
+  @SuppressWarnings("java:S107")
+  public VehicleExpense recordStatementLine(
+      UUID vehicleId,
+      UUID branchId,
+      UUID companyId,
+      UUID stationId,
+      String stationName,
+      UUID accountId,
+      UUID statementId,
+      VehicleExpense.FuelLine line) {
+    Vehicle vehicle =
+        vehicles
+            .findForUpdate(vehicleId)
+            .orElseThrow(
+                () ->
+                    new BusinessException(
+                        HttpStatus.NOT_FOUND, "VEHICLE_NOT_FOUND", "Araç bulunamadı."));
+    var conversion = rates.convert(line.money(), line.date(), null);
+    VehicleExpense created =
+        VehicleExpense.fuelStatementLine(
+            vehicleId,
+            branchId,
+            companyId,
+            line,
+            conversion.tlAmount(),
+            stationId,
+            stationName,
+            accountId,
+            statementId);
+    created.fixRate(conversion.rate(), conversion.origin());
+    VehicleExpense expense = expenses.save(created);
+    tankWarning(vehicle, line.liters()).ifPresent(expense::warn);
+    odometer
+        .recordExpense(vehicle, expense.getId(), line.date(), line.odometerKm())
+        .ifPresent(expense::warn);
+    return expense;
+  }
+
+  /** Depo kapasitesini aşan litre uyarısı (P7-B1); engellemez. */
+  public static Optional<String> tankWarning(Vehicle vehicle, BigDecimal liters) {
+    BigDecimal capacity = vehicle.getTankCapacityLiters();
+    if (capacity == null || liters == null || liters.compareTo(capacity) <= 0) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        "Litre ("
+            + liters.stripTrailingZeros().toPlainString()
+            + ") aracın depo kapasitesini ("
+            + capacity.stripTrailingZeros().toPlainString()
+            + " L) aşıyor.");
+  }
+
+  /**
+   * Ödeyen: verilmişse yalnız onun alanı dolu olmalı; verilmemişse (eski istemci) tedarikçi ya da
+   * kasa alanından, ikisi de boşsa istasyon carisinden (veresiye) türetilir. Veresiyede tedarikçi
+   * boşsa istasyon carisi kullanılır.
+   */
+  private static ExpensePayer payer(SaveVehicleExpenseRequest request, UUID stationAccountId) {
     boolean supplier = request.supplierAccountId() != null;
     boolean fund = request.fundAccountId() != null;
     ExpensePayer payer = request.paidBy();
     if (payer == null) {
+      if (!supplier && !fund && stationAccountId != null) {
+        return ExpensePayer.SUPPLIER;
+      }
       if (supplier == fund) {
         throw targetRequired();
       }
@@ -241,12 +329,18 @@ public class VehicleExpenseService {
     }
     boolean valid =
         switch (payer) {
-          case SUPPLIER -> supplier && !fund;
+          case SUPPLIER -> (supplier || stationAccountId != null) && !fund;
           case FUND -> fund && !supplier;
-          case DRIVER -> !supplier && !fund;
+          case DRIVER, UTTS -> !supplier && !fund;
         };
     if (!valid) {
       throw targetRequired();
+    }
+    if (payer == ExpensePayer.UTTS && request.kind() != ExpenseKind.FUEL) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "UTTS_FUEL_ONLY",
+          "UTTS ile yalnız yakıt kaydı girilir (cari ve kasa hareketi yazılmaz).");
     }
     if (payer == ExpensePayer.DRIVER && request.driverId() == null) {
       throw new BusinessException(
@@ -295,6 +389,13 @@ public class VehicleExpenseService {
                     new BusinessException(
                         HttpStatus.NOT_FOUND, "EXPENSE_NOT_FOUND", "Gider bulunamadı."));
     scope.requireVisible(expense.getBranchId());
+    if (expense.getFuelStatementId() != null) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "FUEL_STATEMENT_LINE",
+          "Yakıt ekstresi satırı tek başına ters çevrilemez; istasyon carisinde ekstre toplamı"
+              + " vardır.");
+    }
     reverseGuards.forEach(guard -> guard.ensureReversible(id));
     // Payların cari etkileri (sürücü borcu, yansıtma faturası) de ters kayıtla kapanır.
     costShares.reverseAllFor(SourceType.VEHICLE_EXPENSE, id, date);
@@ -305,6 +406,26 @@ public class VehicleExpenseService {
       ledger.reverseSource(SOURCE_VEHICLE_EXPENSE, id, date, description);
     }
     expense.markDeleted();
+    expenses.flush();
+    // Km geçmişindeki gider kaydı da düşer (P7-B1).
+    odometer.dropExpense(expense.getVehicleId(), id);
+  }
+
+  /**
+   * Yakıt ekstresi iptalinin satır tarafı: her satırın korumaları (yansıtma, poliçe…) denetlenir,
+   * payları ters kayıtla kapanır, gider silinmiş sayılır ve km geçmişinden düşer. İstasyon
+   * carisindeki toplam {@code FUEL_STATEMENT} kaydını çağıran ters çevirir.
+   */
+  @Transactional
+  public void reverseStatementLines(UUID statementId, LocalDate date) {
+    List<VehicleExpense> lines = expenses.findByFuelStatementId(statementId);
+    lines.forEach(line -> reverseGuards.forEach(guard -> guard.ensureReversible(line.getId())));
+    for (VehicleExpense line : lines) {
+      costShares.reverseAllFor(SourceType.VEHICLE_EXPENSE, line.getId(), date);
+      line.markDeleted();
+    }
+    expenses.flush();
+    lines.forEach(line -> odometer.dropExpense(line.getVehicleId(), line.getId()));
   }
 
   private Settlement payDirectly(

@@ -8,20 +8,27 @@ import { useSearchParams } from "react-router-dom";
 export const TAB_PARAM = "sekme";
 
 export const VEHICLE_PARAM = "arac";
-export const VEHICLE_TABS = ["genel", "esleme", "km", "belgeler", "cihaz", "yakit"] as const;
+export const VEHICLE_TABS = [
+  "genel",
+  "esleme",
+  "km",
+  "belgeler",
+  "cihaz",
+  "yakit",
+  "dokum",
+] as const;
 export type VehicleTab = (typeof VEHICLE_TABS)[number];
 
 export const DRIVER_PARAM = "surucu";
 /**
- * P4b-F2: seferler, masraflar ve cari ekstre sekmeleri; P4b-F3a: avanslar ve izinler (izne göre
+ * P7-F3: sefer ve masraflar tek "dokum" sekmesinde; P4b-F2: cari ekstre sekmesi; P4b-F3a: avanslar ve izinler (izne göre
  * görünür).
  */
 export const DRIVER_TABS = [
   "genel",
   "belgeler",
   "esleme",
-  "seferler",
-  "masraflar",
+  "dokum",
   "avanslar",
   "izinler",
   "ekstre",

@@ -21,6 +21,7 @@ import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/Face
 import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import {
   DataTable,
+  formatAmount,
   FormDialog,
   QueryState,
   SectionHeader,
@@ -39,6 +40,7 @@ import {
   monthOf,
   recentMonths,
 } from "./driverList";
+import { DriverLedgerStat } from "./ledger/DriverLedgerStat";
 import { DriverActivityChip, DriverRowMenu, DriverSignals } from "./DriverRowParts";
 import {
   DriverCard,
@@ -53,6 +55,7 @@ import { FleetBox } from "./vehicleForm";
 
 const P = "fleet.personnel";
 const D = "fleet.driverOps";
+const LD = "vehicleLedger.driver";
 const SEARCH_KEY = "ara";
 const MONTH_KEY = "ay";
 
@@ -135,6 +138,7 @@ export function DriversPage() {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canEdit = useCan("FLEET_EDIT");
+  const canFinancial = useCan("FINANCIAL_VIEW");
   const [params] = useSearchParams();
   const [adding, setAdding] = useState(false);
   const fields = useDriverFields();
@@ -267,6 +271,31 @@ export function DriversPage() {
                 align: "right",
                 render: (r) => r.drivingDays ?? 0,
               },
+              {
+                id: "km",
+                header: t(`${LD}.list.km`),
+                align: "right",
+                render: (r) => <DriverLedgerStat driverId={r.id} field="totalKm" />,
+              },
+              {
+                id: "consumption",
+                header: t(`${LD}.list.consumption`),
+                align: "right",
+                render: (r) =>
+                  r.fuelLitersPer100Km == null ? "—" : formatAmount(r.fuelLitersPer100Km),
+              },
+              ...(canFinancial
+                ? [
+                    {
+                      id: "expensePerTrip",
+                      header: t(`${LD}.list.expensePerTrip`),
+                      align: "right" as const,
+                      render: (r: Driver) => (
+                        <DriverLedgerStat driverId={r.id} field="expensePerTripTl" money />
+                      ),
+                    },
+                  ]
+                : []),
               {
                 id: "signals",
                 header: t(`${D}.field.signals`),

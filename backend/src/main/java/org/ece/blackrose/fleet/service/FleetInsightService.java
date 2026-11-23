@@ -66,7 +66,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class FleetInsightService {
 
   private static final BigDecimal HUNDRED = new BigDecimal("100");
-  private static final BigDecimal ANOMALY_FACTOR = new BigDecimal("1.25");
   private static final BigDecimal KM_REMINDER_WINDOW = new BigDecimal("1000");
   private static final int RATIO_SCALE = 2;
 
@@ -426,34 +425,64 @@ public class FleetInsightService {
   }
 
   /**
-   * Depo dolu girişler varsayılır: tüketim, iki yakıt alımı arasındaki km ile sonraki alımın
-   * litresinden hesaplanır. Ortalamanın %25 üstü anomali sayılır.
+   * Tam dolumdan tam doluma tüketim (P7-B1): iki tam dolum arasındaki km ile aradaki kısmi dolumlar
+   * ("depo dolmadı") dahil sonraki tam dolumun litresinden hesaplanır; kısmi dolum satırında oran
+   * boştur. İlk tam dolumdan önceki kısmi dolumlar sayılmaz; km'siz kayıt hesaba girmez.
+   * Ortalamanın firma ayarındaki eşik (%, varsayılan 25) üstü anomali sayılır.
    */
   @Transactional(readOnly = true)
   public FuelConsumptionResponse fuelConsumption(UUID vehicleId) {
     vehicles.findById(vehicleId).ifPresent(vehicle -> scope.requireVisible(vehicle.getBranchId()));
     List<VehicleExpense> fuel =
-        expenses.findByVehicleIdAndKindOrderByOdometerKmAscExpenseDateAsc(
-            vehicleId, ExpenseKind.FUEL);
+        expenses
+            .findByVehicleIdAndKindOrderByOdometerKmAscExpenseDateAsc(vehicleId, ExpenseKind.FUEL)
+            .stream()
+            .filter(expense -> expense.getOdometerKm() != null && expense.getLiters() != null)
+            .toList();
+    BigDecimal[] distances = new BigDecimal[fuel.size()];
+    BigDecimal[] liters = new BigDecimal[fuel.size()];
     BigDecimal totalLiters = BigDecimal.ZERO;
     BigDecimal totalKm = BigDecimal.ZERO;
-    for (int i = 1; i < fuel.size(); i++) {
-      BigDecimal distance = fuel.get(i).getOdometerKm().subtract(fuel.get(i - 1).getOdometerKm());
+    BigDecimal anchorKm = null;
+    BigDecimal pending = BigDecimal.ZERO;
+    for (int i = 0; i < fuel.size(); i++) {
+      VehicleExpense current = fuel.get(i);
+      if (anchorKm == null) {
+        if (!current.isPartialFill()) {
+          anchorKm = current.getOdometerKm();
+        }
+        continue;
+      }
+      pending = pending.add(current.getLiters());
+      if (current.isPartialFill()) {
+        continue;
+      }
+      BigDecimal distance = current.getOdometerKm().subtract(anchorKm);
+      distances[i] = distance;
+      liters[i] = pending;
       if (distance.signum() > 0) {
-        totalLiters = totalLiters.add(fuel.get(i).getLiters());
+        totalLiters = totalLiters.add(pending);
         totalKm = totalKm.add(distance);
       }
+      anchorKm = current.getOdometerKm();
+      pending = BigDecimal.ZERO;
     }
     BigDecimal average = per100(totalLiters, totalKm);
+    BigDecimal threshold =
+        average == null
+            ? null
+            : average.multiply(
+                BigDecimal.ONE.add(
+                    currentSettings()
+                        .getFuelAnomalyPct()
+                        .divide(HUNDRED, 4, RoundingMode.HALF_UP)));
     List<FuelConsumptionRow> rows = new ArrayList<>();
     for (int i = 0; i < fuel.size(); i++) {
       VehicleExpense current = fuel.get(i);
-      BigDecimal distance =
-          i == 0 ? null : current.getOdometerKm().subtract(fuel.get(i - 1).getOdometerKm());
+      BigDecimal distance = distances[i];
       BigDecimal rate =
-          distance == null || distance.signum() <= 0 ? null : per100(current.getLiters(), distance);
-      boolean anomaly =
-          rate != null && average != null && rate.compareTo(average.multiply(ANOMALY_FACTOR)) > 0;
+          distance == null || distance.signum() <= 0 ? null : per100(liters[i], distance);
+      boolean anomaly = rate != null && threshold != null && rate.compareTo(threshold) > 0;
       rows.add(
           new FuelConsumptionRow(
               current.getId(),
@@ -462,7 +491,8 @@ public class FleetInsightService {
               current.getLiters(),
               distance,
               rate,
-              anomaly));
+              anomaly,
+              current.isPartialFill()));
     }
     return new FuelConsumptionResponse(vehicleId, average, rows);
   }
@@ -552,6 +582,7 @@ public class FleetInsightService {
     List<VehicleExpense> fuel =
         list.stream()
             .filter(e -> e.getKind() == ExpenseKind.FUEL)
+            .filter(e -> e.getOdometerKm() != null && e.getLiters() != null)
             .sorted(Comparator.comparing(VehicleExpense::getOdometerKm))
             .toList();
     BigDecimal liters = BigDecimal.ZERO;

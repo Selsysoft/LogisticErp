@@ -182,5 +182,12 @@ public enum AuditEvent {
    */
   APPROVAL_REJECTED,
   /** Onay kutusu firma ayarı (eşik, ikinci onay) değişti (P6-B5). */
-  APPROVAL_SETTINGS_CHANGED
+  APPROVAL_SETTINGS_CHANGED,
+  /** Demirbaş kartı pasife alındı (P7-B7, silme yok); hedef {@code ASSET:<id>}, ayrıntıda ad. */
+  ASSET_DEACTIVATED,
+  /**
+   * Zimmet kayıp ya da hurda olarak kapandı, adet stoktan düştü (P7-B7); hedef {@code
+   * ASSET_ASSIGNMENT:<id>}, ayrıntıda sonuç ve adet.
+   */
+  ASSET_WRITTEN_OFF
 }

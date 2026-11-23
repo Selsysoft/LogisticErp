@@ -17,6 +17,7 @@ import org.ece.blackrose.fleet.domain.FleetTypes.VehicleKind;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleStatus;
 import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.domain.VehicleOperationOverride;
+import org.ece.blackrose.fleet.maintenance.BreakdownService;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleOperationOverrideRepository;
 import org.ece.blackrose.fleet.service.VehicleTripFactsProvider.TripFacts;
 import org.ece.blackrose.fleet.web.FleetDtos.SetVehicleOperationRequest;
@@ -52,12 +53,15 @@ public class VehicleOperationStatusService {
   private final VehicleTripFactsProvider trips;
   private final FleetRegistryService registry;
   private final AuditService audit;
+  private final BreakdownService breakdowns;
 
   public VehicleOperationStatusService(
       VehicleOperationOverrideRepository overrides,
       VehicleTripFactsProvider trips,
       FleetRegistryService registry,
-      AuditService audit) {
+      AuditService audit,
+      BreakdownService breakdowns) {
+    this.breakdowns = breakdowns;
     this.overrides = overrides;
     this.trips = trips;
     this.registry = registry;
@@ -70,6 +74,15 @@ public class VehicleOperationStatusService {
   /** Saf türetme kuralı; dorse için null. */
   static VehicleOperationResponse derive(
       Vehicle vehicle, TripFacts trip, VehicleOperationOverride manual) {
+    return derive(vehicle, trip, manual, false);
+  }
+
+  /**
+   * {@code down}: araç şu an arıza/duruşta (P7-B5, servisten çıkışı girilmemiş); yüklü yolda
+   * değilse bakımda sayılır.
+   */
+  static VehicleOperationResponse derive(
+      Vehicle vehicle, TripFacts trip, VehicleOperationOverride manual, boolean down) {
     if (vehicle.getKind() == VehicleKind.TRAILER) {
       return null;
     }
@@ -82,7 +95,7 @@ public class VehicleOperationStatusService {
           trip.expectedAt(),
           trip.expectedPlace());
     }
-    if (vehicle.getStatus() == VehicleStatus.MAINTENANCE) {
+    if (down || vehicle.getStatus() == VehicleStatus.MAINTENANCE) {
       return plain(OperationStatus.IN_MAINTENANCE);
     }
     if (vehicle.getStatus() == VehicleStatus.OUT_OF_SERVICE) {
@@ -127,10 +140,15 @@ public class VehicleOperationStatusService {
     Map<UUID, VehicleOperationOverride> manual =
         overrides.findByVehicleIdIn(ids).stream()
             .collect(Collectors.toMap(VehicleOperationOverride::getVehicleId, Function.identity()));
+    Set<UUID> down = breakdowns.downAt(ids, Instant.now()).keySet();
     Map<UUID, VehicleOperationResponse> result = new HashMap<>();
     for (Vehicle vehicle : list) {
       VehicleOperationResponse operation =
-          derive(vehicle, facts.get(vehicle.getId()), manual.get(vehicle.getId()));
+          derive(
+              vehicle,
+              facts.get(vehicle.getId()),
+              manual.get(vehicle.getId()),
+              down.contains(vehicle.getId()));
       if (operation != null) {
         result.put(vehicle.getId(), operation);
       }

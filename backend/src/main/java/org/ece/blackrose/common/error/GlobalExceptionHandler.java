@@ -35,6 +35,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
    * Kod taşıyan tekil dizinler (P6-B6): yarışta servis denetimini geçen ikinci kayıt dizine
    * takılır; kullanıcı genel "çakışma" yerine iş kuralının kodunu alır.
    */
+  private static final ApiError FUEL_DUPLICATE_LINE =
+      new ApiError(
+          "FUEL_STATEMENT_DUPLICATE_LINE",
+          "Bu yakıt satırı (aynı fiş ya da aynı araç/tarih/litre/tutar) zaten kayıtlı.",
+          List.of(),
+          null);
+
   private static final Map<String, ApiError> KNOWN_CONSTRAINTS =
       Map.of(
           "trip_cost_leg_subcontract_uq",
@@ -42,7 +49,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
               "COST_DUPLICATE",
               "Bu etapta etkin bir taşeron gideri zaten var; sayfayı yenileyin.",
               List.of(),
-              null));
+              null),
+          "vehicle_expense_fuel_line_uq",
+          FUEL_DUPLICATE_LINE,
+          "vehicle_expense_fuel_receipt_uq",
+          FUEL_DUPLICATE_LINE);
 
   @ExceptionHandler(DataIntegrityViolationException.class)
   ResponseEntity<ApiError> handleConflict(DataIntegrityViolationException ex) {

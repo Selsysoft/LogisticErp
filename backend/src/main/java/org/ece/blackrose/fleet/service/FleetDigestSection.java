@@ -2,12 +2,15 @@ package org.ece.blackrose.fleet.service;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.ece.blackrose.fleet.domain.FleetSettings;
 import org.ece.blackrose.fleet.domain.FleetTypes.DocumentType;
+import org.ece.blackrose.fleet.incident.FleetIncidentService;
+import org.ece.blackrose.fleet.incident.FleetIncidentService.DiscountReminder;
 import org.ece.blackrose.fleet.repository.FleetRepositories.FleetSettingsRepository;
 import org.ece.blackrose.fleet.web.FleetDtos.ReminderResponse;
 import org.ece.blackrose.notification.DigestSection;
@@ -38,10 +41,15 @@ public class FleetDigestSection implements DigestSection {
 
   private final FleetSettingsRepository settings;
   private final FleetInsightService insights;
+  private final FleetIncidentService incidents;
 
-  public FleetDigestSection(FleetSettingsRepository settings, FleetInsightService insights) {
+  public FleetDigestSection(
+      FleetSettingsRepository settings,
+      FleetInsightService insights,
+      FleetIncidentService incidents) {
     this.settings = settings;
     this.insights = insights;
+    this.incidents = incidents;
   }
 
   @Override
@@ -57,24 +65,43 @@ public class FleetDigestSection implements DigestSection {
     List<ReminderResponse> reminders =
         insights.reminders(
             today, null, filter.allBranches() ? null : Set.copyOf(filter.branchIds()));
-    if (reminders.isEmpty()) {
+    // P7-B4: indirimli ödeme günü 3 gün içinde olan ödenmemiş cezalar aynı bölüme düşer.
+    List<DiscountReminder> fines = incidents.discountReminders(today, filter);
+    if (reminders.isEmpty() && fines.isEmpty()) {
       return Optional.empty();
     }
     long overdue = reminders.stream().filter(ReminderResponse::overdue).count();
-    String title =
-        overdue > 0
-            ? "Filo hatırlatması: %d kayıt, %d tanesinin süresi geçti"
-                .formatted(reminders.size(), overdue)
-            : "Filo hatırlatması: %d kayıt yaklaşıyor".formatted(reminders.size());
-    List<String> lines =
-        reminders.stream()
-            .map(
-                reminder ->
-                    reminder.subjectName()
-                        + " — "
-                        + describe(reminder)
-                        + (reminder.overdue() ? " (SÜRESİ GEÇTİ)" : ""))
-            .toList();
+    String fineTitle = "%d cezanın indirimli ödeme günü yaklaşıyor".formatted(fines.size());
+    String title;
+    if (reminders.isEmpty()) {
+      title = "Filo hatırlatması: " + fineTitle;
+    } else {
+      title =
+          overdue > 0
+              ? "Filo hatırlatması: %d kayıt, %d tanesinin süresi geçti"
+                  .formatted(reminders.size(), overdue)
+              : "Filo hatırlatması: %d kayıt yaklaşıyor".formatted(reminders.size());
+      if (!fines.isEmpty()) {
+        title += " · " + fineTitle;
+      }
+    }
+    List<String> lines = new ArrayList<>();
+    reminders.forEach(
+        reminder ->
+            lines.add(
+                reminder.subjectName()
+                    + " — "
+                    + describe(reminder)
+                    + (reminder.overdue() ? " (SÜRESİ GEÇTİ)" : "")));
+    fines.forEach(
+        fine ->
+            lines.add(
+                fine.plate()
+                    + " — "
+                    + fine.type().label()
+                    + ", indirimli ödeme son günü "
+                    + DATE.format(fine.deadline())
+                    + (fine.driverName() == null ? "" : " (" + fine.driverName() + ")")));
     return Optional.of(new Content(title, lines, "/fleet"));
   }
 

@@ -19,6 +19,8 @@ import {
   useCurrencies,
 } from "../finance/common";
 import type { ShipmentListResponse } from "../operations/types";
+import { stationLabel, useStationOptions } from "./fuel/fuelApi";
+import { TankWarning } from "./fuel/TankWarning";
 import { FleetOptions, Vehicle } from "./types";
 
 /** Araç masrafı türleri (P4b-B3 `ExpenseKind`; eski dört tür başta). */
@@ -41,6 +43,8 @@ export const ALL_EXPENSE_KINDS = [
 export const EXPENSE_KINDS = ["FUEL", "MAINTENANCE", "REPAIR", "TIRE"];
 
 export const EXPENSE_PAYERS = ["SUPPLIER", "FUND", "DRIVER"] as const;
+/** Yakıt girişinde ödeme şekli: UTTS yalnız tüketim kaydıdır (cari/kasa yok). */
+export const FUEL_PAYERS = ["SUPPLIER", "FUND", "DRIVER", "UTTS"] as const;
 
 const C = "costs.expense";
 
@@ -118,6 +122,7 @@ export function ExpenseDialog({
     queryFn: () => apiGet<FleetOptions>("/fleet/options"),
   });
   const drivers = useDriverOptions();
+  const stations = useStationOptions(kind === "FUEL");
   const shipments = useQuery({
     queryKey: ["shipment", "shipments", "expense-options"],
     queryFn: () =>
@@ -181,7 +186,10 @@ export function ExpenseDialog({
       required: true,
       defaultValue: initial.driverId ? "DRIVER" : "SUPPLIER",
       helperText: t(`${C}.paidByHint`),
-      options: EXPENSE_PAYERS.map((value) => ({ value, label: t(`costs.paidBy.${value}`) })),
+      options:
+        kind === "FUEL"
+          ? FUEL_PAYERS.map((value) => ({ value, label: t(`fuel.paidBy.${value}`) }))
+          : EXPENSE_PAYERS.map((value) => ({ value, label: t(`costs.paidBy.${value}`) })),
     },
     {
       name: "supplierAccountId",
@@ -247,7 +255,23 @@ export function ExpenseDialog({
   if (kind === "FUEL") {
     fields.push(
       { name: "liters", label: t("fleet.field.liters"), type: "amount", required: true },
+      {
+        name: "fuelStationId",
+        label: t("fuel.field.station"),
+        type: "select",
+        helperText: t("fuel.field.stationHint"),
+        options: (stations.data ?? []).map((station) => ({
+          value: station.id,
+          label: stationLabel(station),
+        })),
+      },
       { name: "station", label: t("fleet.field.station") },
+      {
+        name: "partialFill",
+        label: t("fuel.field.partialFill"),
+        type: "checkbox",
+        helperText: t("fuel.field.partialFillHint"),
+      },
     );
   }
   if (kind === "TIRE") {
@@ -275,7 +299,11 @@ export function ExpenseDialog({
     },
   );
 
-  const post = (values: Record<string, string>, allowDuplicate: boolean) =>
+  const post = (
+    values: Record<string, string>,
+    flags: Record<string, boolean>,
+    allowDuplicate: boolean,
+  ) =>
     apiRequest<{ id: string }>("POST", `/fleet/vehicles/${values.vehicleId}/expenses`, {
       kind,
       date: values.date,
@@ -290,7 +318,9 @@ export function ExpenseDialog({
       vatRate: orNull(values.vatRate),
       odometerKm: orNull(values.odometerKm),
       liters: orNull(values.liters),
-      station: orNull(values.station),
+      station: values.fuelStationId ? null : orNull(values.station),
+      fuelStationId: orNull(values.fuelStationId),
+      partialFill: kind === "FUEL" ? flags.partialFill === true : undefined,
       tirePosition: orNull(values.tirePosition),
       nextDueDate: orNull(values.nextDueDate),
       nextDueKm: orNull(values.nextDueKm),
@@ -312,6 +342,17 @@ export function ExpenseDialog({
               date={String(values.date ?? "")}
               driverId={String(values.driverId ?? "")}
             />
+            {kind === "FUEL" && (
+              <TankWarning
+                vehicleId={String(values.vehicleId ?? "")}
+                liters={String(values.liters ?? "")}
+              />
+            )}
+            {kind === "FUEL" && values.paidBy === "UTTS" && (
+              <Typography variant="caption" color="text.secondary">
+                {t("fuel.uttsHint")}
+              </Typography>
+            )}
             <DailyRateNotice
               date={String(values.date ?? "")}
               currency={String(values.currency ?? "")}
@@ -324,7 +365,10 @@ export function ExpenseDialog({
           if (values.paidBy === "DRIVER" && !values.driverId) {
             throw new Error(t(`${C}.driverRequired`));
           }
-          if (values.paidBy === "SUPPLIER" && !values.supplierAccountId) {
+          const stationAccount = stations.data?.find(
+            (station) => station.id === values.fuelStationId,
+          )?.accountId;
+          if (values.paidBy === "SUPPLIER" && !values.supplierAccountId && !stationAccount) {
             throw new Error(t(`${C}.supplierRequired`));
           }
           if (values.paidBy === "FUND" && !values.fundAccountId) {
@@ -332,14 +376,14 @@ export function ExpenseDialog({
           }
           let result: { id: string };
           try {
-            result = await post(values, false);
+            result = await post(values, flags, false);
           } catch (error) {
             if (!(error instanceof ApiError) || error.body.code !== "DUPLICATE_RECEIPT") {
               throw error;
             }
             const ok = await confirm.ask(t(`${C}.duplicateBody`));
             if (!ok) throw new SubmitCancelled();
-            result = await post(values, true);
+            result = await post(values, flags, true);
           }
           created.current = flags.split
             ? {

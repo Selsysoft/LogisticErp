@@ -42,6 +42,16 @@ class GlobalExceptionHandlerTest {
     assertThat(known.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     assertThat(known.getBody().code()).isEqualTo("COST_DUPLICATE");
 
+    for (String name :
+        new String[] {"vehicle_expense_fuel_line_uq", "vehicle_expense_fuel_receipt_uq"}) {
+      ResponseEntity<ApiError> fuel =
+          handler.handleConflict(
+              new DataIntegrityViolationException(
+                  "x", new ConstraintViolationException("dup", new SQLException("dup"), name)));
+      assertThat(fuel.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+      assertThat(fuel.getBody().code()).isEqualTo("FUEL_STATEMENT_DUPLICATE_LINE");
+    }
+
     ResponseEntity<ApiError> other =
         handler.handleConflict(new DataIntegrityViolationException("other"));
     assertThat(other.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);

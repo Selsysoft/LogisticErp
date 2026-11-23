@@ -11,6 +11,14 @@ const TABS = [
   { path: "/fleet/document-types", label: "fleet.personnel.tabs.documentTypes" },
   { path: "/fleet/expenses", label: "fleet.tabs.expenses" },
   { path: "/fleet/availability", label: "fleet.tabs.availability" },
+  { path: "/fleet/stations", label: "fleet.tabs.stations" },
+  { path: "/fleet/fuel-statements", label: "fleet.tabs.fuelStatements" },
+  { path: "/fleet/maintenance", label: "fleet.tabs.maintenance" },
+  { path: "/fleet/tyres", label: "fleet.tabs.tyres" },
+  { path: "/fleet/breakdowns", label: "fleet.tabs.breakdowns" },
+  { path: "/fleet/incidents", label: "fleet.tabs.incidents" },
+  { path: "/fleet/assets", label: "fleet.tabs.assets" },
+  { path: "/fleet/assignments", label: "fleet.tabs.assignments" },
   { path: "/fleet/reports", label: "fleet.tabs.reports" },
 ];
 

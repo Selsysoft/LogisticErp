@@ -23,6 +23,8 @@ export interface Vehicle {
   status: string;
   branchId: string | null;
   odometerKm: number | null;
+  /** P7-B1: depo kapasitesi (litre); yakıt girişinde kapasite aşımı uyarısı için. */
+  tankCapacityLiters?: number | null;
   /** DA-2 2.3: takip cihazı (sağlayıcı yalnız etkin olanlardan seçilir). */
   trackingProviderId: string | null;
   trackingDeviceSerial: string | null;
@@ -121,6 +123,8 @@ export interface Driver {
   pendingExpenseApprovals?: number;
   pendingLeaveRequests?: number;
   drivingDays?: number;
+  /** P7-B2: son 12 ay, yalnız seferlere düşen yakıt payından L/100 km. */
+  fuelLitersPer100Km?: number | null;
 }
 
 export type DriverActivity = "ON_TRIP" | "AVAILABLE" | "ON_LEAVE";

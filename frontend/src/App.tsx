@@ -111,6 +111,17 @@ const VehicleDetailPage = lazyPage(
   "VehicleDetailPage",
 );
 const VehiclesPage = lazyPage(() => import("./pages/fleet/VehiclesPage"), "VehiclesPage");
+const StationsPage = lazyPage(() => import("./pages/fleet/StationsPage"), "StationsPage");
+const FuelStatementsPage = lazyPage(
+  () => import("./pages/fleet/FuelStatementsPage"),
+  "FuelStatementsPage",
+);
+const MaintenancePage = lazyPage(() => import("./pages/fleet/MaintenancePage"), "MaintenancePage");
+const TyresPage = lazyPage(() => import("./pages/fleet/TyresPage"), "TyresPage");
+const BreakdownsPage = lazyPage(() => import("./pages/fleet/BreakdownsPage"), "BreakdownsPage");
+const IncidentsPage = lazyPage(() => import("./pages/fleet/IncidentsPage"), "IncidentsPage");
+const FleetAssetsPage = lazyPage(() => import("./pages/fleet/FleetAssetsPage"), "FleetAssetsPage");
+const AssignmentsPage = lazyPage(() => import("./pages/fleet/AssignmentsPage"), "AssignmentsPage");
 const FleetImportPage = lazyPage(() => import("./pages/fleet/FleetImportPage"), "FleetImportPage");
 const DriverExpensesPage = lazyPage(() => import("./pages/driver/DriverApp"), "DriverExpensesPage");
 const DriverLayout = lazyPage(() => import("./pages/driver/DriverApp"), "DriverLayout");
@@ -951,6 +962,14 @@ export function App() {
               <Route path="document-types" element={<DocumentTypesPage />} />
               <Route path="expenses" element={<ExpensesPage />} />
               <Route path="availability" element={<AvailabilityPage />} />
+              <Route path="stations" element={<StationsPage />} />
+              <Route path="fuel-statements" element={<FuelStatementsPage />} />
+              <Route path="maintenance" element={<MaintenancePage />} />
+              <Route path="tyres" element={<TyresPage />} />
+              <Route path="breakdowns" element={<BreakdownsPage />} />
+              <Route path="incidents" element={<IncidentsPage />} />
+              <Route path="assets" element={<FleetAssetsPage />} />
+              <Route path="assignments" element={<AssignmentsPage />} />
               <Route path="reports" element={<FleetReportsPage />} />
             </Route>
             <Route

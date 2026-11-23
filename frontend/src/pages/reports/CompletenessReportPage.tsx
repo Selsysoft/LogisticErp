@@ -18,6 +18,7 @@ export const COMPLETENESS_SUBJECTS = [
   "ACCOUNT",
   "EXPENSE",
   "PAYMENT_EVIDENCE",
+  "ASSET_ASSIGNMENT",
 ] as const;
 export type CompletenessSubject = (typeof COMPLETENESS_SUBJECTS)[number];
 
@@ -55,6 +56,8 @@ export function cardPath(subject: CompletenessSubject, id: string): string {
     case "PAYMENT_EVIDENCE":
       // P6-B5: onay kutusundan ödenen talebin dekontu Ödeme Onay ekranında yüklenir.
       return paymentApprovalPath("completed");
+    case "ASSET_ASSIGNMENT":
+      return "/fleet/assignments";
     default:
       return "/personnel";
   }

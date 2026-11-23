@@ -1,5 +1,6 @@
 package org.ece.blackrose.fleet.web;
 
+import java.math.BigDecimal;
 import java.util.List;
 import org.ece.blackrose.common.audit.AuditNames;
 import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
@@ -69,7 +70,12 @@ public interface FleetMapper {
   @Mapping(target = "missing", source = "stats.missing")
   @Mapping(target = "createdByName", ignore = true)
   @Mapping(target = "updatedByName", ignore = true)
-  DriverResponse toResponse(Driver driver, List<String> missingDocumentTypes, DriverStats stats);
+  @Mapping(target = "fuelLitersPer100Km", source = "fuelLitersPer100Km")
+  DriverResponse toResponse(
+      Driver driver,
+      List<String> missingDocumentTypes,
+      DriverStats stats,
+      BigDecimal fuelLitersPer100Km);
 
   /** Tek kayıt: kayıt izi adları çözülür (P6-B2). */
   @Mapping(target = "hasAddress", expression = "java(driver.getAddressEnc() != null)")
@@ -90,8 +96,12 @@ public interface FleetMapper {
       target = "updatedByName",
       source = "driver.updatedBy",
       qualifiedByName = AuditNames.QUALIFIER)
+  @Mapping(target = "fuelLitersPer100Km", source = "fuelLitersPer100Km")
   DriverResponse toDetailResponse(
-      Driver driver, List<String> missingDocumentTypes, DriverStats stats);
+      Driver driver,
+      List<String> missingDocumentTypes,
+      DriverStats stats,
+      BigDecimal fuelLitersPer100Km);
 
   PersonnelDocumentTypeResponse toResponse(PersonnelDocumentType type);
 

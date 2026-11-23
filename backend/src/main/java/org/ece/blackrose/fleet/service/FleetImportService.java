@@ -752,6 +752,7 @@ public class FleetImportService {
             description,
             null,
             null,
+            null,
             null);
     return new VehicleLine(
         c.row(ImportSheet.VEHICLE, plate, brand),

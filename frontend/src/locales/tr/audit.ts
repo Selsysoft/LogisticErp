@@ -25,6 +25,8 @@ export default {
     ACCOUNT: "Cari",
     ACCOUNT_DOCUMENT: "Cari belgesi",
     ACCOUNT_TRANSFER: "Cari virmanı",
+    ASSET: "Demirbaş",
+    ASSET_ASSIGNMENT: "Demirbaş zimmeti",
     BRANCH: "İş yeri",
     BRANCH_GROUP: "Şube",
     CHECK_BOOK: "Çek koçanı",
@@ -57,6 +59,7 @@ export default {
     USER: "Kullanıcı",
     VEHICLE: "Araç",
     VEHICLE_DRIVER: "Araç–sürücü eşlemesi",
+    VEHICLE_POLICY: "Araç poliçesi",
   },
   events: {
     LOGIN_SUCCESS: "Giriş yapıldı",
@@ -203,5 +206,7 @@ export default {
     SHIPMENT_FILE_TYPE_SAVED: "Sefer dosyası türü eklendi",
     APPROVAL_REJECTED: "Onay talebi reddedildi",
     APPROVAL_SETTINGS_CHANGED: "Onay ayarı değişti",
+    ASSET_DEACTIVATED: "Demirbaş pasife alındı",
+    ASSET_WRITTEN_OFF: "Zimmet kayıp/hurda olarak kapandı",
   },
 };

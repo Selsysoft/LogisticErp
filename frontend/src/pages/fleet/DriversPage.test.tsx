@@ -76,6 +76,61 @@ const TYPES = [
   { id: "t2", code: "SGK_ENTRY", name: "SGK girişi", hasExpiry: false },
 ];
 
+const LEDGER = {
+  summary: {
+    driverId: "d1",
+    driverName: "Ali Veli",
+    from: "2026-11-01",
+    to: "2026-11-23",
+    tripCount: 4,
+    totalKm: 3200,
+    averageKmPerTrip: 800,
+    litersPer100Km: 31.5,
+    expenseTl: 12000,
+    expensePerTripTl: 3000,
+  },
+  content: [
+    {
+      id: "e1",
+      date: "2026-11-10",
+      type: "TRIP",
+      description: "SF-1 İstanbul - Ankara",
+      reference: null,
+      plate: "34ABC01",
+      vehicleId: "v1",
+      driverId: "d1",
+      driverName: "Ali Veli",
+      shipmentId: "s1",
+      km: 450,
+      liters: null,
+      amountTl: null,
+      expense: false,
+      status: "DELIVERED",
+    },
+    {
+      id: "e2",
+      date: "2026-11-11",
+      type: "PER_DIEM",
+      description: "Harcırah",
+      reference: null,
+      plate: null,
+      vehicleId: null,
+      driverId: "d1",
+      driverName: "Ali Veli",
+      shipmentId: null,
+      km: null,
+      liters: null,
+      amountTl: 750,
+      expense: true,
+      status: null,
+    },
+  ],
+  page: 0,
+  size: 10,
+  totalElements: 2,
+  totalPages: 1,
+};
+
 function respond(call: Call): unknown {
   const { method, path } = call;
   if (method === "GET" && path.startsWith("/fleet/drivers?")) {
@@ -121,6 +176,10 @@ function respond(call: Call): unknown {
   }
   if (method === "GET" && path === "/fleet/drivers/d1/personal-data") {
     return { driverId: "d1", nationalId: "10000000146", address: "Ankara" };
+  }
+  if (method === "GET" && path.startsWith("/fleet/drivers/d1/ledger?")) return LEDGER;
+  if (method === "GET" && path.startsWith("/fleet/drivers/d2/ledger?")) {
+    return { ...LEDGER, summary: { ...LEDGER.summary, totalKm: null, expensePerTripTl: null } };
   }
   if (method === "GET" && path.startsWith("/fleet/drivers/d1/")) return [];
   if (method === "GET" && path.startsWith("/fleet/personnel-document-types")) return TYPES;
@@ -628,23 +687,45 @@ describe("Sürücü kartı sekmeleri (P4b-F2)", { timeout: 30_000 }, () => {
     expect(within(drawer).queryByRole("tab", { name: "Seferler" })).toBeNull();
   });
 
-  it("seferler, masraflar ve ekstre sürücünün kaydıyla dolar", async () => {
-    grant("FLEET_VIEW", "SHIPMENT_VIEW", "FINANCE_VIEW", "FINANCE_EMPLOYEE_VIEW");
-    renderAt("/fleet/drivers?surucu=d1&sekme=seferler");
+  it("döküm sekmesi başlık özetini, satırları ve süzgeci sunucuya iletir", async () => {
+    grant("FLEET_VIEW", "FINANCIAL_VIEW");
+    renderAt("/fleet/drivers?surucu=d1&sekme=dokum");
     const drawer = await screen.findByRole("region", { name: "S1 · Ali Veli · Aktif" });
-    expect(await within(drawer).findByRole("link", { name: "SF-1" })).toBeTruthy();
-    expect(calls.some((c) => c.path.startsWith("/shipment/shipments?driverId=d1"))).toBe(true);
+    const summary = await within(drawer).findByLabelText("Sürücü dökümü özeti");
+    expect(within(summary).getByText("3.200,00")).toBeTruthy();
+    expect(within(summary).getByText("31,50")).toBeTruthy();
+    expect(within(summary).getByText("12.000,00 TL")).toBeTruthy();
+    expect(within(summary).getByText("3.000,00 TL")).toBeTruthy();
     expect(
-      within(drawer).getByRole("link", { name: "Sefer listesinde aç" }).getAttribute("href"),
-    ).toBe("/operations?surucu=d1");
+      await within(drawer).findByRole("link", { name: "SF-1 İstanbul - Ankara" }),
+    ).toBeTruthy();
+    expect(within(drawer).getByText("750,00 TL")).toBeTruthy();
+    expect(within(drawer).getByRole("tab", { name: "Döküm" })).toBeTruthy();
+    expect(within(drawer).queryByRole("tab", { name: "Seferler" })).toBeNull();
 
-    fireEvent.click(within(drawer).getByRole("tab", { name: "Masraflar" }));
-    expect(await within(drawer).findByText("F-9")).toBeTruthy();
-    const expensePath = calls.find((c) => c.path.startsWith("/shipment/driver-expenses?"))?.path;
-    expect(expensePath).toContain("driverId=d1");
-    expect(expensePath).toContain("status=PENDING&status=APPROVED&status=REJECTED");
+    fireEvent.mouseDown(within(drawer).getByRole("combobox", { name: "Tür" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Yalnız giderler" }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.path.includes("/fleet/drivers/d1/ledger?type=EXPENSE"))).toBe(
+        true,
+      ),
+    );
+  });
 
-    fireEvent.click(within(drawer).getByRole("tab", { name: "Ekstre" }));
+  it("döküm: FINANCIAL_VIEW yoksa masraf özeti ve tutar sütunu yok", async () => {
+    renderAt("/fleet/drivers?surucu=d1&sekme=dokum");
+    const drawer = await screen.findByRole("region", { name: "S1 · Ali Veli · Aktif" });
+    const summary = await within(drawer).findByLabelText("Sürücü dökümü özeti");
+    expect(within(summary).queryByText("Masraf")).toBeNull();
+    expect(within(summary).queryByText("Sefer başına masraf")).toBeNull();
+    expect(within(summary).getByText("Tüketim (L/100 km)")).toBeTruthy();
+    expect(within(drawer).queryByRole("columnheader", { name: "Tutar" })).toBeNull();
+  });
+
+  it("ekstre sürücünün cari kaydıyla dolar", async () => {
+    grant("FLEET_VIEW", "SHIPMENT_VIEW", "FINANCE_VIEW", "FINANCE_EMPLOYEE_VIEW");
+    renderAt("/fleet/drivers?surucu=d1&sekme=ekstre");
+    const drawer = await screen.findByRole("region", { name: "S1 · Ali Veli · Aktif" });
     expect(await within(drawer).findByText("Bu aralıkta hareket yok.")).toBeTruthy();
     expect(
       calls.some((c) => c.path.startsWith("/finance/accounts/a1/statement?currency=TRY")),
@@ -660,5 +741,24 @@ describe("Sürücü kartı sekmeleri (P4b-F2)", { timeout: 30_000 }, () => {
       "true",
     );
     expect(calls.some((c) => c.path.includes("/statement"))).toBe(false);
+  });
+});
+
+describe("Sürücü listesi döküm sütunları (P7-F3)", { timeout: 30_000 }, () => {
+  it("km, tüketim ve sefer başına masraf sütunları dökümden dolar", async () => {
+    grant("FLEET_VIEW", "FINANCIAL_VIEW");
+    renderAt("/fleet/drivers");
+    expect(await screen.findByRole("columnheader", { name: "Km" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "L/100 km" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Sefer başı masraf" })).toBeTruthy();
+    expect(await screen.findByText("3.200,00")).toBeTruthy();
+    expect(await screen.findByText("3.000,00 TL")).toBeTruthy();
+    expect(calls.some((c) => c.path.startsWith("/fleet/drivers/d2/ledger?"))).toBe(true);
+  });
+
+  it("FINANCIAL_VIEW yoksa masraf sütunu yok", async () => {
+    renderAt("/fleet/drivers");
+    expect(await screen.findByRole("columnheader", { name: "Km" })).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: "Sefer başı masraf" })).toBeNull();
   });
 });

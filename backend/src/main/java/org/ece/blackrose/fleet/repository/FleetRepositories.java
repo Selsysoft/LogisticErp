@@ -43,6 +43,8 @@ public final class FleetRepositories {
 
     Optional<Vehicle> findByPlate(String plate);
 
+    List<Vehicle> findByPlateIn(Collection<String> plates);
+
     /** Aynı sağlayıcıda cihaz seri numarası tekildir (V44 {@code vehicle_tracking_device_uq}). */
     Optional<Vehicle> findFirstByTrackingProviderIdAndTrackingDeviceSerial(
         UUID trackingProviderId, String trackingDeviceSerial);
@@ -326,6 +328,9 @@ public final class FleetRepositories {
     /** Aracın giderlerde girilen en yüksek km'si (güncel sayacın yeniden hesabı). */
     Optional<VehicleExpense> findFirstByVehicleIdAndOdometerKmNotNullOrderByOdometerKmDesc(
         UUID vehicleId);
+
+    /** Yakıt ekstresinin (iptal edilmemiş) satır giderleri. */
+    List<VehicleExpense> findByFuelStatementId(UUID fuelStatementId);
 
     /**
      * Masraf listesi (Paket 4 düzeltmesi): boş liste bayrağı "hepsi" demektir; tarih sınırları

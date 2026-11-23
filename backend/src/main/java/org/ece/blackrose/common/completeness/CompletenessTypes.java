@@ -66,7 +66,15 @@ public final class CompletenessTypes {
             + " cr_e.id = pe.source_id), '')",
         "pe.branch_id",
         false,
-        "pe.deleted = false and pe.paid_at is not null");
+        "pe.deleted = false and pe.paid_at is not null"),
+    /** Kapanmış demirbaş zimmeti (P7-B7); adı demirbaşın adı. */
+    ASSET_ASSIGNMENT(
+        "fleet_asset_assignment",
+        "aa",
+        "coalesce((select cr_fa.name from fleet_asset cr_fa where cr_fa.id = aa.asset_id), '')",
+        "aa.branch_id",
+        false,
+        "aa.deleted = false and aa.status <> 'ACTIVE'");
 
     private final String table;
     private final String alias;

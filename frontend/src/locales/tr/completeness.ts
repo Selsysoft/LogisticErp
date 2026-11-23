@@ -25,6 +25,7 @@ export default {
     RECEIPT_MISSING: "Fiş ya da fatura belgesi yok",
     SUBCONTRACT_ADVANCE_OPEN: "Taşeron avansı açıkta",
     PAYMENT_EVIDENCE_MISSING: "Ödeme dekontu yok",
+    ASSET_CLOSURE_DOCUMENT_MISSING: "Zimmet kapanış belgesi yok",
   },
   column: "Eksik",
   pod: {
@@ -58,6 +59,7 @@ export default {
     ACCOUNT: "Cariler",
     EXPENSE: "Masraflar",
     PAYMENT_EVIDENCE: "Ödemeler",
+    ASSET_ASSIGNMENT: "Demirbaş zimmetleri",
   },
   severity: {
     WARNING: "Uyarı",

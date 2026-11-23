@@ -2222,6 +2222,33 @@
         "required" : [ "driverId", "validFrom" ],
         "type" : "object"
       },
+      "AssignFleetAssetRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "notes" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "date" ],
+        "type" : "object"
+      },
       "AssignLegRequest" : {
         "properties" : {
           "carrierAccountId" : {
@@ -3174,6 +3201,66 @@
         },
         "type" : "object"
       },
+      "BreakdownResponse" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "downtimeMinutes" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "location" : {
+            "type" : "string"
+          },
+          "locationKind" : {
+            "enum" : [ "ON_ROAD", "AT_FACILITY" ],
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "open" : {
+            "type" : "boolean"
+          },
+          "plate" : {
+            "type" : "string"
+          },
+          "serviceInAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "serviceOutAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "shipmentNumber" : {
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [ "ENGINE", "ELECTRICAL", "BRAKE", "TYRE", "TRANSMISSION", "COOLING", "ACCIDENT", "OTHER" ],
+            "type" : "string"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "BulkFreightInvoiceRequest" : {
         "properties" : {
           "accountId" : {
@@ -3830,6 +3917,25 @@
         "required" : [ "validTo" ],
         "type" : "object"
       },
+      "CloseFleetAssetAssignmentRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "outcome" : {
+            "enum" : [ "ACTIVE", "RETURNED", "LOST", "SCRAPPED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "date", "outcome" ],
+        "type" : "object"
+      },
       "CloseShipmentRequest" : {
         "properties" : {
           "date" : {
@@ -4045,7 +4151,7 @@
             "type" : "array"
           },
           "subject" : {
-            "enum" : [ "SHIPMENT", "VEHICLE", "DRIVER", "PERSONNEL", "ACCOUNT", "EXPENSE", "PAYMENT_EVIDENCE" ],
+            "enum" : [ "SHIPMENT", "VEHICLE", "DRIVER", "PERSONNEL", "ACCOUNT", "EXPENSE", "PAYMENT_EVIDENCE", "ASSET_ASSIGNMENT" ],
             "type" : "string"
           },
           "total" : {
@@ -4095,7 +4201,7 @@
             "type" : "string"
           },
           "subject" : {
-            "enum" : [ "SHIPMENT", "VEHICLE", "DRIVER", "PERSONNEL", "ACCOUNT", "EXPENSE", "PAYMENT_EVIDENCE" ],
+            "enum" : [ "SHIPMENT", "VEHICLE", "DRIVER", "PERSONNEL", "ACCOUNT", "EXPENSE", "PAYMENT_EVIDENCE", "ASSET_ASSIGNMENT" ],
             "type" : "string"
           }
         },
@@ -4667,6 +4773,69 @@
         "required" : [ "branchId", "code", "fullName", "status" ],
         "type" : "object"
       },
+      "CreateFleetIncidentRequest" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "discountDeadline" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "documentNo" : {
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "exchangeRate" : {
+            "type" : "number"
+          },
+          "fundAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "location" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "money" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "paidBy" : {
+            "enum" : [ "SUPPLIER", "FUND", "DRIVER", "UTTS" ],
+            "type" : "string"
+          },
+          "supplierAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [ "TRAFFIC_FINE", "TOLL_EVASION", "ACCIDENT", "DAMAGE" ],
+            "type" : "string"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "branchId", "date", "money", "type", "vehicleId" ],
+        "type" : "object"
+      },
       "CreateFundRequest" : {
         "properties" : {
           "accountNo" : {
@@ -4856,6 +5025,83 @@
         "required" : [ "email", "password" ],
         "type" : "object"
       },
+      "CreateServiceRecordRequest" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "documentNo" : {
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "exchangeRate" : {
+            "type" : "number"
+          },
+          "fundAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "money" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "nextDueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "nextDueKm" : {
+            "type" : "number"
+          },
+          "odometerKm" : {
+            "type" : "number"
+          },
+          "paidBy" : {
+            "enum" : [ "SUPPLIER", "FUND", "DRIVER", "UTTS" ],
+            "type" : "string"
+          },
+          "parts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ServicePartRequest"
+            },
+            "maxItems" : 50,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "serviceName" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "supplierAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [ "PERIODIC_MAINTENANCE", "REPAIR", "TYRE_SERVICE", "BODYWORK", "OTHER" ],
+            "type" : "string"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "branchId", "date", "money", "odometerKm", "type", "vehicleId" ],
+        "type" : "object"
+      },
       "CreateShipmentFileTypeRequest" : {
         "properties" : {
           "code" : {
@@ -5031,6 +5277,103 @@
           }
         },
         "required" : [ "code", "defaultCurrency", "name", "ownerEmail", "ownerFullName", "timeZone" ],
+        "type" : "object"
+      },
+      "CreateTyreRequest" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "brand" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "note" : {
+            "maxLength" : 300,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "purchasedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "serialNo" : {
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "size" : {
+            "maxLength" : 30,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "vehicleExpenseId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "branchId", "brand", "size" ],
+        "type" : "object"
+      },
+      "CreateVehiclePolicyRequest" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "endDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "exchangeRate" : {
+            "type" : "number"
+          },
+          "fundAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "insurerName" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "money" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "paymentDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "policyNo" : {
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "startDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "supplierAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [ "TRAFFIC_INSURANCE", "CASCO", "MTV" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "branchId", "endDate", "money", "paymentDate", "startDate", "type" ],
         "type" : "object"
       },
       "CreatedLinkResponse" : {
@@ -6029,6 +6372,75 @@
         },
         "type" : "object"
       },
+      "DriverLedgerResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LedgerEntryResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/DriverLedgerSummaryResponse"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "DriverLedgerSummaryResponse" : {
+        "properties" : {
+          "averageKmPerTrip" : {
+            "type" : "number"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverName" : {
+            "type" : "string"
+          },
+          "expensePerTripTl" : {
+            "type" : "number"
+          },
+          "expenseTl" : {
+            "type" : "number"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "litersPer100Km" : {
+            "type" : "number"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "totalKm" : {
+            "type" : "number"
+          },
+          "tripCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "DriverPaymentRequest" : {
         "properties" : {
           "date" : {
@@ -6171,6 +6583,9 @@
           "drivingDays" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "fuelLitersPer100Km" : {
+            "type" : "number"
           },
           "fullName" : {
             "type" : "string"
@@ -7345,6 +7760,133 @@
         },
         "type" : "object"
       },
+      "FleetAssetAssignmentResponse" : {
+        "properties" : {
+          "assetCategory" : {
+            "type" : "string"
+          },
+          "assetId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "assetName" : {
+            "type" : "string"
+          },
+          "assignedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "closedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "closureNote" : {
+            "type" : "string"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "missing" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CompletenessMissingItem"
+            },
+            "type" : "array"
+          },
+          "notes" : {
+            "type" : "string"
+          },
+          "plate" : {
+            "type" : "string"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "serialNo" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVE", "RETURNED", "LOST", "SCRAPPED" ],
+            "type" : "string"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "FleetAssetResponse" : {
+        "properties" : {
+          "assignedQuantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "availableQuantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "category" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "endDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "notes" : {
+            "type" : "string"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "serialNo" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVE", "PASSIVE" ],
+            "type" : "string"
+          },
+          "value" : {
+            "$ref" : "#/components/schemas/Money"
+          }
+        },
+        "type" : "object"
+      },
       "FleetImportResult" : {
         "properties" : {
           "applied" : {
@@ -7411,6 +7953,147 @@
         },
         "type" : "object"
       },
+      "FleetIncidentDateRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "FleetIncidentDriverShareRequest" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "FleetIncidentDriverSuggestionResponse" : {
+        "properties" : {
+          "assignmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverName" : {
+            "type" : "string"
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "validTo" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "FleetIncidentResponse" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "discountDeadline" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "discountDueSoon" : {
+            "type" : "boolean"
+          },
+          "documentNo" : {
+            "type" : "string"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverName" : {
+            "type" : "string"
+          },
+          "driverShare" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "driverShareId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "expenseKind" : {
+            "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "OTHER" ],
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "location" : {
+            "type" : "string"
+          },
+          "money" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "paid" : {
+            "type" : "boolean"
+          },
+          "paidOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "plate" : {
+            "type" : "string"
+          },
+          "reversedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVE", "REVERSED" ],
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [ "TRAFFIC_FINE", "TOLL_EVASION", "ACCIDENT", "DAMAGE" ],
+            "type" : "string"
+          },
+          "vehicleExpenseId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "FleetOptionsResponse" : {
         "properties" : {
           "funds" : {
@@ -7436,6 +8119,9 @@
           "documentPolicy" : {
             "enum" : [ "BLOCK", "WARN" ],
             "type" : "string"
+          },
+          "fuelAnomalyPct" : {
+            "type" : "number"
           },
           "personnelDocumentsRequired" : {
             "type" : "boolean"
@@ -7553,6 +8239,82 @@
         },
         "type" : "object"
       },
+      "FuelAllocationResponse" : {
+        "properties" : {
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/FuelAllocationSummaryResponse"
+          },
+          "tanks" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FuelTankResponse"
+            },
+            "type" : "array"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "trips" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FuelTripResponse"
+            },
+            "type" : "array"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "FuelAllocationSummaryResponse" : {
+        "properties" : {
+          "averageTlPerLiter" : {
+            "type" : "number"
+          },
+          "litersPer100Km" : {
+            "type" : "number"
+          },
+          "nonTripAmountTl" : {
+            "type" : "number"
+          },
+          "nonTripKm" : {
+            "type" : "number"
+          },
+          "nonTripLiters" : {
+            "type" : "number"
+          },
+          "tlPerKm" : {
+            "type" : "number"
+          },
+          "totalAmountTl" : {
+            "type" : "number"
+          },
+          "totalKm" : {
+            "type" : "number"
+          },
+          "totalLiters" : {
+            "type" : "number"
+          },
+          "tripAmountTl" : {
+            "type" : "number"
+          },
+          "tripKm" : {
+            "type" : "number"
+          },
+          "tripLiters" : {
+            "type" : "number"
+          },
+          "tripLitersPer100Km" : {
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
       "FuelConsumptionResponse" : {
         "properties" : {
           "averageLitersPer100Km" : {
@@ -7594,6 +8356,353 @@
             "type" : "number"
           },
           "odometerKm" : {
+            "type" : "number"
+          },
+          "partialFill" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "FuelStatementLinePreviewResponse" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "duplicate" : {
+            "type" : "boolean"
+          },
+          "error" : {
+            "type" : "string"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "liters" : {
+            "type" : "number"
+          },
+          "plate" : {
+            "type" : "string"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "warnings" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "FuelStatementLineRequest" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "liters" : {
+            "type" : "number"
+          },
+          "odometerKm" : {
+            "type" : "number"
+          },
+          "partialFill" : {
+            "type" : "boolean"
+          },
+          "plate" : {
+            "maxLength" : 20,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "receiptNo" : {
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "date", "liters", "plate" ],
+        "type" : "object"
+      },
+      "FuelStatementPreviewResponse" : {
+        "properties" : {
+          "currency" : {
+            "type" : "string"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FuelStatementLinePreviewResponse"
+            },
+            "type" : "array"
+          },
+          "totalAmount" : {
+            "type" : "number"
+          },
+          "totalLiters" : {
+            "type" : "number"
+          },
+          "valid" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "FuelStatementResponse" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "expenseIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "periodFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "periodTo" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "stationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "totalAmount" : {
+            "type" : "number"
+          },
+          "totalLiters" : {
+            "type" : "number"
+          },
+          "warnings" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "FuelStatementSummaryResponse" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "periodFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "periodTo" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "stationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "stationName" : {
+            "type" : "string"
+          },
+          "totalAmount" : {
+            "type" : "number"
+          },
+          "totalLiters" : {
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "FuelStationResponse" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "accountName" : {
+            "type" : "string"
+          },
+          "active" : {
+            "type" : "boolean"
+          },
+          "agreementNote" : {
+            "type" : "string"
+          },
+          "brand" : {
+            "type" : "string"
+          },
+          "city" : {
+            "type" : "string"
+          },
+          "discountRate" : {
+            "type" : "number"
+          },
+          "district" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "FuelTankResponse" : {
+        "properties" : {
+          "amountTl" : {
+            "type" : "number"
+          },
+          "closingExpenseId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "endDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "endKm" : {
+            "type" : "number"
+          },
+          "km" : {
+            "type" : "number"
+          },
+          "liters" : {
+            "type" : "number"
+          },
+          "shares" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FuelTankShareResponse"
+            },
+            "type" : "array"
+          },
+          "startDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "startKm" : {
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "FuelTankShareResponse" : {
+        "properties" : {
+          "amountTl" : {
+            "type" : "number"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverName" : {
+            "type" : "string"
+          },
+          "km" : {
+            "type" : "number"
+          },
+          "legId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "liters" : {
+            "type" : "number"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "shipmentNumber" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "FuelTripResponse" : {
+        "properties" : {
+          "amountTl" : {
+            "type" : "number"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverLitersPer100Km" : {
+            "type" : "number"
+          },
+          "driverName" : {
+            "type" : "string"
+          },
+          "km" : {
+            "type" : "number"
+          },
+          "legId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "liters" : {
+            "type" : "number"
+          },
+          "litersPer100Km" : {
+            "type" : "number"
+          },
+          "plannedStart" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "shipmentNumber" : {
+            "type" : "string"
+          },
+          "tlPerKm" : {
             "type" : "number"
           }
         },
@@ -10312,6 +11421,62 @@
         },
         "type" : "object"
       },
+      "LedgerEntryResponse" : {
+        "properties" : {
+          "amountTl" : {
+            "type" : "number"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverName" : {
+            "type" : "string"
+          },
+          "expense" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "km" : {
+            "type" : "number"
+          },
+          "liters" : {
+            "type" : "number"
+          },
+          "plate" : {
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [ "TRIP", "FUEL", "MAINTENANCE", "REPAIR", "TIRE", "TOLL", "FINE", "WASH", "PARKING", "OTHER", "TRIP_COST", "DRIVER_EXPENSE", "COST_SHARE", "DRIVER_ADVANCE", "PER_DIEM", "BONUS", "INCIDENT", "SERVICE_RECORD", "TYRE_MOUNT", "BREAKDOWN", "ASSET_ASSIGNMENT" ],
+            "type" : "string"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "LedgerSummaryResponse" : {
         "properties" : {
           "from" : {
@@ -11056,6 +12221,37 @@
         },
         "type" : "object"
       },
+      "MountedTyreResponse" : {
+        "properties" : {
+          "brand" : {
+            "type" : "string"
+          },
+          "kmUsed" : {
+            "type" : "number"
+          },
+          "mountKm" : {
+            "type" : "number"
+          },
+          "mountedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "position" : {
+            "type" : "string"
+          },
+          "serialNo" : {
+            "type" : "string"
+          },
+          "size" : {
+            "type" : "string"
+          },
+          "tyreId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "MoveStageRequest" : {
         "properties" : {
           "note" : {
@@ -11546,6 +12742,27 @@
           }
         },
         "required" : [ "channel", "endDate", "leaveType", "startDate" ],
+        "type" : "object"
+      },
+      "OpenBreakdownResponse" : {
+        "properties" : {
+          "downtimeMinutes" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [ "ENGINE", "ELECTRICAL", "BRAKE", "TYRE", "TRANSMISSION", "COOLING", "ACCIDENT", "OTHER" ],
+            "type" : "string"
+          }
+        },
         "type" : "object"
       },
       "OpenInvoiceResponse" : {
@@ -12236,6 +13453,33 @@
         },
         "type" : "object"
       },
+      "PageResponseBreakdownResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BreakdownResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "PageResponseCheckLeafResponse" : {
         "properties" : {
           "content" : {
@@ -12425,11 +13669,146 @@
         },
         "type" : "object"
       },
+      "PageResponseFleetAssetAssignmentResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FleetAssetAssignmentResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PageResponseFleetAssetResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FleetAssetResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PageResponseFleetIncidentResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FleetIncidentResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "PageResponseFreightInvoiceResponse" : {
         "properties" : {
           "content" : {
             "items" : {
               "$ref" : "#/components/schemas/FreightInvoiceResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PageResponseFuelStatementSummaryResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FuelStatementSummaryResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PageResponseFuelStationResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FuelStationResponse"
             },
             "type" : "array"
           },
@@ -12803,6 +14182,33 @@
         },
         "type" : "object"
       },
+      "PageResponseServiceRecordResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceRecordResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "PageResponseSettlementListItemResponse" : {
         "properties" : {
           "content" : {
@@ -12835,6 +14241,33 @@
           "content" : {
             "items" : {
               "$ref" : "#/components/schemas/TransferListRowResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PageResponseTyreResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TyreResponse"
             },
             "type" : "array"
           },
@@ -13473,6 +14906,94 @@
           },
           "shipmentId" : {
             "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PolicyAllocationMonthResponse" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PolicyAllocationResponse" : {
+        "properties" : {
+          "months" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PolicyAllocationMonthResponse"
+            },
+            "type" : "array"
+          },
+          "policies" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PolicyAllocationRowResponse"
+            },
+            "type" : "array"
+          },
+          "remainingTotal" : {
+            "type" : "number"
+          },
+          "total" : {
+            "type" : "number"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PolicyAllocationRowResponse" : {
+        "properties" : {
+          "allocatedInYear" : {
+            "type" : "number"
+          },
+          "endDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "policyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "policyNo" : {
+            "type" : "string"
+          },
+          "remainingAmount" : {
+            "type" : "number"
+          },
+          "remainingFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "remainingTo" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "startDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "terminatedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "tlAmount" : {
+            "type" : "number"
+          },
+          "type" : {
+            "enum" : [ "TRAFFIC_INSURANCE", "CASCO", "MTV" ],
             "type" : "string"
           }
         },
@@ -14611,6 +16132,15 @@
         "required" : [ "date" ],
         "type" : "object"
       },
+      "ReverseVehiclePolicyRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ReviewExpenseResponse" : {
         "properties" : {
           "branchId" : {
@@ -15321,6 +16851,54 @@
         "required" : [ "name" ],
         "type" : "object"
       },
+      "SaveBreakdownRequest" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "location" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "locationKind" : {
+            "enum" : [ "ON_ROAD", "AT_FACILITY" ],
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "serviceInAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "serviceOutAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [ "ENGINE", "ELECTRICAL", "BRAKE", "TYRE", "TRANSMISSION", "COOLING", "ACCIDENT", "OTHER" ],
+            "type" : "string"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "branchId", "locationKind", "occurredAt", "type", "vehicleId" ],
+        "type" : "object"
+      },
       "SaveCompanyEDocumentSettingsRequest" : {
         "properties" : {
           "defaultProfile" : {
@@ -15994,6 +17572,52 @@
         "required" : [ "allowSelfApproval" ],
         "type" : "object"
       },
+      "SaveFleetAssetRequest" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "category" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "code" : {
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "endDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "notes" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "serialNo" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "value" : {
+            "$ref" : "#/components/schemas/Money"
+          }
+        },
+        "required" : [ "branchId", "category", "name", "quantity" ],
+        "type" : "object"
+      },
       "SaveFleetSettingsRequest" : {
         "properties" : {
           "blockOnExpired" : {
@@ -16002,6 +17626,11 @@
           "documentPolicy" : {
             "enum" : [ "BLOCK", "WARN" ],
             "type" : "string"
+          },
+          "fuelAnomalyPct" : {
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "number"
           },
           "personnelDocumentsRequired" : {
             "type" : "boolean"
@@ -16034,6 +17663,88 @@
           }
         },
         "required" : [ "reminderDays" ],
+        "type" : "object"
+      },
+      "SaveFuelStatementRequest" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "currency" : {
+            "pattern" : "[A-Z]{3}",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FuelStatementLineRequest"
+            },
+            "maxItems" : 500,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "periodFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "periodTo" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "stationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "branchId", "lines", "periodFrom", "periodTo", "stationId" ],
+        "type" : "object"
+      },
+      "SaveFuelStationRequest" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "active" : {
+            "type" : "boolean"
+          },
+          "agreementNote" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "brand" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "city" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "discountRate" : {
+            "maximum" : 100,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "district" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "name" ],
         "type" : "object"
       },
       "SaveGeofenceRequest" : {
@@ -16757,6 +18468,10 @@
           "exchangeRate" : {
             "type" : "number"
           },
+          "fuelStationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "fundAccountId" : {
             "format" : "uuid",
             "type" : "string"
@@ -16786,8 +18501,11 @@
             "type" : "number"
           },
           "paidBy" : {
-            "enum" : [ "SUPPLIER", "FUND", "DRIVER" ],
+            "enum" : [ "SUPPLIER", "FUND", "DRIVER", "UTTS" ],
             "type" : "string"
+          },
+          "partialFill" : {
+            "type" : "boolean"
           },
           "rebill" : {
             "enum" : [ "CUSTOMER", "OURS" ],
@@ -16927,6 +18645,9 @@
             "enum" : [ "ACTIVE", "MAINTENANCE", "OUT_OF_SERVICE" ],
             "type" : "string"
           },
+          "tankCapacityLiters" : {
+            "type" : "number"
+          },
           "trackingDeviceSerial" : {
             "maxLength" : 60,
             "minLength" : 0,
@@ -17027,6 +18748,174 @@
           }
         },
         "required" : [ "kind", "sourceId", "sourceType" ],
+        "type" : "object"
+      },
+      "ServicePartRequest" : {
+        "properties" : {
+          "name" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "quantity" : {
+            "type" : "number"
+          },
+          "unitPrice" : {
+            "type" : "number"
+          },
+          "warrantyUntil" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "name", "quantity", "unitPrice" ],
+        "type" : "object"
+      },
+      "ServicePartResponse" : {
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "quantity" : {
+            "type" : "number"
+          },
+          "total" : {
+            "type" : "number"
+          },
+          "underWarranty" : {
+            "type" : "boolean"
+          },
+          "unitPrice" : {
+            "type" : "number"
+          },
+          "warrantyUntil" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ServiceRecordDateRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ServiceRecordResponse" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "expenseKind" : {
+            "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "OTHER" ],
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kmSincePrevious" : {
+            "type" : "number"
+          },
+          "money" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "nextDueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "nextDueKm" : {
+            "type" : "number"
+          },
+          "nextDueKmSuggested" : {
+            "type" : "boolean"
+          },
+          "odometerKm" : {
+            "type" : "number"
+          },
+          "parts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ServicePartResponse"
+            },
+            "type" : "array"
+          },
+          "plate" : {
+            "type" : "string"
+          },
+          "previousKm" : {
+            "type" : "number"
+          },
+          "reversedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "serviceName" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVE", "REVERSED" ],
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [ "PERIODIC_MAINTENANCE", "REPAIR", "TYRE_SERVICE", "BODYWORK", "OTHER" ],
+            "type" : "string"
+          },
+          "vehicleExpenseId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "warnings" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "ServiceSuggestionResponse" : {
+        "properties" : {
+          "defaultWarrantyUntil" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "kmSincePrevious" : {
+            "type" : "number"
+          },
+          "previousDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "previousKm" : {
+            "type" : "number"
+          },
+          "previousServiceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "suggestedNextDueKm" : {
+            "type" : "number"
+          }
+        },
         "type" : "object"
       },
       "SetDailyRateRequest" : {
@@ -19412,6 +21301,16 @@
         },
         "type" : "object"
       },
+      "TerminateVehiclePolicyRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "date" ],
+        "type" : "object"
+      },
       "ThresholdResponse" : {
         "properties" : {
           "currency" : {
@@ -20382,6 +22281,139 @@
         },
         "type" : "object"
       },
+      "TyreMountRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "km" : {
+            "type" : "number"
+          },
+          "position" : {
+            "maxLength" : 30,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "date", "km", "vehicleId" ],
+        "type" : "object"
+      },
+      "TyreMountResponse" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kmUsed" : {
+            "type" : "number"
+          },
+          "mountKm" : {
+            "type" : "number"
+          },
+          "mountedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "open" : {
+            "type" : "boolean"
+          },
+          "plate" : {
+            "type" : "string"
+          },
+          "position" : {
+            "type" : "string"
+          },
+          "removeKm" : {
+            "type" : "number"
+          },
+          "removedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TyreResponse" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "brand" : {
+            "type" : "string"
+          },
+          "currentPlate" : {
+            "type" : "string"
+          },
+          "currentPosition" : {
+            "type" : "string"
+          },
+          "currentVehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "mounted" : {
+            "type" : "boolean"
+          },
+          "mounts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TyreMountResponse"
+            },
+            "type" : "array"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "purchasedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "serialNo" : {
+            "type" : "string"
+          },
+          "size" : {
+            "type" : "string"
+          },
+          "totalKm" : {
+            "type" : "number"
+          },
+          "vehicleExpenseId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TyreUnmountRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "km" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ "date", "km" ],
+        "type" : "object"
+      },
       "UninvoicedRebillResponse" : {
         "properties" : {
           "amount" : {
@@ -20863,6 +22895,37 @@
         },
         "type" : "object"
       },
+      "VehicleDriverBreakdownResponse" : {
+        "properties" : {
+          "driverExpenseTl" : {
+            "type" : "number"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverName" : {
+            "type" : "string"
+          },
+          "fuelAmountTl" : {
+            "type" : "number"
+          },
+          "km" : {
+            "type" : "number"
+          },
+          "liters" : {
+            "type" : "number"
+          },
+          "litersPer100Km" : {
+            "type" : "number"
+          },
+          "tripCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "VehicleExpenseResponse" : {
         "properties" : {
           "branchId" : {
@@ -20882,6 +22945,14 @@
           },
           "expenseDate" : {
             "format" : "date",
+            "type" : "string"
+          },
+          "fuelStatementId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "fuelStationId" : {
+            "format" : "uuid",
             "type" : "string"
           },
           "fundAccountId" : {
@@ -20916,8 +22987,11 @@
             "type" : "number"
           },
           "paidBy" : {
-            "enum" : [ "SUPPLIER", "FUND", "DRIVER" ],
+            "enum" : [ "SUPPLIER", "FUND", "DRIVER", "UTTS" ],
             "type" : "string"
+          },
+          "partialFill" : {
+            "type" : "boolean"
           },
           "rebill" : {
             "enum" : [ "CUSTOMER", "OURS" ],
@@ -20957,6 +23031,149 @@
           "vehicleId" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "warnings" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "VehicleLedgerResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LedgerEntryResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/VehicleLedgerSummaryResponse"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "VehicleLedgerSummaryResponse" : {
+        "properties" : {
+          "costPerKm" : {
+            "type" : "number"
+          },
+          "expenseTl" : {
+            "type" : "number"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "fuelTlPerKm" : {
+            "type" : "number"
+          },
+          "litersPer100Km" : {
+            "type" : "number"
+          },
+          "netProfitTl" : {
+            "type" : "number"
+          },
+          "plate" : {
+            "type" : "string"
+          },
+          "revenueTl" : {
+            "type" : "number"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "totalKm" : {
+            "type" : "number"
+          },
+          "totalLiters" : {
+            "type" : "number"
+          },
+          "tripCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "VehicleMaintenanceResponse" : {
+        "properties" : {
+          "currentKm" : {
+            "type" : "number"
+          },
+          "daysRemaining" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "kmRemaining" : {
+            "type" : "number"
+          },
+          "kmSinceLastService" : {
+            "type" : "number"
+          },
+          "lastServiceDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "lastServiceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lastServiceKm" : {
+            "type" : "number"
+          },
+          "mountedTyres" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MountedTyreResponse"
+            },
+            "type" : "array"
+          },
+          "nextDueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "nextDueKm" : {
+            "type" : "number"
+          },
+          "openBreakdown" : {
+            "$ref" : "#/components/schemas/OpenBreakdownResponse"
+          },
+          "plate" : {
+            "type" : "string"
+          },
+          "state" : {
+            "enum" : [ "NONE", "OK", "DUE_SOON", "OVERDUE" ],
+            "type" : "string"
+          },
+          "tyreUsageKm" : {
+            "type" : "number"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -20982,6 +23199,85 @@
           },
           "status" : {
             "enum" : [ "LOADED_EN_ROUTE", "UNLOADED_AVAILABLE", "EMPTY_RETURN", "AT_GARAGE", "IN_MAINTENANCE", "OUT_OF_SERVICE" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "VehiclePolicyResponse" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "complianceDocumentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "endDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "insurerName" : {
+            "type" : "string"
+          },
+          "money" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "paymentDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "plate" : {
+            "type" : "string"
+          },
+          "policyNo" : {
+            "type" : "string"
+          },
+          "reversedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "startDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVE", "REVERSED" ],
+            "type" : "string"
+          },
+          "supplierAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "terminatedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "tlAmount" : {
+            "type" : "number"
+          },
+          "type" : {
+            "enum" : [ "TRAFFIC_INSURANCE", "CASCO", "MTV" ],
+            "type" : "string"
+          },
+          "vehicleExpenseId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
             "type" : "string"
           }
         },
@@ -21089,6 +23385,9 @@
           "status" : {
             "enum" : [ "ACTIVE", "MAINTENANCE", "OUT_OF_SERVICE" ],
             "type" : "string"
+          },
+          "tankCapacityLiters" : {
+            "type" : "number"
           },
           "trackingDeviceSerial" : {
             "type" : "string"
@@ -21715,7 +24014,7 @@
     },
     "/api/v1/admin/saas-admins" : {
       "get" : {
-        "operationId" : "list_13",
+        "operationId" : "list_16",
         "responses" : {
           "200" : {
             "content" : {
@@ -21734,7 +24033,7 @@
         "tags" : [ "admin-saas-admins-controller" ]
       },
       "post" : {
-        "operationId" : "create_13",
+        "operationId" : "create_16",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -21831,7 +24130,7 @@
         "tags" : [ "admin-saas-controller" ]
       },
       "post" : {
-        "operationId" : "create_12",
+        "operationId" : "create_15",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -21914,7 +24213,7 @@
     },
     "/api/v1/admin/tenants/{id}/close" : {
       "post" : {
-        "operationId" : "close_1",
+        "operationId" : "close_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -22388,7 +24687,7 @@
     },
     "/api/v1/costs/shares" : {
       "get" : {
-        "operationId" : "get_6",
+        "operationId" : "get_7",
         "parameters" : [ {
           "in" : "query",
           "name" : "sourceType",
@@ -25040,7 +27339,7 @@
     },
     "/api/v1/files" : {
       "get" : {
-        "operationId" : "list_12",
+        "operationId" : "list_15",
         "parameters" : [ {
           "in" : "query",
           "name" : "ownerType",
@@ -25657,7 +27956,7 @@
         "tags" : [ "account-transfer-controller" ]
       },
       "post" : {
-        "operationId" : "create_11",
+        "operationId" : "create_14",
         "parameters" : [ {
           "in" : "header",
           "name" : "Idempotency-Key",
@@ -25695,7 +27994,7 @@
     },
     "/api/v1/finance/account-transfers/{id}" : {
       "get" : {
-        "operationId" : "get_12",
+        "operationId" : "get_14",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -25722,7 +28021,7 @@
     },
     "/api/v1/finance/account-transfers/{id}/reverse" : {
       "post" : {
-        "operationId" : "reverse_3",
+        "operationId" : "reverse_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -26660,7 +28959,7 @@
     },
     "/api/v1/finance/accounts/{id}/rollovers" : {
       "get" : {
-        "operationId" : "list_11",
+        "operationId" : "list_14",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -26696,7 +28995,7 @@
         "tags" : [ "account-rollover-controller" ]
       },
       "post" : {
-        "operationId" : "create_10",
+        "operationId" : "create_13",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -26961,7 +29260,7 @@
     },
     "/api/v1/finance/approvals" : {
       "get" : {
-        "operationId" : "list_18",
+        "operationId" : "list_21",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -27157,7 +29456,7 @@
     },
     "/api/v1/finance/approvals/{sourceType}/{id}" : {
       "get" : {
-        "operationId" : "get_11",
+        "operationId" : "get_13",
         "parameters" : [ {
           "in" : "path",
           "name" : "sourceType",
@@ -27572,7 +29871,7 @@
         "tags" : [ "check-book-controller" ]
       },
       "post" : {
-        "operationId" : "create_9",
+        "operationId" : "create_12",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -29318,7 +31617,7 @@
     },
     "/api/v1/finance/funds/transfers" : {
       "get" : {
-        "operationId" : "list_10",
+        "operationId" : "list_13",
         "parameters" : [ {
           "in" : "query",
           "name" : "companyId",
@@ -29410,7 +31709,7 @@
         "tags" : [ "fund-transfer-controller" ]
       },
       "post" : {
-        "operationId" : "create_8",
+        "operationId" : "create_11",
         "parameters" : [ {
           "in" : "header",
           "name" : "Idempotency-Key",
@@ -29649,7 +31948,7 @@
     },
     "/api/v1/finance/funds/transfers/{id}" : {
       "get" : {
-        "operationId" : "get_10",
+        "operationId" : "get_12",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -29752,7 +32051,7 @@
     },
     "/api/v1/finance/funds/transfers/{id}/reverse" : {
       "post" : {
-        "operationId" : "reverse_2",
+        "operationId" : "reverse_4",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -29807,7 +32106,7 @@
         "tags" : [ "finance-controller" ]
       },
       "get" : {
-        "operationId" : "get_5",
+        "operationId" : "get_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -32351,7 +34650,7 @@
         "tags" : [ "account-rollover-controller" ]
       },
       "put" : {
-        "operationId" : "update_6",
+        "operationId" : "update_7",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -32700,7 +34999,7 @@
     },
     "/api/v1/fleet/advance-requests" : {
       "get" : {
-        "operationId" : "list_17",
+        "operationId" : "list_20",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -32874,7 +35173,7 @@
     },
     "/api/v1/fleet/advance-requests/{id}" : {
       "get" : {
-        "operationId" : "get_9",
+        "operationId" : "get_11",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -33115,6 +35414,419 @@
         "tags" : [ "driver-advance-controller" ]
       }
     },
+    "/api/v1/fleet/asset-assignments" : {
+      "get" : {
+        "operationId" : "listAssignments",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "assetId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "vehicleId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "driverId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "ACTIVE", "RETURNED", "LOST", "SCRAPPED" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "companyId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "pageable",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/Pageable"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseFleetAssetAssignmentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-asset-controller" ]
+      }
+    },
+    "/api/v1/fleet/asset-assignments/{id}" : {
+      "get" : {
+        "operationId" : "getAssignment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FleetAssetAssignmentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-asset-controller" ]
+      }
+    },
+    "/api/v1/fleet/asset-assignments/{id}/close" : {
+      "post" : {
+        "operationId" : "close_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CloseFleetAssetAssignmentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FleetAssetAssignmentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-asset-controller" ]
+      }
+    },
+    "/api/v1/fleet/assets" : {
+      "get" : {
+        "operationId" : "list_12",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "category",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "companyId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "ACTIVE", "PASSIVE" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "assigned",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "pageable",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/Pageable"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseFleetAssetResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-asset-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_10",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaveFleetAssetRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FleetAssetResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "fleet-asset-controller" ]
+      }
+    },
+    "/api/v1/fleet/assets/categories" : {
+      "get" : {
+        "operationId" : "categories",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "type" : "string"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-asset-controller" ]
+      }
+    },
+    "/api/v1/fleet/assets/{id}" : {
+      "get" : {
+        "operationId" : "get_5",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FleetAssetResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-asset-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_6",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaveFleetAssetRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FleetAssetResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-asset-controller" ]
+      }
+    },
+    "/api/v1/fleet/assets/{id}/assignments" : {
+      "post" : {
+        "operationId" : "assign_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AssignFleetAssetRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FleetAssetAssignmentResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "fleet-asset-controller" ]
+      }
+    },
+    "/api/v1/fleet/assets/{id}/deactivate" : {
+      "post" : {
+        "operationId" : "deactivate_3",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FleetAssetResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-asset-controller" ]
+      }
+    },
     "/api/v1/fleet/assignment-suggestions" : {
       "post" : {
         "operationId" : "suggest",
@@ -33303,6 +36015,36 @@
           }
         },
         "tags" : [ "fleet-controller" ]
+      }
+    },
+    "/api/v1/fleet/drivers/{driverId}/asset-assignments" : {
+      "get" : {
+        "operationId" : "forDriver",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "driverId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/FleetAssetAssignmentResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-asset-controller" ]
       }
     },
     "/api/v1/fleet/drivers/{id}" : {
@@ -33539,6 +36281,63 @@
           }
         },
         "tags" : [ "driver-leave-controller" ]
+      }
+    },
+    "/api/v1/fleet/drivers/{id}/ledger" : {
+      "get" : {
+        "operationId" : "driverLedger",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "type",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "pageable",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/Pageable"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DriverLedgerResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-controller" ]
       }
     },
     "/api/v1/fleet/drivers/{id}/payments" : {
@@ -33881,6 +36680,228 @@
         "tags" : [ "fleet-controller" ]
       }
     },
+    "/api/v1/fleet/fuel-statements" : {
+      "get" : {
+        "operationId" : "listStatements",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "stationId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "pageable",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/Pageable"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseFuelStatementSummaryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fuel-controller" ]
+      },
+      "post" : {
+        "operationId" : "createStatement",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaveFuelStatementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FuelStatementResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "fuel-controller" ]
+      }
+    },
+    "/api/v1/fleet/fuel-statements/preview" : {
+      "post" : {
+        "operationId" : "previewStatement",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaveFuelStatementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FuelStatementPreviewResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fuel-controller" ]
+      }
+    },
+    "/api/v1/fleet/fuel-statements/{id}/reverse" : {
+      "post" : {
+        "operationId" : "reverseStatement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReverseExpenseRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "fuel-controller" ]
+      }
+    },
+    "/api/v1/fleet/fuel-stations" : {
+      "get" : {
+        "operationId" : "listStations",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "includeInactive",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "pageable",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/Pageable"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseFuelStationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fuel-controller" ]
+      },
+      "post" : {
+        "operationId" : "createStation",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaveFuelStationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FuelStationResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "fuel-controller" ]
+      }
+    },
+    "/api/v1/fleet/fuel-stations/{id}" : {
+      "put" : {
+        "operationId" : "updateStation",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaveFuelStationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FuelStationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fuel-controller" ]
+      }
+    },
     "/api/v1/fleet/import" : {
       "post" : {
         "operationId" : "apply_1",
@@ -33968,9 +36989,342 @@
         "tags" : [ "fleet-import-controller" ]
       }
     },
+    "/api/v1/fleet/incidents" : {
+      "get" : {
+        "operationId" : "list_11",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "type",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "TRAFFIC_FINE", "TOLL_EVASION", "ACCIDENT", "DAMAGE" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "vehicleId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "driverId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "paid",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "pageable",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/Pageable"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseFleetIncidentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-incident-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_9",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateFleetIncidentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FleetIncidentResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "fleet-incident-controller" ]
+      }
+    },
+    "/api/v1/fleet/incidents/suggest-driver" : {
+      "get" : {
+        "operationId" : "suggestDriver",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "vehicleId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "date",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FleetIncidentDriverSuggestionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-incident-controller" ]
+      }
+    },
+    "/api/v1/fleet/incidents/{id}" : {
+      "get" : {
+        "operationId" : "get_10",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FleetIncidentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-incident-controller" ]
+      }
+    },
+    "/api/v1/fleet/incidents/{id}/driver-share" : {
+      "post" : {
+        "operationId" : "assignToDriver",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FleetIncidentDriverShareRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FleetIncidentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-incident-controller" ]
+      }
+    },
+    "/api/v1/fleet/incidents/{id}/driver-share/cancel" : {
+      "post" : {
+        "operationId" : "cancelDriverShare",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FleetIncidentDateRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FleetIncidentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-incident-controller" ]
+      }
+    },
+    "/api/v1/fleet/incidents/{id}/paid" : {
+      "post" : {
+        "operationId" : "markPaid",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FleetIncidentDateRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FleetIncidentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-incident-controller" ]
+      }
+    },
+    "/api/v1/fleet/incidents/{id}/reverse" : {
+      "post" : {
+        "operationId" : "reverse_3",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FleetIncidentDateRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FleetIncidentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-incident-controller" ]
+      }
+    },
     "/api/v1/fleet/leave-requests" : {
       "get" : {
-        "operationId" : "list_16",
+        "operationId" : "list_19",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -34166,7 +37520,7 @@
     },
     "/api/v1/fleet/leave-requests/{id}" : {
       "get" : {
-        "operationId" : "get_8",
+        "operationId" : "get_9",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -34290,6 +37644,633 @@
           }
         },
         "tags" : [ "fleet-controller" ]
+      }
+    },
+    "/api/v1/fleet/maintenance/breakdowns" : {
+      "get" : {
+        "operationId" : "breakdowns",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "type",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "ENGINE", "ELECTRICAL", "BRAKE", "TYRE", "TRANSMISSION", "COOLING", "ACCIDENT", "OTHER" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "vehicleId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "open",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "pageable",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/Pageable"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseBreakdownResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "maintenance-controller" ]
+      },
+      "post" : {
+        "operationId" : "createBreakdown",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaveBreakdownRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BreakdownResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "maintenance-controller" ]
+      }
+    },
+    "/api/v1/fleet/maintenance/breakdowns/{id}" : {
+      "get" : {
+        "operationId" : "breakdown",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BreakdownResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "maintenance-controller" ]
+      },
+      "put" : {
+        "operationId" : "updateBreakdown",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaveBreakdownRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BreakdownResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "maintenance-controller" ]
+      }
+    },
+    "/api/v1/fleet/maintenance/due" : {
+      "get" : {
+        "operationId" : "due",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/VehicleMaintenanceResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "maintenance-controller" ]
+      }
+    },
+    "/api/v1/fleet/maintenance/services" : {
+      "get" : {
+        "operationId" : "services",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "type",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "PERIODIC_MAINTENANCE", "REPAIR", "TYRE_SERVICE", "BODYWORK", "OTHER" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "vehicleId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "pageable",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/Pageable"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseServiceRecordResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "maintenance-controller" ]
+      },
+      "post" : {
+        "operationId" : "createService",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateServiceRecordRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRecordResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "maintenance-controller" ]
+      }
+    },
+    "/api/v1/fleet/maintenance/services/suggestion" : {
+      "get" : {
+        "operationId" : "suggestion",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "vehicleId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "odometerKm",
+          "required" : true,
+          "schema" : {
+            "type" : "number"
+          }
+        }, {
+          "in" : "query",
+          "name" : "date",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceSuggestionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "maintenance-controller" ]
+      }
+    },
+    "/api/v1/fleet/maintenance/services/{id}" : {
+      "get" : {
+        "operationId" : "service",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRecordResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "maintenance-controller" ]
+      }
+    },
+    "/api/v1/fleet/maintenance/services/{id}/reverse" : {
+      "post" : {
+        "operationId" : "reverseService",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ServiceRecordDateRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRecordResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "maintenance-controller" ]
+      }
+    },
+    "/api/v1/fleet/maintenance/tyres" : {
+      "get" : {
+        "operationId" : "tyres",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "mounted",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "vehicleId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "pageable",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/Pageable"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseTyreResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "maintenance-controller" ]
+      },
+      "post" : {
+        "operationId" : "createTyre",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateTyreRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TyreResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "maintenance-controller" ]
+      }
+    },
+    "/api/v1/fleet/maintenance/tyres/{id}" : {
+      "get" : {
+        "operationId" : "tyre",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TyreResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "maintenance-controller" ]
+      }
+    },
+    "/api/v1/fleet/maintenance/tyres/{id}/mount" : {
+      "post" : {
+        "operationId" : "mount",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TyreMountRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TyreResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "maintenance-controller" ]
+      }
+    },
+    "/api/v1/fleet/maintenance/tyres/{id}/unmount" : {
+      "post" : {
+        "operationId" : "unmount",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TyreUnmountRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TyreResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "maintenance-controller" ]
+      }
+    },
+    "/api/v1/fleet/maintenance/vehicles/{vehicleId}" : {
+      "get" : {
+        "operationId" : "vehicle",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "vehicleId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VehicleMaintenanceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "maintenance-controller" ]
       }
     },
     "/api/v1/fleet/options" : {
@@ -34474,6 +38455,79 @@
           }
         },
         "tags" : [ "fleet-controller" ]
+      }
+    },
+    "/api/v1/fleet/policies/{id}/reverse" : {
+      "post" : {
+        "operationId" : "reverse_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReverseVehiclePolicyRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VehiclePolicyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "vehicle-policy-controller" ]
+      }
+    },
+    "/api/v1/fleet/policies/{id}/terminate" : {
+      "post" : {
+        "operationId" : "terminate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TerminateVehiclePolicyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VehiclePolicyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "vehicle-policy-controller" ]
       }
     },
     "/api/v1/fleet/reminders" : {
@@ -34793,6 +38847,52 @@
         "tags" : [ "fleet-controller" ]
       }
     },
+    "/api/v1/fleet/vehicles/{id}/driver-breakdown" : {
+      "get" : {
+        "operationId" : "vehicleDriverBreakdown",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/VehicleDriverBreakdownResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-controller" ]
+      }
+    },
     "/api/v1/fleet/vehicles/{id}/drivers" : {
       "get" : {
         "operationId" : "vehicleDrivers",
@@ -34952,6 +39052,49 @@
         "tags" : [ "fleet-controller" ]
       }
     },
+    "/api/v1/fleet/vehicles/{id}/fuel-allocation" : {
+      "get" : {
+        "operationId" : "fuelAllocation",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FuelAllocationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fuel-allocation-controller" ]
+      }
+    },
     "/api/v1/fleet/vehicles/{id}/fuel-consumption" : {
       "get" : {
         "operationId" : "fuelConsumption",
@@ -34970,6 +39113,63 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/FuelConsumptionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-controller" ]
+      }
+    },
+    "/api/v1/fleet/vehicles/{id}/ledger" : {
+      "get" : {
+        "operationId" : "vehicleLedger",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "type",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "pageable",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/Pageable"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VehicleLedgerResponse"
                 }
               }
             },
@@ -35138,6 +39338,106 @@
         "tags" : [ "fleet-controller" ]
       }
     },
+    "/api/v1/fleet/vehicles/{id}/policies" : {
+      "get" : {
+        "operationId" : "list_10",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/VehiclePolicyResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "vehicle-policy-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_8",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateVehiclePolicyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VehiclePolicyResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "vehicle-policy-controller" ]
+      }
+    },
+    "/api/v1/fleet/vehicles/{id}/policy-allocation" : {
+      "get" : {
+        "operationId" : "allocation",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "year",
+          "required" : true,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PolicyAllocationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "vehicle-policy-controller" ]
+      }
+    },
     "/api/v1/fleet/vehicles/{id}/trailers" : {
       "get" : {
         "operationId" : "vehicleTrailers",
@@ -35258,6 +39558,36 @@
           }
         },
         "tags" : [ "fleet-controller" ]
+      }
+    },
+    "/api/v1/fleet/vehicles/{vehicleId}/asset-assignments" : {
+      "get" : {
+        "operationId" : "forVehicle",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "vehicleId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/FleetAssetAssignmentResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-asset-controller" ]
       }
     },
     "/api/v1/fleet/{subject}/{id}/blocks" : {
@@ -38045,7 +42375,7 @@
           "required" : false,
           "schema" : {
             "items" : {
-              "enum" : [ "SHIPMENT", "VEHICLE", "DRIVER", "PERSONNEL", "ACCOUNT", "EXPENSE", "PAYMENT_EVIDENCE" ],
+              "enum" : [ "SHIPMENT", "VEHICLE", "DRIVER", "PERSONNEL", "ACCOUNT", "EXPENSE", "PAYMENT_EVIDENCE", "ASSET_ASSIGNMENT" ],
               "type" : "string"
             },
             "type" : "array"
@@ -39149,7 +43479,7 @@
     },
     "/api/v1/shipment/freight-invoices" : {
       "get" : {
-        "operationId" : "list_15",
+        "operationId" : "list_18",
         "parameters" : [ {
           "in" : "query",
           "name" : "kind",
@@ -39851,7 +44181,7 @@
     },
     "/api/v1/shipment/rebill-costs" : {
       "get" : {
-        "operationId" : "list_14",
+        "operationId" : "list_17",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -40738,7 +45068,7 @@
     },
     "/api/v1/shipment/shipments/{id}" : {
       "get" : {
-        "operationId" : "get_7",
+        "operationId" : "get_8",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -40763,7 +45093,7 @@
         "tags" : [ "shipment-controller" ]
       },
       "patch" : {
-        "operationId" : "update_7",
+        "operationId" : "update_8",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",

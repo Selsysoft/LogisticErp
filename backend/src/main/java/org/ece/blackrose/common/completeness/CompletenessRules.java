@@ -4,6 +4,7 @@ import static org.ece.blackrose.common.completeness.CompletenessRule.TODAY_PARAM
 import static org.ece.blackrose.common.completeness.CompletenessTypes.Severity.CRITICAL;
 import static org.ece.blackrose.common.completeness.CompletenessTypes.Severity.WARNING;
 import static org.ece.blackrose.common.completeness.CompletenessTypes.Subject.ACCOUNT;
+import static org.ece.blackrose.common.completeness.CompletenessTypes.Subject.ASSET_ASSIGNMENT;
 import static org.ece.blackrose.common.completeness.CompletenessTypes.Subject.DRIVER;
 import static org.ece.blackrose.common.completeness.CompletenessTypes.Subject.EXPENSE;
 import static org.ece.blackrose.common.completeness.CompletenessTypes.Subject.PAYMENT_EVIDENCE;
@@ -257,7 +258,15 @@ public final class CompletenessRules {
               WARNING,
               "Ödeme dekontu yok",
               "not exists (select 1 from stored_file cr_f where cr_f.owner_type ="
-                  + " 'PAYMENT_EVIDENCE' and cr_f.owner_id = pe.id and cr_f.deleted = false)"));
+                  + " 'PAYMENT_EVIDENCE' and cr_f.owner_id = pe.id and cr_f.deleted = false)"),
+          // --- Demirbaş zimmeti (P7-B7): iade/kayıp/hurda kapanışında tutanak ya da görsel
+          rule(
+              "ASSET_CLOSURE_DOCUMENT_MISSING",
+              ASSET_ASSIGNMENT,
+              WARNING,
+              "Zimmet kapanış belgesi yok",
+              "not exists (select 1 from stored_file cr_f where cr_f.owner_type ="
+                  + " 'ASSET_ASSIGNMENT' and cr_f.owner_id = aa.id and cr_f.deleted = false)"));
 
   private static final Map<String, CompletenessRule> BY_CODE =
       ALL.stream().collect(Collectors.toMap(CompletenessRule::code, Function.identity()));

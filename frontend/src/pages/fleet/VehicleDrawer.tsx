@@ -1,6 +1,6 @@
 import CloseIcon from "@mui/icons-material/Close";
-import { Box, Drawer, IconButton, Link, Stack, Tab, Tabs, Typography } from "@mui/material";
-import { KeyboardEvent, ReactNode } from "react";
+import { Box, Button, Drawer, IconButton, Link, Stack, Tab, Tabs, Typography } from "@mui/material";
+import { KeyboardEvent, ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
 import {
@@ -9,11 +9,15 @@ import {
 } from "../../components/completeness/MissingStatusIcon";
 import { RecordTrail } from "../../components/RecordTrail";
 import { SIDE_DRAWER_PAPER_OFFSET } from "../../components/sideDrawer";
-import { QueryState } from "../finance/common";
+import { QueryState, useCan } from "../finance/common";
 import { VehicleRebillWarning } from "../operations/RebillWarning";
 import { useFleetDrawer, VEHICLE_PARAM, VEHICLE_TABS, VehicleTab } from "./fleetDrawerParams";
+import { AssignAssetDialog } from "./assets/AssignAssetDialog";
+import { VehiclePolicySection } from "./policy/VehiclePolicySection";
 import { useVehicle } from "./vehicleApi";
 import { VehicleStatusChip } from "./vehicleForm";
+import { VehicleLedgerTab } from "./ledger/VehicleLedgerTab";
+import { VehicleMaintenanceLines } from "./maintenance/VehicleMaintenanceLines";
 import { VehicleOperationBar } from "./vehicleOperation";
 import {
   AssignmentsTab,
@@ -24,7 +28,7 @@ import {
   VehicleGeneralTab,
 } from "./VehicleSections";
 
-/** Araç çekmecesi adres kancası: `?arac=<id>&sekme=genel|esleme|km|belgeler|cihaz|yakit`. */
+/** Araç çekmecesi adres kancası: `?arac=<id>&sekme=genel|esleme|km|belgeler|cihaz|yakit|dokum`. */
 export function useVehicleDrawer() {
   return useFleetDrawer(VEHICLE_PARAM, VEHICLE_TABS);
 }
@@ -54,6 +58,8 @@ export function VehicleCard({
   const { t } = useTranslation();
   const vehicle = useVehicle(vehicleId);
   const data = vehicle.data;
+  const canEdit = useCan("FLEET_EDIT");
+  const [assigningAsset, setAssigningAsset] = useState(false);
   return (
     <Box>
       <Stack
@@ -77,6 +83,14 @@ export function VehicleCard({
       {data && (
         <>
           <VehicleOperationBar vehicle={data} />
+          {canEdit && (
+            <Box sx={{ mb: 1 }}>
+              <Button size="small" variant="outlined" onClick={() => setAssigningAsset(true)}>
+                {t("assets.assign.title")}
+              </Button>
+            </Box>
+          )}
+          <VehicleMaintenanceLines vehicleId={data.id} />
           <VehicleRebillWarning vehicleId={data.id} />
           <Tabs
             value={tab}
@@ -92,7 +106,11 @@ export function VehicleCard({
                 value={key}
                 id={`${idPrefix}-tab-${key}`}
                 aria-controls={`${idPrefix}-panel-${key}`}
-                label={t(`fleet.card.vehicleTab.${key}`)}
+                label={
+                  key === "dokum"
+                    ? t("vehicleLedger.vehicle.tab")
+                    : t(`fleet.card.vehicleTab.${key}`)
+                }
               />
             ))}
           </Tabs>
@@ -104,10 +122,22 @@ export function VehicleCard({
             {tab === "genel" && <VehicleGeneralTab vehicle={data} />}
             {tab === "esleme" && <AssignmentsTab vehicle={data} />}
             {tab === "km" && <OdometerTab vehicleId={data.id} />}
-            {tab === "belgeler" && <VehicleDocumentsTab vehicleId={data.id} />}
+            {tab === "belgeler" && (
+              <Stack spacing={3}>
+                <VehicleDocumentsTab vehicleId={data.id} />
+                <VehiclePolicySection vehicleId={data.id} branchId={data.branchId} />
+              </Stack>
+            )}
             {tab === "cihaz" && <DeviceTab vehicle={data} />}
             {tab === "yakit" && <FuelTab vehicleId={data.id} />}
+            {tab === "dokum" && <VehicleLedgerTab vehicleId={data.id} />}
           </Box>
+          {assigningAsset && (
+            <AssignAssetDialog
+              target={{ kind: "VEHICLE", id: data.id, label: data.plate }}
+              onClose={() => setAssigningAsset(false)}
+            />
+          )}
           <RecordTrail
             createdByName={data.createdByName}
             createdAt={data.createdAt}

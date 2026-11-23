@@ -6,6 +6,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.Set;
@@ -36,7 +37,18 @@ public class FleetSettings extends AuditableEntity {
   private int reminderDays;
   private boolean reminderEmail;
 
+  /** Anormal tüketim eşiği (%, P7-B1): ortalamanın bu oran üstü anomali; varsayılan 25. */
+  private BigDecimal fuelAnomalyPct = new BigDecimal("25");
+
   protected FleetSettings() {}
+
+  public BigDecimal getFuelAnomalyPct() {
+    return fuelAnomalyPct;
+  }
+
+  public void setFuelAnomalyPct(BigDecimal fuelAnomalyPct) {
+    this.fuelAnomalyPct = fuelAnomalyPct;
+  }
 
   public void update(
       DocumentPolicy documentPolicy,

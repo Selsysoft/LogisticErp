@@ -6,6 +6,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.ece.blackrose.common.audit.AuditableEntity;
@@ -29,6 +30,12 @@ public class VehicleOdometerReading extends AuditableEntity {
   private UUID shipmentLegId;
   private String note;
 
+  /** Aynı gün sırası (P7-B1, 2.2): etap kaydında planlanan saat; diğerlerinde boş. */
+  private Instant readingAt;
+
+  /** Gider kaynağı (EXPENSE): gider ters çevrilince kayıt düşer. */
+  private UUID vehicleExpenseId;
+
   protected VehicleOdometerReading() {}
 
   public VehicleOdometerReading(
@@ -45,6 +52,21 @@ public class VehicleOdometerReading extends AuditableEntity {
     this.source = source;
     this.shipmentLegId = shipmentLegId;
     this.note = note;
+  }
+
+  /** Okuma saatini ve (gider kaynaklıysa) gideri bağlar. */
+  public VehicleOdometerReading at(Instant readingAt, UUID vehicleExpenseId) {
+    this.readingAt = readingAt;
+    this.vehicleExpenseId = vehicleExpenseId;
+    return this;
+  }
+
+  public Instant getReadingAt() {
+    return readingAt;
+  }
+
+  public UUID getVehicleExpenseId() {
+    return vehicleExpenseId;
   }
 
   public UUID getId() {

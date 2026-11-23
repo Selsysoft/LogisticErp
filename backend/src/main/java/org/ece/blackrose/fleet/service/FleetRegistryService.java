@@ -497,6 +497,9 @@ public class FleetRegistryService {
             : current.isPersonnelDocumentsRequired(),
         request.reminderDays(),
         request.reminderEmail() != null ? request.reminderEmail() : current.isReminderEmail());
+    if (request.fuelAnomalyPct() != null) {
+      current.setFuelAnomalyPct(request.fuelAnomalyPct());
+    }
     audit.record(
         AuditEvent.FLEET_SETTINGS_UPDATED,
         "FLEET_SETTINGS",
@@ -507,7 +510,9 @@ public class FleetRegistryService {
             + " driver="
             + current.getRequiredDriverDocuments()
             + " personnel="
-            + current.isPersonnelDocumentsRequired());
+            + current.isPersonnelDocumentsRequired()
+            + " fuelAnomalyPct="
+            + current.getFuelAnomalyPct().toPlainString());
     return current;
   }
 

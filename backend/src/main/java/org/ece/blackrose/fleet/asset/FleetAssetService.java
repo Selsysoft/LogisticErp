@@ -1,0 +1,557 @@
+package org.ece.blackrose.fleet.asset;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.ece.blackrose.common.ListFilters;
+import org.ece.blackrose.common.completeness.CompletenessService;
+import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
+import org.ece.blackrose.common.completeness.CompletenessTypes.Subject;
+import org.ece.blackrose.common.error.BusinessException;
+import org.ece.blackrose.common.security.FinancialMask;
+import org.ece.blackrose.fleet.asset.AssetDtos.AssetResponse;
+import org.ece.blackrose.fleet.asset.AssetDtos.AssignAssetRequest;
+import org.ece.blackrose.fleet.asset.AssetDtos.AssignmentResponse;
+import org.ece.blackrose.fleet.asset.AssetDtos.CloseAssignmentRequest;
+import org.ece.blackrose.fleet.asset.AssetDtos.SaveAssetRequest;
+import org.ece.blackrose.fleet.asset.AssetRepositories.FleetAssetAssignmentRepository;
+import org.ece.blackrose.fleet.asset.AssetRepositories.FleetAssetRepository;
+import org.ece.blackrose.fleet.asset.AssetTypes.AssetStatus;
+import org.ece.blackrose.fleet.asset.AssetTypes.AssignmentStatus;
+import org.ece.blackrose.fleet.domain.Driver;
+import org.ece.blackrose.fleet.domain.Vehicle;
+import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
+import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
+import org.ece.blackrose.identity.domain.AuditEvent;
+import org.ece.blackrose.identity.service.AuditService;
+import org.ece.blackrose.organization.Branch;
+import org.ece.blackrose.organization.BranchRepository;
+import org.ece.blackrose.organization.BranchScopeService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Demirbaş ve zimmet (P7-B7, 8.1–8.3). Zimmet adedi eldeki stoktan (toplam − etkin zimmetler)
+ * verilir; seri numaralı kalem aynı anda tek yerdedir. Kapanış iade, kayıp ya da hurdadır; kayıp ve
+ * hurda adedi toplam stoktan düşer. Stok yazımı kart satırı kilitlenerek yapılır. Kayıt silinmez:
+ * kart pasife alınır, zimmet kapanır. Finans yazımı yoktur.
+ */
+@Service
+public class FleetAssetService {
+
+  /** Araç/sürücü başına zimmet listesinin üst sınırı. */
+  static final int PER_TARGET_LIMIT = 500;
+
+  private static final Map<String, String> ASSET_SORTABLE =
+      Map.of(
+          "name", "name",
+          "category", "category",
+          "code", "code",
+          "serialNo", "serialNo",
+          "quantity", "quantity",
+          "endDate", "endDate",
+          "value", "valueAmount");
+
+  private static final Map<String, String> ASSIGNMENT_SORTABLE =
+      Map.of(
+          "assignedOn", "assignedOn",
+          "date", "assignedOn",
+          "closedOn", "closedOn",
+          "status", "status",
+          "quantity", "quantity");
+
+  /** Demirbaş liste süzgeci; boş alanlar süzmez. */
+  @Schema(name = "FleetAssetListQuery")
+  public record AssetQuery(
+      List<String> categories,
+      UUID companyId,
+      List<UUID> branchIds,
+      List<AssetStatus> statuses,
+      Boolean assigned,
+      String search) {}
+
+  /** Zimmet liste süzgeci; boş alanlar süzmez. */
+  @Schema(name = "FleetAssetAssignmentListQuery")
+  public record AssignmentQuery(
+      List<UUID> assetIds,
+      List<UUID> vehicleIds,
+      List<UUID> driverIds,
+      List<AssignmentStatus> statuses,
+      UUID companyId,
+      List<UUID> branchIds,
+      String search) {}
+
+  private final FleetAssetRepository assets;
+  private final FleetAssetAssignmentRepository assignments;
+  private final VehicleRepository vehicles;
+  private final DriverRepository drivers;
+  private final BranchRepository branches;
+  private final BranchScopeService scope;
+  private final CompletenessService completeness;
+  private final AuditService audit;
+
+  @SuppressWarnings("java:S107")
+  public FleetAssetService(
+      FleetAssetRepository assets,
+      FleetAssetAssignmentRepository assignments,
+      VehicleRepository vehicles,
+      DriverRepository drivers,
+      BranchRepository branches,
+      BranchScopeService scope,
+      CompletenessService completeness,
+      AuditService audit) {
+    this.assets = assets;
+    this.assignments = assignments;
+    this.vehicles = vehicles;
+    this.drivers = drivers;
+    this.branches = branches;
+    this.scope = scope;
+    this.completeness = completeness;
+    this.audit = audit;
+  }
+
+  // --- demirbaş
+
+  @Transactional(readOnly = true)
+  public Page<AssetResponse> list(AssetQuery query, Pageable pageable) {
+    Page<FleetAsset> page =
+        assets.search(
+            query.categories(),
+            scope.filter(query.companyId(), query.branchIds()),
+            query.statuses(),
+            query.assigned(),
+            ListFilters.likeTerm(query.search()),
+            sorted(pageable, ASSET_SORTABLE, Sort.Order.asc("name")));
+    Map<UUID, Integer> assigned = assignedQuantities(page.getContent());
+    return new PageImpl<>(
+        page.getContent().stream()
+            .map(a -> toResponse(a, assigned.getOrDefault(a.getId(), 0)))
+            .toList(),
+        page.getPageable(),
+        page.getTotalElements());
+  }
+
+  /** Süzgeç seçenekleri: kapsamdaki kartların kategorileri (ada göre). */
+  @Transactional(readOnly = true)
+  public List<String> categories() {
+    var filter = scope.filter(null, null);
+    return assets.categories(filter.allBranches(), filter.branchIds());
+  }
+
+  @Transactional(readOnly = true)
+  public AssetResponse get(UUID id) {
+    return toResponse(visibleAsset(id));
+  }
+
+  @Transactional
+  public AssetResponse create(SaveAssetRequest request) {
+    scope.requireNew(request.branchId());
+    UUID company = companyOf(request.branchId());
+    FleetAsset.Details details = details(request, null);
+    FleetAsset asset = assets.save(new FleetAsset(company, request.branchId(), details));
+    return toResponse(asset, 0);
+  }
+
+  /**
+   * Kartı günceller. Adet etkin zimmetlerin altına inemez; zimmet görmüş kartın iş yeri değişmez
+   * (zimmetler kartın şirket ve iş yerine bağlıdır).
+   */
+  @Transactional
+  public AssetResponse update(UUID id, SaveAssetRequest request) {
+    FleetAsset asset = lockedAsset(id);
+    scope.requireForUpdate(request.branchId(), asset.getBranchId());
+    FleetAsset.Details details = details(request, id);
+    int assigned = assignedQuantity(id);
+    if (details.quantity() < assigned) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "ASSET_QUANTITY_BELOW_ASSIGNED",
+          "Adet zimmetteki adetten (" + assigned + ") az olamaz.");
+    }
+    if (!request.branchId().equals(asset.getBranchId())) {
+      if (assignments.existsByAssetId(id)) {
+        throw new BusinessException(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "ASSET_BRANCH_LOCKED",
+            "Zimmet görmüş demirbaşın iş yeri değiştirilemez.");
+      }
+      asset.moveTo(companyOf(request.branchId()), request.branchId());
+    }
+    asset.apply(details);
+    return toResponse(asset, assigned);
+  }
+
+  /** Kartı pasife alır (silme yok); etkin zimmeti olan kart alınamaz. */
+  @Transactional
+  public AssetResponse deactivate(UUID id) {
+    FleetAsset asset = lockedAsset(id);
+    if (assignments.existsByAssetIdAndStatus(id, AssignmentStatus.ACTIVE)) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "ASSET_HAS_ACTIVE_ASSIGNMENTS",
+          "Zimmette olan demirbaş pasife alınamaz; önce zimmetleri kapatın.");
+    }
+    if (asset.isActive()) {
+      asset.deactivate();
+      audit.record(AuditEvent.ASSET_DEACTIVATED, "ASSET:" + id, asset.getName());
+    }
+    return toResponse(asset, 0);
+  }
+
+  // --- zimmet
+
+  @Transactional
+  public AssignmentResponse assign(UUID assetId, AssignAssetRequest request) {
+    FleetAsset asset = lockedAsset(assetId);
+    if (!asset.isActive()) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY, "ASSET_INACTIVE", "Pasif demirbaş zimmetlenemez.");
+    }
+    if (request.vehicleId() == null && request.driverId() == null) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST, "ASSET_TARGET_REQUIRED", "Araç ya da sürücü seçin.");
+    }
+    if (request.vehicleId() != null) {
+      scope.requireVisible(vehicle(request.vehicleId()).getBranchId());
+    }
+    if (request.driverId() != null) {
+      scope.requireVisible(driver(request.driverId()).getBranchId());
+    }
+    int quantity = request.quantity() == null ? 1 : request.quantity();
+    if (asset.isSerial()) {
+      if (quantity != 1) {
+        throw serialQuantity();
+      }
+      if (assignments.existsByAssetIdAndStatus(assetId, AssignmentStatus.ACTIVE)) {
+        throw new BusinessException(
+            HttpStatus.CONFLICT,
+            "ASSET_ALREADY_ASSIGNED",
+            "Seri numaralı demirbaş zaten zimmette; önce mevcut zimmeti kapatın.");
+      }
+    }
+    int available = asset.getQuantity() - assignedQuantity(assetId);
+    if (quantity > available) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "ASSET_STOCK_INSUFFICIENT",
+          "Eldeki adet yetersiz (eldeki: " + available + ").");
+    }
+    FleetAssetAssignment assignment =
+        assignments.save(
+            new FleetAssetAssignment(
+                asset,
+                request.vehicleId(),
+                request.driverId(),
+                quantity,
+                request.date(),
+                blankToNull(request.notes())));
+    return toResponses(List.of(assignment)).get(0);
+  }
+
+  /** Kapanış: iade stoğa döner; kayıp ve hurda adedi toplam stoktan düşer (denetim olayı). */
+  @Transactional
+  public AssignmentResponse close(UUID id, CloseAssignmentRequest request) {
+    // Zimmet satırı kilitli okunur: eşzamanlı ikinci kapanış ACTIVE denetimini kilit altında yapar
+    // ve stok iki kez düşmez.
+    FleetAssetAssignment assignment = visibleAssignment(id, true);
+    if (request.outcome() == AssignmentStatus.ACTIVE) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST,
+          "ASSET_CLOSURE_OUTCOME_INVALID",
+          "Kapanış iade, kayıp ya da hurda olmalı.");
+    }
+    if (!assignment.isActive()) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT, "ASSET_ASSIGNMENT_CLOSED", "Zimmet zaten kapanmış.");
+    }
+    if (request.date().isBefore(assignment.getAssignedOn())) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST,
+          "ASSET_CLOSURE_DATE_INVALID",
+          "Kapanış tarihi zimmet tarihinden önce olamaz.");
+    }
+    FleetAsset asset = assets.findForUpdate(assignment.getAssetId()).orElseThrow();
+    assignment.close(request.outcome(), request.date(), blankToNull(request.note()));
+    if (request.outcome().writesOff()) {
+      asset.writeOff(assignment.getQuantity());
+      audit.record(
+          AuditEvent.ASSET_WRITTEN_OFF,
+          "ASSET_ASSIGNMENT:" + id,
+          request.outcome().name() + " " + assignment.getQuantity());
+    }
+    assignments.flush();
+    return toResponses(List.of(assignment)).get(0);
+  }
+
+  @Transactional(readOnly = true)
+  public AssignmentResponse getAssignment(UUID id) {
+    return toResponses(List.of(visibleAssignment(id))).get(0);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<AssignmentResponse> listAssignments(AssignmentQuery query, Pageable pageable) {
+    Page<FleetAssetAssignment> page =
+        assignments.search(
+            query.assetIds(),
+            query.vehicleIds(),
+            query.driverIds(),
+            query.statuses(),
+            scope.filter(query.companyId(), query.branchIds()),
+            ListFilters.likeTerm(query.search()),
+            sorted(pageable, ASSIGNMENT_SORTABLE, Sort.Order.desc("assignedOn")));
+    return new PageImpl<>(
+        toResponses(page.getContent()), page.getPageable(), page.getTotalElements());
+  }
+
+  /** Aracın zimmetleri: açıklar önce, sonra en yeni. */
+  @Transactional(readOnly = true)
+  public List<AssignmentResponse> forVehicle(UUID vehicleId) {
+    scope.requireVisible(vehicle(vehicleId).getBranchId());
+    return perTarget(List.of(vehicleId), null);
+  }
+
+  /** Sürücünün zimmetleri: açıklar önce, sonra en yeni. */
+  @Transactional(readOnly = true)
+  public List<AssignmentResponse> forDriver(UUID driverId) {
+    scope.requireVisible(driver(driverId).getBranchId());
+    return perTarget(null, List.of(driverId));
+  }
+
+  private List<AssignmentResponse> perTarget(List<UUID> vehicleIds, List<UUID> driverIds) {
+    Page<FleetAssetAssignment> page =
+        assignments.search(
+            null,
+            vehicleIds,
+            driverIds,
+            null,
+            scope.filter(null, null),
+            "",
+            PageRequest.of(0, PER_TARGET_LIMIT, Sort.by(Sort.Order.desc("assignedOn"))));
+    List<FleetAssetAssignment> rows = new ArrayList<>(page.getContent());
+    rows.sort(Comparator.comparing((FleetAssetAssignment x) -> !x.isActive()));
+    return toResponses(rows);
+  }
+
+  // --- yardımcılar
+
+  private FleetAsset.Details details(SaveAssetRequest request, UUID id) {
+    String serial = blankToNull(request.serialNo());
+    if (serial != null && request.quantity() > 1) {
+      throw serialQuantity();
+    }
+    if (serial != null
+        && assets.existsBySerialNoIgnoreCaseAndIdNot(serial, id == null ? new UUID(0, 0) : id)) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "ASSET_SERIAL_DUPLICATE",
+          "Bu seri numarası başka bir demirbaşta kayıtlı.");
+    }
+    if (request.value() != null && request.value().amount().signum() < 0) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST, "ASSET_VALUE_INVALID", "Değer eksi olamaz.");
+    }
+    return new FleetAsset.Details(
+        blankToNull(request.code()),
+        request.name().trim(),
+        request.category().trim(),
+        serial,
+        request.quantity(),
+        request.value(),
+        request.endDate(),
+        blankToNull(request.notes()));
+  }
+
+  private static BusinessException serialQuantity() {
+    return new BusinessException(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        "ASSET_SERIAL_QUANTITY",
+        "Seri numaralı demirbaşın adedi 1'dir.");
+  }
+
+  private UUID companyOf(UUID branchId) {
+    return branches.findById(branchId).map(Branch::getCompanyId).orElseThrow();
+  }
+
+  private FleetAsset visibleAsset(UUID id) {
+    FleetAsset asset = assets.findById(id).orElseThrow(FleetAssetService::assetNotFound);
+    scope.requireVisible(asset.getBranchId());
+    return asset;
+  }
+
+  private FleetAsset lockedAsset(UUID id) {
+    FleetAsset asset = assets.findForUpdate(id).orElseThrow(FleetAssetService::assetNotFound);
+    scope.requireVisible(asset.getBranchId());
+    return asset;
+  }
+
+  private FleetAssetAssignment visibleAssignment(UUID id) {
+    return visibleAssignment(id, false);
+  }
+
+  private FleetAssetAssignment visibleAssignment(UUID id, boolean forUpdate) {
+    FleetAssetAssignment assignment =
+        (forUpdate ? assignments.findForUpdate(id) : assignments.findById(id))
+            .orElseThrow(
+                () ->
+                    new BusinessException(
+                        HttpStatus.NOT_FOUND,
+                        "ASSET_ASSIGNMENT_NOT_FOUND",
+                        "Zimmet kaydı bulunamadı."));
+    scope.requireVisible(assignment.getBranchId());
+    return assignment;
+  }
+
+  private static BusinessException assetNotFound() {
+    return new BusinessException(HttpStatus.NOT_FOUND, "ASSET_NOT_FOUND", "Demirbaş bulunamadı.");
+  }
+
+  private Vehicle vehicle(UUID id) {
+    return vehicles
+        .findById(id)
+        .orElseThrow(
+            () ->
+                new BusinessException(
+                    HttpStatus.NOT_FOUND, "VEHICLE_NOT_FOUND", "Araç bulunamadı."));
+  }
+
+  private Driver driver(UUID id) {
+    return drivers
+        .findById(id)
+        .orElseThrow(
+            () ->
+                new BusinessException(
+                    HttpStatus.NOT_FOUND, "DRIVER_NOT_FOUND", "Sürücü bulunamadı."));
+  }
+
+  private int assignedQuantity(UUID assetId) {
+    return activeQuantities(List.of(assetId)).getOrDefault(assetId, 0);
+  }
+
+  private Map<UUID, Integer> assignedQuantities(List<FleetAsset> cards) {
+    return activeQuantities(cards.stream().map(FleetAsset::getId).toList());
+  }
+
+  private Map<UUID, Integer> activeQuantities(Collection<UUID> ids) {
+    Map<UUID, Integer> result = new HashMap<>();
+    if (ids.isEmpty()) {
+      return result;
+    }
+    for (Object[] row : assignments.activeQuantities(ids)) {
+      result.put((UUID) row[0], ((Number) row[1]).intValue());
+    }
+    return result;
+  }
+
+  /** Beyaz listedeki alanlara göre sıralama; mali izni yoksa değer sıralaması yok sayılır. */
+  static Pageable sorted(Pageable pageable, Map<String, String> sortable, Sort.Order fallback) {
+    List<Sort.Order> orders = new ArrayList<>();
+    for (Sort.Order order : pageable.getSort()) {
+      String property = sortable.get(order.getProperty());
+      if (property == null || ("valueAmount".equals(property) && !FinancialMask.visible())) {
+        continue;
+      }
+      orders.add(new Sort.Order(order.getDirection(), property));
+    }
+    if (orders.isEmpty()) {
+      orders.add(fallback);
+    }
+    orders.add(Sort.Order.desc("id"));
+    return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by(orders));
+  }
+
+  private static String blankToNull(String value) {
+    return value == null || value.isBlank() ? null : value.trim();
+  }
+
+  private AssetResponse toResponse(FleetAsset asset) {
+    return toResponse(asset, assignedQuantity(asset.getId()));
+  }
+
+  private static AssetResponse toResponse(FleetAsset asset, int assigned) {
+    return new AssetResponse(
+        asset.getId(),
+        asset.getCode(),
+        asset.getName(),
+        asset.getCategory(),
+        asset.getSerialNo(),
+        asset.getQuantity(),
+        assigned,
+        Math.max(0, asset.getQuantity() - assigned),
+        FinancialMask.value(asset.getValue()),
+        asset.getEndDate(),
+        asset.getNotes(),
+        asset.getStatus(),
+        asset.getCompanyId(),
+        asset.getBranchId());
+  }
+
+  private List<AssignmentResponse> toResponses(List<FleetAssetAssignment> list) {
+    if (list.isEmpty()) {
+      return List.of();
+    }
+    Map<UUID, FleetAsset> cards =
+        assets
+            .findAllById(
+                list.stream().map(FleetAssetAssignment::getAssetId).collect(Collectors.toSet()))
+            .stream()
+            .collect(Collectors.toMap(FleetAsset::getId, a -> a));
+    Set<UUID> vehicleIds =
+        list.stream()
+            .map(FleetAssetAssignment::getVehicleId)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+    Map<UUID, String> plates =
+        vehicles.findAllById(vehicleIds).stream()
+            .collect(Collectors.toMap(Vehicle::getId, Vehicle::getPlate));
+    Set<UUID> driverIds =
+        list.stream()
+            .map(FleetAssetAssignment::getDriverId)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+    Map<UUID, String> names =
+        drivers.findAllById(driverIds).stream()
+            .collect(Collectors.toMap(Driver::getId, Driver::getFullName));
+    Map<UUID, List<MissingItem>> missing =
+        completeness.missing(
+            Subject.ASSET_ASSIGNMENT, list.stream().map(FleetAssetAssignment::getId).toList());
+    return list.stream()
+        .map(
+            x -> {
+              FleetAsset card = cards.get(x.getAssetId());
+              return new AssignmentResponse(
+                  x.getId(),
+                  x.getAssetId(),
+                  card == null ? null : card.getName(),
+                  card == null ? null : card.getCategory(),
+                  card == null ? null : card.getSerialNo(),
+                  x.getQuantity(),
+                  x.getVehicleId(),
+                  x.getVehicleId() == null ? null : plates.get(x.getVehicleId()),
+                  x.getDriverId(),
+                  x.getDriverId() == null ? null : names.get(x.getDriverId()),
+                  x.getAssignedOn(),
+                  x.getNotes(),
+                  x.getStatus(),
+                  x.getClosedOn(),
+                  x.getClosureNote(),
+                  x.getCompanyId(),
+                  x.getBranchId(),
+                  missing.getOrDefault(x.getId(), List.of()));
+            })
+        .toList();
+  }
+}

@@ -1,14 +1,17 @@
 package org.ece.blackrose.fleet.service;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.fleet.domain.FleetTypes.OdometerSource;
 import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.domain.VehicleExpense;
 import org.ece.blackrose.fleet.domain.VehicleOdometerReading;
+import org.ece.blackrose.fleet.fuel.FuelRepositories.OdometerHistoryRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleExpenseRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleOdometerReadingRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
@@ -23,6 +26,7 @@ import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentLegRep
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
 import org.ece.blackrose.tenant.TenantClock;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -39,9 +43,16 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Hatalı kayıt düzeltilebilir: elle/içe aktarma kaydı iptal edilir, etap kaydı yeniden girilir
  * ya da etabın aracı değişince düşer. Bu durumlarda aracın güncel km'si kalan kayıtlar ve
  * giderlerdeki km'nin en büyüğünden yeniden kurulur.
+ *
+ * <p>P7-B1: gider km'si geçmişe {@code EXPENSE} kaynağıyla düşer (geriye giden km gideri
+ * engellemez, uyarı döner ve geçmişe yazılmaz); gider ters çevrilince kaydı da düşer. Aynı gündeki
+ * etap kayıtları etabın planlanan saatine göre sıralanır: saatli iki kayıttan sonraki saattekinin
+ * km'si büyük ya da eşit olmalıdır. Saatsiz (elle/gider) kayıt aynı günün sonu sayılır.
  */
 @Service
 public class OdometerService {
+
+  private static final Pageable FIRST = PageRequest.of(0, 1);
 
   private final VehicleOdometerReadingRepository readings;
   private final VehicleRepository vehicles;
@@ -51,6 +62,7 @@ public class OdometerService {
   private final TenantClock clock;
   private final VehicleExpenseRepository expenses;
   private final AuditService audit;
+  private final OdometerHistoryRepository history;
 
   @SuppressWarnings("java:S107")
   public OdometerService(
@@ -61,7 +73,9 @@ public class OdometerService {
       BranchScopeService scope,
       TenantClock clock,
       VehicleExpenseRepository expenses,
-      AuditService audit) {
+      AuditService audit,
+      OdometerHistoryRepository history) {
+    this.history = history;
     this.expenses = expenses;
     this.audit = audit;
     this.readings = readings;
@@ -136,6 +150,41 @@ public class OdometerService {
   }
 
   /**
+   * Gider km'si (P7-B1): km geçmişine {@code EXPENSE} kaynağıyla yazılır. Geriye giden km gideri
+   * engellemez; uyarı metni döner ve geçmişe yazılmaz. {@code vehicle} çağıranda kilitli olmalıdır.
+   */
+  @Transactional
+  public Optional<String> recordExpense(
+      Vehicle vehicle, UUID expenseId, LocalDate date, BigDecimal km) {
+    if (km == null) {
+      return Optional.empty();
+    }
+    try {
+      ensureForward(vehicle, date, km, OdometerSource.EXPENSE, null);
+    } catch (BusinessException backwards) {
+      return Optional.of(backwards.getMessage() + " Km geçmişine yazılmadı.");
+    }
+    readings.saveAndFlush(
+        new VehicleOdometerReading(vehicle.getId(), date, km, OdometerSource.EXPENSE, null, null)
+            .at(null, expenseId));
+    vehicle.recordOdometer(km);
+    return Optional.empty();
+  }
+
+  /** Ters çevrilen giderin km kaydı düşer; aracın güncel km'si kalanlardan yeniden kurulur. */
+  @Transactional
+  public void dropExpense(UUID vehicleId, UUID expenseId) {
+    List<VehicleOdometerReading> old = history.findByVehicleExpenseId(expenseId);
+    if (old.isEmpty()) {
+      return;
+    }
+    Vehicle vehicle = lockVehicle(vehicleId);
+    old.forEach(VehicleOdometerReading::markDeleted);
+    readings.flush();
+    recompute(vehicle);
+  }
+
+  /**
    * Etabın aracı değişince (başka araç ya da taşeron) eski aracın etap km kayıtları düşer, etabın
    * km alanları boşalır.
    */
@@ -181,22 +230,28 @@ public class OdometerService {
     Vehicle vehicle = lockVehicle(leg.getVehicleId());
     dropLegReadings(vehicle, legId);
     if (start != null) {
-      save(vehicle, notAfterToday(leg.getPlannedStart()), start, OdometerSource.LEG_START, legId);
+      saveLeg(vehicle, leg.getPlannedStart(), start, OdometerSource.LEG_START, legId);
     }
     if (end != null) {
-      save(vehicle, notAfterToday(leg.getPlannedEnd()), end, OdometerSource.LEG_END, legId);
+      saveLeg(vehicle, leg.getPlannedEnd(), end, OdometerSource.LEG_END, legId);
     }
     BigDecimal actual = start != null && end != null ? end.subtract(start) : null;
     leg.recordOdometer(start, end, actual);
     return new LegOdometerResponse(leg.getId(), vehicle.getId(), start, end, actual);
   }
 
-  private void save(
-      Vehicle vehicle, LocalDate date, BigDecimal km, OdometerSource source, UUID legId) {
-    save(vehicle, date, km, source, legId, null);
+  /** Etap okuması: gün planlanan günden (ileri tarihliyse bugün), sıra planlanan saatten. */
+  private void saveLeg(
+      Vehicle vehicle, Instant planned, BigDecimal km, OdometerSource source, UUID legId) {
+    LocalDate date = notAfterToday(planned);
+    ensureForward(vehicle, date, km, source, planned);
+    readings.saveAndFlush(
+        new VehicleOdometerReading(vehicle.getId(), date, km, source, legId, null)
+            .at(planned, null));
+    vehicle.recordOdometer(km);
   }
 
-  private LocalDate notAfterToday(java.time.Instant planned) {
+  private LocalDate notAfterToday(Instant planned) {
     LocalDate date = clock.dateOf(planned);
     LocalDate today = clock.today();
     return date.isAfter(today) ? today : date;
@@ -239,7 +294,7 @@ public class OdometerService {
       OdometerSource source,
       UUID legId,
       String note) {
-    ensureForward(vehicle, date, km, source);
+    ensureForward(vehicle, date, km, source, null);
     VehicleOdometerReading saved =
         readings.saveAndFlush(
             new VehicleOdometerReading(vehicle.getId(), date, km, source, legId, note));
@@ -247,10 +302,26 @@ public class OdometerService {
     return saved;
   }
 
+  /** Önceki en yüksek kayıt (saatliyse aynı günde yalnız saatsiz ya da en geç o saattekiler). */
+  private Optional<VehicleOdometerReading> previous(UUID vehicleId, LocalDate date, Instant at) {
+    if (at == null) {
+      return readings.findFirstByVehicleIdAndReadingDateLessThanEqualOrderByOdometerKmDesc(
+          vehicleId, date);
+    }
+    return history.previousAt(vehicleId, date, at, FIRST).stream().findFirst();
+  }
+
+  /** Sonraki en düşük kayıt (saatliyse aynı günde daha geç saatli kayıtlar da). */
+  private Optional<VehicleOdometerReading> next(UUID vehicleId, LocalDate date, Instant at) {
+    if (at == null) {
+      return readings.findFirstByVehicleIdAndReadingDateAfterOrderByOdometerKmAsc(vehicleId, date);
+    }
+    return history.nextAt(vehicleId, date, at, FIRST).stream().findFirst();
+  }
+
   private void ensureForward(
-      Vehicle vehicle, LocalDate date, BigDecimal km, OdometerSource source) {
-    readings
-        .findFirstByVehicleIdAndReadingDateLessThanEqualOrderByOdometerKmDesc(vehicle.getId(), date)
+      Vehicle vehicle, LocalDate date, BigDecimal km, OdometerSource source, Instant at) {
+    previous(vehicle.getId(), date, at)
         .filter(previous -> previous.getOdometerKm().compareTo(km) > 0)
         .ifPresent(
             previous -> {
@@ -261,8 +332,7 @@ public class OdometerService {
                       + previous.getOdometerKm().toPlainString()
                       + " km kaydından küçük olamaz.");
             });
-    readings
-        .findFirstByVehicleIdAndReadingDateAfterOrderByOdometerKmAsc(vehicle.getId(), date)
+    next(vehicle.getId(), date, at)
         .filter(next -> next.getOdometerKm().compareTo(km) < 0)
         .ifPresent(
             next -> {

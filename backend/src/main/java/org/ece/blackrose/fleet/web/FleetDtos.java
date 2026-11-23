@@ -68,7 +68,9 @@ public final class FleetDtos {
       /** Yalnız piyasa (SUBCONTRACTED) aracında: nakliye firması carisi ve şoförü (2.8). */
       UUID carrierAccountId,
       @Size(max = 200) String marketDriverName,
-      @Size(max = 30) String marketDriverPhone) {}
+      @Size(max = 30) String marketDriverPhone,
+      /** Depo kapasitesi (L, P7-B1); aşan yakıt girişi uyarı verir, engellemez. */
+      @Positive @Digits(integer = 7, fraction = 1) BigDecimal tankCapacityLiters) {}
 
   public record VehicleResponse(
       UUID id,
@@ -97,6 +99,7 @@ public final class FleetDtos {
       UUID carrierAccountId,
       String marketDriverName,
       String marketDriverPhone,
+      BigDecimal tankCapacityLiters,
       // P6-B10: türetilmiş operasyon durumu; dorsede boş.
       VehicleOperationResponse operation,
       // P5-B5: liste satırında etkin kurallara göre eksikler; tek kayıt yanıtlarında boş.
@@ -198,7 +201,10 @@ public final class FleetDtos {
       Instant createdAt,
       String updatedBy,
       String updatedByName,
-      Instant updatedAt) {}
+      Instant updatedAt,
+      // P7-B2: son 12 ayda yalnız seferlerine düşen yakıt payından L/100 km (sefersiz sürücüde
+      // boş).
+      BigDecimal fuelLitersPer100Km) {}
 
   /** Düz kişisel veri; yalnız FLEET_EDIT ile ve denetim olayıyla okunur. */
   public record DriverPersonalDataResponse(UUID driverId, String nationalId, String address) {}
@@ -312,7 +318,14 @@ public final class FleetDtos {
       /** KDV oranı (%); verilirse net tutar sunucuda hesaplanır. */
       @DecimalMin("0") @DecimalMax("100") BigDecimal vatRate,
       /** Aynı fiş no ile mükerrer uyarısını (409 DUPLICATE_RECEIPT) bilerek aşar. */
-      Boolean allowDuplicate) {
+      Boolean allowDuplicate,
+      /** Yakıtta "depo dolmadı" (P7-B1): tüketim bir sonraki tam doluma kadar birleşir. */
+      Boolean partialFill,
+      /**
+       * Yakıt istasyonu kartı (P7-B1). Veresiyede (SUPPLIER) tedarikçi boşsa istasyon carisine
+       * yazılır; istasyon adı boşsa karttan alınır.
+       */
+      UUID fuelStationId) {
 
     /** Eski (P4b-B3 öncesi) alan takımı; yeni alanlar boş. */
     @SuppressWarnings("java:S107")
@@ -356,6 +369,8 @@ public final class FleetDtos {
           null,
           null,
           null,
+          null,
+          null,
           null);
     }
   }
@@ -387,7 +402,13 @@ public final class FleetDtos {
       BigDecimal vatRate,
       BigDecimal netAmount,
       /** Sefere bağlıysa sefer gideri kimliği (yalnız oluşturma yanıtında dolu). */
-      UUID tripCostId) {}
+      UUID tripCostId,
+      boolean partialFill,
+      UUID fuelStationId,
+      /** Yakıt ekstresinden geldiyse ekstre (P7-B1); satır tek başına ters çevrilemez. */
+      UUID fuelStatementId,
+      /** Engellemeyen uyarılar (depo kapasitesi, geriye giden km); yalnız oluşturma yanıtında. */
+      List<String> warnings) {}
 
   public record ReverseExpenseRequest(@NotNull LocalDate date) {}
 
@@ -409,7 +430,9 @@ public final class FleetDtos {
       BigDecimal liters,
       BigDecimal distanceKm,
       BigDecimal litersPer100Km,
-      boolean anomaly) {}
+      boolean anomaly,
+      /** Depo dolmadı: tüketimi bir sonraki tam dolumun satırında hesaplanır. */
+      boolean partialFill) {}
 
   public record FuelConsumptionResponse(
       UUID vehicleId, BigDecimal averageLitersPer100Km, List<FuelConsumptionRow> rows) {}
@@ -461,7 +484,9 @@ public final class FleetDtos {
       List<DocumentType> requiredDriverDocuments,
       boolean personnelDocumentsRequired,
       int reminderDays,
-      boolean reminderEmail) {}
+      boolean reminderEmail,
+      /** Anormal tüketim eşiği (%, P7-B1). */
+      BigDecimal fuelAnomalyPct) {}
 
   /**
    * Boş alan mevcut değeri korur. {@code documentPolicy} verilmezse {@code blockOnExpired} (eski
@@ -475,7 +500,9 @@ public final class FleetDtos {
       @Size(max = 20) List<@NotNull DocumentType> requiredDriverDocuments,
       Boolean personnelDocumentsRequired,
       @NotNull @Min(1) Integer reminderDays,
-      Boolean reminderEmail) {}
+      Boolean reminderEmail,
+      /** Anormal tüketim eşiği (%); boşsa mevcut değer korunur. */
+      @DecimalMin("1") @DecimalMax("500") BigDecimal fuelAnomalyPct) {}
 
   public record Option(UUID id, String label) {}
 

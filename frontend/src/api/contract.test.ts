@@ -52,6 +52,10 @@ const SCHEMA_OF: Record<string, string> = {
   // P5-B4: personel listesi satırı ve "sürücülerden üret" sonucu.
   "personnel/PersonnelRow": "PersonnelResponse",
   "personnel/FromDriversResult": "PersonnelFromDriversResponse",
+  // P7: filo yakıt/zimmet/döküm tipleri.
+  "fleet/AssetAssignment": "FleetAssetAssignmentResponse",
+  "fleet/FuelStatementSaved": "FuelStatementResponse",
+  "fleet/VehicleLedgerEntry": "LedgerEntryResponse",
 };
 
 /** 12.3 yanıt tipleri ve beklenen şemaları (B4 bitene kadar şemada yoksa kırmızı, §7). */
@@ -141,6 +145,10 @@ const LOCAL = new Set([
   // İstek gövdesi: ağırlık ondalık metin olarak gider (BigDecimal metni kabul eder, kayıpsız).
   "operations/AssignmentSuggestionRequest",
   "warehouse/ListEmpty",
+  // P7: ekran içi tipler (zimmet hedefi, ekstre satırı/gövdesi).
+  "fleet/FixedTarget",
+  "fleet/StatementRow",
+  "fleet/StatementLineBody",
 ]);
 
 interface Property {

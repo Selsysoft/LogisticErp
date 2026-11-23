@@ -37,7 +37,6 @@ const D = "fleet.driverOps";
  * izinler FLEET_VIEW.
  */
 export function useDriverTabAccess() {
-  const canShipments = useCan("SHIPMENT_VIEW");
   const canFinance = useCan("FINANCE_VIEW");
   const canEmployees = useCan("FINANCE_EMPLOYEE_VIEW");
   const canFleetView = useCan("FLEET_VIEW");
@@ -45,8 +44,7 @@ export function useDriverTabAccess() {
   const canApprove = useCan("FINANCE_APPROVE");
   const canPay = useCan("FINANCE_PAYMENT_CREATE");
   return {
-    seferler: canShipments,
-    masraflar: canShipments,
+    dokum: canFleetView,
     avanslar: canFleetEdit || canApprove || canPay,
     izinler: canFleetView,
     ekstre: canFinance && canEmployees,

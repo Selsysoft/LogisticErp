@@ -71,7 +71,7 @@ public class CompletenessReportController {
   static boolean permitted(Subject subject, Set<String> authorities) {
     return switch (subject) {
       case SHIPMENT -> authorities.contains("SHIPMENT_VIEW");
-      case VEHICLE, DRIVER -> authorities.contains("FLEET_VIEW");
+      case VEHICLE, DRIVER, ASSET_ASSIGNMENT -> authorities.contains("FLEET_VIEW");
       case PERSONNEL -> authorities.contains("PERSONNEL_VIEW");
       case ACCOUNT -> authorities.contains("CRM_VIEW") || authorities.contains("FINANCE_VIEW");
       case EXPENSE, PAYMENT_EVIDENCE -> authorities.contains("FINANCE_VIEW");

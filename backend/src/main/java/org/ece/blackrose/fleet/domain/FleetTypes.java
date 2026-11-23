@@ -131,12 +131,14 @@ public final class FleetTypes {
 
   /**
    * Araç masrafını kim ödedi (P4b-B3): tedarikçi carisine borç, banka/kasadan ödeme ya da sürücü
-   * kendi cebinden (sürücü carisine alacak, kasa hareketi yok).
+   * kendi cebinden (sürücü carisine alacak, kasa hareketi yok). P7-B1: UTTS (taşıt tanıma) yalnız
+   * yakıt tüketim kaydıdır; cari ve kasa hareketi yazılmaz.
    */
   public enum ExpensePayer {
     SUPPLIER,
     FUND,
-    DRIVER
+    DRIVER,
+    UTTS
   }
 
   public enum Availability {

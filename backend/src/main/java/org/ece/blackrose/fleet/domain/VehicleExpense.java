@@ -1,5 +1,6 @@
 package org.ece.blackrose.fleet.domain;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -9,6 +10,8 @@ import jakarta.persistence.Transient;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.ece.blackrose.common.audit.AuditableEntity;
 import org.ece.blackrose.common.money.Money;
@@ -71,7 +74,67 @@ public class VehicleExpense extends AuditableEntity {
   /** Oluşturma isteğinde sefere bağlandıysa sefer gideri; saklanmaz (bağ trip_cost'tadır). */
   @Transient private UUID tripCostId;
 
+  /** Yakıtta "depo dolmadı" (P7-B1). */
+  private boolean partialFill;
+
+  private UUID fuelStationId;
+
+  /** Yakıt ekstresi satırıysa ekstre; cari hareketi ekstrenin tek toplamıdır. */
+  private UUID fuelStatementId;
+
+  /** Engellemeyen uyarılar (depo kapasitesi, geriye giden km); saklanmaz. */
+  @Transient private List<String> warnings = new ArrayList<>();
+
   protected VehicleExpense() {}
+
+  /**
+   * Yakıt ekstresi satırı (P7-B1): istasyon carisine borçlu (SUPPLIER) yakıt gideri; cari hareketi
+   * ekstre toplamında yazılır, burada yazılmaz.
+   */
+  @SuppressWarnings("java:S107")
+  public static VehicleExpense fuelStatementLine(
+      UUID vehicleId,
+      UUID branchId,
+      UUID companyId,
+      FuelLine line,
+      BigDecimal tlAmount,
+      UUID stationId,
+      String stationName,
+      UUID accountId,
+      UUID statementId) {
+    VehicleExpense expense = new VehicleExpense();
+    expense.id = UUID.randomUUID();
+    expense.vehicleId = vehicleId;
+    expense.kind = ExpenseKind.FUEL;
+    expense.expenseDate = line.date();
+    expense.odometerKm = line.odometerKm();
+    expense.description = line.description();
+    expense.amount = line.money().amount();
+    expense.currency = line.money().currency();
+    expense.tlAmount = tlAmount;
+    expense.branchId = branchId;
+    expense.companyId = companyId;
+    expense.supplierAccountId = accountId;
+    expense.paidBy = ExpensePayer.SUPPLIER;
+    expense.liters = line.liters();
+    expense.station = stationName;
+    expense.receiptNo = line.receiptNo();
+    expense.partialFill = line.partialFill();
+    expense.fuelStationId = stationId;
+    expense.fuelStatementId = statementId;
+    return expense;
+  }
+
+  /** Ekstre satırının gidere dönüşen alanları. */
+  @Schema(name = "VehicleExpenseFuelLine")
+  public record FuelLine(
+      LocalDate date,
+      BigDecimal odometerKm,
+      BigDecimal liters,
+      Money money,
+      String receiptNo,
+      boolean partialFill,
+      String description) {}
 
   public VehicleExpense(
       UUID vehicleId,
@@ -116,6 +179,44 @@ public class VehicleExpense extends AuditableEntity {
       this.rebill = RebillOwner.CUSTOMER;
       this.rebillAccountId = request.rebillAccountId();
     }
+    this.partialFill = Boolean.TRUE.equals(request.partialFill());
+  }
+
+  /**
+   * İstasyon kartını bağlar (P7-B1): veresiyede tedarikçi boşsa istasyon carisi, istasyon adı boşsa
+   * kart adı kullanılır.
+   */
+  public void useStation(UUID stationId, UUID accountId, String stationName) {
+    this.fuelStationId = stationId;
+    if (accountId != null && paidBy == ExpensePayer.SUPPLIER && supplierAccountId == null) {
+      this.supplierAccountId = accountId;
+    }
+    if (station == null || station.isBlank()) {
+      this.station = stationName;
+    }
+  }
+
+  public void warn(String warning) {
+    if (warnings == null) {
+      warnings = new ArrayList<>();
+    }
+    warnings.add(warning);
+  }
+
+  public List<String> getWarnings() {
+    return warnings == null ? List.of() : List.copyOf(warnings);
+  }
+
+  public boolean isPartialFill() {
+    return partialFill;
+  }
+
+  public UUID getFuelStationId() {
+    return fuelStationId;
+  }
+
+  public UUID getFuelStatementId() {
+    return fuelStatementId;
   }
 
   public RebillOwner getRebill() {

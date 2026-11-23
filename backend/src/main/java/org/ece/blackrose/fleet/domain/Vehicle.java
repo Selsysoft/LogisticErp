@@ -66,6 +66,9 @@ public class Vehicle extends AuditableEntity {
   private String marketDriverName;
   private String marketDriverPhone;
 
+  /** Depo kapasitesi (L, P7-B1): aşan yakıt girişi uyarı verir. */
+  private BigDecimal tankCapacityLiters;
+
   /**
    * DA-2 araç kartı ayrıntıları: takip cihazı (2.3), şasi/motor/ruhsat (2.4), kasa tipi ve soğutma
    * (2.5), açıklama ve piyasa aracının nakliye firması carisi ile şoförü (2.8).
@@ -106,6 +109,7 @@ public class Vehicle extends AuditableEntity {
     this.ownership = request.ownership();
     this.status = request.status();
     this.branchId = request.branchId();
+    this.tankCapacityLiters = request.tankCapacityLiters();
   }
 
   public void updateDetails(Details details) {
@@ -185,6 +189,10 @@ public class Vehicle extends AuditableEntity {
 
   public UUID getBranchId() {
     return branchId;
+  }
+
+  public BigDecimal getTankCapacityLiters() {
+    return tankCapacityLiters;
   }
 
   public BigDecimal getOdometerKm() {
