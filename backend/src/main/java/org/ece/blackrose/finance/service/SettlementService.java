@@ -25,6 +25,7 @@ import org.ece.blackrose.finance.domain.FinanceTypes.InstrumentDirection;
 import org.ece.blackrose.finance.domain.FinanceTypes.InstrumentKind;
 import org.ece.blackrose.finance.domain.FinanceTypes.InstrumentStatus;
 import org.ece.blackrose.finance.domain.FinanceTypes.InvoiceSide;
+import org.ece.blackrose.finance.domain.FinanceTypes.PaymentWarning;
 import org.ece.blackrose.finance.domain.FinanceTypes.SettlementMethod;
 import org.ece.blackrose.finance.domain.FinanceTypes.SettlementStatus;
 import org.ece.blackrose.finance.domain.FinanceTypes.SettlementType;
@@ -175,6 +176,7 @@ public class SettlementService {
   public Settlement createByUser(
       SettlementType type, SettlementRequest request, String idempotencyKey) {
     rejectIntercompanyKey(idempotencyKey);
+    serialize(request.accountId(), idempotencyKey);
     if (idempotencyKey != null) {
       Optional<Settlement> existing = settlements.findByIdempotencyKey(idempotencyKey);
       if (existing.isPresent()) {
@@ -182,10 +184,22 @@ public class SettlementService {
       }
     }
     Gate gate = gate(type, request);
+    List<PaymentWarning> advisories = warnings.advisories(type, request, gate.companyId());
     Settlement settlement = insert(type, request, gate.companyId(), idempotencyKey, null, null);
     allocations.save(settlement, request.allocations());
     gate.confirmation().ifPresent(warning -> auditOverride(settlement, warning));
+    settlement.setWarnings(advisories);
     return settlement;
+  }
+
+  /**
+   * Plan ödemesi gibi türetilmiş akışlar için kayıt ÖNCESİ uyarılar (P6-B7); kullanıcı kayıt ucuyla
+   * aynı servisten ({@link SettlementWarningService#advisories}). Dönen liste kayıttan sonra {@link
+   * Settlement#setWarnings} ile eklenir.
+   */
+  @Transactional(readOnly = true)
+  public List<PaymentWarning> advise(SettlementType type, SettlementRequest request) {
+    return warnings.advisories(type, request, companies.companyOf(request.branchId()));
   }
 
   /**
@@ -203,6 +217,29 @@ public class SettlementService {
           "Bu işlem anahtarı başka bir kayıt için kullanılmış.");
     }
     return found;
+  }
+
+  /** {@code pg_advisory_xact_lock} ad alanı: kullanıcı girişli ödeme/tahsilat (P6-B6). */
+  static final int SETTLEMENT_LOCK_SPACE = 0x5E77_0001;
+
+  /**
+   * Cari kilidi (P6-B6, 11.26): aynı cariye (carisiz kayıtta aynı işlem anahtarına) eşzamanlı
+   * kullanıcı ödemeleri işlem sonuna kadar sıraya girer. Böylece aynı anahtarla gelen ikinci istek
+   * ilk kaydı döner (benzersiz dizin 409/500 yerine), şirket dağılımı uyarısı ve eşleştirme
+   * bakiyesi işlenmiş son duruma göre hesaplanır. Danışma kilidi satır kilitlerinden (kart {@code
+   * FOR SHARE}, fon {@code FOR UPDATE}) önce alınır ve yalnız bu yolda kullanılır; kilit sırası
+   * döngüsü oluşmaz.
+   */
+  private void serialize(UUID accountId, String idempotencyKey) {
+    String key = accountId != null ? accountId.toString() : idempotencyKey;
+    if (key == null) {
+      return;
+    }
+    entityManager
+        .createNativeQuery("select 1 from (select pg_advisory_xact_lock(:space, :key)) l")
+        .setParameter("space", SETTLEMENT_LOCK_SPACE)
+        .setParameter("key", key.hashCode())
+        .getSingleResult();
   }
 
   /** Kapı sonucu: kaydın şirketi ve (varsa) onaylanmış uyarı. */
@@ -521,6 +558,13 @@ public class SettlementService {
           "SETTLEMENT_SOURCE_MANAGED",
           "Genel masrafa bağlı ödeme Genel Masraf ekranından iptal edilir.",
           List.of("route=" + EXPENSE_ROUTE));
+    }
+    if (mode == ReverseMode.USER && settlements.existsOffsetSubcontractAdvanceLink(id)) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "SETTLEMENT_SOURCE_MANAGED",
+          "Hakedişe mahsup edilmiş taşeron avansının ödemesi ters çevrilemez; önce hakedişi"
+              + " düzeltin.");
     }
     if (transferSources.existsActiveBySettlementId(id)) {
       throw new BusinessException(
@@ -963,13 +1007,17 @@ public class SettlementService {
     if (data == null) {
       return;
     }
+    if (!preview) {
+      InstrumentService.requireComplete(data);
+    }
     InstrumentStatus status = data.initialStatus();
     if (type == SettlementType.PAYMENT) {
       if (status != null) {
         throw bad("INSTRUMENT_STATUS_INVALID", "Çek durumu bu işlem için geçersiz.");
       }
     } else if (status == InstrumentStatus.AT_BANK) {
-      if (data.kind() != InstrumentKind.CHECK) {
+      // Önizlemede tür henüz seçilmemiş olabilir (P6-B6).
+      if (data.kind() != null && data.kind() != InstrumentKind.CHECK) {
         throw bad("INSTRUMENT_STATUS_INVALID", "Yalnız çek bankaya yatırılmış olarak alınabilir.");
       }
       if (data.fundAccountId() == null) {
@@ -987,7 +1035,9 @@ public class SettlementService {
           request.money().currency(),
           companyId);
     }
-    if (data.issueDate() != null && data.issueDate().isAfter(data.dueDate())) {
+    if (data.issueDate() != null
+        && data.dueDate() != null
+        && data.issueDate().isAfter(data.dueDate())) {
       throw InstrumentService.datesInvalid();
     }
     validateCustody(type, request, companyId);

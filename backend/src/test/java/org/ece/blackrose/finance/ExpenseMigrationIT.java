@@ -466,7 +466,16 @@ class ExpenseMigrationIT extends AccountTestSupport {
                 "sequence_no", 1,
                 "carrier_account_id", supplier));
     UUID postedCost = tripCost(s, shipmentId, leg, supplier, TIME);
-    UUID openCost = tripCost(s, shipmentId, leg, supplier, null);
+    // V68: etap başına tek etkin taşeron satırı; açık gider ikinci etapta.
+    UUID secondLeg =
+        insert(
+            s,
+            "shipment_leg",
+            Map.of(
+                "shipment_id", shipmentId,
+                "sequence_no", 2,
+                "carrier_account_id", supplier));
+    UUID openCost = tripCost(s, shipmentId, secondLeg, supplier, null);
 
     UUID firstItem = insert(s, "expense_item", item(s, "KRT-1", "Kirtasiye", TIME));
     UUID secondItem = insert(s, "expense_item", item(s, "KRT-2", "kirtasiye", TIME.plusHours(1)));

@@ -86,6 +86,26 @@ const DEFAULT_SORT = "plannedPickup,desc";
 const SIZES = [20, 50, 100, 200];
 /** Müşteriye e-posta gönderen durumlar (yola çıkış, teslim); listeden onayla ilerler. */
 const NOTIFYING_STEPS = new Set(["IN_TRANSIT", "DELIVERED"]);
+/**
+ * P6-F1: fatura durumu süzgeci (`?fatura=`). Sunucuda parametresi yok: istemci kipinde yalnız
+ * yüklenen sayfanın satırlarına uygulanır (teslim edilmiş = faturalanmadı, INVOICED/CLOSED =
+ * faturalandı, diğerleri = teslim bekleniyor; iptal edilmiş sefer durumsuz).
+ */
+const INVOICE_KEY = "fatura";
+type InvoiceState = "INVOICED" | "UNINVOICED" | "PENDING";
+const INVOICE_URL: Record<InvoiceState, string> = {
+  INVOICED: "faturali",
+  UNINVOICED: "faturasiz",
+  PENDING: "bekleyen",
+};
+const INVOICE_STATES = Object.keys(INVOICE_URL) as InvoiceState[];
+
+function invoiceStateOf(status: ShipmentStatus): InvoiceState | null {
+  if (status === "INVOICED" || status === "CLOSED") return "INVOICED";
+  if (status === "DELIVERED") return "UNINVOICED";
+  return status === "CANCELLED" ? null : "PENDING";
+}
+
 /** Sunucunun izin verdiği sıralama alanları (400 SORT_INVALID önlenir). */
 const SORTABLE = new Set(["number", "plannedPickup", "status", "origin", "total"]);
 
@@ -130,6 +150,13 @@ function useShipmentFilterConfig(): FacetFilterConfig {
       },
       { field: "ownership", urlKey: "sahiplik", apiParam: "ownership", label: label("ownership") },
       { field: "source", urlKey: "kaynak", apiParam: "source", label: label("source") },
+      // P6-F3: etap taşıma şekli süzgeci.
+      {
+        field: "transportMode",
+        urlKey: "tasima",
+        apiParam: "transportMode",
+        label: t("legTransport.filter"),
+      },
       // P4-UI2a: açan kullanıcı (e-posta) ve taşeron plakası (D-16).
       {
         field: "createdBy",
@@ -176,16 +203,24 @@ function useFetchFacets(status: ShipmentStatus | null) {
       `/shipment/shipments/facets${query.size > 0 ? `?${query}` : ""}`,
     );
     return result.map((facet) =>
-      facet.field === "statusGroup"
+      facet.field === "transportMode"
         ? {
             ...facet,
-            values: facet.values.map((value) =>
-              value.value === "PLANNED"
-                ? { ...value, label: t("operations.lists.shipments.plannedGroup") }
-                : value,
-            ),
+            values: facet.values.map((value) => ({
+              ...value,
+              label: t(`legTransport.modes.${value.value}`, { defaultValue: value.label }),
+            })),
           }
-        : facet,
+        : facet.field === "statusGroup"
+          ? {
+              ...facet,
+              values: facet.values.map((value) =>
+                value.value === "PLANNED"
+                  ? { ...value, label: t("operations.lists.shipments.plannedGroup") }
+                  : value,
+              ),
+            }
+          : facet,
     );
   };
 }
@@ -316,11 +351,13 @@ function RowMenu({
       ? (plainCancel.reason ?? plainCancel.reasonCode ?? undefined)
       : t("operations.cancelDialog.needsInvoice");
   const drawerItems: [DrawerTab, string][] = [
-    ["genel", "edit"],
-    ["etaplar", "legs"],
-    ["yuk", "cargo"],
-    ["belgeler", "documents"],
-    ["gunluk", "changeLog"],
+    ["genel", "operations.list.edit"],
+    ["etaplar", "operations.list.legs"],
+    ["yuk", "operations.list.cargo"],
+    ["belgeler", "operations.list.documents"],
+    ["gunluk", "operations.list.changeLog"],
+    // P6-B3: sefer hareketleri sekmesi.
+    ["hareketler", "shipmentMovements.tab"],
   ];
   return (
     <>
@@ -343,7 +380,7 @@ function RowMenu({
               onDrawer(tab);
             }}
           >
-            {t(`operations.list.${key}`)}
+            {t(key)}
           </MenuItem>
         ))}
         <MenuItem
@@ -522,10 +559,12 @@ export function ShipmentsPage() {
   const size = SIZES.includes(sizeParam) ? sizeParam : 20;
   const sort = parseSort(search.get(SORT_KEY));
   const statusFilter = statusOf(search.get(STATUS_KEY));
+  const invoiceFilter =
+    INVOICE_STATES.find((state) => INVOICE_URL[state] === search.get(INVOICE_KEY)) ?? null;
   const filters = filterApiParams(search, config);
   if (statusFilter) filters.set("status", statusFilter);
   const fetchFacets = useFetchFacets(statusFilter);
-  const listEmpty = useListEmpty(config, [STATUS_KEY]);
+  const listEmpty = useListEmpty(config, [STATUS_KEY, INVOICE_KEY]);
   // `?yeni=1`: sevk yetkisinde diyalog açılır, parametre adresten silinir (yenilemede tekrar açılmaz).
   const wantsNew = search.get(NEW_KEY) === "1";
   const adding = addingState || (wantsNew && canDispatch);
@@ -671,6 +710,15 @@ export function ShipmentsPage() {
       ),
     },
     {
+      id: "invoiceStatus",
+      header: t("bulkInvoice.invoiceStatus.column"),
+      nowrap: true,
+      render: (r) => {
+        const state = invoiceStateOf(r.status);
+        return state ? t(`bulkInvoice.invoiceStatus.${state}`) : "—";
+      },
+    },
+    {
       id: "completeness",
       header: t("completeness.column"),
       render: (r) => <MissingStatusIcon missing={r.missing} />,
@@ -705,7 +753,9 @@ export function ShipmentsPage() {
       </Button>
     ) : undefined,
   });
-  const rows = shipments.data?.content ?? [];
+  const rows = (shipments.data?.content ?? []).filter(
+    (row) => invoiceFilter === null || invoiceStateOf(row.status) === invoiceFilter,
+  );
   const colSpan = columns.length + 3;
 
   return (
@@ -739,6 +789,30 @@ export function ShipmentsPage() {
               slotProps={{ inputLabel: { shrink: true }, htmlInput: { spellCheck: false } }}
               sx={{ width: { xs: "100%", sm: 320 } }}
             />
+            <TextField
+              id="sefer-fatura-durumu"
+              select
+              size="small"
+              label={t("bulkInvoice.invoiceStatus.filter")}
+              value={invoiceFilter ?? ""}
+              onChange={(event) =>
+                setParams({
+                  [INVOICE_KEY]: event.target.value
+                    ? INVOICE_URL[event.target.value as InvoiceState]
+                    : null,
+                })
+              }
+              helperText={invoiceFilter ? t("bulkInvoice.invoiceStatus.filterHint") : undefined}
+              slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
+              sx={{ width: { xs: "100%", sm: 320 } }}
+            >
+              <MenuItem value="">{t("bulkInvoice.invoiceStatus.all")}</MenuItem>
+              {INVOICE_STATES.map((state) => (
+                <MenuItem key={state} value={state}>
+                  {t(`bulkInvoice.invoiceStatus.${state}`)}
+                </MenuItem>
+              ))}
+            </TextField>
             {statusFilter && (
               <Box>
                 <Chip

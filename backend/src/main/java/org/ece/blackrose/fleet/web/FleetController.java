@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
 import org.ece.blackrose.common.security.FinancialMask;
@@ -17,6 +18,7 @@ import org.ece.blackrose.finance.repository.FinanceRepositories.FundAccountRepos
 import org.ece.blackrose.fleet.domain.Driver;
 import org.ece.blackrose.fleet.domain.FleetSettings;
 import org.ece.blackrose.fleet.domain.FleetTypes.ExpenseKind;
+import org.ece.blackrose.fleet.domain.FleetTypes.OperationStatus;
 import org.ece.blackrose.fleet.domain.FleetTypes.SubjectType;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleKind;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleStatus;
@@ -31,6 +33,8 @@ import org.ece.blackrose.fleet.service.FleetRegistryService;
 import org.ece.blackrose.fleet.service.OdometerService;
 import org.ece.blackrose.fleet.service.PersonnelDocumentTypeService;
 import org.ece.blackrose.fleet.service.VehicleExpenseService;
+import org.ece.blackrose.fleet.service.VehicleOperationStatusService;
+import org.ece.blackrose.fleet.service.VehicleOperationStatusService.OperationPage;
 import org.ece.blackrose.fleet.web.FleetDtos.AssignDriverRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.AssignTrailerRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.AvailabilityResponse;
@@ -64,12 +68,14 @@ import org.ece.blackrose.fleet.web.FleetDtos.SaveDriverDocumentRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.SaveFleetSettingsRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.SaveVehicleExpenseRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.SaveVehicleRequest;
+import org.ece.blackrose.fleet.web.FleetDtos.SetVehicleOperationRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.TrackingProviderResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.TrailerAssignmentResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.UpdateDriverRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.UpdatePersonnelDocumentTypeRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleCostRow;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleExpenseResponse;
+import org.ece.blackrose.fleet.web.FleetDtos.VehicleOperationResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleResponse;
 import org.ece.blackrose.organization.BranchScopeService;
 import org.ece.blackrose.tenant.TenantClock;
@@ -116,6 +122,7 @@ public class FleetController {
   private final OdometerService odometer;
   private final PersonnelDocumentTypeService personnelDocuments;
   private final DriverOverviewService overview;
+  private final VehicleOperationStatusService operations;
 
   @SuppressWarnings("java:S107")
   public FleetController(
@@ -131,7 +138,9 @@ public class FleetController {
       AssignmentService assignments,
       OdometerService odometer,
       PersonnelDocumentTypeService personnelDocuments,
-      DriverOverviewService overview) {
+      DriverOverviewService overview,
+      VehicleOperationStatusService operations) {
+    this.operations = operations;
     this.overview = overview;
     this.personnelDocuments = personnelDocuments;
     this.scope = scope;
@@ -155,18 +164,40 @@ public class FleetController {
       @RequestParam(required = false) String search,
       @RequestParam(required = false) VehicleKind kind,
       @RequestParam(required = false) VehicleStatus status,
+      @RequestParam(required = false) Set<OperationStatus> operationStatus,
       Pageable pageable) {
-    Page<Vehicle> page = registry.listVehicles(search, kind, status, pageable);
+    OperationPage result = operations.list(search, kind, status, operationStatus, pageable);
+    Page<Vehicle> page = result.page();
     Map<UUID, List<MissingItem>> missing = insights.vehicleMissing(page.getContent());
     return PageResponse.from(
         page,
-        vehicle -> mapper.toResponse(vehicle, missing.getOrDefault(vehicle.getId(), List.of())));
+        vehicle ->
+            mapper.toResponse(
+                vehicle,
+                missing.getOrDefault(vehicle.getId(), List.of()),
+                result.operations().get(vehicle.getId())));
   }
 
   @GetMapping("/vehicles/{id}")
   @PreAuthorize(VIEW)
   VehicleResponse getVehicle(@PathVariable UUID id) {
-    return mapper.toResponse(registry.getVehicle(id));
+    Vehicle vehicle = registry.getVehicle(id);
+    return mapper.toResponse(vehicle, operations.of(vehicle));
+  }
+
+  /** Elle "Boş dönüşte" / "Garajda" (P6-B10); yolda/bakımda araçta 422. */
+  @PutMapping("/vehicles/{id}/operation-status")
+  @PreAuthorize(EDIT)
+  VehicleOperationResponse setOperationStatus(
+      @PathVariable UUID id, @Valid @RequestBody SetVehicleOperationRequest request) {
+    return operations.set(id, request);
+  }
+
+  /** Elle yazımı kaldırır; durum türetilmiş değere döner. */
+  @DeleteMapping("/vehicles/{id}/operation-status")
+  @PreAuthorize(EDIT)
+  VehicleOperationResponse clearOperationStatus(@PathVariable UUID id) {
+    return operations.clear(id);
   }
 
   @PostMapping("/vehicles")
@@ -582,7 +613,7 @@ public class FleetController {
   }
 
   private DriverResponse toResponse(Driver driver) {
-    return mapper.toResponse(
+    return mapper.toDetailResponse(
         driver,
         personnelDocuments.missingFor(List.of(driver)).getOrDefault(driver.getId(), List.of()),
         overview.stats(List.of(driver), null).get(driver.getId()));

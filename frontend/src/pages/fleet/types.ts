@@ -3,6 +3,11 @@ import { Money } from "../finance/types";
 
 export interface Vehicle {
   id: string;
+  /** P6-B2: kayıt izi. */
+  createdByName?: string | null;
+  createdAt?: string | null;
+  updatedByName?: string | null;
+  updatedAt?: string | null;
   /** P5-B5: etkin kurallara göre eksikler (yalnız liste satırında dolu). */
   missing?: MissingItem[];
   plate: string;
@@ -34,6 +39,8 @@ export interface Vehicle {
   carrierAccountId: string | null;
   marketDriverName: string | null;
   marketDriverPhone: string | null;
+  /** P6-B10: operasyon durumu. */
+  operation?: VehicleOperation | null;
 }
 
 /** DA-2 2.3: etkin takip sağlayıcısı (bağlantı ayarları DA-5). */
@@ -82,6 +89,11 @@ export interface OdometerReading {
 
 export interface Driver {
   id: string;
+  /** P6-B2: kayıt izi. */
+  createdByName?: string | null;
+  createdAt?: string | null;
+  updatedByName?: string | null;
+  updatedAt?: string | null;
   /** P5-B5: etkin kurallara göre eksikler. */
   missing?: MissingItem[];
   code: string;
@@ -224,4 +236,20 @@ export interface FleetSettings {
   personnelDocumentsRequired: boolean;
   reminderDays: number;
   reminderEmail: boolean;
+}
+
+/** P6-B10: aracın operasyon durumu (müsait/yolda/boş dönüşte/garajda…); `VehicleOperationResponse`. */
+export interface VehicleOperation {
+  status:
+    | "LOADED_EN_ROUTE"
+    | "UNLOADED_AVAILABLE"
+    | "EMPTY_RETURN"
+    | "AT_GARAGE"
+    | "IN_MAINTENANCE"
+    | "OUT_OF_SERVICE";
+  location?: string | null;
+  note?: string | null;
+  since?: string | null;
+  expectedAt?: string | null;
+  expectedPlace?: string | null;
 }

@@ -20,18 +20,21 @@ import org.ece.blackrose.crm.repository.CrmRepositories.TaxRateRepository;
 import org.ece.blackrose.finance.domain.FinanceTypes.AccountType;
 import org.ece.blackrose.finance.repository.FinanceRepositories.AccountRepository;
 import org.ece.blackrose.organization.BranchScopeService;
+import org.ece.blackrose.reporting.service.TableDownload;
 import org.ece.blackrose.shipment.domain.Shipment;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentType;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.Ownership;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentSource;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.StatusGroup;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.TransportMode;
 import org.ece.blackrose.shipment.domain.TripCost;
 import org.ece.blackrose.shipment.service.DispatchService;
 import org.ece.blackrose.shipment.service.LinkableExpenseService;
 import org.ece.blackrose.shipment.service.ShipmentChangeLogService;
 import org.ece.blackrose.shipment.service.ShipmentDocumentService;
 import org.ece.blackrose.shipment.service.ShipmentDocumentService.RenderedPdf;
+import org.ece.blackrose.shipment.service.ShipmentExportService;
 import org.ece.blackrose.shipment.service.ShipmentListService;
 import org.ece.blackrose.shipment.service.ShipmentService;
 import org.ece.blackrose.shipment.service.ShipmentStopService;
@@ -89,6 +92,7 @@ import org.ece.blackrose.shipment.web.ShipmentDtos.SubcontractCarrierDetailRespo
 import org.ece.blackrose.shipment.web.ShipmentDtos.SubcontractCostRowResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SubcontractSummaryResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SwapLegRequest;
+import org.ece.blackrose.shipment.web.ShipmentDtos.TransportDetailsRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.UpdateShipmentRequest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -142,6 +146,7 @@ public class ShipmentController {
   private final SubcontractCostService subcontracts;
   private final ShipmentChangeLogService changeLog;
   private final ShipmentListService shipmentList;
+  private final ShipmentExportService shipmentExport;
   private final ShipmentStopService stops;
 
   @SuppressWarnings("java:S107")
@@ -162,9 +167,11 @@ public class ShipmentController {
       SubcontractCostService subcontracts,
       ShipmentChangeLogService changeLog,
       ShipmentListService shipmentList,
+      ShipmentExportService shipmentExport,
       ShipmentStopService stops) {
     this.stops = stops;
     this.shipmentList = shipmentList;
+    this.shipmentExport = shipmentExport;
     this.changeLog = changeLog;
     this.subcontracts = subcontracts;
     this.scope = scope;
@@ -212,6 +219,7 @@ public class ShipmentController {
       @RequestParam(required = false) List<String> carrierPlate,
       @RequestParam(required = false) CompletenessTypes.Status completeness,
       @RequestParam(required = false) List<String> missingCode,
+      @RequestParam(required = false) Set<TransportMode> transportMode,
       Pageable pageable) {
     ShipmentListService.Filter filter =
         new ShipmentListService.Filter(
@@ -229,7 +237,8 @@ public class ShipmentController {
             createdBy,
             carrierPlate,
             completeness,
-            missingCode);
+            missingCode,
+            transportMode);
     Page<Shipment> page = shipmentList.list(filter, pageable);
     PageResponse<ShipmentSummary> body =
         PageResponse.from(
@@ -249,6 +258,56 @@ public class ShipmentController {
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
     return auth != null
         && auth.getAuthorities().stream().anyMatch(a -> authority.equals(a.getAuthority()));
+  }
+
+  /**
+   * P6-B7: aynı süzgeçle tüm satırlar dosya olarak ({@code format=xlsx|csv|pdf}); sayfalama yok, en
+   * çok 50.000 satır (422 {@code RESULT_TOO_LARGE}). Mali alanlar {@code FINANCIAL_VIEW} olmadan
+   * boştur.
+   */
+  @GetMapping("/shipments/export")
+  @PreAuthorize(VIEW)
+  @SuppressWarnings("java:S107")
+  ResponseEntity<byte[]> exportList(
+      @RequestParam String format,
+      @RequestParam(required = false) ShipmentStatus status,
+      @RequestParam(required = false) Set<StatusGroup> statusGroup,
+      @RequestParam(required = false) String search,
+      @RequestParam(required = false) List<UUID> accountId,
+      @RequestParam(required = false) List<UUID> vehicleId,
+      @RequestParam(required = false) List<UUID> driverId,
+      @RequestParam(required = false) List<UUID> branchId,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      @RequestParam(required = false) Set<Ownership> ownership,
+      @RequestParam(required = false) Set<ShipmentSource> source,
+      @RequestParam(required = false) List<String> createdBy,
+      @RequestParam(required = false) List<String> carrierPlate,
+      @RequestParam(required = false) CompletenessTypes.Status completeness,
+      @RequestParam(required = false) List<String> missingCode,
+      @RequestParam(required = false) Set<TransportMode> transportMode) {
+    TableDownload.requireFormat(format);
+    return TableDownload.respond(
+        shipmentExport.table(
+            new ShipmentListService.Filter(
+                status,
+                statusGroup,
+                search,
+                accountId,
+                vehicleId,
+                driverId,
+                branchId,
+                from,
+                to,
+                ownership,
+                source,
+                createdBy,
+                carrierPlate,
+                completeness,
+                missingCode,
+                transportMode)),
+        format,
+        "sefer-listesi");
   }
 
   /**
@@ -276,6 +335,7 @@ public class ShipmentController {
       @RequestParam(required = false) List<String> carrierPlate,
       @RequestParam(required = false) CompletenessTypes.Status completeness,
       @RequestParam(required = false) List<String> missingCode,
+      @RequestParam(required = false) Set<TransportMode> transportMode,
       @RequestParam(required = false) String facet,
       @RequestParam(required = false) String q) {
     return shipmentList
@@ -295,7 +355,8 @@ public class ShipmentController {
                 createdBy,
                 carrierPlate,
                 completeness,
-                missingCode),
+                missingCode,
+                transportMode),
             facet,
             q)
         .stream()
@@ -448,6 +509,14 @@ public class ShipmentController {
     return views.legResponses(List.of(dispatch.addLeg(id, request))).get(0);
   }
 
+  /** Etap taşıma bilgisi (P6-B4); grup bütün olarak değişir, taşıma şekli boşsa korunur. */
+  @PutMapping("/legs/{id}/transport")
+  @PreAuthorize(DISPATCH)
+  LegResponse updateLegTransport(
+      @PathVariable UUID id, @Valid @RequestBody TransportDetailsRequest request) {
+    return views.legResponses(List.of(dispatch.updateTransport(id, request))).get(0);
+  }
+
   @DeleteMapping("/legs/{id}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   @PreAuthorize(DISPATCH)
@@ -586,7 +655,8 @@ public class ShipmentController {
                     FinancialMask.value(line.getNet()),
                     FinancialMask.value(line.getVat()),
                     FinancialMask.value(line.getWithholding()),
-                    FinancialMask.value(line.getTotal())))
+                    FinancialMask.value(line.getTotal()),
+                    line.getShipmentId()))
         .toList();
   }
 
@@ -702,7 +772,7 @@ public class ShipmentController {
   }
 
   /** P5-B1: {@code FINANCIAL_VIEW} yoksa fatura tutarları boş; numara, tarih ve durum kalır. */
-  private static InvoiceResponse masked(InvoiceResponse invoice) {
+  static InvoiceResponse masked(InvoiceResponse invoice) {
     if (FinancialMask.visible()) {
       return invoice;
     }

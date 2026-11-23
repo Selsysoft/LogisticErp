@@ -1,8 +1,14 @@
 package org.ece.blackrose.common.error;
 
+import jakarta.persistence.LockTimeoutException;
+import jakarta.persistence.OptimisticLockException;
+import jakarta.persistence.PessimisticLockException;
 import java.util.List;
+import java.util.Map;
+import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -25,11 +31,61 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         .body(ApiError.of(ex.getCode(), ex.getMessage(), ex.getDetails()));
   }
 
+  /**
+   * Kod taşıyan tekil dizinler (P6-B6): yarışta servis denetimini geçen ikinci kayıt dizine
+   * takılır; kullanıcı genel "çakışma" yerine iş kuralının kodunu alır.
+   */
+  private static final Map<String, ApiError> KNOWN_CONSTRAINTS =
+      Map.of(
+          "trip_cost_leg_subcontract_uq",
+          new ApiError(
+              "COST_DUPLICATE",
+              "Bu etapta etkin bir taşeron gideri zaten var; sayfayı yenileyin.",
+              List.of(),
+              null));
+
   @ExceptionHandler(DataIntegrityViolationException.class)
   ResponseEntity<ApiError> handleConflict(DataIntegrityViolationException ex) {
     log.warn("Veri bütünlüğü ihlali", ex);
+    String cause = String.valueOf(ex.getMostSpecificCause().getMessage());
+    String constraint = constraintName(ex);
+    for (Map.Entry<String, ApiError> known : KNOWN_CONSTRAINTS.entrySet()) {
+      if (known.getKey().equals(constraint) || cause.contains(known.getKey())) {
+        ApiError body = known.getValue();
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(ApiError.of(body.code(), body.message()));
+      }
+    }
     return ResponseEntity.status(HttpStatus.CONFLICT)
         .body(ApiError.of("CONFLICT", "Kayıt mevcut verilerle çakışıyor."));
+  }
+
+  private static String constraintName(Throwable ex) {
+    for (Throwable t = ex; t != null; t = t.getCause()) {
+      if (t instanceof ConstraintViolationException violation) {
+        return violation.getConstraintName();
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Eşzamanlı güncelleme (P6-B6): iyimser kilit, kilit bekleme/kilitlenme (deadlock) ve satır
+   * kilidi hataları 500 değil 409 {@code CONCURRENT_UPDATE}; istemci yeniden dener.
+   */
+  @ExceptionHandler({
+    ConcurrencyFailureException.class,
+    OptimisticLockException.class,
+    PessimisticLockException.class,
+    LockTimeoutException.class
+  })
+  ResponseEntity<ApiError> handleConcurrency(Exception ex) {
+    log.warn("Eşzamanlı güncelleme çakışması", ex);
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(
+            ApiError.of(
+                "CONCURRENT_UPDATE",
+                "Kayıt aynı anda başka bir işlemle değişti; lütfen yeniden deneyin."));
   }
 
   @ExceptionHandler(Exception.class)

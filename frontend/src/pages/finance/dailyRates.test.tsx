@@ -29,6 +29,8 @@ import { useAuthStore } from "../../auth/authStore";
 import { DailyRateNotice } from "./DailyRateNotice";
 import { DailyRatesPage } from "./DailyRatesPage";
 import { parseRate, tryEquivalent } from "./dailyRateApi";
+// Sayfa bugünün kurunu yazar; kur notu aynı günü okumalı (sabit tarih gün değişince kırılırdı).
+import { today } from "./common";
 
 function daily() {
   return {
@@ -103,7 +105,7 @@ describe("Günlük kur (P5-F3)", { timeout: 30_000 }, () => {
   it("elle kur kaydedilince PUT gider ve gider formunun kur notu o kuru önerir", async () => {
     renderWith(
       ["FINANCE_VIEW", "FINANCE_MANAGE"],
-      <DailyRateNotice date="2026-11-22" currency="USD" amount="100" enteredRate="" />,
+      <DailyRateNotice date={today()} currency="USD" amount="100" enteredRate="" />,
     );
     await screen.findByText(/Günün kuru: 34,50/);
     expect(screen.getByText(/100,00 USD × 34,50 = 3\.450,00 TL/)).toBeTruthy();

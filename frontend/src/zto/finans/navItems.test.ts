@@ -47,6 +47,7 @@ import {
   newBankAccountPath,
   newBankPath,
   newCashPath,
+  paymentApprovalPath,
   paymentsPath,
   statementPath,
   stepOf,
@@ -152,12 +153,14 @@ describe("ZTO finans menü kaydı", () => {
       "collections",
       "checks",
       "bills",
+      "paymentApproval",
       "quickBalance",
       "balanceSheet",
       "fxReport",
       "cashFlow",
       "shipmentTransportExpenses",
       "generalExpenses",
+      "expenseTypes",
       "expenseItems",
       "currencies",
       "workPlaces",
@@ -182,6 +185,7 @@ describe("ZTO finans menü kaydı", () => {
       collections: "tahsilatlar",
       checks: "cekler",
       bills: "senetler",
+      expenseTypes: "tanimlar/masraf-turleri",
       expenseItems: "tanimlar/masraf-kalemleri",
       generalExpenses: "genel-masraflar",
       expenseCalendar: "genel-masraflar/takvim",
@@ -192,7 +196,13 @@ describe("ZTO finans menü kaydı", () => {
       fxReport: "kur-farki-raporu",
       cashFlow: "nakit-akis",
       currencies: "tanimlar/para-birimleri",
+      paymentApproval: "odeme-onay",
     });
+    // P6-Z1: Ödeme Onay panosu sayfa bağlantısı; durum sekmesi ZTO'daki gibi ?statusFilter.
+    const approval = items.find((i) => i.id === "paymentApproval")!;
+    expect([approval.slug, isNavigable(approval)]).toEqual(["odeme-onay", true]);
+    expect(paymentApprovalPath()).toBe("/zto-finans/odeme-onay");
+    expect(paymentApprovalPath("awaiting")).toBe("/zto-finans/odeme-onay?statusFilter=awaiting");
     // 12.7: Sevk Nakliye Masrafları (SHIPMENT_VIEW) ve Genel Masraf alt yollarda da etkin.
     const transport = items.find((i) => i.id === "shipmentTransportExpenses")!;
     expect([transport.step, transport.permission, transport.matchPrefix]).toEqual([
@@ -244,6 +254,7 @@ describe("ZTO finans menü kaydı", () => {
     expect(section.label).toBe("sectionBasicDefinitions");
     expect(section.icon).toBe("fas fa-sitemap");
     expect(definitionItems.map((i) => [i.id, i.slug, i.source.file, i.source.line])).toEqual([
+      ["expenseTypes", "tanimlar/masraf-turleri", "_Layout", 1195],
       ["expenseItems", "tanimlar/masraf-kalemleri", "_Layout", 1201],
       ["currencies", "tanimlar/para-birimleri", "_Layout", 1268],
       ["workPlaces", "tanimlar/is-yerleri", "_Layout", 1284],
@@ -260,7 +271,7 @@ describe("ZTO finans menü kaydı", () => {
     expect(isNavigable(currencies)).toBe(true);
     for (const item of definitionItems.filter((i) => i.id !== "currencies")) {
       // 12.7: Masraf Kalemleri finans izniyle; diğer tanımlar iş yeri izniyle (12.1a).
-      const expense = item.id === "expenseItems";
+      const expense = item.id === "expenseItems" || item.id === "expenseTypes";
       expect(item.permission).toBe(expense ? "FINANCE_VIEW" : "BRANCH_VIEW");
       expect(item.matchPrefix).toBe(true);
       expect(item.step).toBe(expense ? "12.7" : "12.1a");
@@ -277,7 +288,7 @@ describe("ZTO finans menü kaydı", () => {
     );
     expect(withoutBranch.some((s) => s.id === "basic-definitions")).toBe(false);
     const all = visibleSections(false, ZTO_NAV_SECTIONS, () => true);
-    expect(all.find((s) => s.id === "basic-definitions")?.items).toHaveLength(5);
+    expect(all.find((s) => s.id === "basic-definitions")?.items).toHaveLength(6);
     // Varsayılan can: hepsi görünür.
     expect(visibleSections(false)).toEqual(all);
     const asked: string[] = [];

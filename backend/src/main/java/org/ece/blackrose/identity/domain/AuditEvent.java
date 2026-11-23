@@ -31,6 +31,7 @@ public enum AuditEvent {
   SAAS_ADMIN_ACCESS,
   FINANCE_SETTINGS_UPDATED,
   SHIPMENT_STATUS_CHANGED,
+  VEHICLE_OPERATION_STATUS_SET,
   FILE_REJECTED,
   TRACKING_LINK_CREATED,
   TRACKING_LINK_REVOKED,
@@ -173,5 +174,13 @@ public enum AuditEvent {
   /** Sürücülerden personel kartı üretimi koştu (P5-B4); ayrıntıda açılan/var/atlanan sayısı. */
   PERSONNEL_FROM_DRIVERS,
   /** Eksik durum kuralları açıldı/kapatıldı (P5-B5); ayrıntıda kural kodu ve yeni durum. */
-  COMPLETENESS_RULES_UPDATED
+  COMPLETENESS_RULES_UPDATED,
+  /** Sefer dosyası türü eklendi (P6-B2); ayrıntıda tür kodu. */
+  SHIPMENT_FILE_TYPE_SAVED,
+  /**
+   * Onay kutusunda talep reddedildi (P6-B5); hedef {@code APPROVAL:<kaynak>:<id>}, ret nedeni yok.
+   */
+  APPROVAL_REJECTED,
+  /** Onay kutusu firma ayarı (eşik, ikinci onay) değişti (P6-B5). */
+  APPROVAL_SETTINGS_CHANGED
 }

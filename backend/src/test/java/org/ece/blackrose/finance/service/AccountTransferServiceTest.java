@@ -403,6 +403,46 @@ class AccountTransferServiceTest {
             "duplicate key value violates unique constraint \"" + constraint + "\""));
   }
 
+  // --- geri alma tarihi (P6-B6)
+
+  /**
+   * Geri alma, geri alma gününde ters kayıt yazar (taşıma tarihi değil): taşımadan önceki ya da
+   * ileri tarih 422; tarih verilmezse bugün.
+   */
+  @Test
+  void geriAlmaTarihiTasimadanOnceVeyaIleriOlamazVarsayilanBugun() {
+    org.ece.blackrose.finance.domain.AccountTransfer transfer =
+        new org.ece.blackrose.finance.domain.AccountTransfer(
+            fromId, toId, TODAY.minusDays(10), null, null);
+    UUID id = transfer.getId();
+    when(transfers.findForUpdate(id)).thenReturn(Optional.of(transfer));
+    when(lines.findAllByAccountTransferId(id)).thenReturn(List.of());
+    when(access.employeeVisible()).thenReturn(true);
+    when(transfers.movedInstruments(id)).thenReturn(List.of());
+
+    assertThatThrownBy(
+            () ->
+                service.reverse(
+                    id,
+                    new org.ece.blackrose.finance.web.AccountDtos.AccountTransferReverseRequest(
+                        TODAY.minusDays(11), null)))
+        .isInstanceOf(BusinessException.class)
+        .hasFieldOrPropertyWithValue("code", "REVERSE_BEFORE_TRANSFER")
+        .hasFieldOrPropertyWithValue("status", HttpStatus.UNPROCESSABLE_ENTITY);
+    assertThatThrownBy(
+            () ->
+                service.reverse(
+                    id,
+                    new org.ece.blackrose.finance.web.AccountDtos.AccountTransferReverseRequest(
+                        TODAY.plusDays(1), null)))
+        .isInstanceOf(BusinessException.class)
+        .hasFieldOrPropertyWithValue("code", "DATE_IN_FUTURE");
+    verify(ledger, never()).reverseSource(any(), any(), any(), any());
+
+    service.reverse(id, null);
+    assertThat(transfer.getReverseDate()).isEqualTo(TODAY);
+  }
+
   // --- yardımcılar
 
   private static Account account(UUID id, String code) {

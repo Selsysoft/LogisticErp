@@ -128,14 +128,17 @@ describe("ZtoFinansLayout", () => {
     expect(active.querySelector(".zt-icon > i.fas.fa-calendar-day")).not.toBeNull();
     expect(active.querySelector(".zt-label")?.textContent).toBe("Günlük Cari İşlemleri");
 
-    // Yazılmamış ekran pasif (Ödeme Onay Yönetimi 12.4); 12.2a Ödemeler / Tahsilatlar ve 12.3 Çekler /
-    // Senetler bağlantı.
+    // Yazılmamış ekran pasif (Tüm Planlamalar 12.4); 12.2a Ödemeler / Tahsilatlar, 12.3 Çekler /
+    // Senetler ve P6-Z1 Ödeme Onay Yönetimi bağlantı.
+    const plans = screen.getByText("Tüm Planlamalar").closest("a") as HTMLAnchorElement;
+    expect(plans.className).toBe("disabled");
+    expect(plans.hasAttribute("href")).toBe(false);
+    expect(plans.getAttribute("aria-disabled")).toBe("true");
+    expect(plans.title).toBe("Bu ekran Faz 12.4 ile gelecek.");
+    expect(plans.querySelector(".zt-phase")?.textContent).toBe("Faz 12.4");
     const approval = screen.getByText("Ödeme Onay Yönetimi").closest("a") as HTMLAnchorElement;
-    expect(approval.className).toBe("disabled");
-    expect(approval.hasAttribute("href")).toBe(false);
-    expect(approval.getAttribute("aria-disabled")).toBe("true");
-    expect(approval.title).toBe("Bu ekran Faz 12.4 ile gelecek.");
-    expect(approval.querySelector(".zt-phase")?.textContent).toBe("Faz 12.4");
+    expect(approval.getAttribute("href")).toBe("/zto-finans/odeme-onay");
+    expect(approval.hasAttribute("aria-disabled")).toBe(false);
     const checks = screen.getByText("Çekler").closest("a") as HTMLAnchorElement;
     expect(checks.getAttribute("href")).toBe("/zto-finans/cekler");
     expect(checks.hasAttribute("aria-disabled")).toBe(false);

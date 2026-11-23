@@ -361,6 +361,8 @@ public class AccountTransferService {
       throw new BusinessException(
           HttpStatus.CONFLICT, "TRANSFER_ALREADY_REVERSED", "Taşıma zaten geri alınmış.");
     }
+    LocalDate date = request != null && request.date() != null ? request.date() : clock.today();
+    requireReverseDate(transfer.getTransferDate(), date, clock.today());
     UUID from = transfer.getFromAccountId();
     UUID to = transfer.getToAccountId();
     accounts.lockForTransfer(List.of(from, to));
@@ -385,7 +387,6 @@ public class AccountTransferService {
               .toList());
     }
 
-    LocalDate date = request != null && request.date() != null ? request.date() : clock.today();
     String note = request == null ? null : blankToNull(request.description());
     String description =
         LedgerDescriptions.fit(
@@ -433,6 +434,29 @@ public class AccountTransferService {
   }
 
   // --- kurallar
+
+  /**
+   * Geri alma tarihi (P6-B6): ters kayıtlar <b>geri alma gününde</b> yazılır, taşımanın kendi
+   * tarihinde değil. Böylece kapanmış dönemin bakiyeleri ve o güne kadar verilmiş raporlar
+   * değişmez; taşıma ile geri alma arasında kalem hedef caride görünür (yaşlandırma F3 ile
+   * tutarlı). Geri alma taşımadan önce olamaz (422 {@code REVERSE_BEFORE_TRANSFER}); bugünden
+   * (taşıma ileri tarihliyse taşıma gününden) sonra olamaz (422 {@code DATE_IN_FUTURE}).
+   */
+  static void requireReverseDate(LocalDate transferDate, LocalDate date, LocalDate today) {
+    if (date.isBefore(transferDate)) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "REVERSE_BEFORE_TRANSFER",
+          "Geri alma tarihi taşıma tarihinden önce olamaz.");
+    }
+    LocalDate latest = transferDate.isAfter(today) ? transferDate : today;
+    if (date.isAfter(latest)) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "DATE_IN_FUTURE",
+          "Geri alma tarihi ileri bir tarih olamaz.");
+    }
+  }
 
   private Optional<AccountTransferResponse> replay(
       AccountTransferRequest request, String idempotencyKey) {

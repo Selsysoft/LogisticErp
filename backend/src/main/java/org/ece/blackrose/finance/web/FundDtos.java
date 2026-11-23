@@ -180,7 +180,22 @@ public final class FundDtos {
   public record FundTransactionSummaryResponse(
       List<FundCurrencyTotalResponse> currencies,
       BigDecimal periodOpening,
-      BigDecimal periodClosing) {}
+      BigDecimal periodClosing,
+      List<FundAccountTotalResponse> accounts) {}
+
+  /**
+   * Hesap bazlı alt toplam (P6-B7): süzgeçteki hareketlerin hesap + para birimi başına toplamı;
+   * toplamları {@code currencies} genel toplamına eşittir.
+   */
+  public record FundAccountTotalResponse(
+      UUID fundAccountId,
+      String fundCode,
+      String fundName,
+      String currency,
+      BigDecimal totalIn,
+      BigDecimal totalOut,
+      BigDecimal net,
+      long count) {}
 
   public record FundCurrencyTotalResponse(
       String currency, BigDecimal totalIn, BigDecimal totalOut, BigDecimal net, long count) {}

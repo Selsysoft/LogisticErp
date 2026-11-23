@@ -144,5 +144,8 @@ describe("cardPath", () => {
     expect(cardPath("ACCOUNT", "a1")).toBe("/crm/customers/a1");
     expect(cardPath("EXPENSE", "e1")).toBe("/fleet/expenses");
     expect(cardPath("PERSONNEL", "p1")).toBe("/personnel");
+    expect(cardPath("PAYMENT_EVIDENCE", "pe1")).toBe(
+      "/zto-finans/odeme-onay?statusFilter=completed",
+    );
   });
 });

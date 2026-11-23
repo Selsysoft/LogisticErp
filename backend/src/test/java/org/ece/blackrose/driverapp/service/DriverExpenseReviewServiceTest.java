@@ -13,8 +13,11 @@ import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.driverapp.domain.DriverExpense;
 import org.ece.blackrose.driverapp.repository.DriverAppRepositories.DriverExpenseRepository;
 import org.ece.blackrose.driverapp.repository.DriverExpenseQuery;
+import org.ece.blackrose.finance.repository.FinanceRepositories.FundAccountRepository;
+import org.ece.blackrose.finance.service.FundService;
 import org.ece.blackrose.finance.service.LedgerService;
 import org.ece.blackrose.finance.service.PaymentPlanService;
+import org.ece.blackrose.finance.service.SettlementService;
 import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
 import org.ece.blackrose.fleet.service.CurrentDriver;
@@ -57,7 +60,10 @@ class DriverExpenseReviewServiceTest {
           mock(CurrentDriver.class),
           ledger,
           plans,
-          mock(TenantClock.class));
+          mock(TenantClock.class),
+          mock(SettlementService.class),
+          mock(FundService.class),
+          mock(FundAccountRepository.class));
 
   @Test
   void approveReadsTheExpenseUnderRowLockAndRefusesAnAlreadyReviewedOne() {

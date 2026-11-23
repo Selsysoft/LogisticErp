@@ -107,6 +107,9 @@ const LOADED_ROW = {
   nextSteps: [{ ...STEP_LOAD, target: "IN_TRANSIT" }],
 };
 
+/** P6-F1: fatura durumu testi faturalı ve faturasız (teslim edilmiş) satır ekler. */
+let extraRows: (typeof ROW)[] = [];
+
 const PLATES = Array.from({ length: 10 }, (_, i) => ({
   value: `v${i + 1}`,
   label: `34AB${String(i + 1).padStart(2, "0")}`,
@@ -174,7 +177,7 @@ function respond(path: string): unknown {
     return facets();
   }
   if (path.startsWith("/shipment/shipments?")) {
-    return page(path.includes("vehicleId=v99") ? [] : [ROW, QUOTED_ROW, LOADED_ROW]);
+    return page(path.includes("vehicleId=v99") ? [] : [ROW, QUOTED_ROW, LOADED_ROW, ...extraRows]);
   }
   if (path === "/shipment/shipments/s1/costs") {
     return [];
@@ -275,6 +278,7 @@ beforeEach(() => {
   calls.length = 0;
   location = "";
   withTotals = true;
+  extraRows = [];
   login(["SHIPMENT_VIEW", "SHIPMENT_DISPATCH"]);
 });
 
@@ -404,6 +408,9 @@ describe("Sefer listesi (DA-1 1.14)", { timeout: 30_000 }, () => {
     fireEvent.click(screen.getByRole("button", { name: "SF-1 işlemleri" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Değişiklik günlüğü" }));
     await waitFor(() => expect(location).toContain("sefer=s1&sekme=gunluk"));
+    fireEvent.click(screen.getByRole("button", { name: "SF-1 işlemleri" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Hareketler" }));
+    await waitFor(() => expect(location).toContain("sefer=s1&sekme=hareketler"));
 
     fireEvent.click(screen.getByRole("button", { name: "SF-1 etap ve yük kalemlerini göster" }));
     const legs = await screen.findByRole("table", { name: "SF-1 Etaplar" });
@@ -540,5 +547,47 @@ describe("Sefer listesi P5-F2b yeni katman", { timeout: 30_000 }, () => {
     const scroller = screen.getByRole("region", { name: "Seferler" });
     expect(scroller.contains(table)).toBe(true);
     expect(getComputedStyle(scroller).position).toBe("relative");
+  });
+});
+
+describe("Sefer listesi fatura durumu (P6-F1)", { timeout: 30_000 }, () => {
+  it("fatura durumu sütunu ve süzgeci (istemci kipi, sunucuya parametre gitmez)", async () => {
+    extraRows = [
+      { ...ROW, id: "s4", number: "SF-4", status: "INVOICED", nextSteps: [] },
+      { ...ROW, id: "s5", number: "SF-5", status: "DELIVERED", nextSteps: [] },
+    ];
+    renderPage();
+    const table = await screen.findByRole("table", { name: "Seferler" });
+    expect(table.querySelector("th[data-column-id='invoiceStatus']")?.textContent).toBe(
+      "Fatura durumu",
+    );
+    // "Faturalandı" hem sefer durumu çipinde hem fatura durumu sütununda.
+    expect(within(table).getAllByText("Faturalandı").length).toBe(2);
+    expect(within(table).getByText("Faturalanmadı")).toBeTruthy();
+    expect(within(table).getAllByText("Teslim bekleniyor").length).toBe(3);
+
+    const filters = screen.getByRole("region", { name: "Süzgeç" });
+    fireEvent.mouseDown(within(filters).getByRole("combobox", { name: "Fatura durumu" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Faturalanmadı" }));
+    await waitFor(() => expect(location).toContain("fatura=faturasiz"));
+    const filtered = await screen.findByRole("table", { name: "Seferler" });
+    await waitFor(() => expect(within(filtered).queryByText("SF-4")).toBeNull());
+    expect(within(filtered).getByText("SF-5")).toBeTruthy();
+    expect(within(filtered).queryByText("SF-1")).toBeNull();
+    expect(screen.getByText("Yalnız bu sayfadaki seferlere uygulanır.")).toBeTruthy();
+    expect(lastList().has("fatura")).toBe(false);
+    expect(lastList().has("invoiceStatus")).toBe(false);
+  });
+
+  it("adresteki fatura=faturali yalnız faturalı seferleri gösterir", async () => {
+    extraRows = [
+      { ...ROW, id: "s4", number: "SF-4", status: "INVOICED", nextSteps: [] },
+      { ...ROW, id: "s6", number: "SF-6", status: "CLOSED", nextSteps: [] },
+    ];
+    renderPage("/operations?fatura=faturali");
+    const table = await screen.findByRole("table", { name: "Seferler" });
+    await within(table).findByText("SF-4");
+    expect(within(table).getByText("SF-6")).toBeTruthy();
+    expect(within(table).queryByText("SF-1")).toBeNull();
   });
 });

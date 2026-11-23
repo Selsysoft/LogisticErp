@@ -1,6 +1,7 @@
 package org.ece.blackrose.driverapp.service;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -26,11 +27,21 @@ import org.ece.blackrose.driverapp.web.DriverAppDtos.ExpenseFacet;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.ExpenseFacetValue;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.ReviewExpenseResponse;
 import org.ece.blackrose.finance.domain.FinanceTypes.Direction;
+import org.ece.blackrose.finance.domain.FinanceTypes.PaymentWarning;
+import org.ece.blackrose.finance.domain.FinanceTypes.SettlementMethod;
+import org.ece.blackrose.finance.domain.FinanceTypes.SettlementType;
+import org.ece.blackrose.finance.domain.FundAccount;
+import org.ece.blackrose.finance.domain.PaymentPlan;
+import org.ece.blackrose.finance.domain.Settlement;
+import org.ece.blackrose.finance.repository.FinanceRepositories.FundAccountRepository;
+import org.ece.blackrose.finance.service.FundService;
 import org.ece.blackrose.finance.service.LedgerDescriptions;
 import org.ece.blackrose.finance.service.LedgerService;
 import org.ece.blackrose.finance.service.LedgerService.Posting;
 import org.ece.blackrose.finance.service.PaymentPlanService;
+import org.ece.blackrose.finance.service.SettlementService;
 import org.ece.blackrose.finance.web.FinanceDtos.CreatePlanRequest;
+import org.ece.blackrose.finance.web.FinanceDtos.SettlementRequest;
 import org.ece.blackrose.fleet.domain.Driver;
 import org.ece.blackrose.fleet.domain.DriverAdvanceTypes.AdvanceChannel;
 import org.ece.blackrose.fleet.domain.Vehicle;
@@ -117,6 +128,9 @@ public class DriverExpenseReviewService {
   private final LedgerService ledger;
   private final PaymentPlanService plans;
   private final TenantClock clock;
+  private final SettlementService settlements;
+  private final FundService funds;
+  private final FundAccountRepository fundAccounts;
 
   @SuppressWarnings("java:S107")
   public DriverExpenseReviewService(
@@ -135,7 +149,13 @@ public class DriverExpenseReviewService {
       CurrentDriver currentDriver,
       LedgerService ledger,
       PaymentPlanService plans,
-      TenantClock clock) {
+      TenantClock clock,
+      SettlementService settlements,
+      FundService funds,
+      FundAccountRepository fundAccounts) {
+    this.settlements = settlements;
+    this.funds = funds;
+    this.fundAccounts = fundAccounts;
     this.expenses = expenses;
     this.query = query;
     this.drivers = drivers;
@@ -319,8 +339,13 @@ public class DriverExpenseReviewService {
                   description,
                   null,
                   null));
-      tripFinance.postCostNow(cost.getId(), expense.getExpenseDate());
+      UUID planId = tripFinance.postCostNow(cost.getId(), expense.getExpenseDate());
       expense.approve(cost.getId());
+      // Seferli masrafın sürücü planı da bağlanır: kutudan ödenince iptal edilir, plan ekranından
+      // ödenmişse kutu ikinci ödemeyi reddeder (çift ödeme yolu yok).
+      if (planId != null) {
+        expense.linkPlan(planId);
+      }
     } else {
       String text =
           LedgerDescriptions.fit("Sürücü masrafı · " + driver.getFullName() + " · " + description);
@@ -337,12 +362,74 @@ public class DriverExpenseReviewService {
               null));
       LocalDate today = clock.today();
       LocalDate due = expense.getExpenseDate().isBefore(today) ? today : expense.getExpenseDate();
-      plans.create(
-          new CreatePlanRequest(driver.getAccountId(), postingBranch, money, due, text), null);
+      PaymentPlan plan =
+          plans.create(
+              new CreatePlanRequest(driver.getAccountId(), postingBranch, money, due, text), null);
       expense.approve(null);
+      if (plan != null) {
+        expense.linkPlan(plan.getId());
+      }
     }
     publish(expense);
     return response(expense);
+  }
+
+  /**
+   * Onaylı masrafın sürücüye ödenmesi (P6-B5 onay kutusu): para yalnız {@link SettlementService}
+   * ile çıkar (anahtarı çağıran verir); açıklamada ödeyenin adı. Onayın açtığı plan satırı iptal
+   * edilir; plan ödeme planı ekranından zaten ödendiyse 409 {@code APPROVAL_ALREADY_PAID}. Onaysız
+   * masraf 409 {@code EXPENSE_NOT_APPROVED}. Uyarılar (P6-B7) kayıt öncesi hesaplanır ve dönen
+   * kayda eklenir.
+   */
+  @Transactional
+  public Settlement pay(
+      UUID id, UUID fundId, LocalDate date, BigDecimal rate, String payerName, String key) {
+    DriverExpense expense = locked(id);
+    if (expense.getStatus() != DriverExpense.Status.APPROVED) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT, "EXPENSE_NOT_APPROVED", "Onaylanmamış masraf ödenemez.");
+    }
+    if (expense.getPaymentPlanId() != null && plans.lockAndCheckPaid(expense.getPaymentPlanId())) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "APPROVAL_ALREADY_PAID",
+          "Masrafın ödeme planı ödeme planı ekranından ödendi.");
+    }
+    Driver driver = drivers.findById(expense.getDriverId()).orElseThrow();
+    UUID branch =
+        expense.getTripCostId() == null && driver.getBranchId() != null
+            ? driver.getBranchId()
+            : expense.getBranchId();
+    FundAccount fund = funds.findVisible(fundId);
+    FundService.requireActive(fund);
+    fundAccounts.lockAll(List.of(fund.getId()));
+    String text =
+        LedgerDescriptions.fit(
+            "Sürücü masrafı ödemesi · "
+                + driver.getFullName()
+                + (expense.getDescription() == null ? "" : " · " + expense.getDescription())
+                + " · ödeyen: "
+                + payerName);
+    SettlementRequest payment =
+        new SettlementRequest(
+            SettlementMethod.valueOf(fund.getKind().name()),
+            driver.getAccountId(),
+            branch,
+            fund.getId(),
+            null,
+            null,
+            null,
+            new Money(expense.getAmount(), expense.getCurrency()),
+            date,
+            text,
+            rate);
+    List<PaymentWarning> advisories = settlements.advise(SettlementType.PAYMENT, payment);
+    Settlement settlement = settlements.create(SettlementType.PAYMENT, payment, key, null);
+    settlement.setWarnings(advisories);
+    if (expense.getPaymentPlanId() != null) {
+      plans.cancelIfOpen(expense.getPaymentPlanId(), "Masraf onay kutusundan ödendi");
+    }
+    return settlement;
   }
 
   @Transactional
@@ -495,6 +582,15 @@ public class DriverExpenseReviewService {
 
   /** Satır kilitli okuma: onay hemen cariye yazdığı için çift onay çift kayıt üretmemeli. */
   private DriverExpense pending(UUID id) {
+    DriverExpense expense = locked(id);
+    if (expense.getStatus() != DriverExpense.Status.PENDING) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT, "EXPENSE_ALREADY_REVIEWED", "Bu masraf zaten sonuçlandırıldı.");
+    }
+    return expense;
+  }
+
+  private DriverExpense locked(UUID id) {
     DriverExpense expense =
         expenses
             .findForUpdate(id)
@@ -503,10 +599,6 @@ public class DriverExpenseReviewService {
                     new BusinessException(
                         HttpStatus.NOT_FOUND, "EXPENSE_NOT_FOUND", "Masraf bulunamadı."));
     scope.requireVisible(expense.getBranchId());
-    if (expense.getStatus() != DriverExpense.Status.PENDING) {
-      throw new BusinessException(
-          HttpStatus.CONFLICT, "EXPENSE_ALREADY_REVIEWED", "Bu masraf zaten sonuçlandırıldı.");
-    }
     return expense;
   }
 

@@ -52,6 +52,10 @@ function shipment() {
   return {
     id: "s1",
     number: "SF-1",
+    createdByName: "Ayşe Kaya",
+    createdAt: "2026-11-01T10:00:00Z",
+    updatedByName: "Mehmet Demir",
+    updatedAt: "2026-11-02T10:00:00Z",
     accountId: "a1",
     accountName: "Müşteri AŞ",
     status,
@@ -257,7 +261,7 @@ describe("Sefer detayı yeni yerleşim (P5-F2b)", { timeout: 30_000 }, () => {
     const names = within(tabs)
       .getAllByRole("tab")
       .map((tab) => tab.textContent);
-    expect(names).toEqual(["İlerleyiş", "Yük ve fiyat", "Giderler", "Belgeler"]);
+    expect(names).toEqual(["İlerleyiş", "Yük ve fiyat", "Giderler", "Hareketler", "Belgeler"]);
     expect(within(tabs).getByRole("tab", { name: "İlerleyiş" }).getAttribute("aria-selected")).toBe(
       "true",
     );
@@ -266,6 +270,17 @@ describe("Sefer detayı yeni yerleşim (P5-F2b)", { timeout: 30_000 }, () => {
       expect(within(panel).getByRole("heading", { name })).toBeTruthy();
     }
     expect(within(panel).queryByRole("heading", { name: "Yük" })).toBeNull();
+  });
+
+  it("kayıt izi satırı ve Hareketler sekmesi (P6-F2)", async () => {
+    renderPage();
+    const trail = await screen.findByRole("note", { name: "Kayıt izi" });
+    expect(trail.textContent).toContain("Oluşturan Ayşe Kaya");
+    expect(trail.textContent).toContain("Son güncelleyen Mehmet Demir");
+    fireEvent.click(screen.getByRole("tab", { name: "Hareketler" }));
+    const panel = screen.getByRole("tabpanel", { name: "Hareketler" });
+    expect(await within(panel).findByText("Bu sefere ait hareket yok.")).toBeTruthy();
+    expect(search).toBe("?bolum=hareketler");
   });
 
   it("sekme değişince bölüm adrese yazılır; adresten açılır", async () => {

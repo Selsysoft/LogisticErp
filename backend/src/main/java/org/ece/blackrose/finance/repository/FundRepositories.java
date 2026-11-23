@@ -388,6 +388,23 @@ public final class FundRepositories {
     LocalDate getSourceRefDate();
   }
 
+  /** Hesap + para birimi başına hareket toplamı (P6-B7 alt toplam). */
+  public interface FundTxFundTotalRow {
+    UUID getFundAccountId();
+
+    String getFundCode();
+
+    String getFundName();
+
+    String getCurrency();
+
+    BigDecimal getTotalIn();
+
+    BigDecimal getTotalOut();
+
+    Long getCount();
+  }
+
   public interface FundTxTotalRow {
     String getCurrency();
 
@@ -557,6 +574,39 @@ public final class FundRepositories {
                 + " group by r.currency order by r.currency",
         nativeQuery = true)
     List<FundTxTotalRow> totals(
+        @Param("from") LocalDate from,
+        @Param("to") LocalDate to,
+        @Param("allCompanies") boolean allCompanies,
+        @Param("companyId") UUID companyId,
+        @Param("allBranches") boolean allBranches,
+        @Param("branchIds") Collection<UUID> branchIds,
+        @Param("kind") String kind,
+        @Param("allFunds") boolean allFunds,
+        @Param("fundIds") Collection<UUID> fundIds,
+        @Param("accountType") String accountType,
+        @Param("currency") String currency,
+        @Param("employeeVisible") boolean employeeVisible,
+        @Param("direction") String direction,
+        @Param("allTypes") boolean allTypes,
+        @Param("types") Collection<String> types,
+        @Param("allRows") boolean allRows,
+        @Param("rowId") UUID rowId,
+        @Param("q") String q);
+
+    @Query(
+        value =
+            TX_BASE
+                + "select r.fund_account_id as \"fundAccountId\", r.fund_code as \"fundCode\","
+                + " r.fund_name as \"fundName\", r.currency as \"currency\","
+                + " coalesce(sum(case when r.direction = 'IN' then r.amount end), 0)"
+                + " as \"totalIn\","
+                + " coalesce(sum(case when r.direction = 'OUT' then r.amount end), 0)"
+                + " as \"totalOut\", count(*) as \"count\""
+                + TX_SELECTION
+                + " group by r.fund_account_id, r.fund_code, r.fund_name, r.currency"
+                + " order by r.fund_name, r.fund_account_id, r.currency",
+        nativeQuery = true)
+    List<FundTxFundTotalRow> totalsByFund(
         @Param("from") LocalDate from,
         @Param("to") LocalDate to,
         @Param("allCompanies") boolean allCompanies,

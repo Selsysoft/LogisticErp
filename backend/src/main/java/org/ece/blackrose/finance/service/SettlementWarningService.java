@@ -11,6 +11,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.money.Money;
+import org.ece.blackrose.finance.domain.FinanceTypes.InvoiceSide;
+import org.ece.blackrose.finance.domain.FinanceTypes.PaymentWarning;
 import org.ece.blackrose.finance.domain.FinanceTypes.SettlementStatus;
 import org.ece.blackrose.finance.domain.FinanceTypes.SettlementType;
 import org.ece.blackrose.finance.domain.FinanceTypes.SettlementWarningCode;
@@ -19,11 +21,13 @@ import org.ece.blackrose.finance.domain.Settlement;
 import org.ece.blackrose.finance.repository.FinanceRepositories.AccountTransactionRepository;
 import org.ece.blackrose.finance.repository.FinanceRepositories.KindBalanceRow;
 import org.ece.blackrose.finance.repository.FinanceRepositories.SettlementRepository;
+import org.ece.blackrose.finance.web.AccountDtos.AccountInvoiceGapResponse;
 import org.ece.blackrose.finance.web.FinanceDtos.CompanyOutstandingResponse;
 import org.ece.blackrose.finance.web.FinanceDtos.SettlementRequest;
 import org.ece.blackrose.finance.web.FinanceDtos.SettlementWarningResponse;
 import org.ece.blackrose.organization.BranchFilter;
 import org.ece.blackrose.organization.BranchScopeService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -45,14 +49,84 @@ public class SettlementWarningService {
   private final AccountTransactionRepository transactions;
   private final BranchScopeService scope;
   private final SettlementRepository settlements;
+  private final InvoiceCoverageService invoiceCoverage;
 
+  @Autowired
   public SettlementWarningService(
       AccountTransactionRepository transactions,
       BranchScopeService scope,
-      SettlementRepository settlements) {
+      SettlementRepository settlements,
+      InvoiceCoverageService invoiceCoverage) {
     this.transactions = transactions;
     this.scope = scope;
     this.settlements = settlements;
+    this.invoiceCoverage = invoiceCoverage;
+  }
+
+  /** Eksik fatura uyarısı olmadan (yalnız şirket dağılımı; birim testler). */
+  SettlementWarningService(
+      AccountTransactionRepository transactions,
+      BranchScopeService scope,
+      SettlementRepository settlements) {
+    this(transactions, scope, settlements, null);
+  }
+
+  /**
+   * Kayıtla birlikte dönen uyarılar (P6-B7): borçtan fazla ödeme ({@code
+   * COMPANY_ALLOCATION_EXCEEDED}) ve faturası girilmemiş tutar ({@code INVOICE_MISSING}). Normal
+   * ödeme, plan ödemesi ve onay kutusundan ödeme aynı yöntemi çağırır; uyarı engel değildir. Kayıt
+   * yazılmadan ÖNCE çağrılır (bakiye ödemeyi içermemeli). Cari yoksa boş.
+   */
+  public List<PaymentWarning> advisories(
+      SettlementType type, SettlementRequest request, UUID companyId) {
+    if (request.accountId() == null) {
+      return List.of();
+    }
+    List<PaymentWarning> result = new ArrayList<>();
+    check(type, request, companyId)
+        .forEach(
+            warning ->
+                result.add(
+                    new PaymentWarning(
+                        warning.code(),
+                        type == SettlementType.PAYMENT
+                            ? "Bu ödeme, carinin seçilen şirketteki borcunu aşıyor (borç "
+                                + plain(warning.companyOutstanding())
+                                + " "
+                                + warning.currency()
+                                + ", ödeme "
+                                + plain(warning.amount())
+                                + ")."
+                            : "Bu tahsilat, carinin seçilen şirketteki borcunu aşıyor (borç "
+                                + plain(warning.companyOutstanding())
+                                + " "
+                                + warning.currency()
+                                + ", tahsilat "
+                                + plain(warning.amount())
+                                + ").")));
+    if (invoiceCoverage != null) {
+      List<AccountInvoiceGapResponse> gaps =
+          invoiceCoverage.missingFor(
+              request.accountId(),
+              companyId,
+              request.money().currency(),
+              type == SettlementType.PAYMENT ? InvoiceSide.PAYABLE : InvoiceSide.RECEIVABLE);
+      if (!gaps.isEmpty()) {
+        BigDecimal missing =
+            gaps.stream()
+                .map(AccountInvoiceGapResponse::missing)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        result.add(
+            new PaymentWarning(
+                SettlementWarningCode.INVOICE_MISSING,
+                "Bu cari için "
+                    + plain(missing)
+                    + " "
+                    + request.money().currency()
+                    + " tutarında fatura girilmemiş; faturayı ekleyin."));
+      }
+    }
+    return List.copyOf(result);
   }
 
   /** Şirket başına, tek para birimindeki borç/alacak toplamı. */

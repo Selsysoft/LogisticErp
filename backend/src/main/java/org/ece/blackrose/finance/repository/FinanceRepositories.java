@@ -316,8 +316,8 @@ public final class FinanceRepositories {
     @Query(
         """
         select a from Account a
-        where (:search = '' or lower(a.name) like concat('%', :search, '%')
-               or lower(a.code) like concat('%', :search, '%'))
+        where (:search = '' or lower(replace(replace(replace(a.name, 'İ', 'i'), 'I', 'i'), 'ı', 'i')) like concat('%', :search, '%')
+               or lower(replace(replace(replace(a.code, 'İ', 'i'), 'I', 'i'), 'ı', 'i')) like concat('%', :search, '%'))
         """)
     Page<Account> search(@Param("search") String search, Pageable pageable);
 
@@ -329,8 +329,8 @@ public final class FinanceRepositories {
     @Query(
         """
         select a from Account a
-        where (:term = '' or lower(a.name) like concat('%', :term, '%')
-               or lower(a.code) like concat('%', :term, '%'))
+        where (:term = '' or lower(replace(replace(replace(a.name, 'İ', 'i'), 'I', 'i'), 'ı', 'i')) like concat('%', :term, '%')
+               or lower(replace(replace(replace(a.code, 'İ', 'i'), 'I', 'i'), 'ı', 'i')) like concat('%', :term, '%'))
           and (:allTypes = true or a.type in :types)
           and (:allGroups = true or a.subGroup in :subGroups)
           and (:active is null or a.active = :active)
@@ -1828,6 +1828,20 @@ public final class FinanceRepositories {
             """,
         nativeQuery = true)
     boolean existsExpenseLink(@Param("id") UUID id);
+
+    /**
+     * Settlement hakedişe mahsup edilmiş bir taşeron nakit avansına bağlı mı (P6-B8; kullanıcı
+     * iptalini engeller: hakediş planı avans kadar eksik kalırdı).
+     */
+    @Query(
+        value =
+            """
+            select exists(select 1 from subcontract_advance a
+                          where a.settlement_id = :id and a.status = 'OFFSET'
+                            and a.deleted = false)
+            """,
+        nativeQuery = true)
+    boolean existsOffsetSubcontractAdvanceLink(@Param("id") UUID id);
 
     /**
      * Settlement'ın cari satırı cari taşımayla başka cariye taşınmış mı (aktif taşıma satırı; iptal

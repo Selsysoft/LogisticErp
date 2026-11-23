@@ -138,6 +138,8 @@ const LOCAL = new Set([
   "customs/ListEmpty",
   "integrations/ListEmpty",
   "operations/EmptyContent",
+  // İstek gövdesi: ağırlık ondalık metin olarak gider (BigDecimal metni kabul eder, kayıpsız).
+  "operations/AssignmentSuggestionRequest",
   "warehouse/ListEmpty",
 ]);
 

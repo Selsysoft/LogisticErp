@@ -38,4 +38,16 @@ public interface DriverLeaveRepository extends JpaRepository<DriverLeaveRequest,
       @Param("start") LocalDate start,
       @Param("end") LocalDate end,
       @Param("exclude") UUID excludeId);
+
+  /** {@code [start, end]} ile kesişen onaylı izni olan sürücüler (takım önerisi için tek sorgu). */
+  @Query(
+      """
+      select distinct r.driverId from DriverLeaveRequest r
+      where r.deleted = false and r.status = :status
+        and r.startDate <= :end and r.endDate >= :start
+      """)
+  List<UUID> driversOnLeave(
+      @Param("status") LeaveStatus status,
+      @Param("start") LocalDate start,
+      @Param("end") LocalDate end);
 }

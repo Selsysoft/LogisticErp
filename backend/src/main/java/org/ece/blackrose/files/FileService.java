@@ -131,6 +131,26 @@ public class FileService {
     return open(file);
   }
 
+  /**
+   * Önizleme için açma (P6-B2): indirmeyle aynı izin ve kayıt erişimi, ancak kapsam dışı dosya
+   * varlığını sızdırmamak için 404 verir.
+   */
+  @Transactional(readOnly = true)
+  public Download preview(UUID id) {
+    StoredFile file = find(id);
+    FileOwnerPolicy policy = policy(file.getOwnerType());
+    requirePermission(policy.viewPermission());
+    try {
+      policy.requireAccess(file.getOwnerId());
+    } catch (BusinessException ex) {
+      if (ex.getStatus() == HttpStatus.FORBIDDEN) {
+        throw new BusinessException(HttpStatus.NOT_FOUND, "FILE_NOT_FOUND", "Dosya bulunamadı.");
+      }
+      throw ex;
+    }
+    return open(file);
+  }
+
   /** Sistem belgeleri için: izin kontrolünü çağıran iş kuralı yapar. */
   @Transactional(readOnly = true)
   public Download openGenerated(UUID id) {

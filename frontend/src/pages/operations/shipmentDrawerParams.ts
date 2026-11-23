@@ -12,6 +12,7 @@ export const DRAWER_TABS = [
   "etaplar",
   "yuk",
   "teslim",
+  "hareketler",
   "belgeler",
   "gunluk",
 ] as const;

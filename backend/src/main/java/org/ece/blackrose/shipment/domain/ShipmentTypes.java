@@ -81,10 +81,14 @@ public final class ShipmentTypes {
     CANCEL_WITH_COSTS
   }
 
-  /** Navlun faturasının türü: seferin navlunu ya da müşteri iptal bedeli (P4-B1a, V52). */
+  /**
+   * Navlun faturasının türü: seferin navlunu, müşteri iptal bedeli (P4-B1a, V52) ya da çok seferli
+   * toplu fatura (P6-B1, V64; başlık sefere bağlı değildir, her sefer bir kalemdir).
+   */
   public enum InvoiceKind {
     FREIGHT("Navlun Faturası", "Navlun bedeli"),
-    CANCELLATION_FEE("İptal Bedeli Faturası", "İptal bedeli");
+    CANCELLATION_FEE("İptal Bedeli Faturası", "İptal bedeli"),
+    BULK("Toplu Navlun Faturası", "Navlun bedeli");
 
     private final String title;
     private final String lineName;
@@ -171,5 +175,25 @@ public final class ShipmentTypes {
   public enum ShipmentSource {
     QUOTE,
     MANUAL
+  }
+
+  /** Sefer hareketinin türü (P6-B3, DA 1.19). */
+  public enum MovementType {
+    FREIGHT_INVOICE,
+    BULK_INVOICE_LINE,
+    TRIP_COST,
+    SUBCONTRACT,
+    EXPENSE,
+    COLLECTION,
+    PAYMENT,
+    DRIVER_ADVANCE,
+    COST_SHARE
+  }
+
+  /** Hareketin kâra etkisi: gelir, gider ya da yok (tahsilat, avans, pay bilgisi). */
+  public enum MovementEffect {
+    REVENUE,
+    COST,
+    NONE
   }
 }

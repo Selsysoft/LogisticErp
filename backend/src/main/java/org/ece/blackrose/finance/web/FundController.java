@@ -21,7 +21,9 @@ import org.ece.blackrose.finance.web.FundDtos.FundSummaryRowResponse;
 import org.ece.blackrose.finance.web.FundDtos.FundTransactionDetailResponse;
 import org.ece.blackrose.finance.web.FundDtos.FundTransactionPageResponse;
 import org.ece.blackrose.finance.web.FundDtos.FundTransactionRowResponse;
+import org.ece.blackrose.reporting.service.TableDownload;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -143,6 +145,48 @@ public class FundController {
             q,
             false,
             ascending(sort)));
+  }
+
+  /**
+   * Aynı süzgeçle dosya (P6-B7): {@code format=xlsx|csv|pdf}; sayfalama yok, en çok 50.000 satır
+   * (422 {@code RESULT_TOO_LARGE}). Hesap bazlı alt toplam ve genel toplam satırları dosyadadır.
+   */
+  @GetMapping(path = "/transactions/export", params = "format")
+  @PreAuthorize(VIEW)
+  ResponseEntity<byte[]> exportTransactionsFile(
+      @RequestParam String format,
+      @RequestParam(required = false) UUID companyId,
+      @RequestParam(required = false) FundKind kind,
+      @RequestParam(name = "fundId", required = false) List<UUID> fundIds,
+      @RequestParam(name = "branchId", required = false) List<UUID> branchIds,
+      @RequestParam(required = false) FundAccountType accountType,
+      @RequestParam(required = false) FundDirection direction,
+      @RequestParam(name = "accountingType", required = false)
+          List<FundAccountingType> accountingTypes,
+      @RequestParam(required = false) String currency,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+      @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      @RequestParam(required = false) String q,
+      @RequestParam(defaultValue = "transactionDate,desc") String sort) {
+    TableDownload.requireFormat(format);
+    return TableDownload.respond(
+        queries.exportTable(
+            new FundTransactionSearch(
+                companyId,
+                kind,
+                fundIds,
+                branchIds,
+                accountType,
+                direction,
+                accountingTypes,
+                currency,
+                from,
+                to,
+                q,
+                false,
+                ascending(sort))),
+        format,
+        "kasa-banka-hareketleri");
   }
 
   @GetMapping("/transactions/{id}")

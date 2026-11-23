@@ -81,14 +81,15 @@ export interface TariffLine {
   destination: string | null;
   vehicleType: string | null;
   unit: string;
-  unitPrice: number;
+  /** P6-B6: `FINANCIAL_VIEW` yoksa boş. */
+  unitPrice: number | null;
   minAmount: number | null;
 }
 
 export interface PriceComponent {
   code: string;
-  basis: string;
-  amount: number;
+  basis: string | null;
+  amount: number | null;
 }
 
 export interface PriceBreakdown {
@@ -99,11 +100,12 @@ export interface PriceBreakdown {
   tariffLineId: string | null;
   currency: string;
   components: PriceComponent[];
-  net: number;
-  vatPercent: number;
-  vat: number;
-  withholding: number;
-  total: number;
+  /** P6-B6: tutarlar `FINANCIAL_VIEW` yoksa boş. */
+  net: number | null;
+  vatPercent: number | null;
+  vat: number | null;
+  withholding: number | null;
+  total: number | null;
 }
 
 export interface QuoteLine {
@@ -115,11 +117,12 @@ export interface QuoteLine {
   pallets: number | null;
   distanceKm: number | null;
   description: string | null;
-  net: number;
-  vat: number;
-  withholding: number;
-  total: number;
-  breakdown: PriceBreakdown;
+  /** P6-B6: tutarlar ve kırılım `FINANCIAL_VIEW` yoksa boş. */
+  net: number | null;
+  vat: number | null;
+  withholding: number | null;
+  total: number | null;
+  breakdown: PriceBreakdown | null;
 }
 
 export interface Quote {
@@ -133,10 +136,11 @@ export interface Quote {
   currency: string;
   validUntil: string;
   status: "DRAFT" | "SENT" | "ACCEPTED" | "REJECTED" | "SUPERSEDED";
-  net: Money;
-  vat: Money;
-  withholding: Money;
-  total: Money;
+  /** P6-B6: tutarlar `FINANCIAL_VIEW` yoksa boş. */
+  net: Money | null;
+  vat: Money | null;
+  withholding: Money | null;
+  total: Money | null;
   notes: string | null;
   lines: QuoteLine[];
   /** Teklifi veren şirket (12.1a §5.5). */

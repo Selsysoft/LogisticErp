@@ -53,6 +53,7 @@ class SubcontractCostServiceTest {
   private final AccountRepository accounts = mock(AccountRepository.class);
   private final LedgerService ledger = mock(LedgerService.class);
   private final FreightInvoiceLineRepository lines = mock(FreightInvoiceLineRepository.class);
+  private final ExchangeRateService rates = mock(ExchangeRateService.class);
   private final Shipment shipment = mock(Shipment.class);
   private final ShipmentLeg leg = mock(ShipmentLeg.class);
 
@@ -71,7 +72,7 @@ class SubcontractCostServiceTest {
             mock(CompanyResolver.class),
             mock(CompanyIdentityRule.class),
             mock(BranchScopeService.class),
-            mock(ExchangeRateService.class),
+            rates,
             ledger,
             mock(AuditService.class),
             mock(TenantClock.class),
@@ -84,6 +85,10 @@ class SubcontractCostServiceTest {
     when(leg.getShipmentId()).thenReturn(SHIPMENT);
     when(leg.getCarrierAccountId()).thenReturn(CARRIER);
     when(accounts.findById(CARRIER)).thenReturn(Optional.of(mock(Account.class)));
+    when(rates.convert(any(), any(), any()))
+        .thenReturn(
+            new ExchangeRateService.Conversion(
+                BigDecimal.ONE, LocalDate.of(2026, 11, 16), new BigDecimal("1000")));
   }
 
   private static SaveSubcontractCostRequest request(String vat, String withholding) {
@@ -126,6 +131,53 @@ class SubcontractCostServiceTest {
 
     expectCode(() -> service.save(SHIPMENT, LEG, request("200", "40")), "COST_DUPLICATE");
     verify(ledger, never()).post(any());
+  }
+
+  /** P6-B6: yarışta tekil dizin (V68) ikinci etkin satırı reddeder → 409 COST_DUPLICATE. */
+  @Test
+  void ikinciEtkinSatirTekilDizindeCostDuplicate() {
+    when(costs.findByLegIdAndKindOrderByCreatedAt(LEG, CostKind.SUBCONTRACTOR))
+        .thenReturn(List.of());
+    when(costs.saveAndFlush(any()))
+        .thenThrow(
+            new org.springframework.dao.DataIntegrityViolationException(
+                "duplicate key value violates unique constraint"
+                    + " \"trip_cost_leg_subcontract_uq\""));
+
+    assertThatThrownBy(() -> service.save(SHIPMENT, LEG, request("200", "40")))
+        .isInstanceOf(BusinessException.class)
+        .hasFieldOrPropertyWithValue("code", "COST_DUPLICATE")
+        .hasFieldOrPropertyWithValue("status", org.springframework.http.HttpStatus.CONFLICT);
+    verify(ledger, never()).post(any());
+  }
+
+  /**
+   * P6-B6: düzeltmede eski satır yeni satır yazılmadan önce ters çevrilip (silinmiş) diske yazılır;
+   * aksi halde etap başına tek etkin satır dizini (V68) düzeltmeyi reddeder.
+   */
+  @Test
+  void duzeltmedeEskiSatirYeniSatirdanOnceKapanir() {
+    TripCost posted = cost(CARRIER);
+    posted.markPosted(java.time.Instant.now());
+    when(costs.findByLegIdAndKindOrderByCreatedAt(LEG, CostKind.SUBCONTRACTOR))
+        .thenReturn(List.of(posted));
+    java.util.concurrent.atomic.AtomicBoolean oldClosedFirst =
+        new java.util.concurrent.atomic.AtomicBoolean();
+    when(costs.saveAndFlush(any()))
+        .thenAnswer(
+            call -> {
+              oldClosedFirst.set(posted.isDeleted());
+              return call.getArgument(0);
+            });
+
+    try {
+      service.save(SHIPMENT, LEG, request("200", "40"));
+    } catch (RuntimeException ignored) {
+      // Satır okuması (sahte depo) bu testin konusu değil.
+    }
+
+    org.assertj.core.api.Assertions.assertThat(oldClosedFirst).isTrue();
+    org.assertj.core.api.Assertions.assertThat(posted.getReplacedById()).isNotNull();
   }
 
   @Test

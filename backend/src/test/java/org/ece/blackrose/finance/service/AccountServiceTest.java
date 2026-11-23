@@ -16,6 +16,7 @@ import java.util.Collections;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.ece.blackrose.common.audit.AuditNames;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.finance.domain.Account;
 import org.ece.blackrose.finance.domain.AccountGroup;
@@ -75,7 +76,8 @@ class AccountServiceTest {
             mock(AuditService.class),
             mock(AuditLogRepository.class),
             mock(TenantClock.class),
-            mock(InvoiceCoverageService.class));
+            mock(InvoiceCoverageService.class),
+            mock(AuditNames.class));
     group = mock(AccountGroup.class);
     when(group.issueNextCode()).thenAnswer(call -> "MUS-%06d".formatted(next.getAndIncrement()));
   }

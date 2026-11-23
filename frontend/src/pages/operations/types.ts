@@ -55,6 +55,28 @@ export interface Leg {
   startOdometer: number | null;
   endOdometer: number | null;
   actualKm: number | null;
+  /** P6-B4 (1.38): taşıma ayrıntıları (konteyner, konşimento, takip, kantar, ikinci nakliyeci). */
+  containerNo?: string | null;
+  containerType?: string | null;
+  vesselDepartureDate?: string | null;
+  billOfLadingType?: string | null;
+  insuranceType?: string | null;
+  deliveryNo?: string | null;
+  batchNo?: string | null;
+  palletCount?: number | null;
+  boxCount?: number | null;
+  emptyWeightKg?: number | null;
+  emptyWeighedAt?: string | null;
+  fullWeightKg?: number | null;
+  fullWeighedAt?: string | null;
+  grossKg?: number | null;
+  netKg?: number | null;
+  trackingCompany?: string | null;
+  trackingNo?: string | null;
+  trackingUrl?: string | null;
+  secondCarrierName?: string | null;
+  /** Mali veri: `FINANCIAL_VIEW` yoksa boş. */
+  secondCarrierAmount?: Money | null;
 }
 
 /** DA-1 1.2: sıradaki durum adımı (`ShipmentTransitions` kural tablosundan). */
@@ -148,6 +170,11 @@ export interface CancelWithCostsRequest {
 }
 
 export interface Shipment extends ShipmentSummary {
+  /** P6-B2: kayıt izi (oluşturan / son güncelleyen adı ve zamanı). */
+  createdByName?: string | null;
+  createdAt?: string | null;
+  updatedByName?: string | null;
+  updatedAt?: string | null;
   branchId: string;
   shipperName: string | null;
   shipperAddress: string | null;
@@ -315,6 +342,8 @@ export interface RebillCost {
 export interface InvoiceLine {
   id: string;
   tripCostId: string | null;
+  /** P6-B1: toplu faturada kalemin seferi. */
+  shipmentId: string | null;
   description: string;
   net: Money;
   vat: Money;
@@ -363,6 +392,8 @@ export interface ShipmentDocument {
 export interface FreightInvoice {
   id: string;
   number: string;
+  /** Faturanın müşterisi (toplu fatura listesinde ad için). */
+  accountId?: string;
   invoiceDate: string;
   dueDate: string;
   net: Money;
@@ -370,8 +401,8 @@ export interface FreightInvoice {
   withholding: Money;
   total: Money;
   status: "ISSUED" | "CANCELLED";
-  /** P4-B1a: navlun ya da müşteri iptal bedeli faturası. */
-  kind: "FREIGHT" | "CANCELLATION_FEE";
+  /** P4-B1a: navlun ya da müşteri iptal bedeli faturası; P6-B1: toplu (çok seferli) fatura. */
+  kind: "FREIGHT" | "CANCELLATION_FEE" | "BULK";
 }
 
 export interface TripCost {

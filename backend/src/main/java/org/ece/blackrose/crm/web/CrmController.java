@@ -75,6 +75,10 @@ public class CrmController {
 
   private static final String VIEW = "hasAuthority('CRM_VIEW')";
   private static final String EDIT = "hasAuthority('CRM_EDIT')";
+  private static final String VIEW_FINANCIAL =
+      "hasAuthority('CRM_VIEW') and hasAuthority('FINANCIAL_VIEW')";
+  private static final String EDIT_FINANCIAL =
+      "hasAuthority('CRM_EDIT') and hasAuthority('FINANCIAL_VIEW')";
 
   private final CustomerService customers;
   private final ContactRepository contacts;
@@ -292,27 +296,30 @@ public class CrmController {
   @GetMapping("/tariffs")
   @PreAuthorize(VIEW)
   List<TariffResponse> listTariffs() {
-    return tariffs.list().stream().map(mapper::toResponse).toList();
+    return tariffs.list().stream().map(mapper::toResponse).map(CrmFinancialMask::tariff).toList();
   }
 
   @PostMapping("/tariffs")
   @ResponseStatus(HttpStatus.CREATED)
   @PreAuthorize(EDIT)
   TariffResponse createTariff(@Valid @RequestBody SaveTariffRequest request) {
-    return mapper.toResponse(tariffs.create(request));
+    return CrmFinancialMask.tariff(mapper.toResponse(tariffs.create(request)));
   }
 
   @PutMapping("/tariffs/{id}")
   @PreAuthorize(EDIT)
   TariffResponse updateTariff(
       @PathVariable UUID id, @Valid @RequestBody SaveTariffRequest request) {
-    return mapper.toResponse(tariffs.update(id, request));
+    return CrmFinancialMask.tariff(mapper.toResponse(tariffs.update(id, request)));
   }
 
   @GetMapping("/tariffs/{id}/lines")
   @PreAuthorize(VIEW)
   List<TariffLineResponse> listTariffLines(@PathVariable UUID id) {
-    return tariffs.linesOf(id).stream().map(mapper::toResponse).toList();
+    return tariffs.linesOf(id).stream()
+        .map(mapper::toResponse)
+        .map(CrmFinancialMask::tariffLine)
+        .toList();
   }
 
   @PostMapping("/tariffs/{id}/lines")
@@ -320,7 +327,7 @@ public class CrmController {
   @PreAuthorize(EDIT)
   TariffLineResponse addTariffLine(
       @PathVariable UUID id, @Valid @RequestBody SaveTariffLineRequest request) {
-    return mapper.toResponse(tariffs.addLine(id, request));
+    return CrmFinancialMask.tariffLine(mapper.toResponse(tariffs.addLine(id, request)));
   }
 
   @DeleteMapping("/tariff-lines/{id}")
@@ -333,7 +340,7 @@ public class CrmController {
   @PostMapping("/pricing/calculate")
   @PreAuthorize(VIEW)
   PriceBreakdown calculatePrice(@Valid @RequestBody PriceRequest request) {
-    return pricing.price(request);
+    return CrmFinancialMask.price(pricing.price(request));
   }
 
   // Teklif
@@ -351,26 +358,26 @@ public class CrmController {
       Pageable pageable) {
     var query =
         new QuoteService.ListQuery(status, accountId, companyId, currency, from, to, search);
-    return PageResponse.from(quotes.list(query, pageable), quote -> quote);
+    return PageResponse.from(quotes.list(query, pageable), CrmFinancialMask::quote);
   }
 
   @GetMapping("/quotes/{id}")
   @PreAuthorize(VIEW)
   QuoteResponse getQuote(@PathVariable UUID id) {
-    return quotes.get(id);
+    return CrmFinancialMask.quote(quotes.get(id));
   }
 
   @GetMapping("/quotes/{id}/versions")
   @PreAuthorize(VIEW)
   List<QuoteResponse> quoteVersions(@PathVariable UUID id) {
-    return quotes.versions(id);
+    return CrmFinancialMask.quotes(quotes.versions(id));
   }
 
   @PostMapping("/quotes")
   @ResponseStatus(HttpStatus.CREATED)
   @PreAuthorize(EDIT)
   QuoteResponse createQuote(@Valid @RequestBody SaveQuoteRequest request) {
-    return quotes.create(request);
+    return CrmFinancialMask.quote(quotes.create(request));
   }
 
   @PostMapping("/quotes/{id}/lines")
@@ -378,24 +385,27 @@ public class CrmController {
   @PreAuthorize(EDIT)
   QuoteResponse addQuoteLine(
       @PathVariable UUID id, @Valid @RequestBody AddQuoteLineRequest request) {
-    return quotes.addLine(id, request);
+    return CrmFinancialMask.quote(quotes.addLine(id, request));
   }
 
   @DeleteMapping("/quotes/{id}/lines/{lineId}")
   @PreAuthorize(EDIT)
   QuoteResponse removeQuoteLine(@PathVariable UUID id, @PathVariable UUID lineId) {
-    return quotes.removeLine(id, lineId);
+    return CrmFinancialMask.quote(quotes.removeLine(id, lineId));
   }
 
   @PostMapping("/quotes/{id}/send")
   @PreAuthorize(EDIT)
   QuoteResponse sendQuote(@PathVariable UUID id) {
-    return quotes.send(id);
+    return CrmFinancialMask.quote(quotes.send(id));
   }
 
-  /** Teklif PDF'ini alıcılara ek olarak gönderir; taslak teklif gönderilmiş sayılır. */
+  /**
+   * Teklif PDF'ini alıcılara ek olarak gönderir; taslak teklif gönderilmiş sayılır. Tutarlı belge:
+   * {@code FINANCIAL_VIEW} gerekir (P6-B6).
+   */
   @PostMapping("/quotes/{id}/email")
-  @PreAuthorize(EDIT)
+  @PreAuthorize(EDIT_FINANCIAL)
   List<QuoteDeliveryResponse> emailQuote(
       @PathVariable UUID id, @Valid @RequestBody EmailQuoteRequest request) {
     return quotes.email(id, request);
@@ -420,13 +430,13 @@ public class CrmController {
   @ResponseStatus(HttpStatus.CREATED)
   @PreAuthorize(EDIT)
   QuoteResponse newQuoteVersion(@PathVariable UUID id) {
-    return quotes.newVersion(id);
+    return CrmFinancialMask.quote(quotes.newVersion(id));
   }
 
   @PostMapping("/quotes/{id}/reject")
   @PreAuthorize(EDIT)
   QuoteResponse rejectQuote(@PathVariable UUID id) {
-    return quotes.reject(id);
+    return CrmFinancialMask.quote(quotes.reject(id));
   }
 
   @PostMapping("/quotes/{id}/accept")
@@ -436,8 +446,9 @@ public class CrmController {
     return mapper.toResponse(quotes.accept(id, request, clock.today()));
   }
 
+  /** Tutarlı belge: {@code FINANCIAL_VIEW} gerekir (P6-B6). */
   @GetMapping("/quotes/{id}/pdf")
-  @PreAuthorize(VIEW)
+  @PreAuthorize(VIEW_FINANCIAL)
   ResponseEntity<byte[]> quotePdf(@PathVariable UUID id) {
     RenderedPdf pdf = quotes.pdf(id);
     return ResponseEntity.ok()

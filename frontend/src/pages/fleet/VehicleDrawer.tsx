@@ -7,12 +7,14 @@ import {
   MissingStatusIcon,
   type MissingItem,
 } from "../../components/completeness/MissingStatusIcon";
+import { RecordTrail } from "../../components/RecordTrail";
 import { SIDE_DRAWER_PAPER_OFFSET } from "../../components/sideDrawer";
 import { QueryState } from "../finance/common";
 import { VehicleRebillWarning } from "../operations/RebillWarning";
 import { useFleetDrawer, VEHICLE_PARAM, VEHICLE_TABS, VehicleTab } from "./fleetDrawerParams";
 import { useVehicle } from "./vehicleApi";
 import { VehicleStatusChip } from "./vehicleForm";
+import { VehicleOperationBar } from "./vehicleOperation";
 import {
   AssignmentsTab,
   DeviceTab,
@@ -74,6 +76,7 @@ export function VehicleCard({
       <QueryState isPending={vehicle.isPending} error={vehicle.error} />
       {data && (
         <>
+          <VehicleOperationBar vehicle={data} />
           <VehicleRebillWarning vehicleId={data.id} />
           <Tabs
             value={tab}
@@ -105,6 +108,12 @@ export function VehicleCard({
             {tab === "cihaz" && <DeviceTab vehicle={data} />}
             {tab === "yakit" && <FuelTab vehicleId={data.id} />}
           </Box>
+          <RecordTrail
+            createdByName={data.createdByName}
+            createdAt={data.createdAt}
+            updatedByName={data.updatedByName}
+            updatedAt={data.updatedAt}
+          />
         </>
       )}
     </Box>

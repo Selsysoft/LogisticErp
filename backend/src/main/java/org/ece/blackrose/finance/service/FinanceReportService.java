@@ -18,6 +18,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import org.ece.blackrose.common.error.BusinessException;
+import org.ece.blackrose.common.money.MoneyRounding;
 import org.ece.blackrose.finance.domain.ExchangeRate;
 import org.ece.blackrose.finance.domain.FinanceTypes.AccountDocumentSide;
 import org.ece.blackrose.finance.domain.FinanceTypes.AccountType;
@@ -504,6 +505,8 @@ public class FinanceReportService {
       }
     }
 
+    // Yuvarlama kiracı kaydından bir kez okunur (satır başına okuma N+1 idi; P6-B6 ile aynı).
+    MoneyRounding rounding = rates.currentRounding();
     Set<String> missing = new TreeSet<>(CURRENCY_ORDER);
     List<BalanceSheetWorkplaceResponse> workplaces = new ArrayList<>();
     Map<UUID, BranchItem> companiesSeen = new LinkedHashMap<>();
@@ -523,8 +526,9 @@ public class FinanceReportService {
       for (String currency : codes) {
         Block block = branchBlocks.get(currency);
         BigDecimal rate = rateTable.rate(currency);
-        BigDecimal tlAssets = rate == null ? null : rates.tlAt(block.assets(), rate);
-        BigDecimal tlLiabilities = rate == null ? null : rates.tlAt(block.liabilities(), rate);
+        BigDecimal tlAssets = rate == null ? null : rounding.apply(block.assets().multiply(rate));
+        BigDecimal tlLiabilities =
+            rate == null ? null : rounding.apply(block.liabilities().multiply(rate));
         if (rate == null) {
           missing.add(currency);
         } else {
@@ -533,8 +537,8 @@ public class FinanceReportService {
           BigDecimal[] fund =
               companyFundTl.computeIfAbsent(
                   branch.companyId(), k -> new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO});
-          fund[0] = fund[0].add(rates.tlAt(block.fundAssets(), rate));
-          fund[1] = fund[1].add(rates.tlAt(block.fundLiabilities(), rate));
+          fund[0] = fund[0].add(rounding.apply(block.fundAssets().multiply(rate)));
+          fund[1] = fund[1].add(rounding.apply(block.fundLiabilities().multiply(rate)));
         }
         currencies.add(currencyBlock(currency, block, tlAssets, tlLiabilities));
       }
@@ -588,8 +592,8 @@ public class FinanceReportService {
           missing.add(entry.getKey());
           continue;
         }
-        assets = assets.add(rates.tlAt(entry.getValue()[0], rate));
-        liabilities = liabilities.add(rates.tlAt(entry.getValue()[1], rate));
+        assets = assets.add(rounding.apply(entry.getValue()[0].multiply(rate)));
+        liabilities = liabilities.add(rounding.apply(entry.getValue()[1].multiply(rate)));
       }
       totalAssets = totalAssets.add(assets);
       totalLiabilities = totalLiabilities.add(liabilities);
@@ -777,6 +781,7 @@ public class FinanceReportService {
     }
 
     Set<String> missing = new TreeSet<>(CURRENCY_ORDER);
+    MoneyRounding rounding = rates.currentRounding();
     List<TreasuryCurrencyResponse> currencies = new ArrayList<>();
     BigDecimal bankTl = BigDecimal.ZERO;
     BigDecimal cashTl = BigDecimal.ZERO;
@@ -794,10 +799,10 @@ public class FinanceReportService {
         missing.add(entry.getKey());
         continue;
       }
-      bankTl = bankTl.add(rates.tlAt(t[0], rate));
-      cashTl = cashTl.add(rates.tlAt(t[1], rate));
-      checkTl = checkTl.add(rates.tlAt(checksNet, rate));
-      noteTl = noteTl.add(rates.tlAt(notesNet, rate));
+      bankTl = bankTl.add(rounding.apply(t[0].multiply(rate)));
+      cashTl = cashTl.add(rounding.apply(t[1].multiply(rate)));
+      checkTl = checkTl.add(rounding.apply(checksNet.multiply(rate)));
+      noteTl = noteTl.add(rounding.apply(notesNet.multiply(rate)));
     }
 
     Map<String, BigDecimal[]> daily = new HashMap<>();
@@ -822,8 +827,8 @@ public class FinanceReportService {
           missing.add(entry.getKey());
           continue;
         }
-        checksTl = checksTl.add(rates.tlAt(entry.getValue()[0], rate));
-        notesTl = notesTl.add(rates.tlAt(entry.getValue()[1], rate));
+        checksTl = checksTl.add(rounding.apply(entry.getValue()[0].multiply(rate)));
+        notesTl = notesTl.add(rounding.apply(entry.getValue()[1].multiply(rate)));
       }
       buckets.add(new TreasuryDueBucketResponse(month.toString(), checksTl, notesTl));
     }
@@ -921,6 +926,7 @@ public class FinanceReportService {
       }
     }
 
+    MoneyRounding rounding = rateTable == null ? null : rates.currentRounding();
     List<CashFlowWeekResponse> rows = new ArrayList<>();
     BigDecimal cumulative = BigDecimal.ZERO;
     for (int i = 0; i < count; i++) {
@@ -936,7 +942,10 @@ public class FinanceReportService {
         for (int s = 0; s < sums.length; s++) {
           BigDecimal value = entry.getValue()[s];
           sums[s] =
-              sums[s].add(rate == null || value.signum() == 0 ? value : rates.tlAt(value, rate));
+              sums[s].add(
+                  rate == null || value.signum() == 0
+                      ? value
+                      : rounding.apply(value.multiply(rate)));
         }
       }
       BigDecimal net = sums[0].add(sums[1]).subtract(sums[2]);

@@ -105,6 +105,16 @@ const VEHICLE = {
   carrierAccountId: null,
   marketDriverName: null,
   marketDriverPhone: null,
+  operation: {
+    status: "IN_MAINTENANCE",
+    note: "Servis randevusu",
+    since: "2026-11-20T08:00:00Z",
+  } as {
+    status: string;
+    note?: string;
+    location?: string;
+    since?: string;
+  },
   missing: [{ code: "ODOMETER_MISSING", severity: "WARNING" }] as {
     code: string;
     severity: "WARNING" | "CRITICAL";
@@ -119,6 +129,7 @@ const TRAILER = {
   status: "ACTIVE",
   ownership: "SUBCONTRACTED",
   branchId: "b2",
+  operation: { status: "UNLOADED_AVAILABLE", location: "Gebze" },
 };
 
 function respond(path: string): unknown {
@@ -492,5 +503,60 @@ describe("Araç listesi P4b-F2", { timeout: 30_000 }, () => {
     renderPage("/fleet/vehicles?tur=VAN");
     expect(await screen.findByText("Süzgece uyan araç yok.")).toBeTruthy();
     expect(screen.getByText("Aramayı ya da seçili süzgeçleri temizleyin.")).toBeTruthy();
+  });
+});
+
+describe("VehiclesPage operasyon durumu (P6-F4)", { timeout: 30_000 }, () => {
+  it("satırda metinli durum çipi + yer/not; operasyon süzgeci istemcide süzer", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "34ABC01" });
+    // Teknik durum ("Bakımda") ve operasyon durumu ("Bakımda") ayrı sütunlarda, ikisi de metinli.
+    expect(within(rows()[0]).getAllByText("Bakımda")).toHaveLength(2);
+    expect(within(rows()[0]).getByText("Not: Servis randevusu")).toBeTruthy();
+    expect(within(rows()[1]).getByText("Boşaltmış, müsait")).toBeTruthy();
+    const card = screen.getByRole("region", { name: "Operasyon durumu" });
+    await waitFor(() => expect(within(card).getByLabelText("Boşaltmış, müsait (1)")).toBeTruthy());
+    fireEvent.click(within(card).getByLabelText("Boşaltmış, müsait (1)"));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(within(rows()[0]).getByText("06DRS02")).toBeTruthy();
+    expect(address()).toContain("operasyon=UNLOADED_AVAILABLE");
+  });
+
+  it("çekmecede Durumu ayarla: boş dönüşte + not PUT ile gider", async () => {
+    renderPage("/fleet/vehicles?arac=v1&sekme=genel");
+    fireEvent.click(await screen.findByRole("button", { name: "Durumu ayarla" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Not"), {
+      target: { value: "Dönüş yükü bekleniyor" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() =>
+      expect(requests.find((r) => r.path === "/fleet/vehicles/v1/operation-status")).toEqual({
+        method: "PUT",
+        path: "/fleet/vehicles/v1/operation-status",
+        body: { status: "EMPTY_RETURN", note: "Dönüş yükü bekleniyor" },
+      }),
+    );
+  });
+
+  it("Elle durumu kaldır DELETE gönderir; yetkisizde düğme yok", async () => {
+    renderPage("/fleet/vehicles?arac=v1&sekme=genel");
+    fireEvent.click(await screen.findByRole("button", { name: "Durumu ayarla" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Elle durumu kaldır" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) => r.method === "DELETE" && r.path === "/fleet/vehicles/v1/operation-status",
+        ),
+      ).toBe(true),
+    );
+    cleanup();
+    useAuthStore.setState({
+      me: { ...useAuthStore.getState().me!, permissions: ["FLEET_VIEW"] },
+    });
+    renderPage("/fleet/vehicles?arac=v1&sekme=genel");
+    await screen.findByRole("heading", { name: "34ABC01 · Çekici" });
+    expect(screen.queryByRole("button", { name: "Durumu ayarla" })).toBeNull();
   });
 });

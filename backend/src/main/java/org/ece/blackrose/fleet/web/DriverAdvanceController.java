@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.ece.blackrose.common.web.PageResponse;
+import org.ece.blackrose.finance.service.SecondApprovalGuard;
 import org.ece.blackrose.fleet.domain.DriverAdvanceTypes.AdvanceStatus;
 import org.ece.blackrose.fleet.service.DriverAdvanceRequestService;
 import org.ece.blackrose.fleet.service.DriverAdvanceRequestService.Filter;
@@ -58,11 +59,15 @@ public class DriverAdvanceController {
 
   private final DriverAdvanceRequestService advances;
   private final DriverPaymentService payments;
+  private final SecondApprovalGuard secondApproval;
 
   public DriverAdvanceController(
-      DriverAdvanceRequestService advances, DriverPaymentService payments) {
+      DriverAdvanceRequestService advances,
+      DriverPaymentService payments,
+      SecondApprovalGuard secondApproval) {
     this.advances = advances;
     this.payments = payments;
+    this.secondApproval = secondApproval;
   }
 
   // --- sürücü
@@ -161,6 +166,8 @@ public class DriverAdvanceController {
   @PostMapping(FLEET_BASE + "/advance-requests/{id}/approve")
   @PreAuthorize(APPROVE)
   AdvanceRequestResponse approve(@PathVariable UUID id) {
+    // İkinci onay düzeyi açıkken onay yalnız Ödeme Onay kutusunda (409 APPROVAL_INBOX_REQUIRED).
+    secondApproval.requireInboxForAdvance(id);
     return advances.approve(id);
   }
 

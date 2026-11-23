@@ -16,6 +16,7 @@ import {
 } from "../finance/common";
 import { AvailabilityRow } from "../fleet/types";
 import { canEditLegs, formatDateTime, toInstant, useShipmentOptions } from "./common";
+import { LegTransportDialog } from "./LegTransportDialog";
 import { editLevel } from "./shipmentEdit";
 import { Candidates, Leg, Shipment } from "./types";
 
@@ -345,7 +346,7 @@ function kmText(leg: Leg) {
   return leg.actualKm != null ? `${range} (${formatAmount(leg.actualKm)} km)` : range;
 }
 
-type DialogState = { kind: "fleet" | "swap" | "carrier" | "odometer"; leg: Leg };
+type DialogState = { kind: "fleet" | "swap" | "carrier" | "odometer" | "transport"; leg: Leg };
 
 export function LegsSection({ shipment }: { shipment: Shipment }) {
   const { t } = useTranslation();
@@ -355,6 +356,9 @@ export function LegsSection({ shipment }: { shipment: Shipment }) {
   // DA-1 1.2: yüklenen/yoldaki seferde öz filo etabının aracı değiştirilebilir (etap geçmişiyle).
   const swappable = canDispatch && editLevel(shipment.status) === "RESTRICTED";
   const kmAllowed = canDispatch && shipment.status !== "CANCELLED";
+  // P6-F3: taşıma bilgisi iptal, faturalı ve kapalı seferde değişmez (sunucu 409).
+  const transportEditable =
+    canDispatch && !["CANCELLED", "INVOICED", "CLOSED"].includes(shipment.status);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [adding, setAdding] = useState(false);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -398,6 +402,11 @@ export function LegsSection({ shipment }: { shipment: Shipment }) {
             id: "route",
             header: t("operations.field.origin"),
             render: (leg) => `${leg.origin} → ${leg.destination}`,
+          },
+          {
+            id: "transport",
+            header: t("legTransport.modeColumn"),
+            render: (leg) => t(`legTransport.modes.${leg.transportMode ?? "ROAD"}`),
           },
           {
             id: "start",
@@ -453,6 +462,15 @@ export function LegsSection({ shipment }: { shipment: Shipment }) {
                     {t("operations.action.swap")}
                   </Button>
                 )}
+                {transportEditable && (
+                  <Button
+                    size="small"
+                    aria-label={label(leg, "legTransport.action")}
+                    onClick={() => setDialog({ kind: "transport", leg })}
+                  >
+                    {t("legTransport.action")}
+                  </Button>
+                )}
                 {kmAllowed && leg.vehicleId && (
                   <Button
                     size="small"
@@ -490,6 +508,16 @@ export function LegsSection({ shipment }: { shipment: Shipment }) {
       )}
       {dialog?.kind === "carrier" && (
         <AssignCarrierDialog leg={dialog.leg} onClose={() => setDialog(null)} onAssigned={close} />
+      )}
+      {dialog?.kind === "transport" && (
+        <LegTransportDialog
+          leg={dialog.leg}
+          shipmentInternational={shipment.international}
+          originCountry={shipment.originCountry}
+          destinationCountry={shipment.destinationCountry}
+          onClose={() => setDialog(null)}
+          onSaved={close}
+        />
       )}
       {dialog?.kind === "odometer" && (
         <OdometerDialog leg={dialog.leg} onClose={() => setDialog(null)} onSaved={close} />

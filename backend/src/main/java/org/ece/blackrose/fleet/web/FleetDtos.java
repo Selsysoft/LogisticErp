@@ -14,6 +14,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -30,6 +31,7 @@ import org.ece.blackrose.fleet.domain.FleetTypes.DriverStatus;
 import org.ece.blackrose.fleet.domain.FleetTypes.ExpenseKind;
 import org.ece.blackrose.fleet.domain.FleetTypes.ExpensePayer;
 import org.ece.blackrose.fleet.domain.FleetTypes.OdometerSource;
+import org.ece.blackrose.fleet.domain.FleetTypes.OperationStatus;
 import org.ece.blackrose.fleet.domain.FleetTypes.Ownership;
 import org.ece.blackrose.fleet.domain.FleetTypes.ReminderType;
 import org.ece.blackrose.fleet.domain.FleetTypes.SubjectType;
@@ -95,8 +97,36 @@ public final class FleetDtos {
       UUID carrierAccountId,
       String marketDriverName,
       String marketDriverPhone,
+      // P6-B10: türetilmiş operasyon durumu; dorsede boş.
+      VehicleOperationResponse operation,
       // P5-B5: liste satırında etkin kurallara göre eksikler; tek kayıt yanıtlarında boş.
-      List<MissingItem> missing) {}
+      List<MissingItem> missing,
+      // P6-B2 kayıt izi: ad yalnız tek kayıt yanıtlarında çözülür (listede boş).
+      String createdBy,
+      String createdByName,
+      Instant createdAt,
+      String updatedBy,
+      String updatedByName,
+      Instant updatedAt) {}
+
+  /**
+   * Araç operasyon durumu (P6-B10). {@code location}: boşaltıldı - müsaitte son teslim yeri, boş
+   * dönüşte hedef notu; {@code note}: garajda notu; {@code since}: durumun başlangıcı; {@code
+   * expectedAt/expectedPlace}: yoldaki aracın planlanan teslim saati ve yeri.
+   */
+  @Schema(name = "VehicleOperationResponse")
+  public record VehicleOperationResponse(
+      OperationStatus status,
+      String location,
+      String note,
+      Instant since,
+      Instant expectedAt,
+      String expectedPlace) {}
+
+  /** Elle durum: yalnız EMPTY_RETURN ya da AT_GARAGE (diğerleri 422). */
+  @Schema(name = "SetVehicleOperationRequest")
+  public record SetVehicleOperationRequest(
+      @NotNull OperationStatus status, @Size(max = 200) String note) {}
 
   /** Araç kartında seçilebilen (etkin) takip sağlayıcısı; bağlantı ayarları DA-5'te. */
   public record TrackingProviderResponse(UUID id, String name) {}
@@ -161,7 +191,14 @@ public final class FleetDtos {
       int pendingLeaveRequests,
       int drivingDays,
       // P5-B5: etkin kurallara göre eksikler.
-      List<MissingItem> missing) {}
+      List<MissingItem> missing,
+      // P6-B2 kayıt izi: ad yalnız tek kayıt yanıtlarında çözülür (listede boş).
+      String createdBy,
+      String createdByName,
+      Instant createdAt,
+      String updatedBy,
+      String updatedByName,
+      Instant updatedAt) {}
 
   /** Düz kişisel veri; yalnız FLEET_EDIT ile ve denetim olayıyla okunur. */
   public record DriverPersonalDataResponse(UUID driverId, String nationalId, String address) {}

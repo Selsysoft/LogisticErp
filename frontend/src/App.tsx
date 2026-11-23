@@ -80,6 +80,7 @@ const CompletenessReportPage = lazyPage(
   () => import("./pages/reports/CompletenessReportPage"),
   "CompletenessReportPage",
 );
+const ApprovalsPage = lazyPage(() => import("./pages/finance/ApprovalsPage"), "ApprovalsPage");
 const PlansPage = lazyPage(() => import("./pages/finance/PlansPage"), "PlansPage");
 const ReportsPage = lazyPage(() => import("./pages/finance/ReportsPage"), "ReportsPage");
 const SettlementsPage = lazyPage(
@@ -150,6 +151,10 @@ const ImportDetailPage = lazyPage(
   "ImportDetailPage",
 );
 const ImportsPage = lazyPage(() => import("./pages/integrations/ImportsPage"), "ImportsPage");
+const BulkInvoicePage = lazyPage(
+  () => import("./pages/operations/BulkInvoicePage"),
+  "BulkInvoicePage",
+);
 const BoardPage = lazyPage(() => import("./pages/operations/BoardPage"), "BoardPage");
 const DriverExpenseReviewPage = lazyPage(
   () => import("./pages/operations/DriverExpenseReviewPage"),
@@ -415,6 +420,19 @@ const ZtoCashFlowPage = lazyPage(
   () => import("./zto/finans/pages/reports/CashFlowPage"),
   "CashFlowPage",
 );
+// P6-Z1 / P6-Z3: Ödeme Onay panosu ve Masraf Türleri.
+const ZtoPaymentApprovalPage = lazyPage(
+  () => import("./zto/finans/pages/paymentApproval/PaymentApprovalPage"),
+  "PaymentApprovalPage",
+);
+const ZtoExpenseTypesPage = lazyPage(
+  () => import("./zto/finans/pages/expenseTypes/ExpenseTypesPage"),
+  "ExpenseTypesPage",
+);
+const ZtoExpenseTypeFormPage = lazyPage(
+  () => import("./zto/finans/pages/expenseTypes/ExpenseTypeFormPage"),
+  "ExpenseTypeFormPage",
+);
 const ZtoCurrenciesPage = lazyPage(
   () => import("./zto/finans/pages/definitions/CurrenciesPage"),
   "CurrenciesPage",
@@ -564,6 +582,7 @@ export function App() {
               {/* 08 karar 8: sekme gizli; adres elle açılırsa ekran çalışır (e2e, panel bağlantıları). */}
               <Route path="plans" element={<PlansPage />} />
               <Route path="daily-rates" element={<DailyRatesPage />} />
+              <Route path="approvals" element={<ApprovalsPage />} />
               <Route path="reports" element={<ReportsPage />} />
               <Route path="definitions" element={<DefinitionsPage />} />
             </Route>
@@ -779,6 +798,17 @@ export function App() {
                   </ZtoRequirePermission>
                 }
               />
+              {/* P6-Z1: okuma izni FINANCE_APPROVE ya da FINANCE_PAYMENT_CREATE; sayfa kendisi denetler. */}
+              <Route path="odeme-onay" element={<ZtoPaymentApprovalPage />} />
+              <Route path="tanimlar/masraf-turleri" element={<ZtoExpenseTypesPage />} />
+              <Route
+                path="tanimlar/masraf-turleri/yeni"
+                element={
+                  <ZtoRequirePermission permission="FINANCE_MANAGE">
+                    <ZtoExpenseTypeFormPage />
+                  </ZtoRequirePermission>
+                }
+              />
               <Route path="tanimlar/masraf-kalemleri" element={<ZtoExpenseItemsPage />} />
               <Route
                 path="tanimlar/masraf-kalemleri/yeni"
@@ -949,6 +979,14 @@ export function App() {
               <Route path="driver-requests" element={<DriverRequestsPage />} />
               <Route path="points" element={<LocationPointsPage />} />
               <Route path="rebill" element={<RebillablesPage />} />
+              <Route
+                path="bulk-invoice"
+                element={
+                  <RequirePermission permission="SHIPMENT_INVOICE">
+                    <BulkInvoicePage />
+                  </RequirePermission>
+                }
+              />
             </Route>
             <Route
               path="/warehouse"

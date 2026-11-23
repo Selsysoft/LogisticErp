@@ -5,6 +5,7 @@ import { KeyboardEvent, ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
 import { MissingStatusIcon } from "../../components/completeness/MissingStatusIcon";
+import { RecordTrail } from "../../components/RecordTrail";
 import { SIDE_DRAWER_PAPER_OFFSET } from "../../components/sideDrawer";
 import { apiGet, apiRequest } from "../../api/client";
 import { orNull } from "../crm/common";
@@ -348,6 +349,12 @@ export function DriverCard({
             {shown === "izinler" && <DriverLeavesTab driver={data} />}
             {shown === "ekstre" && <DriverStatementTab driver={data} />}
           </Box>
+          <RecordTrail
+            createdByName={data.createdByName}
+            createdAt={data.createdAt}
+            updatedByName={data.updatedByName}
+            updatedAt={data.updatedAt}
+          />
         </>
       )}
     </Box>

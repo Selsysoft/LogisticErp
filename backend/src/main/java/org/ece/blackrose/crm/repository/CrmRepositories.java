@@ -39,14 +39,14 @@ public final class CrmRepositories {
 
     /**
      * CRM cari listesi, segment/etiket süzgeçli (Paket 4 düzeltmesi). Arama ve tür koşulu {@code
-     * AccountRepository.searchFiltered} ile aynıdır ({@code term} küçük harfli, boşsa ""); boş
-     * liste bayrağı "hepsi" demektir.
+     * AccountRepository.searchFiltered} ile aynıdır ({@code term} {@code TurkishText.fold} ile
+     * katlanmış, boşsa ""); boş liste bayrağı "hepsi" demektir.
      */
     @Query(
         """
         select a from Account a
-        where (:term = '' or lower(a.name) like concat('%', :term, '%')
-               or lower(a.code) like concat('%', :term, '%'))
+        where (:term = '' or lower(replace(replace(replace(a.name, 'İ', 'i'), 'I', 'i'), 'ı', 'i')) like concat('%', :term, '%')
+               or lower(replace(replace(replace(a.code, 'İ', 'i'), 'I', 'i'), 'ı', 'i')) like concat('%', :term, '%'))
           and (:allTypes = true or a.type in :types)
           and (:employeeVisible = true
                or a.type <> org.ece.blackrose.finance.domain.FinanceTypes.AccountType.EMPLOYEE)

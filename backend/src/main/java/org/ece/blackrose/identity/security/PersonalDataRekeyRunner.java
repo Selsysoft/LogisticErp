@@ -46,7 +46,9 @@ public class PersonalDataRekeyRunner {
           new String[] {"driver", "address_enc"},
           new String[] {"personnel", "national_id_enc"},
           new String[] {"personnel", "iban_enc"},
-          new String[] {"personnel", "address_enc"});
+          new String[] {"personnel", "address_enc"},
+          // P6-B5: ödeme talimatındaki alıcı IBAN'ı.
+          new String[] {"payment_evidence", "instruction_iban_enc"});
 
   private final JdbcTemplate jdbc;
   private final PersonalDataProtector protector;

@@ -45,6 +45,7 @@ import org.ece.blackrose.finance.service.PaymentPlanService;
 import org.ece.blackrose.finance.service.PaymentPlanService.PlanSearch;
 import org.ece.blackrose.finance.service.PurchaseInvoiceService;
 import org.ece.blackrose.finance.service.RateRefresher;
+import org.ece.blackrose.finance.service.SecondApprovalGuard;
 import org.ece.blackrose.finance.service.SettlementQueryService;
 import org.ece.blackrose.finance.service.SettlementQueryService.DailyReportFilter;
 import org.ece.blackrose.finance.service.SettlementQueryService.SettlementSearch;
@@ -154,6 +155,7 @@ public class FinanceController {
   private final RateRefresher rateRefresher;
   private final FinanceMapper mapper;
   private final BranchScopeService scope;
+  private final SecondApprovalGuard secondApproval;
 
   @SuppressWarnings("java:S107")
   public FinanceController(
@@ -173,8 +175,10 @@ public class FinanceController {
       ExchangeRateRepository rates,
       RateRefresher rateRefresher,
       FinanceMapper mapper,
-      BranchScopeService scope) {
+      BranchScopeService scope,
+      SecondApprovalGuard secondApproval) {
     this.scope = scope;
+    this.secondApproval = secondApproval;
     this.accounts = accounts;
     this.funds = funds;
     this.fundQueries = fundQueries;
@@ -738,6 +742,8 @@ public class FinanceController {
   @PostMapping("/payment-plans/{id}/approve")
   @PreAuthorize(APPROVE)
   PlanResponse approvePlan(@PathVariable UUID id, @Valid @RequestBody PlanNoteRequest request) {
+    // Elle girilen ödeme talebi ikinci onay düzeyi açıkken yalnız Ödeme Onay kutusunda onaylanır.
+    secondApproval.requireInboxForPlan(id);
     return mapper.toResponse(plans.approve(id, request.note()));
   }
 

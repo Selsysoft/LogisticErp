@@ -6,6 +6,7 @@ import static org.ece.blackrose.common.completeness.CompletenessTypes.Severity.W
 import static org.ece.blackrose.common.completeness.CompletenessTypes.Subject.ACCOUNT;
 import static org.ece.blackrose.common.completeness.CompletenessTypes.Subject.DRIVER;
 import static org.ece.blackrose.common.completeness.CompletenessTypes.Subject.EXPENSE;
+import static org.ece.blackrose.common.completeness.CompletenessTypes.Subject.PAYMENT_EVIDENCE;
 import static org.ece.blackrose.common.completeness.CompletenessTypes.Subject.PERSONNEL;
 import static org.ece.blackrose.common.completeness.CompletenessTypes.Subject.SHIPMENT;
 import static org.ece.blackrose.common.completeness.CompletenessTypes.Subject.VEHICLE;
@@ -24,8 +25,8 @@ import org.ece.blackrose.common.completeness.CompletenessTypes.Subject;
  *
  * <p>Atlanan kurallar (mevcut şemada karşılığı yok): araç depo kapasitesi (kolon yok), taşeron
  * belgesi (alış faturası sefere bağlı değil), personel iş yeri (zorunlu kolon), personel belgesi
- * (belge yalnız sürücüye bağlı), cari şirket bağı (boş = tüm şirketler, geçerli durum), ödeme
- * dekontu (tahsilat/ödemeye dosya bağı yok).
+ * (belge yalnız sürücüye bağlı), cari şirket bağı (boş = tüm şirketler, geçerli durum). Ödeme
+ * dekontu yalnız onay kutusundan ödenen taleplerde (ödeme izi) aranır (P6-B5).
  */
 public final class CompletenessRules {
 
@@ -49,6 +50,16 @@ public final class CompletenessRules {
         + "))";
   }
 
+  /** Sefer dosyasının (stored_file takma adı) verilen türde olduğu koşul. */
+  private static String shipmentFileOfType(String fileAlias, String typeCode) {
+    return "exists (select 1 from shipment_file_info cr_m join shipment_document_type cr_t on"
+        + " cr_t.id = cr_m.document_type_id where cr_m.file_id = "
+        + fileAlias
+        + ".id and cr_m.deleted = false and cr_t.code = '"
+        + typeCode
+        + "')";
+  }
+
   public static final List<CompletenessRule> ALL =
       List.of(
           // --- Sefer
@@ -57,9 +68,15 @@ public final class CompletenessRules {
               SHIPMENT,
               WARNING,
               "Teslim belgesi yok",
+              // P6-B2: türlü dosyada yalnız teslim evrakı sayılır; türsüz (eski ya da sürücü
+              // uygulamasının gönderdiği imza/fotoğraf) dosya eskisi gibi sayılır.
               DELIVERED
                   + " and not exists (select 1 from stored_file cr_f where cr_f.owner_type ="
-                  + " 'SHIPMENT' and cr_f.owner_id = s.id and cr_f.deleted = false)"),
+                  + " 'SHIPMENT' and cr_f.owner_id = s.id and cr_f.deleted = false and"
+                  + " (not exists (select 1 from shipment_file_info cr_m where cr_m.file_id ="
+                  + " cr_f.id and cr_m.deleted = false) or "
+                  + shipmentFileOfType("cr_f", "DELIVERY_DOCUMENT")
+                  + "))"),
           rule(
               "INVOICE_MISSING",
               SHIPMENT,
@@ -72,10 +89,18 @@ public final class CompletenessRules {
               SHIPMENT,
               WARNING,
               "Fatura belgesi yok",
-              "exists (select 1 from freight_invoice cr_i where cr_i.shipment_id = s.id and"
+              // P6-B1: toplu faturada sefer başlıkta değil kalemdedir. P6-B2: seferde "fatura/fiş"
+              // türünde dosya varsa fatura belgesi var sayılır.
+              "exists (select 1 from freight_invoice cr_i where (cr_i.shipment_id = s.id or"
+                  + " exists (select 1 from freight_invoice_line cr_il where cr_il.invoice_id ="
+                  + " cr_i.id and cr_il.shipment_id = s.id and cr_il.deleted = false)) and"
                   + " cr_i.status = 'ISSUED' and cr_i.deleted = false and not exists (select 1 from"
                   + " edocument cr_e where cr_e.source_type = 'FREIGHT_INVOICE' and cr_e.source_id"
-                  + " = cr_i.id and cr_e.deleted = false))"),
+                  + " = cr_i.id and cr_e.deleted = false) and not exists (select 1 from stored_file"
+                  + " cr_rf where cr_rf.owner_type = 'SHIPMENT' and cr_rf.owner_id = s.id and"
+                  + " cr_rf.deleted = false and "
+                  + shipmentFileOfType("cr_rf", "INVOICE_RECEIPT")
+                  + "))"),
           rule(
               "EXPENSE_DOCUMENT_MISSING",
               SHIPMENT,
@@ -109,6 +134,24 @@ public final class CompletenessRules {
               "Onay bekleyen masraf var",
               "exists (select 1 from driver_expense cr_d where cr_d.shipment_id = s.id and"
                   + " cr_d.deleted = false and cr_d.status = 'PENDING')"),
+          rule(
+              "SUBCONTRACT_ADVANCE_OPEN",
+              SHIPMENT,
+              WARNING,
+              "Taşeron avansı açıkta",
+              // P6-B8: açık avansın mahsup edileceği hakediş kalmadı (sefer iptal, etap silindi ya
+              // da başka taşerona verildi).
+              "exists (select 1 from subcontract_advance cr_sa left join shipment_leg cr_sl on"
+                  + " cr_sl.id = cr_sa.leg_id where cr_sa.shipment_id = s.id and cr_sa.deleted ="
+                  + " false and cr_sa.status = 'OPEN' and (s.status = 'CANCELLED' or cr_sl.deleted"
+                  + " = true or cr_sl.carrier_account_id is distinct from"
+                  + " cr_sa.carrier_account_id"
+                  // Hakediş başka para biriminde yazıldı: avans mahsup edilemedi.
+                  + " or exists (select 1 from trip_cost cr_tc where cr_tc.leg_id = cr_sa.leg_id"
+                  + " and cr_tc.kind = 'SUBCONTRACTOR' and cr_tc.deleted = false"
+                  + " and cr_tc.posted_at is not null"
+                  + " and cr_tc.account_id = cr_sa.carrier_account_id"
+                  + " and cr_tc.currency <> cr_sa.currency)))"),
           // --- Araç
           rule(
               "VEHICLE_DOCUMENT_MISSING",
@@ -206,7 +249,15 @@ public final class CompletenessRules {
               WARNING,
               "Fiş ya da fatura belgesi yok",
               "not exists (select 1 from stored_file cr_f where cr_f.owner_type = 'EXPENSE' and"
-                  + " cr_f.owner_id = e.id and cr_f.deleted = false)"));
+                  + " cr_f.owner_id = e.id and cr_f.deleted = false)"),
+          // --- Ödeme izi (onay kutusu, P6-B5)
+          rule(
+              "PAYMENT_EVIDENCE_MISSING",
+              PAYMENT_EVIDENCE,
+              WARNING,
+              "Ödeme dekontu yok",
+              "not exists (select 1 from stored_file cr_f where cr_f.owner_type ="
+                  + " 'PAYMENT_EVIDENCE' and cr_f.owner_id = pe.id and cr_f.deleted = false)"));
 
   private static final Map<String, CompletenessRule> BY_CODE =
       ALL.stream().collect(Collectors.toMap(CompletenessRule::code, Function.identity()));

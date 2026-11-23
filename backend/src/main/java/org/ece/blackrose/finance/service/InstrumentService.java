@@ -125,6 +125,7 @@ public class InstrumentService {
       UUID branchId,
       Money money,
       LocalDate date) {
+    requireComplete(data);
     InstrumentStatus initial =
         direction == InstrumentDirection.RECEIVED
             ? InstrumentStatus.PORTFOLIO
@@ -749,6 +750,28 @@ public class InstrumentService {
         HttpStatus.CONFLICT,
         "CHECK_LEAF_USED",
         "Bu çek zaten kullanılmış (ödemesi mevcut), tekrar kullanılamaz.");
+  }
+
+  /**
+   * Kayıtta zorunlu çek/senet alanları (P6-B6): tür, numara ve vade. Önizleme bunları aramaz (kaydı
+   * etkileyen uyarıları değiştirmez); kayıtta eksikse Bean Validation biçiminde 400 {@code
+   * VALIDATION_ERROR}.
+   */
+  public static void requireComplete(NewInstrument data) {
+    List<String> missing = new ArrayList<>();
+    if (data.kind() == null) {
+      missing.add("instrument.kind: boş değer olamaz");
+    }
+    if (data.number() == null || data.number().isBlank()) {
+      missing.add("instrument.number: boş değer olamaz");
+    }
+    if (data.dueDate() == null) {
+      missing.add("instrument.dueDate: boş değer olamaz");
+    }
+    if (!missing.isEmpty()) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Girilen veriler geçersiz.", missing);
+    }
   }
 
   static BusinessException checkNumberInvalid() {

@@ -34,6 +34,10 @@ const page = <T,>(content: T[]) => ({
 });
 
 function respond(path: string): unknown {
+  // P6-F4: uygunluk sayfası araç operasyon durumunu araç listesinden alır.
+  if (path.startsWith("/fleet/vehicles?")) {
+    return page([{ id: "v1", plate: "34ABC01", operation: { status: "AT_GARAGE" } }]);
+  }
   if (path.startsWith("/fleet/availability?type=VEHICLE")) {
     return [
       {

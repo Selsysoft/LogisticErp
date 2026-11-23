@@ -29,6 +29,11 @@ import { normalizeAmount, useBranchOptions, useCan, useCurrencies } from "../fin
 import { Page } from "../finance/types";
 import { Vehicle } from "../fleet/types";
 import { localDateTime, toInstant, useShipmentOptions } from "./common";
+import {
+  AssignmentSuggestion,
+  AssignmentSuggestionPanel,
+  AssignmentSuggestionRequest,
+} from "./AssignmentSuggestionPanel";
 import { DrawerTab } from "./shipmentDrawerParams";
 import { Shipment } from "./types";
 
@@ -111,6 +116,12 @@ interface CurrentAssignment {
   trailerPlate: string | null;
 }
 
+/** Öneri panelinden seçilen takım: dorse ve sürücü atamada açıkça gönderilir. */
+interface PickedTeam {
+  trailer: { id: string; plate: string } | null;
+  driver: { id: string; fullName: string } | null;
+}
+
 /** Plaka araması sunucuda (D-14: 200 kayıt sınırı yok); dorseler çekici seçiminde listelenmez. */
 function useVehicleSearch(query: string, enabled: boolean) {
   return useQuery({
@@ -123,6 +134,25 @@ function useVehicleSearch(query: string, enabled: boolean) {
       page.content.filter((v) => v.kind !== "TRAILER").map((v) => ({ id: v.id, plate: v.plate })),
     enabled,
   });
+}
+
+/**
+ * Öneri isteği gövdesi: çıkış, varış, geçerli tarih aralığı ve yük ağırlığı doluysa; aksi hâlde null
+ * (istek atılmaz). Tarih, alınış/teslim zamanının gün kısmıdır.
+ */
+export function suggestionBody(
+  values: Record<string, string>,
+  adr: boolean,
+): AssignmentSuggestionRequest | null {
+  const origin = values.origin?.trim();
+  const destination = values.destination?.trim();
+  const from = values.plannedPickup?.slice(0, 10);
+  const to = values.plannedDelivery?.slice(0, 10);
+  const weight = normalizeAmount(values.weightKg ?? "");
+  if (!origin || !destination || !from || !to || from > to || !AMOUNT.test(weight)) {
+    return null;
+  }
+  return { from, to, origin, destination, weightKg: weight, dangerousGoods: adr };
 }
 
 export function validate(values: Record<string, string>) {
@@ -163,6 +193,7 @@ export function NewShipmentDialog({
   const { branches, optionsFor } = useBranchOptions();
   const currencies = useCurrencies();
   const canSeeFleet = useCan("FLEET_VIEW");
+  const canDispatch = useCan("SHIPMENT_DISPATCH");
   const [values, setValues] = useState<Record<string, string>>({
     plannedPickup: localDateTime(1),
     plannedDelivery: localDateTime(2),
@@ -173,6 +204,7 @@ export function NewShipmentDialog({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [vehicle, setVehicle] = useState<VehicleOption | null>(null);
   const [plateQuery, setPlateQuery] = useState("");
+  const [team, setTeam] = useState<PickedTeam | null>(null);
   const vehicles = useVehicleSearch(plateQuery, canSeeFleet);
   const defaults = useQuery({
     queryKey: ["fleet", "current-assignment", vehicle?.id, values.plannedPickup?.slice(0, 10)],
@@ -239,6 +271,8 @@ export function NewShipmentDialog({
         try {
           await apiRequest("POST", `/shipment/legs/${leg.id}/assign`, {
             vehicleId: vehicle.id,
+            driverId: team?.driver?.id,
+            trailerId: team?.trailer?.id,
             useFleetDefaults: true,
           });
         } catch {
@@ -348,104 +382,145 @@ export function NewShipmentDialog({
     }
     create.mutate();
   };
-  const defaultText = defaults.data
+  const showSuggestions = canSeeFleet && canDispatch;
+  const suggestionRequest = suggestionBody(values, adr);
+  const assignSuggestion = (item: AssignmentSuggestion) => {
+    if (!item.vehicle) return;
+    setVehicle({ id: item.vehicle.id, plate: item.vehicle.plate });
+    setTeam({ trailer: item.trailer, driver: item.driver });
+  };
+  const teamText = team
     ? [
-        defaults.data.driverName && `${t("operations.field.driver")}: ${defaults.data.driverName}`,
-        defaults.data.trailerPlate &&
-          `${t("operations.field.trailer")}: ${defaults.data.trailerPlate}`,
+        team.driver && `${t("operations.field.driver")}: ${team.driver.fullName}`,
+        team.trailer && `${t("operations.field.trailer")}: ${team.trailer.plate}`,
       ]
         .filter(Boolean)
         .join(" · ")
     : "";
+  const defaultText = team
+    ? teamText
+    : defaults.data
+      ? [
+          defaults.data.driverName &&
+            `${t("operations.field.driver")}: ${defaults.data.driverName}`,
+          defaults.data.trailerPlate &&
+            `${t("operations.field.trailer")}: ${defaults.data.trailerPlate}`,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : "";
 
   return (
-    <Dialog open fullWidth maxWidth="sm" onClose={onClose} aria-labelledby="new-shipment-title">
+    <Dialog
+      open
+      fullWidth
+      maxWidth={showSuggestions ? "md" : "sm"}
+      onClose={onClose}
+      aria-labelledby="new-shipment-title"
+    >
       <form noValidate onSubmit={submit}>
         <DialogTitle id="new-shipment-title">{t("operations.action.newShipment")}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
-            {create.isError && <ErrorState error={create.error} />}
-            <FieldGroup first title={t("operations.newShipment.groups.party")}>
-              {input("accountId", "select")}
-              {input("branchId", "select")}
-            </FieldGroup>
-            <FieldGroup title={t("operations.newShipment.groups.route")}>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-                {input("origin")}
-                {input("destination")}
-              </Stack>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-                {input("plannedPickup", "datetime")}
-                {input("plannedDelivery", "datetime")}
-              </Stack>
-            </FieldGroup>
-            <FieldGroup title={t("operations.newShipment.groups.cargo")}>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-                {input("cargoDescription")}
-                {input("weightKg")}
-              </Stack>
-              {canSeeFleet && (
-                <Autocomplete
-                  size="small"
-                  options={vehicles.data ?? []}
-                  value={vehicle}
-                  onChange={(_, next) => setVehicle(next)}
-                  onInputChange={(_, next) => setPlateQuery(next.toUpperCase().replace(/\s+/g, ""))}
-                  filterOptions={(list) => list}
-                  isOptionEqualToValue={(option, selected) => option.id === selected.id}
-                  getOptionLabel={(option) => option.plate}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label={t("operations.field.vehicle")}
-                      helperText={
-                        vehicle
-                          ? defaultText || t("operations.newShipment.noDefaults")
-                          : t("operations.newShipment.vehicleHelp")
+          <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ pt: 1 }}>
+            <Stack spacing={2} sx={{ flex: 1, minWidth: 0 }}>
+              {create.isError && <ErrorState error={create.error} />}
+              <FieldGroup first title={t("operations.newShipment.groups.party")}>
+                {input("accountId", "select")}
+                {input("branchId", "select")}
+              </FieldGroup>
+              <FieldGroup title={t("operations.newShipment.groups.route")}>
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                  {input("origin")}
+                  {input("destination")}
+                </Stack>
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                  {input("plannedPickup", "datetime")}
+                  {input("plannedDelivery", "datetime")}
+                </Stack>
+              </FieldGroup>
+              <FieldGroup title={t("operations.newShipment.groups.cargo")}>
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                  {input("cargoDescription")}
+                  {input("weightKg")}
+                </Stack>
+                {canSeeFleet && (
+                  <Autocomplete
+                    size="small"
+                    options={vehicles.data ?? []}
+                    value={vehicle}
+                    onChange={(_, next) => {
+                      setVehicle(next);
+                      setTeam(null);
+                    }}
+                    onInputChange={(_, next) =>
+                      setPlateQuery(next.toUpperCase().replace(/\s+/g, ""))
+                    }
+                    filterOptions={(list) => list}
+                    isOptionEqualToValue={(option, selected) => option.id === selected.id}
+                    getOptionLabel={(option) => option.plate}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        label={t("operations.field.vehicle")}
+                        helperText={
+                          vehicle
+                            ? defaultText || t("operations.newShipment.noDefaults")
+                            : t("operations.newShipment.vehicleHelp")
+                        }
+                      />
+                    )}
+                  />
+                )}
+              </FieldGroup>
+              <Accordion
+                disableGutters
+                variant="outlined"
+                expanded={advanced}
+                onChange={(_, open) => setAdvanced(open)}
+              >
+                <AccordionSummary
+                  expandIcon={<ExpandMoreIcon />}
+                  aria-controls="new-shipment-advanced"
+                >
+                  <Typography>{t("operations.action.showAdvanced")}</Typography>
+                </AccordionSummary>
+                <AccordionDetails id="new-shipment-advanced">
+                  <Stack spacing={2}>
+                    {ADVANCED.map((name) =>
+                      input(
+                        name,
+                        SELECTS.includes(name) ? "select" : "text",
+                        name === "quoteLineId"
+                          ? t("operations.field.priceHelp")
+                          : name === "distanceKm"
+                            ? t("operations.field.kmHelp")
+                            : undefined,
+                      ),
+                    )}
+                    <FormControlLabel
+                      label={t("operations.field.adr")}
+                      control={
+                        <Checkbox
+                          checked={adr}
+                          onChange={(event) => setAdr(event.target.checked)}
+                        />
                       }
                     />
-                  )}
-                />
+                  </Stack>
+                </AccordionDetails>
+              </Accordion>
+              {vehicle && (
+                <Alert severity="info">
+                  {t("operations.newShipment.assignNotice", { plate: vehicle.plate })}
+                </Alert>
               )}
-            </FieldGroup>
-            <Accordion
-              disableGutters
-              variant="outlined"
-              expanded={advanced}
-              onChange={(_, open) => setAdvanced(open)}
-            >
-              <AccordionSummary
-                expandIcon={<ExpandMoreIcon />}
-                aria-controls="new-shipment-advanced"
-              >
-                <Typography>{t("operations.action.showAdvanced")}</Typography>
-              </AccordionSummary>
-              <AccordionDetails id="new-shipment-advanced">
-                <Stack spacing={2}>
-                  {ADVANCED.map((name) =>
-                    input(
-                      name,
-                      SELECTS.includes(name) ? "select" : "text",
-                      name === "quoteLineId"
-                        ? t("operations.field.priceHelp")
-                        : name === "distanceKm"
-                          ? t("operations.field.kmHelp")
-                          : undefined,
-                    ),
-                  )}
-                  <FormControlLabel
-                    label={t("operations.field.adr")}
-                    control={
-                      <Checkbox checked={adr} onChange={(event) => setAdr(event.target.checked)} />
-                    }
-                  />
-                </Stack>
-              </AccordionDetails>
-            </Accordion>
-            {vehicle && (
-              <Alert severity="info">
-                {t("operations.newShipment.assignNotice", { plate: vehicle.plate })}
-              </Alert>
+            </Stack>
+            {showSuggestions && (
+              <AssignmentSuggestionPanel
+                request={suggestionRequest}
+                chosenVehicleId={vehicle?.id ?? null}
+                onAssign={assignSuggestion}
+              />
             )}
           </Stack>
         </DialogContent>

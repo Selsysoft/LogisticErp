@@ -162,7 +162,7 @@ Kaldırılanlar: paket başına kod incelemesi ajanı, paket başına güvenlik 
 | R.60, R.65, R.70, R.83 | P3 | "Sonra yapılabilir" / P3 birimlerine bağlı / hedef tanım ekranı gerekir. |
 
 ---
-
+1
 ### Paket 5 — Temel çatı (P1, Kapı-1'in ilk yarısı)
 **Kapsam:** 0.1, 0.17, 1.10, 1.12, 1.21, 1.25, 1.32, 2.11, 3.7, 9.12, 9.14, 9.23, R.5, R.17, R.68, T3, 4.3-T.
 **Sıra:** B0 (PostgreSQL 15, her şeyden önce) → B1 → B2 → B3 → B4 → B5 → B6 → B7. Ön yüz: F0 → (F1 ‖ F2a) → (F3 ‖ F2b) → (F4 ‖ F5) → F6.

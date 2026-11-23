@@ -199,5 +199,9 @@ export default {
     COMPLETENESS_RULES_UPDATED: "Eksik durum kuralları değişti",
     CUSTOMER_IMPORTED: "Müşteri kartları içe aktarıldı",
     TARIFF_IMPORTED: "Tarifeler içe aktarıldı",
+    VEHICLE_OPERATION_STATUS_SET: "Araç operasyon durumu değişti",
+    SHIPMENT_FILE_TYPE_SAVED: "Sefer dosyası türü eklendi",
+    APPROVAL_REJECTED: "Onay talebi reddedildi",
+    APPROVAL_SETTINGS_CHANGED: "Onay ayarı değişti",
   },
 };

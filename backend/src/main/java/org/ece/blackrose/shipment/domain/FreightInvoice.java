@@ -99,6 +99,46 @@ public class FreightInvoice extends AuditableEntity {
     this.status = InvoiceStatus.ISSUED;
   }
 
+  /**
+   * Toplu (çok seferli) fatura (P6-B1): başlık sefere bağlı değildir; seferler ve yansıtılan
+   * giderler kalemdir. Numara elle girilir.
+   */
+  @SuppressWarnings("java:S107")
+  public static FreightInvoice bulk(
+      String number,
+      UUID accountId,
+      UUID branchId,
+      UUID companyId,
+      LocalDate invoiceDate,
+      LocalDate dueDate,
+      Money net,
+      Money vat,
+      Money withholding,
+      Money total,
+      BigDecimal netTl) {
+    FreightInvoice invoice = new FreightInvoice();
+    invoice.id = UUID.randomUUID();
+    invoice.number = number;
+    invoice.accountId = accountId;
+    invoice.branchId = branchId;
+    invoice.companyId = companyId;
+    invoice.kind = InvoiceKind.BULK;
+    invoice.invoiceDate = invoiceDate;
+    invoice.dueDate = dueDate;
+    invoice.currency = total.currency();
+    invoice.netAmount = net.amount();
+    invoice.vatAmount = vat.amount();
+    invoice.withholdingAmount = withholding.amount();
+    invoice.totalAmount = total.amount();
+    invoice.netTl = netTl;
+    invoice.status = InvoiceStatus.ISSUED;
+    return invoice;
+  }
+
+  public String getCurrency() {
+    return currency;
+  }
+
   public void cancel() {
     status = InvoiceStatus.CANCELLED;
   }

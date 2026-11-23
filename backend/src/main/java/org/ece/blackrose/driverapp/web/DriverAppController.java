@@ -24,6 +24,7 @@ import org.ece.blackrose.driverapp.web.DriverAppDtos.RejectExpenseRequest;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.ReviewExpenseResponse;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.TripEventRequest;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.TripResponse;
+import org.ece.blackrose.finance.service.SecondApprovalGuard;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -49,8 +50,11 @@ public class DriverAppController {
 
   private final DriverAppService app;
   private final DriverExpenseReviewService review;
+  private final SecondApprovalGuard secondApproval;
 
-  public DriverAppController(DriverAppService app, DriverExpenseReviewService review) {
+  public DriverAppController(
+      DriverAppService app, DriverExpenseReviewService review, SecondApprovalGuard secondApproval) {
+    this.secondApproval = secondApproval;
     this.app = app;
     this.review = review;
   }
@@ -184,6 +188,8 @@ public class DriverAppController {
   @PreAuthorize(REVIEW)
   ReviewExpenseResponse approve(
       @PathVariable UUID id, @RequestBody(required = false) ApproveExpenseRequest request) {
+    // İkinci onay düzeyi açıkken onay yalnız Ödeme Onay kutusunda (409 APPROVAL_INBOX_REQUIRED).
+    secondApproval.requireInboxForExpense(id);
     return review.approve(id, request != null && Boolean.TRUE.equals(request.withoutTrip()));
   }
 

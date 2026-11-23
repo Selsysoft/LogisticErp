@@ -13,6 +13,8 @@ import {
 import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
 import { DataTable, QueryState, SectionHeader, shiftDays, today } from "../finance/common";
 import { AvailabilityRow } from "./types";
+import { useVehicleList } from "./vehicleApi";
+import { OperationStatusChip } from "./vehicleOperation";
 
 const COLORS = { AVAILABLE: "success", WARNING: "warning", BLOCKED: "error" } as const;
 const AVAILABILITIES = ["AVAILABLE", "WARNING", "BLOCKED"] as const;
@@ -54,6 +56,9 @@ export function AvailabilityPage() {
       ),
     enabled: !!from && !!to,
   });
+  // Araç görünümünde operasyon durumu araç listesinden (tek istek) eşlenir; sürücüde sütun yok.
+  const vehicleList = useVehicleList("");
+  const operationOf = (id: string) => vehicleList.data?.content.find((v) => v.id === id)?.operation;
   const config = useAvailabilityFilter();
   const accessors: ClientFacetAccessors<AvailabilityRow> = {
     fields: {
@@ -131,6 +136,17 @@ export function AvailabilityPage() {
                 />
               ),
             },
+            ...(type === "VEHICLE"
+              ? [
+                  {
+                    id: "operation",
+                    header: t("vehicleStatus.column"),
+                    render: (r: AvailabilityRow) => (
+                      <OperationStatusChip operation={operationOf(r.subjectId)} />
+                    ),
+                  },
+                ]
+              : []),
             {
               id: "issues",
               header: t("fleet.field.issues"),

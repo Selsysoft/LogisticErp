@@ -82,3 +82,8 @@
 @import "./scoped/fx-report.css";
 @import "./scoped/cash-flow.css";
 @import "./treasury-modal.css";
+/*
+ * P6-Z1 Ödeme Onay panosu (DA 11.2): Views/PaymentApproval/Index.cshtml gövde içi <style> ve
+ * wwwroot/css/zt/paymentapproval/index.css; kapsam .zto-finans.zto-page-payment-approval.
+ */
+@import "./scoped/payment-approval.css";

@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,7 @@ import org.ece.blackrose.finance.repository.FundRepositories.FundQueryRepository
 import org.ece.blackrose.finance.repository.FundRepositories.FundSparkRow;
 import org.ece.blackrose.finance.repository.FundRepositories.FundTxRow;
 import org.ece.blackrose.finance.web.FinanceDtos.FundResponse;
+import org.ece.blackrose.finance.web.FundDtos.FundAccountTotalResponse;
 import org.ece.blackrose.finance.web.FundDtos.FundActivityInflowResponse;
 import org.ece.blackrose.finance.web.FundDtos.FundActivityOutflowResponse;
 import org.ece.blackrose.finance.web.FundDtos.FundActivityReportResponse;
@@ -50,6 +52,8 @@ import org.ece.blackrose.identity.domain.Permission;
 import org.ece.blackrose.identity.security.PersonalDataProtector;
 import org.ece.blackrose.organization.BranchFilter;
 import org.ece.blackrose.organization.BranchScopeService;
+import org.ece.blackrose.reporting.service.TableDownload;
+import org.ece.blackrose.reporting.service.TableExporter.Table;
 import org.ece.blackrose.tenant.TenantClock;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -403,6 +407,115 @@ public class FundQueryService {
       throw resultTooLarge();
     }
     return rows.stream().map(FundQueryService::toRow).toList();
+  }
+
+  /**
+   * Süzgeçli tüm hareketlerin dosya tablosu (P6-B7): sayfalama yok, en çok {@value
+   * TableDownload#MAX_ROWS} satır (fazlası 422). Hesap bazlı "Ara toplam" ve para birimi başına
+   * "Genel toplam" satırları dosyada da yer alır.
+   */
+  @Transactional(readOnly = true)
+  public Table exportTable(FundTransactionSearch search) {
+    Criteria c = criteria(search, NO_FROM_MAX_SIZE);
+    List<FundTxRow> rows = rows(c, search.ascending(), TableDownload.MAX_ROWS + 1, 0);
+    TableDownload.requireWithinLimit(rows.size());
+    return movementTable(
+        rows.stream().map(FundQueryService::toRow).toList(), c.from() + " - " + c.to());
+  }
+
+  /** Satırları hesaba göre gruplar; her grubun ardına alt toplam, sona genel toplam ekler. */
+  static Table movementTable(List<FundTransactionRowResponse> rows, String subtitle) {
+    Map<UUID, List<FundTransactionRowResponse>> byFund = new LinkedHashMap<>();
+    rows.stream()
+        .sorted(
+            Comparator.comparing(
+                (FundTransactionRowResponse r) -> r.fundName() == null ? "" : r.fundName()))
+        .forEach(r -> byFund.computeIfAbsent(r.fundAccountId(), k -> new ArrayList<>()).add(r));
+    List<List<Object>> table = new ArrayList<>();
+    Map<String, BigDecimal[]> grand = new java.util.TreeMap<>();
+    for (List<FundTransactionRowResponse> group : byFund.values()) {
+      Map<String, BigDecimal[]> sub = new java.util.TreeMap<>();
+      for (FundTransactionRowResponse r : group) {
+        boolean in = r.direction() == FundDirection.IN;
+        table.add(
+            row(
+                r.fundCode() + " - " + r.fundName(),
+                r.transactionDate().toString(),
+                in ? "Giriş" : "Çıkış",
+                in ? r.amount() : null,
+                in ? null : r.amount(),
+                r.currency(),
+                r.exchangeRate(),
+                r.tlAmount(),
+                r.description(),
+                r.accountingType(),
+                r.accountName(),
+                r.runningBalance()));
+        for (Map<String, BigDecimal[]> target : List.of(sub, grand)) {
+          BigDecimal[] sums = target.computeIfAbsent(r.currency(), k -> zeros());
+          sums[in ? 0 : 1] = sums[in ? 0 : 1].add(r.amount());
+          sums[2] = sums[2].add(BigDecimal.ONE);
+        }
+      }
+      FundTransactionRowResponse first = group.get(0);
+      sub.forEach(
+          (currency, sums) ->
+              table.add(
+                  row(
+                      "Ara toplam: " + first.fundCode() + " - " + first.fundName(),
+                      "",
+                      "",
+                      sums[0],
+                      sums[1],
+                      currency,
+                      null,
+                      null,
+                      sums[2].longValue() + " hareket",
+                      "",
+                      "",
+                      null)));
+    }
+    grand.forEach(
+        (currency, sums) ->
+            table.add(
+                row(
+                    "Genel toplam",
+                    "",
+                    "",
+                    sums[0],
+                    sums[1],
+                    currency,
+                    null,
+                    null,
+                    sums[2].longValue() + " hareket",
+                    "",
+                    "",
+                    null)));
+    return new Table(
+        "Kasa/Banka hareketleri",
+        subtitle,
+        List.of(
+            "Hesap",
+            "Tarih",
+            "Yön",
+            "Giriş",
+            "Çıkış",
+            "Para birimi",
+            "Kur",
+            "TL tutarı",
+            "Açıklama",
+            "Tür",
+            "Cari",
+            "Yürüyen bakiye"),
+        table);
+  }
+
+  private static BigDecimal[] zeros() {
+    return new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO};
+  }
+
+  private static List<Object> row(Object... cells) {
+    return new ArrayList<>(java.util.Arrays.asList(cells));
   }
 
   /** Tek hareket: satır (yürüyen bakiyesiyle), hesap ve kaynak belge bağlantısı. */
@@ -765,8 +878,9 @@ public class FundQueryService {
                         t.getTotalIn().subtract(t.getTotalOut()),
                         t.getCount()))
             .toList();
+    List<FundAccountTotalResponse> accounts = accountTotals(c);
     if (c.fundIds().size() != 1) {
-      return new FundTransactionSummaryResponse(currencies, null, null);
+      return new FundTransactionSummaryResponse(currencies, null, null, accounts);
     }
     BigDecimal opening =
         MIN_DATE.equals(c.from())
@@ -776,7 +890,44 @@ public class FundQueryService {
         currencies.stream()
             .map(FundCurrencyTotalResponse::net)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
-    return new FundTransactionSummaryResponse(currencies, opening, opening.add(net));
+    return new FundTransactionSummaryResponse(currencies, opening, opening.add(net), accounts);
+  }
+
+  /** Hesap + para birimi başına alt toplamlar (P6-B7). */
+  private List<FundAccountTotalResponse> accountTotals(Criteria c) {
+    return queries
+        .totalsByFund(
+            c.from(),
+            c.to(),
+            c.allCompanies(),
+            c.companyId(),
+            c.filter().allBranches(),
+            c.filter().branchIds(),
+            c.kind(),
+            c.allFunds(),
+            c.fundIdsOrNone(),
+            c.accountType(),
+            c.currency(),
+            c.employeeVisible(),
+            c.direction(),
+            c.allTypes(),
+            c.typesOrNone(),
+            c.allRows(),
+            c.rowIdOrNone(),
+            c.q())
+        .stream()
+        .map(
+            t ->
+                new FundAccountTotalResponse(
+                    t.getFundAccountId(),
+                    t.getFundCode(),
+                    t.getFundName(),
+                    t.getCurrency(),
+                    t.getTotalIn(),
+                    t.getTotalOut(),
+                    t.getTotalIn().subtract(t.getTotalOut()),
+                    t.getCount()))
+        .toList();
   }
 
   static FundTransactionRowResponse toRow(FundTxRow row) {

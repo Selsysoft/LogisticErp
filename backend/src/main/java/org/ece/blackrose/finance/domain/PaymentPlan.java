@@ -32,6 +32,7 @@ public class PaymentPlan extends AuditableEntity {
   private UUID purchaseInvoiceId;
   private String description;
   private String rejectNote;
+  private boolean manual;
 
   protected PaymentPlan() {}
 
@@ -66,6 +67,15 @@ public class PaymentPlan extends AuditableEntity {
   public void reject(String note) {
     this.status = PlanStatus.REJECTED;
     this.rejectNote = note;
+  }
+
+  /** Kullanıcının elle girdiği plan = ödeme talebi (onay kutusunda görünür, P6-B5). */
+  public void markManual() {
+    this.manual = true;
+  }
+
+  public boolean isManual() {
+    return manual;
   }
 
   public void postponeTo(LocalDate dueDate) {

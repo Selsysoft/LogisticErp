@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.ece.blackrose.common.security.FinancialMask;
 import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.domain.VehicleExpense;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleExpenseRepository;
@@ -101,6 +102,8 @@ public class LinkableExpenseService {
     Map<UUID, String> plates =
         vehicles.findAllById(vehicleIds).stream()
             .collect(Collectors.toMap(Vehicle::getId, Vehicle::getPlate));
+    // P5 D-22: tutar FINANCIAL_VIEW olmadan null (FinancialMask).
+    boolean financial = FinancialMask.visible();
     return candidates.stream()
         .filter(expense -> !linked.contains(expense.getId()))
         .map(
@@ -110,7 +113,7 @@ public class LinkableExpenseService {
                     plates.get(expense.getVehicleId()),
                     expense.getExpenseDate(),
                     expense.getKind().name(),
-                    expense.getMoney()))
+                    financial ? expense.getMoney() : null))
         .toList();
   }
 }

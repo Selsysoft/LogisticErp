@@ -7,6 +7,7 @@ import { missingCodeLabel, sortMissing } from "../../components/completeness/com
 import type { MissingItem } from "../../components/completeness/MissingStatusIcon";
 import { EmptyState } from "../../components/EmptyState";
 import completenessTr from "../../locales/tr/completeness";
+import { paymentApprovalPath } from "../../zto/finans/navItems";
 import { DataTable, QueryState } from "../finance/common";
 
 export const COMPLETENESS_SUBJECTS = [
@@ -16,6 +17,7 @@ export const COMPLETENESS_SUBJECTS = [
   "PERSONNEL",
   "ACCOUNT",
   "EXPENSE",
+  "PAYMENT_EVIDENCE",
 ] as const;
 export type CompletenessSubject = (typeof COMPLETENESS_SUBJECTS)[number];
 
@@ -50,6 +52,9 @@ export function cardPath(subject: CompletenessSubject, id: string): string {
       return `/crm/customers/${id}`;
     case "EXPENSE":
       return "/fleet/expenses";
+    case "PAYMENT_EVIDENCE":
+      // P6-B5: onay kutusundan ödenen talebin dekontu Ödeme Onay ekranında yüklenir.
+      return paymentApprovalPath("completed");
     default:
       return "/personnel";
   }

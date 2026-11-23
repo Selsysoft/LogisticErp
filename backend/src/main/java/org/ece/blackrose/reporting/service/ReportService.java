@@ -58,6 +58,12 @@ public class ReportService {
         select s.id, s.number, s.account_id, s.origin, s.destination, s.status,
           coalesce((select fi.net_tl from freight_invoice fi
                     where fi.shipment_id = s.id and fi.status = 'ISSUED' and fi.deleted = false), 0)
+          -- P6-B1: toplu faturada sefer kalemdedir; seferin navlun ve yansıtma kalemleri.
+          + coalesce((select sum(il.net_tl) from freight_invoice_line il
+                      join freight_invoice bi on bi.id = il.invoice_id
+                      left join trip_cost ic on ic.id = il.trip_cost_id
+                      where il.deleted = false and bi.status = 'ISSUED' and bi.deleted = false
+                        and coalesce(il.shipment_id, ic.shipment_id) = s.id), 0)
             as revenue,
           coalesce((select sum(c.tl_amount) from trip_cost c
                     left join vehicle_expense ve on ve.id = c.vehicle_expense_id
@@ -252,13 +258,20 @@ public class ReportService {
           count(*) filter (where s.status in ('DELIVERED', 'INVOICED', 'CLOSED')) as delivered,
           count(*) filter (where s.status in ('DELIVERED', 'INVOICED', 'CLOSED')
                              and p.delivered_at <= s.planned_delivery) as on_time,
-          avg(fi.net_tl) as average_freight,
+          avg(coalesce(fi.net_tl, bulk.net_tl)) as average_freight,
           avg(fill.percent) as average_fill
         from shipment s
         left join proof_of_delivery p on p.shipment_id = s.id
         left join freight_invoice fi
           on fi.shipment_id = s.id and fi.status = 'ISSUED' and fi.deleted = false
             and fi.kind = 'FREIGHT'
+        -- P6-B1: toplu faturadaki navlun kalemi.
+        left join lateral (
+          select sum(il.net_tl) as net_tl from freight_invoice_line il
+          join freight_invoice bi on bi.id = il.invoice_id
+          where il.shipment_id = s.id and il.deleted = false and bi.status = 'ISSUED'
+            and bi.deleted = false
+        ) bulk on true
         left join lateral (
           select 100 * sum(c.weight_kg) / nullif(max(v.capacity_ton) * 1000, 0) as percent
           from shipment_cargo c, shipment_leg l

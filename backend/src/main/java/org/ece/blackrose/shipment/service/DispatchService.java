@@ -1,5 +1,6 @@
 package org.ece.blackrose.shipment.service;
 
+import java.lang.reflect.RecordComponent;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -14,6 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.ece.blackrose.common.error.BusinessException;
+import org.ece.blackrose.common.security.FinancialMask;
 import org.ece.blackrose.costshare.domain.CostShareTypes.SourceType;
 import org.ece.blackrose.costshare.service.CostShareService;
 import org.ece.blackrose.finance.domain.FinanceTypes.AccountType;
@@ -34,6 +36,7 @@ import org.ece.blackrose.fleet.service.FleetInsightService;
 import org.ece.blackrose.fleet.service.FleetRegistryService;
 import org.ece.blackrose.fleet.service.OdometerService;
 import org.ece.blackrose.fleet.service.ResourceBusyProvider;
+import org.ece.blackrose.fleet.service.VehicleOperationStatusService;
 import org.ece.blackrose.fleet.web.FleetDtos.AvailabilityResponse;
 import org.ece.blackrose.identity.domain.AuditEvent;
 import org.ece.blackrose.identity.service.AuditService;
@@ -42,10 +45,12 @@ import org.ece.blackrose.shipment.domain.Shipment;
 import org.ece.blackrose.shipment.domain.ShipmentCargo;
 import org.ece.blackrose.shipment.domain.ShipmentEvent;
 import org.ece.blackrose.shipment.domain.ShipmentLeg;
+import org.ece.blackrose.shipment.domain.ShipmentLeg.TransportInfo;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ChangeEntity;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.EventType;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.TransportMode;
 import org.ece.blackrose.shipment.domain.TripCost;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentCargoRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentEventRepository;
@@ -59,6 +64,7 @@ import org.ece.blackrose.shipment.web.ShipmentDtos.CandidatesResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.LegResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SaveLegRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SwapLegRequest;
+import org.ece.blackrose.shipment.web.ShipmentDtos.TransportDetailsRequest;
 import org.ece.blackrose.tenant.TenantClock;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -73,6 +79,8 @@ public class DispatchService implements ResourceBusyProvider {
       "ADR'li yük: taşeronun ADR yetkisi ve belgeleri ayrıca kontrol edilmelidir.";
   private static final Set<ShipmentStatus> EDITABLE =
       Set.of(ShipmentStatus.QUOTED, ShipmentStatus.PLANNED);
+  private static final Set<ShipmentStatus> TRANSPORT_LOCKED =
+      Set.of(ShipmentStatus.CANCELLED, ShipmentStatus.INVOICED, ShipmentStatus.CLOSED);
   private static final int EVENT_MESSAGE_MAX = 500;
   private static final String DRIVER_ON_LEAVE = "DRIVER_ON_LEAVE";
   private static final Set<ShipmentStatus> ON_ROAD =
@@ -97,6 +105,7 @@ public class DispatchService implements ResourceBusyProvider {
   private final AuditService audit;
   private final DriverLeaveRequestService leaves;
   private final CostShareService costShares;
+  private final VehicleOperationStatusService operationStatus;
 
   @SuppressWarnings("java:S107")
   public DispatchService(
@@ -118,7 +127,9 @@ public class DispatchService implements ResourceBusyProvider {
       ShipmentChangeLogService changeLog,
       AuditService audit,
       DriverLeaveRequestService leaves,
-      CostShareService costShares) {
+      CostShareService costShares,
+      VehicleOperationStatusService operationStatus) {
+    this.operationStatus = operationStatus;
     this.leaves = leaves;
     this.costShares = costShares;
     this.changeLog = changeLog;
@@ -150,14 +161,67 @@ public class DispatchService implements ResourceBusyProvider {
                 .max()
                 .orElse(0)
             + 1;
-    return legs.save(
+    ShipmentLeg leg =
         new ShipmentLeg(
             shipment.getId(),
             next,
             request.origin(),
             request.destination(),
             request.plannedStart(),
-            request.plannedEnd()));
+            request.plannedEnd());
+    if (request.transport() != null) {
+      leg.applyTransportInfo(LegTransport.toInfo(request.transport()));
+      leg.changeTransportMode(request.transport().transportMode());
+    }
+    return legs.save(leg);
+  }
+
+  /**
+   * Etap taşıma bilgisi (P6-B4, 1.38): grup bütün olarak değişir, taşıma şekli boşsa korunur. Yola
+   * çıkmış seferde de güncellenir (takip, kantar); iptal, faturalı ve kapalı seferde değişmez.
+   * İkinci nakliye bedeli yalnız bilgidir, gider/cari satırı yazılmaz.
+   */
+  @Transactional
+  public ShipmentLeg updateTransport(UUID legId, TransportDetailsRequest request) {
+    ShipmentLeg leg = findLeg(legId);
+    Shipment shipment = shipments.findForUpdate(leg.getShipmentId()).orElseThrow();
+    if (TRANSPORT_LOCKED.contains(shipment.getStatus())) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "SHIPMENT_NOT_EDITABLE",
+          "İptal, faturalı ya da kapalı seferin taşıma bilgisi değiştirilemez.");
+    }
+    TransportInfo before = leg.transportInfo();
+    TransportMode modeBefore = leg.getTransportMode();
+    TransportInfo after = LegTransport.toInfo(request);
+    if (!FinancialMask.visible()) {
+      // Mali izni olmayan kullanıcı bedeli maskeli (boş) görür; grubu kaydederken bedel korunur.
+      after = LegTransport.keepSecondCarrierMoney(after, before);
+    }
+    leg.applyTransportInfo(after);
+    if (request != null && request.transportMode() != null) {
+      leg.changeTransportMode(request.transportMode());
+    }
+    logLeg(leg, "transportMode", modeBefore, leg.getTransportMode(), null);
+    logTransportChanges(leg, before, after);
+    return leg;
+  }
+
+  /** Mali olmayan alanların değişimi; ikinci nakliye bedeli günlüğe girmez (mali veri). */
+  private void logTransportChanges(ShipmentLeg leg, TransportInfo before, TransportInfo after) {
+    for (RecordComponent component : TransportInfo.class.getRecordComponents()) {
+      String name = component.getName();
+      if (name.startsWith("secondCarrierAmount") || name.startsWith("secondCarrierCurrency")) {
+        continue;
+      }
+      try {
+        Object oldValue = component.getAccessor().invoke(before);
+        Object newValue = component.getAccessor().invoke(after);
+        logLeg(leg, name, oldValue, newValue, null);
+      } catch (ReflectiveOperationException e) {
+        throw new IllegalStateException("Taşıma bilgisi okunamadı: " + name, e);
+      }
+    }
   }
 
   @Transactional
@@ -372,6 +436,8 @@ public class DispatchService implements ResourceBusyProvider {
       odometer.clearLeg(leg);
     }
     leg.assignOwnFleet(request.vehicleId(), request.trailerId(), request.driverId());
+    // Yeni atamada aracın elle operasyon durumu sıfırlanır (P6-B10).
+    operationStatus.resetOnAssignment(request.vehicleId());
     return warnings;
   }
 

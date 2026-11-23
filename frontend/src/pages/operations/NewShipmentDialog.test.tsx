@@ -20,6 +20,20 @@ vi.mock("../../api/client", async (importOriginal) => {
       if (path === "/shipment/shipments") {
         return { id: "s5", legs: [{ id: "l5" }] };
       }
+      if (path === "/fleet/assignment-suggestions") {
+        return [
+          {
+            vehicle: { id: "v9", plate: "06XY99" },
+            trailer: { id: "t9", plate: "06DR09" },
+            driver: { id: "d9", fullName: "Mehmet Kaya" },
+            eligible: true,
+            readyTeam: true,
+            reasons: [],
+            note: null,
+            operation: { status: "UNLOADED_AVAILABLE", location: "Gebze" },
+          },
+        ];
+      }
       return { leg: null, warnings: [] };
     },
   };
@@ -27,7 +41,7 @@ vi.mock("../../api/client", async (importOriginal) => {
 
 import "../../i18n";
 import { useAuthStore } from "../../auth/authStore";
-import { NewShipmentDialog, validate } from "./NewShipmentDialog";
+import { NewShipmentDialog, suggestionBody, validate } from "./NewShipmentDialog";
 
 function respond(path: string): unknown {
   if (path === "/shipment/options") {
@@ -125,6 +139,43 @@ describe("Sade yeni sefer formu (DA-1 1.15)", { timeout: 30_000 }, () => {
     expect(calls.some((c) => c.method === "POST")).toBe(false);
   });
 
+  it("öneri paneli: güzergâh + yük girilince öneri gelir, tek tıkla atama araç/dorse/sürücüyü doldurur", async () => {
+    const onCreated = renderDialog();
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/uygun takımlar burada listelenir/)).toBeTruthy();
+    await pick(dialog, /Müşteri/, "Müşteri AŞ");
+    await pick(dialog, /İş yeri/, "Merkez");
+    fireEvent.change(within(dialog).getByLabelText(/Çıkış/), { target: { value: "İstanbul" } });
+    fireEvent.change(within(dialog).getByLabelText(/Varış/), { target: { value: "Ankara" } });
+    fireEvent.change(within(dialog).getByLabelText(/Ağırlık/), { target: { value: "12000" } });
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "06XY99 takımını ata" }, { timeout: 5000 }),
+    );
+    expect(await within(dialog).findByText("Sürücü: Mehmet Kaya · Dorse: 06DR09")).toBeTruthy();
+    const suggest = calls.find((c) => c.path === "/fleet/assignment-suggestions");
+    expect(suggest?.body).toMatchObject({
+      origin: "İstanbul",
+      destination: "Ankara",
+      weightKg: "12000",
+      dangerousGoods: false,
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith("s5", "genel"));
+    expect(calls.find((c) => c.path === "/shipment/legs/l5/assign")?.body).toEqual({
+      vehicleId: "v9",
+      trailerId: "t9",
+      driverId: "d9",
+      useFleetDefaults: true,
+    });
+  });
+
+  it("FLEET_VIEW yoksa öneri paneli görünmez", async () => {
+    login(["SHIPMENT_VIEW", "SHIPMENT_DISPATCH"]);
+    renderDialog();
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByText("Önerilen araç ve sürücü")).toBeNull();
+  });
+
   it("araç seçilince eşlemeden sürücü/dorse gösterilir, sefer açılınca ilk etaba atanır", async () => {
     const onCreated = renderDialog();
     const dialog = await screen.findByRole("dialog");
@@ -171,6 +222,29 @@ describe("Sade yeni sefer formu (DA-1 1.15)", { timeout: 30_000 }, () => {
     expect(validate({ ...base, weightKg: "abc", pallets: "1.5" })).toEqual({
       weightKg: "amount",
       pallets: "amount",
+    });
+  });
+});
+
+describe("suggestionBody", () => {
+  const base = {
+    origin: "A",
+    destination: "B",
+    plannedPickup: "2026-11-24T08:00",
+    plannedDelivery: "2026-11-25T08:00",
+    weightKg: "1,5",
+  };
+  it("eksik alan ya da ters tarih null; tam alan gövde üretir", () => {
+    expect(suggestionBody({ ...base, origin: "" }, false)).toBeNull();
+    expect(suggestionBody({ ...base, weightKg: "" }, false)).toBeNull();
+    expect(suggestionBody({ ...base, plannedDelivery: "2026-11-23T08:00" }, false)).toBeNull();
+    expect(suggestionBody(base, true)).toEqual({
+      from: "2026-11-24",
+      to: "2026-11-25",
+      origin: "A",
+      destination: "B",
+      weightKg: "1.5",
+      dangerousGoods: true,
     });
   });
 });

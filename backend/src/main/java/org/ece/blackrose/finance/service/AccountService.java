@@ -8,7 +8,6 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -16,6 +15,8 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.ece.blackrose.common.TaxNumbers;
+import org.ece.blackrose.common.TurkishText;
+import org.ece.blackrose.common.audit.AuditNames;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.web.PageResponse;
 import org.ece.blackrose.finance.domain.Account;
@@ -168,6 +169,7 @@ public class AccountService {
   private final AuditLogRepository auditLogs;
   private final TenantClock clock;
   private final InvoiceCoverageService invoiceCoverage;
+  private final AuditNames auditNames;
 
   @SuppressWarnings("java:S107")
   public AccountService(
@@ -188,7 +190,9 @@ public class AccountService {
       AuditService audit,
       AuditLogRepository auditLogs,
       TenantClock clock,
-      InvoiceCoverageService invoiceCoverage) {
+      InvoiceCoverageService invoiceCoverage,
+      AuditNames auditNames) {
+    this.auditNames = auditNames;
     this.invoiceCoverage = invoiceCoverage;
     this.accounts = accounts;
     this.transactions = transactions;
@@ -215,7 +219,7 @@ public class AccountService {
    */
   @Transactional(readOnly = true)
   public PageResponse<AccountResponse> list(AccountListQuery query, Pageable pageable) {
-    String term = query.search() == null ? "" : query.search().trim().toLowerCase(Locale.ROOT);
+    String term = TurkishText.fold(query.search());
     Page<Account> page =
         accounts.searchFiltered(
             term,
@@ -1013,6 +1017,11 @@ public class AccountService {
       boolean detail,
       List<AccountCompanyLimitResponse> companyLimits) {
     boolean manage = detail && AccountAccess.hasAuthority(Permission.FINANCE_MANAGE.name());
+    // Kayıt izi adları yalnız detayda çözülür (liste satırında N+1 olmasın): P6-B2.
+    Map<String, String> trail =
+        detail
+            ? auditNames.namesOf(Arrays.asList(account.getCreatedBy(), account.getUpdatedBy()))
+            : Map.of();
     String taxNumber = account.getTaxNumber();
     boolean masked = false;
     if (taxNumber == null && account.getTaxNumberEnc() != null) {
@@ -1058,8 +1067,10 @@ public class AccountService {
         account.getNotes(),
         summary,
         account.getCreatedBy(),
+        trail.get(account.getCreatedBy()),
         account.getCreatedAt(),
         account.getUpdatedBy(),
+        trail.get(account.getUpdatedBy()),
         account.getUpdatedAt(),
         account.getUpdateCount());
   }

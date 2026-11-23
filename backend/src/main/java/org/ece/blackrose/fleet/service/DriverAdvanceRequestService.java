@@ -15,6 +15,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.money.Money;
+import org.ece.blackrose.finance.domain.FinanceTypes.PaymentWarning;
 import org.ece.blackrose.finance.domain.FinanceTypes.SettlementMethod;
 import org.ece.blackrose.finance.domain.FinanceTypes.SettlementType;
 import org.ece.blackrose.finance.domain.FundAccount;
@@ -24,6 +25,7 @@ import org.ece.blackrose.finance.repository.FinanceRepositories.BalanceRow;
 import org.ece.blackrose.finance.repository.FinanceRepositories.FundAccountRepository;
 import org.ece.blackrose.finance.service.FundService;
 import org.ece.blackrose.finance.service.LedgerDescriptions;
+import org.ece.blackrose.finance.service.SecondApprovalGuard;
 import org.ece.blackrose.finance.service.SettlementReversedEvent;
 import org.ece.blackrose.finance.service.SettlementService;
 import org.ece.blackrose.finance.web.FinanceDtos.SettlementRequest;
@@ -418,6 +420,20 @@ public class DriverAdvanceRequestService {
   @Transactional
   public AdvanceRequestResponse pay(UUID id, AdvancePayRequest body) {
     DriverAdvanceRequest request = lockedVisible(id);
+    paySettlement(request, body);
+    return office(List.of(request)).get(0);
+  }
+
+  /**
+   * Onay kutusunun ödemesi (P6-B5): {@link #pay} ile aynı kurallar; kayıt öncesi uyarılar (P6-B7)
+   * eklenmiş ödeme kaydını döner.
+   */
+  @Transactional
+  public Settlement payFromInbox(UUID id, AdvancePayRequest body) {
+    return paySettlement(lockedVisible(id), body);
+  }
+
+  private Settlement paySettlement(DriverAdvanceRequest request, AdvancePayRequest body) {
     if (request.getStatus() == AdvanceStatus.PAID) {
       throw new BusinessException(
           HttpStatus.CONFLICT, "ADVANCE_ALREADY_PAID", "Bu avans talebi zaten ödendi.");
@@ -425,8 +441,8 @@ public class DriverAdvanceRequestService {
     requireStatus(
         request, AdvanceStatus.SUBMITTED, AdvanceStatus.SENT_TO_FINANCE, AdvanceStatus.APPROVED);
     Driver driver = drivers.findById(request.getDriverId()).orElseThrow();
-    payOut(request, driver, body.fundAccountId(), body.date(), body.exchangeRate(), body.note());
-    return office(List.of(request)).get(0);
+    return payOut(
+        request, driver, body.fundAccountId(), body.date(), body.exchangeRate(), body.note());
   }
 
   /**
@@ -591,7 +607,7 @@ public class DriverAdvanceRequestService {
     return request;
   }
 
-  private void payOut(
+  private Settlement payOut(
       DriverAdvanceRequest request,
       Driver driver,
       UUID fundId,
@@ -608,26 +624,32 @@ public class DriverAdvanceRequestService {
     FundService.requireActive(fund);
     fundAccounts.lockAll(List.of(fund.getId()));
     UUID payer = currentUserId();
+    SettlementRequest payment =
+        new SettlementRequest(
+            SettlementMethod.valueOf(fund.getKind().name()),
+            driver.getAccountId(),
+            request.getBranchId(),
+            fund.getId(),
+            null,
+            null,
+            null,
+            request.getMoney(),
+            date,
+            description(request, driver, payer),
+            rate);
+    // P6-B7: normal ödeme ve plan ödemesiyle aynı uyarılar (engel değildir).
+    List<PaymentWarning> advisories = settlements.advise(SettlementType.PAYMENT, payment);
     Settlement settlement =
         settlements.create(
             SettlementType.PAYMENT,
-            new SettlementRequest(
-                SettlementMethod.valueOf(fund.getKind().name()),
-                driver.getAccountId(),
-                request.getBranchId(),
-                fund.getId(),
-                null,
-                null,
-                null,
-                request.getMoney(),
-                date,
-                description(request, driver, payer),
-                rate),
+            payment,
             "dar:" + request.getId() + ":" + request.nextPayAttempt(),
             null);
+    settlement.setWarnings(advisories);
     request.paid(settlement.getId(), payer, blankToNull(note));
     requests.save(request);
     log(request, AdvanceAction.PAID, null, null);
+    return settlement;
   }
 
   private void requireDirectPayment(DriverAdvanceRequest request) {
@@ -639,6 +661,9 @@ public class DriverAdvanceRequestService {
             && request.getAmount().compareTo(setting.getDriverAdvanceAutoLimit()) <= 0;
     if (withinLimit) {
       return;
+    }
+    if (setting != null && setting.isSecondApproval()) {
+      throw SecondApprovalGuard.inboxRequired();
     }
     if (!has(FINANCE_APPROVE)) {
       throw new BusinessException(

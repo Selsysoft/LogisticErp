@@ -239,18 +239,31 @@ public class FinanceReportRepositories {
             window w as (partition by t.account_id, t.company_id, t.currency
                          order by t.transaction_date, t.created_at, t.id),
                    p as (partition by t.account_id, t.company_id, t.currency)
+          ),
+          closing as (
+            select m.*,
+                   min(case when m.direction = 'CREDIT' then m.transaction_date end) over (
+                     partition by m.account_id, m.company_id, m.currency
+                     order by case when m.direction = 'DEBIT' then m.debit_run
+                                   else m.credit_run end desc,
+                              (m.direction = 'CREDIT') desc
+                     rows between unbounded preceding and current row) as credit_close,
+                   min(case when m.direction = 'DEBIT' then m.transaction_date end) over (
+                     partition by m.account_id, m.company_id, m.currency
+                     order by case when m.direction = 'DEBIT' then m.debit_run
+                                   else m.credit_run end desc,
+                              (m.direction = 'DEBIT') desc
+                     rows between unbounded preceding and current row) as debit_close
+            from moves m
           )
-          select m.id,
-                 case when m.direction = 'DEBIT'
-                      then greatest(least(m.amount, m.debit_run - m.credit_total), 0)
-                      else greatest(least(m.amount, m.credit_run - m.debit_total), 0) end
+          select c.id,
+                 case when c.direction = 'DEBIT'
+                      then greatest(least(c.amount, c.debit_run - c.credit_total), 0)
+                      else greatest(least(c.amount, c.credit_run - c.debit_total), 0) end
                    as open_remaining,
-                 (select greatest(min(c.transaction_date), m.transaction_date) from moves c
-                   where c.account_id = m.account_id and c.company_id = m.company_id
-                     and c.currency = m.currency and c.direction <> m.direction
-                     and (case when m.direction = 'DEBIT' then c.credit_run >= m.debit_run
-                               else c.debit_run >= m.credit_run end)) as closed_on_candidate
-          from moves m where m.id in (:txIds)
+                 greatest(case when c.direction = 'DEBIT' then c.credit_close
+                               else c.debit_close end, c.transaction_date) as closed_on_candidate
+          from closing c where c.id in (:txIds)
           """;
 
   /** Rapor sorgularının kapsamı: süzgeç, personel görünürlüğü, konsolidede grup şirketi elemesi. */

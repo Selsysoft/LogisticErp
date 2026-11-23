@@ -293,7 +293,9 @@ export const ZTO_NAV_SECTIONS: readonly ZtoNavSection[] = [
         kind: "page",
         source: FILE_LINE("PaymentApproval", "Index", 138),
         step: "12.4",
-        implemented: false,
+        // P6-Z1 (DA 11.2): birleşik onay kutusu (avans, masraf, ödeme talebi). Okuma izni
+        // FINANCE_APPROVE ya da FINANCE_PAYMENT_CREATE; sayfa ikisi de yoksa erişim yok gösterir.
+        implemented: true,
       },
     ],
   },
@@ -490,6 +492,19 @@ export const ZTO_NAV_SECTIONS: readonly ZtoNavSection[] = [
     label: "sectionBasicDefinitions",
     icon: "fas fa-sitemap",
     items: [
+      {
+        // P6-Z3: ZTO _Layout.cshtml:1195 "Masraf Türleri" (Temel Tanımlar; Masraf Kalemleri'nden önce).
+        id: "expenseTypes",
+        label: "expenseTypes",
+        icon: "fas fa-receipt",
+        slug: "tanimlar/masraf-turleri",
+        kind: "page",
+        source: { controller: "ExpenseTypes", action: "Index", line: 1195, file: "_Layout" },
+        step: "12.7",
+        implemented: true,
+        permission: "FINANCE_VIEW",
+        matchPrefix: true,
+      },
       {
         // 12.7 (§5.3): ZTO _Layout.cshtml:1201 "Masraf Kalemleri" (Temel Tanımlar; 1201 < 1284).
         id: "expenseItems",
@@ -693,6 +708,7 @@ export const ZTO_SLUGS = {
   collections: "tahsilatlar",
   checks: "cekler",
   bills: "senetler",
+  expenseTypes: "tanimlar/masraf-turleri",
   expenseItems: "tanimlar/masraf-kalemleri",
   generalExpenses: "genel-masraflar",
   expenseCalendar: "genel-masraflar/takvim",
@@ -703,7 +719,18 @@ export const ZTO_SLUGS = {
   fxReport: "kur-farki-raporu",
   cashFlow: "nakit-akis",
   currencies: "tanimlar/para-birimleri",
+  paymentApproval: "odeme-onay",
 } as const;
+
+/** Ödeme Onay panosunun durum sekmesi (ZTO `?statusFilter=`); verilmezse ZTO varsayılanı "pending". */
+export type PaymentApprovalTab =
+  "awaiting" | "pending" | "approved" | "rejected" | "ordered" | "completed" | "all";
+
+/** Ödeme Onay Yönetimi (ZTO PaymentApproval/Index?statusFilter=…). */
+export function paymentApprovalPath(statusFilter?: PaymentApprovalTab): string {
+  const base = `${ZTO_FINANS_BASE}/${ZTO_SLUGS.paymentApproval}`;
+  return statusFilter ? `${base}?statusFilter=${statusFilter}` : base;
+}
 
 /** Uygulama kabuğu dışındaki yazdırma sayfaları (ZTO `Layout = null`, yeni sekme). */
 export const ZTO_PRINT_BASE = "/zto-finans-yazdir";

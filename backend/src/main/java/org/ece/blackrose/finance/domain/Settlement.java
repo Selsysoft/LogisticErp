@@ -5,11 +5,14 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import org.ece.blackrose.common.audit.AuditableEntity;
 import org.ece.blackrose.common.money.Money;
+import org.ece.blackrose.finance.domain.FinanceTypes.PaymentWarning;
 import org.ece.blackrose.finance.domain.FinanceTypes.SettlementChannel;
 import org.ece.blackrose.finance.domain.FinanceTypes.SettlementMethod;
 import org.ece.blackrose.finance.domain.FinanceTypes.SettlementStatus;
@@ -21,6 +24,9 @@ import org.ece.blackrose.finance.domain.FinanceTypes.SettlementType;
 public class Settlement extends AuditableEntity {
 
   @Id private UUID id;
+
+  /** Kayıt anındaki uyarılar (P6-B7); saklanmaz, yalnız bu işlemin yanıtında döner. */
+  @Transient private List<PaymentWarning> warnings = List.of();
 
   @Enumerated(EnumType.STRING)
   private SettlementType type;
@@ -122,6 +128,14 @@ public class Settlement extends AuditableEntity {
     reversedOn = date;
     String trimmed = reason == null ? null : reason.trim();
     reverseReason = trimmed == null || trimmed.isEmpty() ? null : trimmed;
+  }
+
+  public List<PaymentWarning> getWarnings() {
+    return warnings;
+  }
+
+  public void setWarnings(List<PaymentWarning> warnings) {
+    this.warnings = warnings == null ? List.of() : List.copyOf(warnings);
   }
 
   public Money getMoney() {

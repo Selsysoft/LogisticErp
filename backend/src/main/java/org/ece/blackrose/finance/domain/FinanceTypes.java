@@ -355,6 +355,12 @@ public final class FinanceTypes {
     INVOICE_MISSING
   }
 
+  /**
+   * Ödeme/tahsilat uyarısı (P6-B7): kayıt yapıldıktan sonra yanıtta döner; engel değildir. Tüm
+   * ödeme yolları aynı {@code code}'ları kullanır.
+   */
+  public record PaymentWarning(SettlementWarningCode code, String message) {}
+
   /** {@link #CONFIRM}: kayıt için onay gerekir; {@link #INFO}: yalnız bilgi. */
   public enum WarningSeverity {
     CONFIRM,

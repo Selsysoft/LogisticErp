@@ -139,16 +139,19 @@ public class RebillQuery {
       left join vehicle v on v.id = r.vehicle_id
       where\s""";
 
+  private static final String ROW_COLUMNS =
+      "select r.id, r.source, r.shipment_id, r.shipment_number, r.shipment_status,"
+          + " r.account_id, a.name, r.branch_id, b.name, r.vehicle_id, v.plate, r.kind,"
+          + " r.description, r.amount, r.currency, r.tl_amount, r.paid_on,"
+          + " r.shipment_account_id, r.shipment_currency, r.share_id";
+
   @PersistenceContext private EntityManager entityManager;
 
   public List<Row> rows(Criteria criteria, String orderBy, int limit, long offset) {
     Where where = where(criteria, null);
     Query query =
         entityManager.createNativeQuery(
-            "select r.id, r.source, r.shipment_id, r.shipment_number, r.shipment_status,"
-                + " r.account_id, a.name, r.branch_id, b.name, r.vehicle_id, v.plate, r.kind,"
-                + " r.description, r.amount, r.currency, r.tl_amount, r.paid_on,"
-                + " r.shipment_account_id, r.shipment_currency, r.share_id"
+            ROW_COLUMNS
                 + ITEMS
                 + where.sql
                 + " order by "
@@ -157,6 +160,20 @@ public class RebillQuery {
     where.bind(query);
     query.setParameter("limit", limit);
     query.setParameter("offset", offset);
+    return toRows(query);
+  }
+
+  /** Verilen açık payların satırları (P6-B1 toplu fatura); kapsam süzgeci yok. */
+  public List<Row> rowsOfShares(Collection<UUID> shareIds) {
+    if (shareIds.isEmpty()) {
+      return List.of();
+    }
+    Query query = entityManager.createNativeQuery(ROW_COLUMNS + ITEMS + "r.share_id in (:shares)");
+    query.setParameter("shares", shareIds);
+    return toRows(query);
+  }
+
+  private static List<Row> toRows(Query query) {
     List<Row> rows = new ArrayList<>();
     for (Object item : query.getResultList()) {
       Object[] c = (Object[]) item;

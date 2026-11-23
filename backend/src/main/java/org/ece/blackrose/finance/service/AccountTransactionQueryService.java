@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -32,6 +33,8 @@ import org.ece.blackrose.finance.web.AccountDtos.TransactionSourceResponse;
 import org.ece.blackrose.finance.web.AccountDtos.TransactionTransferResponse;
 import org.ece.blackrose.organization.BranchFilter;
 import org.ece.blackrose.organization.BranchScopeService;
+import org.ece.blackrose.reporting.service.TableDownload;
+import org.ece.blackrose.reporting.service.TableExporter.Table;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -176,6 +179,65 @@ public class AccountTransactionQueryService {
         total,
         (int) ((total + pageSize - 1) / pageSize),
         facets);
+  }
+
+  /**
+   * Süzgeçli tüm cari hareketleri dosya tablosu (P6-B7): {@link #search} ile aynı süzgeç ve kapsam,
+   * sayfalama yok; en çok {@value TableDownload#MAX_ROWS} satır (fazlası 422 {@code
+   * RESULT_TOO_LARGE}).
+   */
+  @Transactional(readOnly = true)
+  public Table exportTable(AccountTransactionQuery q) {
+    AccountTransactionQuery plain =
+        new AccountTransactionQuery(
+            q.from(),
+            q.to(),
+            q.accountId(),
+            q.currency(),
+            q.companyId(),
+            q.branchIds(),
+            q.accountTypes(),
+            q.subGroups(),
+            q.kinds(),
+            false);
+    AccountTransactionPageResponse first = search(plain, 0, MAX_PAGE_SIZE);
+    TableDownload.requireWithinLimit((int) Math.min(first.totalElements(), Integer.MAX_VALUE));
+    List<AccountTransactionRowResponse> all = new ArrayList<>(first.content());
+    for (int page = 1; page < first.totalPages(); page++) {
+      all.addAll(search(plain, page, MAX_PAGE_SIZE).content());
+    }
+    List<List<Object>> rows = new ArrayList<>();
+    for (AccountTransactionRowResponse r : all) {
+      List<Object> row = new ArrayList<>();
+      row.add(r.transactionDate() == null ? null : r.transactionDate().toString());
+      row.add(r.accountCode());
+      row.add(r.accountName());
+      row.add(r.kind() == null ? null : r.kind().name());
+      row.add(r.direction() == Direction.DEBIT ? "Borç" : "Alacak");
+      row.add(r.amount());
+      row.add(r.currency());
+      row.add(r.exchangeRate());
+      row.add(r.tlAmount());
+      row.add(r.documentNo());
+      row.add(r.description());
+      rows.add(row);
+    }
+    return new Table(
+        "Cari hareketleri",
+        "Süzgeçli tüm satırlar",
+        List.of(
+            "Tarih",
+            "Cari kodu",
+            "Cari",
+            "Tür",
+            "Yön",
+            "Tutar",
+            "Para birimi",
+            "Kur",
+            "TL tutarı",
+            "Belge no",
+            "Açıklama"),
+        rows);
   }
 
   /** Tek hareket: satır, belge (taban kaynak belge ise), ters kaydı ve taşıması. */

@@ -17,12 +17,15 @@ import org.ece.blackrose.shipment.domain.Shipment;
 import org.ece.blackrose.shipment.domain.ShipmentCargo;
 import org.ece.blackrose.shipment.domain.ShipmentChangeLog;
 import org.ece.blackrose.shipment.domain.ShipmentDocument;
+import org.ece.blackrose.shipment.domain.ShipmentDocumentType;
 import org.ece.blackrose.shipment.domain.ShipmentEvent;
+import org.ece.blackrose.shipment.domain.ShipmentFileInfo;
 import org.ece.blackrose.shipment.domain.ShipmentLeg;
 import org.ece.blackrose.shipment.domain.ShipmentStop;
 import org.ece.blackrose.shipment.domain.ShipmentTrackingLink;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentType;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
 import org.ece.blackrose.shipment.domain.TripCost;
@@ -180,6 +183,43 @@ public final class ShipmentRepositories {
             + ACTIVE
             + " and l.plannedStart < :end and l.plannedEnd > :start")
     List<ShipmentLeg> activeBetween(@Param("start") Instant start, @Param("end") Instant end);
+
+    /** Araç etabı yüklü ya da yolda olan seferlerde (P6-B10 operasyon durumu). */
+    @Query(
+        """
+        select l from ShipmentLeg l, Shipment s
+        where s.id = l.shipmentId
+          and s.status in (
+            org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus.LOADED,
+            org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus.IN_TRANSIT)
+          and l.vehicleId in :vehicleIds
+        """)
+    List<ShipmentLeg> onRoadLegs(@Param("vehicleIds") Collection<UUID> vehicleIds);
+
+    /**
+     * Araç başına son teslim: [araç, etap varışı, teslim zamanı]. Aynı zamanda iki kayıt dönebilir;
+     * çağıran ilkini alır.
+     */
+    @Query(
+        """
+        select l.vehicleId, l.destination, e.createdAt
+        from ShipmentLeg l, Shipment s, ShipmentEvent e
+        where s.id = l.shipmentId
+          and e.shipmentId = s.id
+          and e.toStatus = org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus.DELIVERED
+          and s.status in (
+            org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus.DELIVERED,
+            org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus.INVOICED,
+            org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus.CLOSED)
+          and l.vehicleId in :vehicleIds
+          and e.createdAt = (
+            select max(e2.createdAt) from ShipmentEvent e2
+            where e2.toStatus =
+                org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus.DELIVERED
+              and e2.shipmentId in (
+                select l2.shipmentId from ShipmentLeg l2 where l2.vehicleId = l.vehicleId))
+        """)
+    List<Object[]> lastDeliveries(@Param("vehicleIds") Collection<UUID> vehicleIds);
   }
 
   /** Sefer değişiklik günlüğü (DA-1 1.1). */
@@ -206,6 +246,23 @@ public final class ShipmentRepositories {
         "update ShipmentTrackingLink l set l.viewCount = l.viewCount + 1, l.lastViewedAt = :now"
             + " where l.id = :id")
     void markViewed(@Param("id") UUID id, @Param("now") Instant now);
+  }
+
+  public interface ShipmentDocumentTypeRepository
+      extends JpaRepository<ShipmentDocumentType, UUID> {
+
+    List<ShipmentDocumentType> findAllByOrderByNameAsc();
+
+    List<ShipmentDocumentType> findByActiveTrueOrderByNameAsc();
+
+    boolean existsByCode(String code);
+
+    boolean existsByNameIgnoreCase(String name);
+  }
+
+  public interface ShipmentFileInfoRepository extends JpaRepository<ShipmentFileInfo, UUID> {
+
+    List<ShipmentFileInfo> findByFileIdIn(Collection<UUID> fileIds);
   }
 
   public interface ProofOfDeliveryRepository extends JpaRepository<ProofOfDelivery, UUID> {
@@ -236,6 +293,69 @@ public final class ShipmentRepositories {
 
     List<FreightInvoice> findByShipmentIdInAndStatus(
         Collection<UUID> shipmentIds, InvoiceStatus status);
+
+    /** Şirketin bu numaralı faturası (P6-B1: elle girilen numaranın tekrarı / çift gönderim). */
+    Optional<FreightInvoice> findByCompanyIdAndNumber(UUID companyId, String number);
+
+    /**
+     * Seferin kalem olarak yer aldığı toplu faturalar (iptal edilenler dahil; iptalde kalem silinse
+     * de bağ kalır), yeniden eskiye (P6-B1).
+     */
+    @Query(
+        value =
+            """
+            select fi.* from freight_invoice fi
+            where fi.deleted = false and fi.kind = 'BULK'
+              and exists (select 1 from freight_invoice_line l
+                          where l.invoice_id = fi.id and l.shipment_id = :shipmentId)
+            order by fi.created_at desc
+            """,
+        nativeQuery = true)
+    List<FreightInvoice> findBulkOfShipment(@Param("shipmentId") UUID shipmentId);
+
+    /**
+     * Seferin giderinin yansıtma kalemi olarak yer aldığı toplu faturalar (seferin kendisi kalem
+     * olmasa da; yalnız yansıtma kalemli fatura bu seferden bulunur ve iptal edilir).
+     */
+    @Query(
+        value =
+            """
+            select fi.* from freight_invoice fi
+            where fi.deleted = false and fi.kind = 'BULK'
+              and exists (select 1 from freight_invoice_line l
+                          join trip_cost c on c.id = l.trip_cost_id
+                          where l.invoice_id = fi.id and c.shipment_id = :shipmentId)
+            order by fi.created_at desc
+            """,
+        nativeQuery = true)
+    List<FreightInvoice> findBulkRebillingShipment(@Param("shipmentId") UUID shipmentId);
+
+    /**
+     * Fatura listesi (P6 inceleme 8): tür, şirket, müşteri, durum ve fatura tarihi süzgeçli; iş
+     * yeri kapsamı {@code allBranches}/{@code branchIds} ile. Yeniden eskiye.
+     */
+    @Query(
+        """
+        select f from FreightInvoice f
+        where f.deleted = false
+          and (:kind is null or f.kind = :kind)
+          and (:companyId is null or f.companyId = :companyId)
+          and (:accountId is null or f.accountId = :accountId)
+          and (:status is null or f.status = :status)
+          and f.invoiceDate >= :from and f.invoiceDate <= :to
+          and (:allBranches = true or f.branchId in :branchIds)
+        order by f.invoiceDate desc, f.createdAt desc
+        """)
+    Page<FreightInvoice> search(
+        @Param("kind") InvoiceKind kind,
+        @Param("companyId") UUID companyId,
+        @Param("accountId") UUID accountId,
+        @Param("status") InvoiceStatus status,
+        @Param("from") LocalDate from,
+        @Param("to") LocalDate to,
+        @Param("allBranches") boolean allBranches,
+        @Param("branchIds") Collection<UUID> branchIds,
+        Pageable pageable);
   }
 
   /** Navlun faturası kalemleri (P4-B2b); silinmiş kalem görünmez. */
@@ -244,6 +364,9 @@ public final class ShipmentRepositories {
     List<FreightInvoiceLine> findByInvoiceIdOrderByCreatedAt(UUID invoiceId);
 
     List<FreightInvoiceLine> findByTripCostIdIn(Collection<UUID> tripCostIds);
+
+    /** Seferlerin geçerli toplu fatura navlun kalemleri (P6-B1). */
+    List<FreightInvoiceLine> findByShipmentIdIn(Collection<UUID> shipmentIds);
 
     boolean existsByTripCostId(UUID tripCostId);
 
@@ -315,8 +438,11 @@ public final class ShipmentRepositories {
                    (select min(sc.description) from shipment_cargo sc
                      where sc.shipment_id = s.id and sc.deleted = false) as "cargoDescription",
                    (select fi.number from freight_invoice fi
-                     where fi.shipment_id = s.id and fi.deleted = false
-                       and fi.status <> 'CANCELLED'
+                     where (fi.shipment_id = s.id
+                            or exists (select 1 from freight_invoice_line fl
+                                        where fl.invoice_id = fi.id and fl.shipment_id = s.id
+                                          and fl.deleted = false))
+                       and fi.deleted = false and fi.status <> 'CANCELLED'
                      order by fi.invoice_date desc, fi.created_at desc
                      limit 1) as "freightInvoiceNumber",
                    s.branch_id as "branchId", b.name as "branchName",

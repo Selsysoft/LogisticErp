@@ -25,6 +25,18 @@ public final class FleetTypes {
     OUT_OF_SERVICE
   }
 
+  /**
+   * Araç operasyon durumu (P6-B10). Çoğu türetilir; yalnız EMPTY_RETURN ve AT_GARAGE elle yazılır.
+   */
+  public enum OperationStatus {
+    LOADED_EN_ROUTE,
+    UNLOADED_AVAILABLE,
+    EMPTY_RETURN,
+    AT_GARAGE,
+    IN_MAINTENANCE,
+    OUT_OF_SERVICE
+  }
+
   /** Kasa tipi; araç uygunluk süzgecinde kullanılır (V44 {@code vehicle_body_type_ck}). */
   public enum BodyType {
     TARPAULIN,

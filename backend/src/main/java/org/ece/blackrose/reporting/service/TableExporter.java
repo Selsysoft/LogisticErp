@@ -14,8 +14,11 @@ import com.lowagie.text.pdf.PdfWriter;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import org.apache.poi.ss.usermodel.Cell;
@@ -76,7 +79,7 @@ public final class TableExporter {
           } else if (value instanceof Number count) {
             cell.setCellValue(count.doubleValue());
           } else if (value != null) {
-            cell.setCellValue(value.toString());
+            cell.setCellValue(safe(value.toString()));
           }
         }
       }
@@ -122,6 +125,76 @@ public final class TableExporter {
     } catch (DocumentException | IOException ex) {
       throw new IllegalStateException("PDF oluşturulamadı", ex);
     }
+  }
+
+  /**
+   * Formül enjeksiyonu kaçışı (P6-B7): {@code = + - @ TAB CR} ile başlayan metin hücresinin başına
+   * tek tırnak konur; Excel/Sheets hücreyi formül yerine metin sayar. Sayı hücresine uygulanmaz.
+   */
+  public static String safe(String text) {
+    if (text == null || text.isEmpty()) {
+      return "";
+    }
+    char first = text.charAt(0);
+    boolean formula =
+        first == '='
+            || first == '+'
+            || first == '-'
+            || first == '@'
+            || first == '\t'
+            || first == '\r';
+    return formula ? "'" + text : text;
+  }
+
+  /**
+   * CSV: UTF-8 BOM (Excel Türkçe karakteri doğru açsın), ayraç {@code ;} (Türkçe yerel ayar), CRLF;
+   * yalnız başlık satırı ve veri satırları. Metin hücresi {@link #safe} ile kaçışlıdır.
+   */
+  public static byte[] csv(Table table) {
+    StringBuilder out = new StringBuilder("﻿");
+    appendCsvLine(out, new ArrayList<Object>(table.headers()), false);
+    for (List<Object> values : table.rows()) {
+      appendCsvLine(out, values, true);
+    }
+    return out.toString().getBytes(StandardCharsets.UTF_8);
+  }
+
+  private static void appendCsvLine(StringBuilder out, List<Object> values, boolean escapeFormula) {
+    for (int i = 0; i < values.size(); i++) {
+      if (i > 0) {
+        out.append(';');
+      }
+      out.append(csvCell(values.get(i), escapeFormula));
+    }
+    out.append("\r\n");
+  }
+
+  private static String csvCell(Object value, boolean escapeFormula) {
+    if (value == null) {
+      return "";
+    }
+    // Türkçe Excel: ayraç ";" ile tutarlı ondalık virgül. Tutar en az 2 hane; kur gibi daha
+    // hassas değer kırpılmaz.
+    if (value instanceof BigDecimal decimal) {
+      BigDecimal shown =
+          decimal.scale() <= 2
+              ? decimal.setScale(2, RoundingMode.HALF_UP)
+              : decimal
+                  .stripTrailingZeros()
+                  .setScale(
+                      Math.max(2, decimal.stripTrailingZeros().scale()), RoundingMode.UNNECESSARY);
+      return shown.toPlainString().replace('.', ',');
+    }
+    if (value instanceof Number number) {
+      return number.toString().replace('.', ',');
+    }
+    String text = escapeFormula ? safe(value.toString()) : value.toString();
+    boolean quote =
+        text.indexOf(';') >= 0
+            || text.indexOf('"') >= 0
+            || text.indexOf('\n') >= 0
+            || text.indexOf('\r') >= 0;
+    return quote ? '"' + text.replace("\"", "\"\"") + '"' : text;
   }
 
   private static String format(Number value) {

@@ -33,6 +33,12 @@ public class FreightInvoiceLine extends AuditableEntity {
   private BigDecimal withholdingAmount;
   private BigDecimal totalAmount;
 
+  /** Toplu faturadaki seferin navlun kalemi (P6-B1, V64); yansıtılan gider kaleminde boş. */
+  private UUID shipmentId;
+
+  /** Toplu faturada kalemin TL neti (sefer kârlılığı); tek seferli faturada başlıktadır (boş). */
+  private BigDecimal netTl;
+
   protected FreightInvoiceLine() {}
 
   public FreightInvoiceLine(
@@ -54,6 +60,37 @@ public class FreightInvoiceLine extends AuditableEntity {
     this.vatAmount = vat.amount();
     this.withholdingAmount = withholding.amount();
     this.totalAmount = total.amount();
+  }
+
+  /** Toplu faturada seferin navlun kalemi (P6-B1). */
+  public static FreightInvoiceLine shipmentLine(
+      UUID invoiceId,
+      UUID shipmentId,
+      String description,
+      Money net,
+      Money vat,
+      Money withholding,
+      Money total,
+      BigDecimal netTl) {
+    FreightInvoiceLine line =
+        new FreightInvoiceLine(invoiceId, null, null, description, net, vat, withholding, total);
+    line.shipmentId = shipmentId;
+    line.netTl = netTl;
+    return line;
+  }
+
+  /** Toplu faturada yansıtılan gider kalemi; TL neti sefer kârlılığında sayılır (P6-B1). */
+  public FreightInvoiceLine withNetTl(BigDecimal value) {
+    this.netTl = value;
+    return this;
+  }
+
+  public UUID getShipmentId() {
+    return shipmentId;
+  }
+
+  public BigDecimal getNetTl() {
+    return netTl;
   }
 
   public UUID getId() {

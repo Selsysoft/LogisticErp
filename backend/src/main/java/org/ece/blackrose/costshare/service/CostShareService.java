@@ -52,6 +52,7 @@ import org.ece.blackrose.shipment.domain.ShipmentTypes.TripCostStatus;
 import org.ece.blackrose.shipment.domain.TripCost;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.TripCostRepository;
+import org.ece.blackrose.shipment.service.SubcontractAdvanceOffsets;
 import org.ece.blackrose.tenant.TenantClock;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -105,6 +106,7 @@ public class CostShareService {
   private final BranchScopeService scope;
   private final AuditService audit;
   private final TenantClock clock;
+  private final SubcontractAdvanceOffsets advanceOffsets;
 
   @SuppressWarnings("java:S107")
   public CostShareService(
@@ -121,7 +123,9 @@ public class CostShareService {
       CompanyResolver companies,
       BranchScopeService scope,
       AuditService audit,
-      TenantClock clock) {
+      TenantClock clock,
+      SubcontractAdvanceOffsets advanceOffsets) {
+    this.advanceOffsets = advanceOffsets;
     this.shares = shares;
     this.query = query;
     this.sources = sources;
@@ -286,12 +290,26 @@ public class CostShareService {
     shares.findByIdInAndStatus(shareIds, Status.INVOICED).forEach(CostShare::reopen);
   }
 
-  /** Taşeron giderinden düşülen geçerli payların toplamı (giderin para biriminde). */
-  @Transactional(readOnly = true)
+  /**
+   * Taşeron giderinin ödeme planından düşülecek toplam (giderin para biriminde): geçerli DEDUCT
+   * payları + etabın hakedişe mahsup edilen taşeron avansları (P6-B8; açık avanslar bu çağrıda
+   * mahsup edilir). Gider cariye yazılırken çağrılır.
+   */
+  @Transactional
   public BigDecimal deductedFrom(UUID tripCostId) {
     return shares.findActiveDeductions(tripCostId).stream()
         .map(s -> s.getMoney().amount())
-        .reduce(BigDecimal.ZERO, BigDecimal::add);
+        .reduce(BigDecimal.ZERO, BigDecimal::add)
+        .add(advanceOffsets.offsetAgainst(tripCostId));
+  }
+
+  /**
+   * Hemen cariye yazılan taşeron gideri (ZTO yolu, plansız): etabın açık avansları hakedişe mahsup
+   * edilir; mahsup toplamı döner. Bakiye defterde kendiliğinden doğrudur.
+   */
+  @Transactional
+  public BigDecimal offsetAdvances(UUID tripCostId) {
+    return advanceOffsets.offsetAgainst(tripCostId);
   }
 
   /**
@@ -300,6 +318,10 @@ public class CostShareService {
    */
   @Transactional
   public void reverseAllFor(SourceType type, UUID id, LocalDate date) {
+    if (type == SourceType.TRIP_COST) {
+      // Hakedişe mahsup edilmiş taşeron avansları (P6-B8) yeniden açılır.
+      advanceOffsets.release(id);
+    }
     List<CostShare> current = shares.findActive(type, id);
     if (current.isEmpty()) {
       return;
@@ -336,6 +358,10 @@ public class CostShareService {
    */
   @Transactional
   public void carryOver(SourceType type, UUID oldId, UUID newId, LocalDate date) {
+    if (type == SourceType.TRIP_COST) {
+      // Avans mahsubu (P6-B8) eski satırdan çözülür; yeni satır yazılınca yeniden mahsup edilir.
+      advanceOffsets.release(oldId);
+    }
     List<CostShare> current = shares.findActive(type, oldId);
     if (current.isEmpty()) {
       return;

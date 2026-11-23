@@ -1,4 +1,4 @@
-import { Button, Chip, Link, Stack, Tooltip } from "@mui/material";
+import { Button, Chip, Link, Stack, Tooltip, Typography } from "@mui/material";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -40,6 +40,7 @@ import {
   VEHICLE_STATUSES,
 } from "./vehicleApi";
 import { useVehicleDrawer, VehicleDrawer } from "./VehicleDrawer";
+import { OPERATION_STATUSES, OperationStatusChip, operationLines } from "./vehicleOperation";
 import { FleetBox, useVehicleFields, vehiclePayload, VehicleStatusChip } from "./vehicleForm";
 
 // Ortak araç bileşenleri vehicleForm.tsx'tedir; eski içe aktarmalar için buradan da verilir.
@@ -67,6 +68,12 @@ function useVehicleFilter(): FacetFilterConfig {
         urlKey: "sahiplik",
         apiParam: "ownership",
         label: t("fleet.field.ownership"),
+      },
+      {
+        field: "operation",
+        urlKey: "operasyon",
+        apiParam: "operationStatus",
+        label: t("vehicleStatus.column"),
       },
       { field: "branch", urlKey: "isyeri", apiParam: "branchId", label: t("finance.field.branch") },
       {
@@ -142,6 +149,11 @@ export function VehiclesPage() {
         value: (r) => r.ownership,
         label: (v) => t(`fleet.ownership.${v}`),
         options: VEHICLE_OWNERSHIPS,
+      },
+      operation: {
+        value: (r) => r.operation?.status ?? null,
+        label: (v) => t(`vehicleStatus.operation.${v}`),
+        options: OPERATION_STATUSES,
       },
       branch: { value: (r) => r.branchId, label: branchName },
       documents: {
@@ -262,6 +274,23 @@ export function VehiclesPage() {
                 id: "status",
                 header: t("finance.field.status"),
                 render: (r) => <VehicleStatusChip status={r.status} />,
+              },
+              {
+                id: "operation",
+                header: t("vehicleStatus.column"),
+                render: (r) => {
+                  const lines = operationLines(r.operation, t);
+                  return (
+                    <Stack spacing={0.5} sx={{ alignItems: "flex-start" }}>
+                      <OperationStatusChip operation={r.operation} />
+                      {lines.length > 0 && (
+                        <Typography variant="caption" color="text.secondary">
+                          {lines[0]}
+                        </Typography>
+                      )}
+                    </Stack>
+                  );
+                },
               },
               {
                 id: "documents",

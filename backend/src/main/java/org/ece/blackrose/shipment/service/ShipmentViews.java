@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -15,9 +16,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.ece.blackrose.common.audit.AuditNames;
 import org.ece.blackrose.common.completeness.CompletenessService;
 import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
 import org.ece.blackrose.common.completeness.CompletenessTypes.Subject;
+import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.common.security.FinancialMask;
 import org.ece.blackrose.crm.web.CrmDtos.PriceBreakdown;
 import org.ece.blackrose.finance.domain.Account;
@@ -65,6 +68,7 @@ public class ShipmentViews {
   private final TripCostRepository costs;
   private final ShipmentStopRepository stops;
   private final RebillService rebills;
+  private final AuditNames auditNames;
 
   @SuppressWarnings("java:S107")
   private final CompletenessService completeness;
@@ -80,7 +84,9 @@ public class ShipmentViews {
       TripCostRepository costs,
       ShipmentStopRepository stops,
       RebillService rebills,
-      CompletenessService completeness) {
+      CompletenessService completeness,
+      AuditNames auditNames) {
+    this.auditNames = auditNames;
     this.completeness = completeness;
     this.rebills = rebills;
     this.stops = stops;
@@ -103,6 +109,8 @@ public class ShipmentViews {
     List<ShipmentCargo> items = cargo.findByShipmentIdOrderByCreatedAt(shipment.getId());
     BigDecimal weightKg = totalWeightKg(items);
     List<ShipmentStop> stopList = stops.findByShipmentIdOrderBySequenceNo(shipment.getId());
+    Map<String, String> trail =
+        auditNames.namesOf(Arrays.asList(shipment.getCreatedBy(), shipment.getUpdatedBy()));
     return new ShipmentResponse(
         shipment.getId(),
         shipment.getNumber(),
@@ -140,7 +148,13 @@ public class ShipmentViews {
         nextSteps(shipment),
         stopResponses(stopList),
         routeSummary(stopList),
-        financial ? rebills.ofShipment(shipment.getId()) : null);
+        financial ? rebills.ofShipment(shipment.getId()) : null,
+        shipment.getCreatedBy(),
+        trail.get(shipment.getCreatedBy()),
+        shipment.getCreatedAt(),
+        shipment.getUpdatedBy(),
+        trail.get(shipment.getUpdatedBy()),
+        shipment.getUpdatedAt());
   }
 
   /** Durak yanıtları; cari adları tek sorguda. */
@@ -415,8 +429,36 @@ public class ShipmentViews {
                     leg.getCarrierDriverPhone(),
                     leg.getStartOdometer(),
                     leg.getEndOdometer(),
-                    leg.getActualKm()))
+                    leg.getActualKm(),
+                    leg.getContainerNo(),
+                    leg.getContainerType(),
+                    leg.getBillOfLadingType(),
+                    leg.getInsuranceType(),
+                    leg.getTrackingNo(),
+                    leg.getTrackingCompany(),
+                    leg.getTrackingUrl(),
+                    leg.getBatchNo(),
+                    leg.getDeliveryNo(),
+                    leg.getEmptyWeightKg(),
+                    leg.getEmptyWeighedAt(),
+                    leg.getFullWeightKg(),
+                    leg.getFullWeighedAt(),
+                    leg.getPalletCount(),
+                    leg.getBoxCount(),
+                    leg.getNetKg(),
+                    leg.getGrossKg(),
+                    leg.getSecondCarrierName(),
+                    secondCarrierAmount(leg),
+                    leg.getVesselDepartureDate()))
         .toList();
+  }
+
+  /** İkinci nakliye bedeli mali veridir: {@code FINANCIAL_VIEW} yoksa yanıtta yok (P6-B4). */
+  private static Money secondCarrierAmount(ShipmentLeg leg) {
+    if (leg.getSecondCarrierAmount() == null || !FinancialMask.visible()) {
+      return null;
+    }
+    return new Money(leg.getSecondCarrierAmount(), leg.getSecondCarrierCurrency());
   }
 
   public Map<UUID, String> accountNames(Collection<UUID> ids) {

@@ -20,7 +20,7 @@ Nakliye/lojistik ERP + CRM SaaS. Backend Spring Boot 3.5 / Java 21 (`backend/`, 
 - Çalışma dalı: `zto-finans-eklemeleri`. **Push yapılmaz**; commit yalnız kullanıcı isteyince. Remote: `github.com/Selsysoft/LogisticErp`.
 
 ## Komutlar
-- Yerel ortam: `docker compose up -d --wait`; backend `cd backend && mvn spring-boot:run -Dspring-boot.run.profiles=dev`; frontend `cd frontend && npm run dev` (http://localhost:5173). Ayrıntı: `docs/YEREL_CALISTIRMA.md`.
+- Yerel ortam: `docker compose up -d --wait`; backend `cd backend && mvn spring-boot:run "-Dspring-boot.run.profiles=dev"` (PowerShell'de `-D` argümanı tırnaklı); frontend `cd frontend && npm run dev` (http://localhost:5173). Ayrıntı: `docs/YEREL_CALISTIRMA.md`.
 - Doğrulama: `mvn -B -f backend/pom.xml verify` (Docker gerekli, ~9–15 dk); frontend `npm run lint && npm run format:check && npm test && npm run build`.
 - CI eşikleri: JaCoCo satır %93, dal %76.
 - Bu makine: JDK 21 (Temurin, winget), Maven 3.9.16 (`%USERPROFILE%\tools\apache-maven-3.9.16`, kullanıcı PATH'inde), Docker Desktop, Node 24 (CI Node 22).

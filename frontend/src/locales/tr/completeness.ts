@@ -23,6 +23,8 @@ export default {
     TAX_NUMBER_MISSING: "Vergi no yok",
     TAX_OFFICE_MISSING: "Vergi dairesi yok",
     RECEIPT_MISSING: "Fiş ya da fatura belgesi yok",
+    SUBCONTRACT_ADVANCE_OPEN: "Taşeron avansı açıkta",
+    PAYMENT_EVIDENCE_MISSING: "Ödeme dekontu yok",
   },
   column: "Eksik",
   pod: {
@@ -55,6 +57,7 @@ export default {
     PERSONNEL: "Personel",
     ACCOUNT: "Cariler",
     EXPENSE: "Masraflar",
+    PAYMENT_EVIDENCE: "Ödemeler",
   },
   severity: {
     WARNING: "Uyarı",

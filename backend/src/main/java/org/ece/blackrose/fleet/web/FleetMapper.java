@@ -1,6 +1,7 @@
 package org.ece.blackrose.fleet.web;
 
 import java.util.List;
+import org.ece.blackrose.common.audit.AuditNames;
 import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
 import org.ece.blackrose.fleet.domain.ComplianceDocument;
 import org.ece.blackrose.fleet.domain.Driver;
@@ -18,19 +19,42 @@ import org.ece.blackrose.fleet.web.FleetDtos.OdometerReadingResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.PersonnelDocumentTypeResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.TrackingProviderResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleExpenseResponse;
+import org.ece.blackrose.fleet.web.FleetDtos.VehicleOperationResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleResponse;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
-@Mapper
+@Mapper(uses = AuditNames.class)
 public interface FleetMapper {
 
   @Mapping(target = "missing", expression = "java(java.util.List.of())")
+  @Mapping(target = "operation", ignore = true)
+  @Mapping(target = "createdByName", source = "createdBy", qualifiedByName = AuditNames.QUALIFIER)
+  @Mapping(target = "updatedByName", source = "updatedBy", qualifiedByName = AuditNames.QUALIFIER)
   VehicleResponse toResponse(Vehicle vehicle);
 
-  /** Liste satırı: eksiklerle (P5-B5). */
+  /** Tek kayıt: operasyon durumuyla (P6-B10). */
+  @Mapping(target = "missing", expression = "java(java.util.List.of())")
+  @Mapping(target = "operation", source = "operation")
+  @Mapping(target = "status", source = "vehicle.status")
+  @Mapping(
+      target = "createdByName",
+      source = "vehicle.createdBy",
+      qualifiedByName = AuditNames.QUALIFIER)
+  @Mapping(
+      target = "updatedByName",
+      source = "vehicle.updatedBy",
+      qualifiedByName = AuditNames.QUALIFIER)
+  VehicleResponse toResponse(Vehicle vehicle, VehicleOperationResponse operation);
+
+  /** Liste satırı: eksiklerle (P5-B5); kayıt izi adı çözülmez (N+1 olmasın). */
   @Mapping(target = "missing", source = "missing")
-  VehicleResponse toResponse(Vehicle vehicle, List<MissingItem> missing);
+  @Mapping(target = "operation", source = "operation")
+  @Mapping(target = "status", source = "vehicle.status")
+  @Mapping(target = "createdByName", ignore = true)
+  @Mapping(target = "updatedByName", ignore = true)
+  VehicleResponse toResponse(
+      Vehicle vehicle, List<MissingItem> missing, VehicleOperationResponse operation);
 
   /** Kimlik no yalnız maskeli; adres yalnız "var" bayrağı (2.10). */
   @Mapping(target = "hasAddress", expression = "java(driver.getAddressEnc() != null)")
@@ -43,7 +67,31 @@ public interface FleetMapper {
   @Mapping(target = "pendingLeaveRequests", source = "stats.pendingLeaveRequests")
   @Mapping(target = "drivingDays", source = "stats.drivingDays")
   @Mapping(target = "missing", source = "stats.missing")
+  @Mapping(target = "createdByName", ignore = true)
+  @Mapping(target = "updatedByName", ignore = true)
   DriverResponse toResponse(Driver driver, List<String> missingDocumentTypes, DriverStats stats);
+
+  /** Tek kayıt: kayıt izi adları çözülür (P6-B2). */
+  @Mapping(target = "hasAddress", expression = "java(driver.getAddressEnc() != null)")
+  @Mapping(target = "missingDocumentTypes", source = "missingDocumentTypes")
+  @Mapping(target = "activity", source = "stats.activity")
+  @Mapping(target = "currentVehicleId", source = "stats.currentVehicleId")
+  @Mapping(target = "currentVehiclePlate", source = "stats.currentVehiclePlate")
+  @Mapping(target = "pendingAdvanceRequests", source = "stats.pendingAdvanceRequests")
+  @Mapping(target = "pendingExpenseApprovals", source = "stats.pendingExpenseApprovals")
+  @Mapping(target = "pendingLeaveRequests", source = "stats.pendingLeaveRequests")
+  @Mapping(target = "drivingDays", source = "stats.drivingDays")
+  @Mapping(target = "missing", source = "stats.missing")
+  @Mapping(
+      target = "createdByName",
+      source = "driver.createdBy",
+      qualifiedByName = AuditNames.QUALIFIER)
+  @Mapping(
+      target = "updatedByName",
+      source = "driver.updatedBy",
+      qualifiedByName = AuditNames.QUALIFIER)
+  DriverResponse toDetailResponse(
+      Driver driver, List<String> missingDocumentTypes, DriverStats stats);
 
   PersonnelDocumentTypeResponse toResponse(PersonnelDocumentType type);
 

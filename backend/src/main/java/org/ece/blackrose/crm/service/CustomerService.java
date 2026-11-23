@@ -2,13 +2,13 @@ package org.ece.blackrose.crm.service;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.ece.blackrose.common.ListFilters;
+import org.ece.blackrose.common.TurkishText;
 import org.ece.blackrose.common.completeness.CompletenessService;
 import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
 import org.ece.blackrose.common.completeness.CompletenessTypes.Subject;
@@ -65,7 +65,7 @@ public class CustomerService {
 
   @Transactional(readOnly = true)
   public PageResponse<CustomerResponse> list(ListQuery query, Pageable pageable) {
-    String term = query.search() == null ? "" : query.search().trim().toLowerCase(Locale.ROOT);
+    String term = TurkishText.fold(query.search());
     boolean employeeVisible = access.employeeVisible();
     Page<Account> page =
         ListFilters.all(query.segments()) && ListFilters.all(query.tags())

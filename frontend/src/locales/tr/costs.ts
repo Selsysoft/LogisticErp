@@ -181,6 +181,7 @@ export default {
     kind: {
       FREIGHT: "Navlun",
       CANCELLATION_FEE: "İptal bedeli",
+      BULK: "Toplu fatura",
     },
     status: {
       ISSUED: "Geçerli",

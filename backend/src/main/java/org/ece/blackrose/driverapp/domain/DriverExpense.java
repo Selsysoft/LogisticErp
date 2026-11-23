@@ -49,6 +49,7 @@ public class DriverExpense extends AuditableEntity {
   private UUID branchId;
   private UUID companyId;
   private String receiptNo;
+  private UUID paymentPlanId;
 
   @Enumerated(EnumType.STRING)
   private AdvanceChannel channel;
@@ -94,6 +95,15 @@ public class DriverExpense extends AuditableEntity {
   public void approve(UUID tripCostId) {
     this.status = Status.APPROVED;
     this.tripCostId = tripCostId;
+  }
+
+  /** Sefersiz onayın açtığı plan satırı (P6-B5: masraf onay kutusundan ödenince iptal edilir). */
+  public void linkPlan(UUID planId) {
+    this.paymentPlanId = planId;
+  }
+
+  public UUID getPaymentPlanId() {
+    return paymentPlanId;
   }
 
   public void reject(String note) {

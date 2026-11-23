@@ -317,7 +317,13 @@ describe("12.2a sayfa CSS iskeletleri ve modal kapsamı (12.2a §5.4)", () => {
       ),
       // 12.8 §5.3: Hızlı Bakiye Özeti modalı kapsamsız (quick-cari.css deseni).
       "./treasury-modal.css",
+      // P6-Z1 Ödeme Onay panosu.
+      "./scoped/payment-approval.css",
     ]);
+    expect(read("pages/scoped/payment-approval.css")).toMatch(/Kaynak: ZtoFabrika\//);
+    expect(scopesForFile("F:/p/frontend/src/zto/styles/pages/scoped/payment-approval.css")).toEqual(
+      [".zto-finans.zto-page-payment-approval"],
+    );
     for (const page of [...PAGES_12_2A, ...PAGES_12_3, ...PAGES_12_7]) {
       expect(read(`pages/scoped/${page}.css`)).toMatch(/Kaynak: ZtoFabrika\//);
     }

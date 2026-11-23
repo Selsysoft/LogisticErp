@@ -12,6 +12,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.ece.blackrose.common.error.BusinessException;
+import org.ece.blackrose.common.money.MoneyRounding;
 import org.ece.blackrose.finance.domain.Account;
 import org.ece.blackrose.finance.domain.AccountDocument;
 import org.ece.blackrose.finance.domain.AccountTransaction;
@@ -161,6 +162,9 @@ public class FxDifferenceService {
             ? rateRows.findLatestOnOrBefore(valuationDate).stream()
                 .collect(Collectors.toMap(ExchangeRate::getCurrency, Function.identity()))
             : Map.of();
+    // Yuvarlama kiracı kaydından bir kez okunur (satır başına okuma N+1 idi; P6-B6).
+    MoneyRounding rounding =
+        q.withRates() && !candidates.isEmpty() ? rates.currentRounding() : null;
     List<String> missing = new ArrayList<>();
     List<FxDifferenceRowResponse> rows = new ArrayList<>();
     for (FxCandidateRow row : candidates) {
@@ -170,7 +174,7 @@ public class FxDifferenceService {
       if (q.withRates() && block == null && rate == null && !missing.contains(row.currency())) {
         missing.add(row.currency());
       }
-      rows.add(toRow(row, settlement, block, rate));
+      rows.add(toRow(row, settlement, block, rate, rounding));
     }
     int totalPages = (int) Math.min(Integer.MAX_VALUE, (total + pageSize - 1) / pageSize);
     return new FxDifferenceReportResponse(
@@ -206,8 +210,13 @@ public class FxDifferenceService {
   }
 
   private FxDifferenceRowResponse toRow(
-      FxCandidateRow row, FxSettlement settlement, FxValuationBlock block, ExchangeRate rate) {
-    BigDecimal currentTl = rate == null ? null : rates.tlAt(row.amount(), rate.getRate());
+      FxCandidateRow row,
+      FxSettlement settlement,
+      FxValuationBlock block,
+      ExchangeRate rate,
+      MoneyRounding rounding) {
+    BigDecimal currentTl =
+        rate == null ? null : rounding.apply(row.amount().multiply(rate.getRate()));
     BigDecimal difference = currentTl == null ? null : currentTl.subtract(row.tlAmount());
     Direction direction = Direction.valueOf(row.direction());
     FxDifferenceCutResponse cut =

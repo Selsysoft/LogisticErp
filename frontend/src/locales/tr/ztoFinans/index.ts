@@ -20,6 +20,7 @@ import definitions from "./definitions";
 import editInstrument from "./editInstrument";
 import expenseItems from "./expenseItems";
 import expenses from "./expenses";
+import expenseTypes from "./expenseTypes";
 import exportTexts from "./export";
 import financeReport from "./financeReport";
 import funds from "./funds";
@@ -29,6 +30,7 @@ import instruments from "./instruments";
 import modal from "./modal";
 import nav from "./nav";
 import pages from "./pages";
+import paymentApproval from "./paymentApproval";
 import payments from "./payments";
 import quickCari from "./quickCari";
 import salesTruckExpenses from "./salesTruckExpenses";
@@ -90,4 +92,8 @@ export default {
   cashFlow,
   currencies,
   treasury,
+  // P6-Z1 Ödeme Onay panosu (DA 11.2).
+  paymentApproval,
+  // P6-Z3 Masraf Türleri.
+  expenseTypes,
 } as const;

@@ -2,6 +2,8 @@
 services:
   postgres:
     image: postgres:15-alpine
+    # Bilgisayar yeniden başlayınca Docker Desktop ile birlikte açılır (elle durdurulmadıysa).
+    restart: unless-stopped
     environment:
       POSTGRES_DB: blackrose
       POSTGRES_USER: blackrose

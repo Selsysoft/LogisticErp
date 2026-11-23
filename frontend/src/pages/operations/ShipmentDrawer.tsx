@@ -22,16 +22,18 @@ import { SIDE_DRAWER_PAPER_OFFSET } from "../../components/sideDrawer";
 import { apiGet, apiRequest } from "../../api/client";
 import { MissingStatusIcon } from "../../components/completeness/MissingStatusIcon";
 import { ErrorState } from "../../components/ErrorState";
-import { FilesSection } from "../crm/FilesSection";
+import { RecordTrail } from "../../components/RecordTrail";
 import { DataTable, formatMoney, QueryState, useCan } from "../finance/common";
 import { Page } from "../finance/types";
 import { CancelMode, CancelShipmentDialog } from "./CancelShipmentDialog";
 import { CargoSection } from "./CargoSection";
 import { formatDateTime, STATUS_COLORS, toInstant, useShipmentOptions } from "./common";
 import { LegsSection } from "./LegsSection";
+import { MovementsTab } from "./MovementsTab";
 import { PodSection } from "./PodSection";
 import { DRAWER_TABS, DrawerTab, useShipmentDrawer } from "./shipmentDrawerParams";
 import { lockReason, ShipmentField, toLocalInput } from "./shipmentEdit";
+import { ShipmentFilesSection } from "./ShipmentFilesSection";
 import { StopsSection } from "./StopsSection";
 import { ChangeLog, NextStep, Shipment, ShipmentListRow } from "./types";
 
@@ -420,20 +422,23 @@ function DrawerBody({ shipment, tab }: { shipment: UseQueryResult<Shipment>; tab
         {tab === "etaplar" && <LegsSection shipment={data} />}
         {tab === "yuk" && <CargoSection shipment={data} />}
         {tab === "teslim" && <PodSection shipment={data} />}
+        {tab === "hareketler" && <MovementsTab shipment={data} />}
         {tab === "belgeler" && (
           <>
             <Alert severity="info" sx={{ mb: 2 }}>
               {t("operations.notice.filesOnly")}
             </Alert>
-            <FilesSection
-              ownerType="SHIPMENT"
-              ownerId={data.id}
-              editPermission="SHIPMENT_DISPATCH"
-            />
+            <ShipmentFilesSection shipmentId={data.id} />
           </>
         )}
         {tab === "gunluk" && <ChangeLogTab shipmentId={data.id} />}
       </Box>
+      <RecordTrail
+        createdByName={data.createdByName}
+        createdAt={data.createdAt}
+        updatedByName={data.updatedByName}
+        updatedAt={data.updatedAt}
+      />
     </>
   );
 }
@@ -515,7 +520,11 @@ export function ShipmentDrawer() {
                 value={value}
                 id={`sefer-tab-${value}`}
                 aria-controls={`sefer-panel-${value}`}
-                label={t(`operations.drawer.tabs.${value}`)}
+                label={
+                  value === "hareketler"
+                    ? t("shipmentMovements.tab")
+                    : t(`operations.drawer.tabs.${value}`)
+                }
               />
             ))}
           </Tabs>

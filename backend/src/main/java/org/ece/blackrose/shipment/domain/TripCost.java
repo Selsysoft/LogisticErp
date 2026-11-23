@@ -327,6 +327,11 @@ public class TripCost extends AuditableEntity {
     return status;
   }
 
+  /** Düzeltmede kapanan satırı yerine geçen satıra bağlar (önce kapanır, sonra yenisi yazılır). */
+  public void replacedBy(UUID replacement) {
+    this.replacedById = Objects.requireNonNull(replacement, "replacement");
+  }
+
   public UUID getReplacedById() {
     return replacedById;
   }

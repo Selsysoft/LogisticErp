@@ -14,6 +14,7 @@ import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.finance.domain.DensityThreshold;
 import org.ece.blackrose.finance.domain.FinanceSettings;
 import org.ece.blackrose.finance.domain.FinanceTypes.HeatmapPeriod;
+import org.ece.blackrose.finance.domain.FinanceTypes.PaymentWarning;
 import org.ece.blackrose.finance.domain.FinanceTypes.PlanStatus;
 import org.ece.blackrose.finance.domain.FinanceTypes.SettlementMethod;
 import org.ece.blackrose.finance.domain.FinanceTypes.SettlementType;
@@ -56,6 +57,7 @@ public class PaymentPlanService {
   private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("yyyy-MM");
   private static final int WEEK_DAYS = 7;
   private static final int UPCOMING_LIMIT = 10;
+  private static final String DIRECT_NOTE = "Doğrudan ödemede onay";
 
   private final PaymentPlanRepository plans;
   private final PaymentPlanEventRepository events;
@@ -133,13 +135,16 @@ public class PaymentPlanService {
 
   /**
    * Kullanıcı girişli elle plan: pasif cari 422, cari–şirket kimlik kuralı. Fatura ve sefer
-   * kapanışının açtığı planlar {@link #create} ile türetilir ve bu kurala girmez (12.1 §3.1).
+   * kapanışının açtığı planlar {@link #create} ile türetilir ve bu kurala girmez (12.1 §3.1). Elle
+   * plan ödeme talebidir ve onay kutusunda görünür (P6-B5, karar 8).
    */
   @Transactional
   public PaymentPlan createManual(CreatePlanRequest request) {
     identityRule.require(
         access.usableLocked(request.accountId()), companies.companyOf(request.branchId()));
-    return create(request, null);
+    PaymentPlan plan = create(request, null);
+    plan.markManual();
+    return plan;
   }
 
   @Transactional
@@ -187,6 +192,23 @@ public class PaymentPlanService {
     return plan;
   }
 
+  /**
+   * Onay kutusunda patron/finansın kendi girdiği talebi doğrudan ödemesi (P6-B5): onaylayan =
+   * ödeyen olduğundan kendi planını onaylama kuralı uygulanmaz. Taslak ya da onay bekleyen plan.
+   */
+  @Transactional
+  public PaymentPlan approveForDirectPayment(UUID id) {
+    PaymentPlan plan =
+        move(
+            id,
+            Set.of(PlanStatus.DRAFT, PlanStatus.PENDING),
+            PlanStatus.APPROVED,
+            "APPROVED",
+            DIRECT_NOTE);
+    publish(plan, DIRECT_NOTE);
+    return plan;
+  }
+
   @Transactional
   public PaymentPlan reject(UUID id, String note) {
     // Planı düzeltecek kişi neyin eksik olduğunu bilmeli.
@@ -219,6 +241,31 @@ public class PaymentPlanService {
         note);
   }
 
+  /**
+   * Plan satırının kaynağı başka yoldan ödendi (P6-B5: sürücü masrafı onay kutusundan): açık plan
+   * iptal edilir; ödenmiş ya da iptal plana dokunulmaz.
+   */
+  @Transactional
+  public void cancelIfOpen(UUID id, String note) {
+    PaymentPlan plan = plans.findForUpdate(id).orElse(null);
+    if (plan == null
+        || plan.getStatus() == PlanStatus.PAID
+        || plan.getStatus() == PlanStatus.CANCELLED) {
+      return;
+    }
+    plan.moveTo(PlanStatus.CANCELLED);
+    event(plan, "CANCELLED", note);
+  }
+
+  /**
+   * Planı kilitleyip ödenmiş mi söyler (P6-B5: bağlı kaynağın ikinci kez ödenmesini önler; kilit
+   * işlem sonuna kadar plan ekranından eşzamanlı ödemeyi bekletir).
+   */
+  @Transactional
+  public boolean lockAndCheckPaid(UUID id) {
+    return plans.findForUpdate(id).map(plan -> plan.getStatus() == PlanStatus.PAID).orElse(false);
+  }
+
   /** Ertelenen plan durumunu korur; tutar değişmediği için onay geçerliliğini yitirmez. */
   @Transactional
   public PaymentPlan postpone(UUID id, PostponePlanRequest request) {
@@ -239,6 +286,15 @@ public class PaymentPlanService {
 
   @Transactional
   public Settlement pay(UUID id, PayPlanRequest request) {
+    return pay(id, request, null);
+  }
+
+  /**
+   * Ödeme; {@code payerName} verilirse açıklamaya "ödeyen: ad" eklenir (P4b kararı, onay kutusu
+   * P6-B5).
+   */
+  @Transactional
+  public Settlement pay(UUID id, PayPlanRequest request, String payerName) {
     PaymentPlan plan = lock(id);
     if (plan.getStatus() != PlanStatus.APPROVED) {
       throw new BusinessException(
@@ -250,23 +306,28 @@ public class PaymentPlanService {
           "PLAN_METHOD_INVALID",
           "Plan ödemesi banka veya kasadan yapılır.");
     }
-    Settlement settlement =
-        settlements.create(
-            SettlementType.PAYMENT,
-            new SettlementRequest(
-                request.method(),
-                plan.getAccountId(),
-                plan.getBranchId(),
-                request.fundAccountId(),
-                null,
-                null,
-                null,
-                plan.getMoney(),
-                request.date(),
-                plan.getDescription(),
-                request.exchangeRate()),
+    SettlementRequest payment =
+        new SettlementRequest(
+            request.method(),
+            plan.getAccountId(),
+            plan.getBranchId(),
+            request.fundAccountId(),
             null,
-            plan.getId());
+            null,
+            null,
+            plan.getMoney(),
+            request.date(),
+            payerName == null
+                ? plan.getDescription()
+                : LedgerDescriptions.fit(
+                    (plan.getDescription() == null ? "Ödeme" : plan.getDescription())
+                        + " · ödeyen: "
+                        + payerName),
+            request.exchangeRate());
+    // P6-B7: uyarılar kayıttan önce, kullanıcı ödemesiyle aynı servisten; engel değildir.
+    List<PaymentWarning> advisories = settlements.advise(SettlementType.PAYMENT, payment);
+    Settlement settlement = settlements.create(SettlementType.PAYMENT, payment, null, plan.getId());
+    settlement.setWarnings(advisories);
     plan.moveTo(PlanStatus.PAID);
     event(plan, "PAID", null);
     return settlement;

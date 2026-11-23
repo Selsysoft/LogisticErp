@@ -125,8 +125,11 @@ export interface Account {
   notes: string | null;
   planSummary: AccountPlanSummary | null;
   createdBy: string;
+  /** P6-B2: görünen ad. */
+  createdByName?: string | null;
   createdAt: string;
   updatedBy: string;
+  updatedByName?: string | null;
   updatedAt: string;
   updateCount: number;
 }

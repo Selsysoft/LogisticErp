@@ -9,6 +9,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
@@ -20,7 +21,12 @@ import java.util.UUID;
 import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.common.money.RebillOwner;
+import org.ece.blackrose.common.web.NullableInSchema;
 import org.ece.blackrose.crm.web.CrmDtos.PriceBreakdown;
+import org.ece.blackrose.finance.domain.FinanceTypes.SettlementChannel;
+import org.ece.blackrose.finance.domain.FinanceTypes.SettlementMethod;
+import org.ece.blackrose.finance.web.FinanceDtos.AllocationRequest;
+import org.ece.blackrose.finance.web.FinanceDtos.NewInstrument;
 import org.ece.blackrose.fleet.web.FleetDtos.AvailabilityResponse;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ChangeEntity;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
@@ -29,6 +35,8 @@ import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentType;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.EventType;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceStatus;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.MovementEffect;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.MovementType;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.StepAction;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.StopKind;
@@ -281,7 +289,27 @@ public final class ShipmentDtos {
       String carrierDriverPhone,
       BigDecimal startOdometer,
       BigDecimal endOdometer,
-      BigDecimal actualKm) {}
+      BigDecimal actualKm,
+      String containerNo,
+      String containerType,
+      String billOfLadingType,
+      String insuranceType,
+      String trackingNo,
+      String trackingCompany,
+      String trackingUrl,
+      String batchNo,
+      String deliveryNo,
+      BigDecimal emptyWeightKg,
+      Instant emptyWeighedAt,
+      BigDecimal fullWeightKg,
+      Instant fullWeighedAt,
+      Integer palletCount,
+      Integer boxCount,
+      BigDecimal netKg,
+      BigDecimal grossKg,
+      String secondCarrierName,
+      Money secondCarrierAmount,
+      LocalDate vesselDepartureDate) {}
 
   public record ShipmentSummary(
       UUID id,
@@ -372,7 +400,14 @@ public final class ShipmentDtos {
       List<StopResponse> stops,
       RouteSummary routeSummary,
       /** Faturalanmamış müşteriye yansıtılacak giderler (1.40): kapanışta uyarı. */
-      RebillSummary unbilledRebill) {}
+      RebillSummary unbilledRebill,
+      /** Kayıt izi (P6-B2): kullanıcı adı çözülmüş. */
+      String createdBy,
+      String createdByName,
+      Instant createdAt,
+      String updatedBy,
+      String updatedByName,
+      Instant updatedAt) {}
 
   public record SaveInternationalRequest(
       @NotBlank @Size(min = 2, max = 2) String originCountry,
@@ -401,7 +436,37 @@ public final class ShipmentDtos {
       @NotBlank @Size(max = 100) String origin,
       @NotBlank @Size(max = 100) String destination,
       @NotNull Instant plannedStart,
-      @NotNull Instant plannedEnd) {}
+      @NotNull Instant plannedEnd,
+      @Valid TransportDetailsRequest transport) {}
+
+  /**
+   * Etap taşıma bilgileri (P6-B4, 1.38). Hepsi isteğe bağlıdır; güncellemede grup bütün olarak
+   * değişir (boş alan temizler), yalnız {@code transportMode} boşsa mevcut şekil korunur. {@code
+   * secondCarrierAmount} yalnız bilgidir: gider ya da cari hareketi oluşturmaz.
+   */
+  @Schema(name = "LegTransportDetailsRequest")
+  public record TransportDetailsRequest(
+      TransportMode transportMode,
+      @Size(max = 30) String containerNo,
+      @Size(max = 50) String containerType,
+      @Size(max = 50) String billOfLadingType,
+      @Size(max = 50) String insuranceType,
+      @Size(max = 100) String trackingNo,
+      @Size(max = 100) String trackingCompany,
+      @Size(max = 500) @Pattern(regexp = "(?i)^https?://\\S+$") String trackingUrl,
+      @Size(max = 50) String batchNo,
+      @Size(max = 50) String deliveryNo,
+      @PositiveOrZero @Digits(integer = 11, fraction = 3) BigDecimal emptyWeightKg,
+      Instant emptyWeighedAt,
+      @PositiveOrZero @Digits(integer = 11, fraction = 3) BigDecimal fullWeightKg,
+      Instant fullWeighedAt,
+      @PositiveOrZero Integer palletCount,
+      @PositiveOrZero Integer boxCount,
+      @PositiveOrZero @Digits(integer = 11, fraction = 3) BigDecimal netKg,
+      @PositiveOrZero @Digits(integer = 11, fraction = 3) BigDecimal grossKg,
+      @Size(max = 200) String secondCarrierName,
+      @Valid Money secondCarrierAmount,
+      LocalDate vesselDepartureDate) {}
 
   /**
    * Ya araç + sürücü (dorse isteğe bağlı) ya da taşeron + maliyet verilir. {@code transportMode}
@@ -493,7 +558,10 @@ public final class ShipmentDtos {
       @Size(max = 100) List<@NotNull UUID> rebillCostIds,
       UUID rebillTaxRateId) {}
 
-  /** Fatura kalemi: müşteriye yansıtılan sefer gideri (P4-B2b). */
+  /**
+   * Fatura kalemi: müşteriye yansıtılan sefer gideri (P4-B2b, {@code tripCostId}) ya da toplu
+   * faturada seferin navlunu (P6-B1, {@code shipmentId}).
+   */
   public record InvoiceLineResponse(
       UUID id,
       UUID tripCostId,
@@ -501,7 +569,61 @@ public final class ShipmentDtos {
       Money net,
       Money vat,
       Money withholding,
+      Money total,
+      UUID shipmentId) {}
+
+  /**
+   * Toplu (çok seferli) navlun faturası (P6-B1). Seferler aynı müşterinin, şirketin ve para
+   * biriminin teslim edilmiş seferleridir; {@code rebillShareIds} açık müşteri paylarıdır (faturası
+   * kesilmiş seferin kalan yansıtma kalemi dahil). KDV {@code rebillTaxRateId} ile, boşsa payın
+   * seferinin KDV yüzdesiyle. Numara elle girilir (e-belge P3); aynı numarayla aynı istek aynı
+   * faturayı döner.
+   */
+  @Schema(name = "BulkFreightInvoiceRequest")
+  public record BulkInvoiceRequest(
+      @NotNull UUID accountId,
+      @NotNull UUID companyId,
+      @NotNull @Pattern(regexp = "^[A-Z]{3}$") String currency,
+      @NotBlank @Size(max = 30) String number,
+      @NotNull LocalDate invoiceDate,
+      @NotNull LocalDate dueDate,
+      @Positive BigDecimal exchangeRate,
+      @Size(max = 100) List<@NotNull UUID> shipmentIds,
+      @Size(max = 100) List<@NotNull UUID> rebillShareIds,
+      UUID rebillTaxRateId) {}
+
+  /** Toplu faturaya aday sefer: tutarlar {@code FINANCIAL_VIEW} yoksa boş. */
+  @Schema(name = "UninvoicedShipmentResponse")
+  public record UninvoicedShipment(
+      UUID id,
+      String number,
+      String origin,
+      String destination,
+      Instant plannedPickup,
+      Instant plannedDelivery,
+      UUID branchId,
+      String branchName,
+      String plates,
+      Money net,
+      Money vat,
+      Money withholding,
       Money total) {}
+
+  /** Toplu faturaya aday açık müşteri payı (yansıtılacak gider); tutar maskeli olabilir. */
+  @Schema(name = "UninvoicedRebillResponse")
+  public record UninvoicedRebill(
+      UUID shareId,
+      UUID tripCostId,
+      UUID shipmentId,
+      String shipmentNumber,
+      String kind,
+      String description,
+      Money amount,
+      LocalDate paidOn) {}
+
+  /** Toplu fatura adayları: seferler ve açık yansıtma kalemleri (P6-B1). */
+  @Schema(name = "UninvoicedResponse")
+  public record Uninvoiced(List<UninvoicedShipment> shipments, List<UninvoicedRebill> rebills) {}
 
   public record CancelInvoiceRequest(@NotNull LocalDate date) {}
 
@@ -612,7 +734,67 @@ public final class ShipmentDtos {
 
   public record RebillFacet(String field, List<FacetValue> values, boolean truncated) {}
 
+  /** P5 D-22: {@code money} {@code FINANCIAL_VIEW} olmadan null. */
   public record LinkableExpense(UUID id, String plate, LocalDate date, String kind, Money money) {}
+
+  /**
+   * Seferin bir para hareketi (P6-B3, DA 1.19). {@code id} satır kimliğidir ({@code KAYNAK:kimlik},
+   * ters satırda sonuna {@code :R}); {@code pairId} ters kayıt eşinin satır kimliği. Ters satırın
+   * tutarı eksidir. {@code amount}/{@code tlAmount} {@code FINANCIAL_VIEW} olmadan null.
+   */
+  @Schema(name = "ShipmentMovementResponse")
+  public record ShipmentMovementResponse(
+      String id,
+      MovementType type,
+      String source,
+      UUID sourceId,
+      @NullableInSchema String subtype,
+      LocalDate date,
+      @NullableInSchema String description,
+      @NullableInSchema UUID accountId,
+      @NullableInSchema String accountName,
+      @NullableInSchema BigDecimal amount,
+      String currency,
+      @NullableInSchema BigDecimal tlAmount,
+      String status,
+      MovementEffect effect,
+      boolean reversal,
+      @NullableInSchema String pairId) {}
+
+  @Schema(name = "ShipmentMovementTypeCountResponse")
+  public record ShipmentMovementTypeCountResponse(MovementType type, long count) {}
+
+  /**
+   * Sefer hareketleri: kronolojik satırlar, tür sayıları (süzgeçten bağımsız) ve gösterilen
+   * satırların TL toplamları. Süzgeçsiz faturalı seferde toplamlar kâr kartına eşittir; toplamlar
+   * {@code FINANCIAL_VIEW} olmadan null.
+   */
+  @Schema(name = "ShipmentMovementListResponse")
+  public record ShipmentMovementListResponse(
+      List<ShipmentMovementResponse> items,
+      List<ShipmentMovementTypeCountResponse> typeCounts,
+      @NullableInSchema BigDecimal revenueTl,
+      @NullableInSchema BigDecimal costTl,
+      @NullableInSchema BigDecimal marginTl) {}
+
+  /**
+   * Sefer çekmecesinden tahsilat (P6-B3): cari seferin müşterisi, iş yeri (ve şirket) seferinki;
+   * kayıt {@code SettlementService} tahsilat yolundan geçer.
+   */
+  @Schema(name = "ShipmentCollectionRequest")
+  public record ShipmentCollectionRequest(
+      @NotNull SettlementMethod method,
+      @NullableInSchema UUID fundAccountId,
+      @NullableInSchema @Valid NewInstrument instrument,
+      @NotNull @Valid Money money,
+      @NotNull LocalDate date,
+      @NullableInSchema @Size(max = 500) String description,
+      @NullableInSchema @Positive BigDecimal exchangeRate,
+      @NullableInSchema Boolean confirmWarnings,
+      @NullableInSchema @Size(max = 50) String documentNo,
+      @NullableInSchema SettlementChannel channel,
+      @NullableInSchema UUID counterpartyBankAccountId,
+      @NullableInSchema @Size(max = 50) List<@NotNull @Valid AllocationRequest> allocations) {}
 
   public record CloseShipmentRequest(@NotNull LocalDate date, @NotNull LocalDate dueDate) {}
 

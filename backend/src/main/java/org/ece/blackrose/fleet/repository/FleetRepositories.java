@@ -23,6 +23,7 @@ import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.domain.VehicleDriverAssignment;
 import org.ece.blackrose.fleet.domain.VehicleExpense;
 import org.ece.blackrose.fleet.domain.VehicleOdometerReading;
+import org.ece.blackrose.fleet.domain.VehicleOperationOverride;
 import org.ece.blackrose.organization.BranchFilter;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -76,6 +77,14 @@ public final class FleetRepositories {
         Pageable pageable) {
       return search(search, kind, status, filter.allBranches(), filter.branchIds(), pageable);
     }
+  }
+
+  public interface VehicleOperationOverrideRepository
+      extends JpaRepository<VehicleOperationOverride, UUID> {
+
+    Optional<VehicleOperationOverride> findByVehicleId(UUID vehicleId);
+
+    List<VehicleOperationOverride> findByVehicleIdIn(Collection<UUID> vehicleIds);
   }
 
   public interface DriverRepository extends JpaRepository<Driver, UUID> {
@@ -144,6 +153,16 @@ public final class FleetRepositories {
       return overlappingByVehicleUntil(vehicleId, from, to == null ? OPEN_END : to);
     }
 
+    /** [from, to] ile kesişen tüm eşlemeler (takım önerisi için tek sorgu). */
+    @Query(
+        """
+        select a from VehicleDriverAssignment a
+        where a.validFrom <= :to
+          and (a.validTo is null or a.validTo >= :from)
+        """)
+    List<VehicleDriverAssignment> overlappingAny(
+        @Param("from") LocalDate from, @Param("to") LocalDate to);
+
     @Query(
         """
         select a from VehicleDriverAssignment a
@@ -192,6 +211,16 @@ public final class FleetRepositories {
         UUID tractorId, LocalDate from, LocalDate to) {
       return overlappingByTractorUntil(tractorId, from, to == null ? OPEN_END : to);
     }
+
+    /** [from, to] ile kesişen tüm eşlemeler (takım önerisi için tek sorgu). */
+    @Query(
+        """
+        select a from TractorTrailerAssignment a
+        where a.validFrom <= :to
+          and (a.validTo is null or a.validTo >= :from)
+        """)
+    List<TractorTrailerAssignment> overlappingAny(
+        @Param("from") LocalDate from, @Param("to") LocalDate to);
 
     @Query(
         """

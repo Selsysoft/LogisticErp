@@ -401,6 +401,132 @@ class FinancialPermissionIT extends AccountTestSupport {
     assertThat(labels.get(0)).isNotEqualTo(visible.get("rows").get(0).get("label").asText());
   }
 
+  /**
+   * P6-B6 (P5 devreden D-22): CRM teklif, tarife ve fiyat hesabı yanıtlarındaki tutarlar {@code
+   * FINANCIAL_VIEW} yoksa null; teklif PDF'i (tutarlı belge) 403. İzinli kullanıcı aynen görür.
+   */
+  @Test
+  void crmTeklifVeTarifeTutarlariMaliIzinsizNull() throws Exception {
+    World w = world("fp-crm");
+    sendJson(w.t(), null, post(ROLES), roleBody("CRMNOFIN", List.of("CRM_VIEW", "CRM_EDIT")))
+        .andExpect(status().isCreated());
+    String noFin = userWithRole(w, "crmnofin", "CRMNOFIN");
+    String customer = account(w, AccountType.CUSTOMER, null).toString();
+
+    Map<String, Object> tariffBody = new HashMap<>();
+    tariffBody.put("code", "T1");
+    tariffBody.put("name", "Tarife");
+    tariffBody.put("currency", "TRY");
+    tariffBody.put("validFrom", TODAY.minusDays(10).toString());
+    tariffBody.put("active", true);
+    tariffBody.put("fuelSurchargePercent", "10");
+    tariffBody.put("waitingHourlyFee", "100");
+    tariffBody.put("extraStopFee", "250");
+    tariffBody.put("adrPercent", "5");
+    tariffBody.put("insurancePercent", "1");
+    String tariff = id(sendJson(w.t(), null, post("/api/v1/crm/tariffs"), tariffBody));
+    sendJson(
+            w.t(),
+            null,
+            post("/api/v1/crm/tariffs/" + tariff + "/lines"),
+            Map.of(
+                "kind",
+                "ROUTE",
+                "origin",
+                "A",
+                "destination",
+                "B",
+                "unit",
+                "TRIP",
+                "unitPrice",
+                "5000",
+                "minAmount",
+                "1000"))
+        .andExpect(status().isCreated());
+    Map<String, Object> quoteBody = new HashMap<>();
+    quoteBody.put("accountId", customer);
+    quoteBody.put("tariffId", tariff);
+    quoteBody.put("currency", "TRY");
+    quoteBody.put("validUntil", TODAY.plusDays(30).toString());
+    String quote = id(sendJson(w.t(), null, post("/api/v1/crm/quotes"), quoteBody));
+    JsonNode added =
+        body(
+            sendJson(
+                    w.t(),
+                    noFin,
+                    post("/api/v1/crm/quotes/" + quote + "/lines"),
+                    Map.of("origin", "A", "destination", "B"))
+                .andExpect(status().isCreated()));
+    assertNoMoney(added);
+    assertThat(added.get("lines")).hasSize(1);
+
+    String[] tariffMoney = {
+      "fuelSurchargePercent", "waitingHourlyFee", "extraStopFee", "adrPercent", "insurancePercent"
+    };
+    JsonNode tariffs =
+        body(send(w.t(), noFin, get("/api/v1/crm/tariffs")).andExpect(status().isOk()));
+    assertThat(tariffs.get(0).get("code").asText()).isEqualTo("T1");
+    assertNullFields(tariffs, tariffMoney);
+    assertNullFields(
+        body(
+            send(w.t(), noFin, get("/api/v1/crm/tariffs/" + tariff + "/lines"))
+                .andExpect(status().isOk())),
+        "unitPrice",
+        "minAmount");
+    JsonNode quotes =
+        body(send(w.t(), noFin, get("/api/v1/crm/quotes")).andExpect(status().isOk()));
+    assertThat(quotes.get("content")).hasSize(1);
+    assertNoMoney(quotes.get("content"));
+    JsonNode detail =
+        body(send(w.t(), noFin, get("/api/v1/crm/quotes/" + quote)).andExpect(status().isOk()));
+    assertThat(detail.get("number").asText()).isNotBlank();
+    assertNoMoney(detail);
+    assertNoMoney(
+        body(
+            send(w.t(), noFin, get("/api/v1/crm/quotes/" + quote + "/versions"))
+                .andExpect(status().isOk())));
+    Map<String, Object> price = new HashMap<>();
+    price.put("accountId", customer);
+    price.put("tariffId", tariff);
+    price.put("date", TODAY.toString());
+    price.put("origin", "A");
+    price.put("destination", "B");
+    JsonNode calculated =
+        body(
+            sendJson(w.t(), noFin, post("/api/v1/crm/pricing/calculate"), price)
+                .andExpect(status().isOk()));
+    assertThat(calculated.get("components")).isNotEmpty();
+    assertNoMoney(calculated);
+    send(w.t(), noFin, get("/api/v1/crm/quotes/" + quote + "/pdf"))
+        .andExpect(status().isForbidden());
+    sendJson(
+            w.t(),
+            noFin,
+            post("/api/v1/crm/quotes/" + quote + "/email"),
+            Map.of("recipients", List.of("musteri@example.com")))
+        .andExpect(status().isForbidden());
+
+    // Patron tutarları görür.
+    JsonNode visible =
+        body(send(w.t(), null, get("/api/v1/crm/quotes/" + quote)).andExpect(status().isOk()));
+    assertThat(new BigDecimal(visible.get("net").get("amount").asText()))
+        // 5000 + %10 yakıt + %1 sigorta.
+        .isEqualByComparingTo("5550");
+    assertThat(
+            body(send(w.t(), null, get("/api/v1/crm/tariffs")).andExpect(status().isOk()))
+                .get(0)
+                .get("waitingHourlyFee")
+                .decimalValue())
+        .isEqualByComparingTo("100");
+    assertThat(
+            body(send(w.t(), null, get("/api/v1/crm/tariffs/" + tariff + "/lines"))
+                    .andExpect(status().isOk()))
+                .get(0)
+                .get("unitPrice")
+                .decimalValue())
+        .isEqualByComparingTo("5000");
+  }
+
   private String trip(World w) throws Exception {
     return trip(w, "1000");
   }

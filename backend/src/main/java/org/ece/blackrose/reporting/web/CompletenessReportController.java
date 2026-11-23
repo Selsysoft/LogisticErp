@@ -74,7 +74,7 @@ public class CompletenessReportController {
       case VEHICLE, DRIVER -> authorities.contains("FLEET_VIEW");
       case PERSONNEL -> authorities.contains("PERSONNEL_VIEW");
       case ACCOUNT -> authorities.contains("CRM_VIEW") || authorities.contains("FINANCE_VIEW");
-      case EXPENSE -> authorities.contains("FINANCE_VIEW");
+      case EXPENSE, PAYMENT_EVIDENCE -> authorities.contains("FINANCE_VIEW");
     };
   }
 

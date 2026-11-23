@@ -149,8 +149,10 @@ public final class FinanceDtos {
       String notes,
       AccountPlanSummaryResponse planSummary,
       String createdBy,
+      String createdByName,
       Instant createdAt,
       String updatedBy,
+      String updatedByName,
       Instant updatedAt,
       int updateCount) {}
 
@@ -410,13 +412,16 @@ public final class FinanceDtos {
    * ({@code PORTFOLIO} varsayılan; {@code AT_BANK} yalnız çekte, fon hareketi yazmaz — 12.2a §3.2).
    * 12.3 §4.1: {@code custodyFundId} portföydeki alınan çekin emanet kasası (CASH), {@code
    * checkLeafId} kendi çekimizle ödemede koçan yaprağı, {@code noteType} yalnız senette ({@code
-   * null} → {@code PLAIN}), {@code drawerName} yalnız alınan çek/senette.
+   * null} → {@code PLAIN}), {@code drawerName} yalnız alınan çek/senette. P6-B6: {@code kind},
+   * {@code number} ve {@code dueDate} kayıtta zorunludur ({@code
+   * InstrumentService.requireComplete}, 400 {@code VALIDATION_ERROR}); önizlemede ({@code
+   * /settlements/check}) aranmaz.
    */
   public record NewInstrument(
-      @NotNull InstrumentKind kind,
-      @NotBlank @Size(max = 50) String number,
+      @Schema(requiredMode = Schema.RequiredMode.REQUIRED) InstrumentKind kind,
+      @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Size(max = 50) String number,
       @Size(max = 100) String bankName,
-      @NotNull LocalDate dueDate,
+      @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate dueDate,
       @NullableInSchema UUID fundAccountId,
       @NullableInSchema InstrumentStatus initialStatus,
       @NullableInSchema LocalDate issueDate,
@@ -751,6 +756,14 @@ public final class FinanceDtos {
 
   public record CompanyOutstandingResponse(UUID companyId, BigDecimal outstanding) {}
 
+  /**
+   * Ödeme/tahsilat kaydının uyarısı (P6-B7; engel değil). Kodlar {@code
+   * COMPANY_ALLOCATION_EXCEEDED} (borçtan fazla ödeme) ve {@code INVOICE_MISSING} (faturası
+   * girilmemiş tutar); tüm ödeme yollarında aynıdır.
+   */
+  @Schema(name = "PaymentWarningResponse")
+  public record PaymentWarningResponse(SettlementWarningCode code, String message) {}
+
   public record SettlementResponse(
       UUID id,
       SettlementType type,
@@ -771,7 +784,8 @@ public final class FinanceDtos {
       @NullableInSchema UUID counterpartyBankAccountId,
       @NullableInSchema UUID correctsSettlementId,
       @NullableInSchema String reverseReason,
-      @NullableInSchema LocalDate reversedOn) {}
+      @NullableInSchema LocalDate reversedOn,
+      List<PaymentWarningResponse> warnings) {}
 
   // --- 12.2a §4.3 okuma yolu (B3)
 

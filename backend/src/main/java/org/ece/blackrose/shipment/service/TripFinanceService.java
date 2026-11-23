@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -31,6 +32,7 @@ import org.ece.blackrose.costshare.service.CostShareService.FreightTarget;
 import org.ece.blackrose.crm.service.PricingService;
 import org.ece.blackrose.crm.web.CrmDtos.PriceBreakdown;
 import org.ece.blackrose.finance.domain.FinanceTypes.Direction;
+import org.ece.blackrose.finance.domain.PaymentPlan;
 import org.ece.blackrose.finance.repository.ExpenseRepositories.ExpenseRepository;
 import org.ece.blackrose.finance.repository.FinanceRepositories.AccountRepository;
 import org.ece.blackrose.finance.service.ExchangeRateService;
@@ -116,6 +118,7 @@ public class TripFinanceService {
   private final CostShareService costShares;
   private final SubcontractQueryRepository queries;
   private final CompletenessService completeness;
+  private final BulkFreightInvoiceService bulk;
 
   @SuppressWarnings("java:S107")
   public TripFinanceService(
@@ -141,7 +144,9 @@ public class TripFinanceService {
       AccountRepository accounts,
       CostShareService costShares,
       SubcontractQueryRepository queries,
-      CompletenessService completeness) {
+      CompletenessService completeness,
+      BulkFreightInvoiceService bulk) {
+    this.bulk = bulk;
     this.costShares = costShares;
     this.queries = queries;
     this.completeness = completeness;
@@ -193,7 +198,7 @@ public class TripFinanceService {
     var conversion =
         rates.convert(new Money(net, currency), request.invoiceDate(), request.exchangeRate());
     UUID companyId = companies.companyOf(shipment.getBranchId());
-    String number = numbers.next(companyId, DocumentType.FREIGHT_INVOICE, request.invoiceDate());
+    String number = nextInvoiceNumber(companyId, request.invoiceDate());
     FreightInvoice invoice =
         invoices.save(
             extra.isEmpty()
@@ -322,7 +327,18 @@ public class TripFinanceService {
       String currency,
       IssueInvoiceRequest request,
       BigDecimal vatPercent) {
-    PriceBreakdown price = price(amount, currency, request, vatPercent);
+    return rebillPrice(pricing, amount, gross, currency, request.rebillTaxRateId(), vatPercent);
+  }
+
+  /** Kalem fiyatı (tek seferli ve toplu fatura, P6-B1 ortak kural). */
+  static PriceBreakdown rebillPrice(
+      PricingService pricing,
+      BigDecimal amount,
+      boolean gross,
+      String currency,
+      UUID taxRateId,
+      BigDecimal vatPercent) {
+    PriceBreakdown price = price(pricing, amount, currency, taxRateId, vatPercent);
     if (!gross || price.vatPercent().signum() == 0) {
       return price;
     }
@@ -330,17 +346,21 @@ public class TripFinanceService {
         amount
             .multiply(HUNDRED)
             .divide(HUNDRED.add(price.vatPercent()), PERCENT_SCALE, RoundingMode.HALF_UP);
-    return price(net, currency, request, vatPercent);
+    return price(pricing, net, currency, taxRateId, vatPercent);
   }
 
-  private PriceBreakdown price(
-      BigDecimal net, String currency, IssueInvoiceRequest request, BigDecimal vatPercent) {
-    return request.rebillTaxRateId() != null
-        ? pricing.manual(net, currency, request.rebillTaxRateId())
+  private static PriceBreakdown price(
+      PricingService pricing,
+      BigDecimal net,
+      String currency,
+      UUID taxRateId,
+      BigDecimal vatPercent) {
+    return taxRateId != null
+        ? pricing.manual(net, currency, taxRateId)
         : pricing.manualWithVat(net, currency, vatPercent);
   }
 
-  private static String lineDescription(TripCost cost) {
+  static String lineDescription(TripCost cost) {
     String label = "Yansıtılan gider: " + costLabel(cost.getKind());
     String text =
         cost.getDescription() == null || cost.getDescription().isBlank()
@@ -374,6 +394,10 @@ public class TripFinanceService {
     if (invoice.getStatus() == InvoiceStatus.CANCELLED) {
       return invoice;
     }
+    if (invoice.getKind() == InvoiceKind.BULK) {
+      // Toplu fatura (P6-B1): tüm seferler DELIVERED'a döner, cari ters kayıt.
+      return bulk.cancel(invoice, date);
+    }
     Shipment shipment = shipmentService.lock(invoice.getShipmentId());
     if (invoice.getKind() == InvoiceKind.CANCELLATION_FEE) {
       // İptal bedeli faturası: kayıt ters çevrilir, sefer CANCELLED kalır (P4-B1a).
@@ -406,7 +430,14 @@ public class TripFinanceService {
   @Transactional(readOnly = true)
   public FreightInvoice invoiceOf(UUID shipmentId) {
     requireVisible(shipmentId);
-    return invoices.findByShipmentIdAndStatus(shipmentId, InvoiceStatus.ISSUED).orElse(null);
+    return invoices
+        .findByShipmentIdAndStatus(shipmentId, InvoiceStatus.ISSUED)
+        .or(
+            () ->
+                invoices.findBulkOfShipment(shipmentId).stream()
+                    .filter(invoice -> invoice.getStatus() == InvoiceStatus.ISSUED)
+                    .findFirst())
+        .orElse(null);
   }
 
   @Transactional(readOnly = true)
@@ -768,10 +799,11 @@ public class TripFinanceService {
   /**
    * Cariye bağlı açık gideri sefer kapanışını beklemeden kapanıştaki yoldan yazar (P4b-B3: sürücü
    * masrafı onayı). Gider POSTED olur; kapanış ve kısmi bedelle iptal onu yeniden yazmaz. Vade
-   * bugünden önce olamaz.
+   * bugünden önce olamaz. Açılan ödeme planının kimliğini döner (plan yoksa null; P6-B5: masraf
+   * onay kutusundan ödenince bu plan iptal edilir).
    */
   @Transactional
-  public TripCost postCostNow(UUID costId, LocalDate date) {
+  public UUID postCostNow(UUID costId, LocalDate date) {
     TripCost cost =
         costs
             .findById(costId)
@@ -780,11 +812,13 @@ public class TripFinanceService {
                     new BusinessException(
                         HttpStatus.NOT_FOUND, "COST_NOT_FOUND", "Gider bulunamadı."));
     Shipment shipment = shipmentService.lock(cost.getShipmentId());
-    if (isOpenAccountCost(cost)) {
-      LocalDate today = clock.today();
-      postOpenCost(shipment, cost, date, date.isBefore(today) ? today : date, Instant.now());
+    if (!isOpenAccountCost(cost)) {
+      return null;
     }
-    return cost;
+    LocalDate today = clock.today();
+    PaymentPlan plan =
+        postOpenCost(shipment, cost, date, date.isBefore(today) ? today : date, Instant.now());
+    return plan == null ? null : plan.getId();
   }
 
   private static boolean isOpenAccountCost(TripCost cost) {
@@ -798,7 +832,7 @@ public class TripFinanceService {
    * alacak ve taslak ödeme planı olarak yazar; kaynak {@code TRIP_COST}/gider kimliği. Kapanış ve
    * kısmi bedelle iptal aynı yolu kullanır.
    */
-  private void postOpenCost(
+  private PaymentPlan postOpenCost(
       Shipment shipment, TripCost cost, LocalDate date, LocalDate dueDate, Instant now) {
     String description = shipment.getNumber() + " " + costLabel(cost.getKind());
     Money payable = new Money(cost.payable(), cost.getMoney().currency());
@@ -817,17 +851,20 @@ public class TripFinanceService {
     // Taşerona yansıtılıp bakiyesinden düşülen paylar (P4b-B4, DEDUCT) plandan düşer; cari hareketi
     // ödenecek tutarın tamamıdır (yansıtma faturası ayrıca borç yazar).
     BigDecimal planned = payable.amount().subtract(costShares.deductedFrom(cost.getId()));
+    PaymentPlan plan = null;
     if (planned.signum() > 0) {
-      plans.create(
-          new CreatePlanRequest(
-              cost.getAccountId(),
-              shipment.getBranchId(),
-              new Money(planned, payable.currency()),
-              dueDate,
-              description),
-          null);
+      plan =
+          plans.create(
+              new CreatePlanRequest(
+                  cost.getAccountId(),
+                  shipment.getBranchId(),
+                  new Money(planned, payable.currency()),
+                  dueDate,
+                  description),
+              null);
     }
     cost.markPosted(now);
+    return plan;
   }
 
   /**
@@ -971,7 +1008,21 @@ public class TripFinanceService {
       return List.of();
     }
     scope.requireVisible(shipment.getBranchId());
-    return invoices.findByShipmentIdOrderByCreatedAtDesc(shipmentId);
+    List<FreightInvoice> result =
+        new ArrayList<>(invoices.findByShipmentIdOrderByCreatedAtDesc(shipmentId));
+    // Seferin kalem olduğu toplu faturalar da (P6-B1); yeniden eskiye.
+    result.addAll(invoices.findBulkOfShipment(shipmentId));
+    // Giderinin yansıtma kalemi olduğu toplu faturalar da (yalnız yansıtma kalemli fatura).
+    Set<UUID> listed = result.stream().map(FreightInvoice::getId).collect(Collectors.toSet());
+    invoices.findBulkRebillingShipment(shipmentId).stream()
+        .filter(invoice -> listed.add(invoice.getId()))
+        .forEach(result::add);
+    result.sort(
+        Comparator.comparing(
+                FreightInvoice::getCreatedAt,
+                Comparator.nullsLast(Comparator.<Instant>naturalOrder()))
+            .reversed());
+    return result;
   }
 
   private static BusinessException invoiceAlreadyIssued() {
@@ -982,12 +1033,25 @@ public class TripFinanceService {
   }
 
   /** Müşteri iptal bedeli: açık tutarlı fatura, müşteri carisine borç (kaynak fatura kimliği). */
+  /**
+   * Serinin sıradaki numarası; şirkette o numara elle girilmiş bir faturada doluysa sayaç
+   * ilerletilip yeniden denenir (seri tekil dizine takılıp kilitlenmez).
+   */
+  private String nextInvoiceNumber(UUID companyId, LocalDate date) {
+    for (int attempt = 0; ; attempt++) {
+      String number = numbers.next(companyId, DocumentType.FREIGHT_INVOICE, date);
+      if (attempt >= 1000 || invoices.findByCompanyIdAndNumber(companyId, number).isEmpty()) {
+        return number;
+      }
+    }
+  }
+
   private FreightInvoice issueCancellationFee(Shipment shipment, CancellationFee fee) {
     String currency = shipment.getCurrency();
     PriceBreakdown price = pricing.manual(fee.net(), currency, fee.taxRateId());
     var conversion = rates.convert(new Money(price.net(), currency), fee.date(), null);
     UUID companyId = companies.companyOf(shipment.getBranchId());
-    String number = numbers.next(companyId, DocumentType.FREIGHT_INVOICE, fee.date());
+    String number = nextInvoiceNumber(companyId, fee.date());
     FreightInvoice invoice =
         invoices.saveAndFlush(
             new FreightInvoice(
@@ -1113,6 +1177,9 @@ public class TripFinanceService {
         ShipmentViews.index(
             invoices.findByShipmentIdInAndStatus(ids, InvoiceStatus.ISSUED),
             FreightInvoice::getShipmentId);
+    // Toplu fatura kalemleri (P6-B1): seferin navlun kalemi ve sefer giderinin yansıtma kalemi.
+    Set<UUID> bulkInvoiced = new HashSet<>();
+    Map<UUID, BigDecimal> bulkRevenue = bulkRevenue(ids, bulkInvoiced);
     Map<UUID, String> names =
         views.accountNames(list.stream().map(Shipment::getAccountId).collect(Collectors.toSet()));
     List<ProfitResponse> rows = new ArrayList<>();
@@ -1121,8 +1188,11 @@ public class TripFinanceService {
       boolean cancelled = shipment.getStatus() == ShipmentStatus.CANCELLED;
       // İptal zararı: gelir yalnız iptal bedeli faturası, yoksa 0 (tahmin yok).
       BigDecimal revenue;
+      boolean billed = invoice != null || bulkInvoiced.contains(shipment.getId());
       if (invoice != null) {
         revenue = invoice.getNetTl();
+      } else if (billed) {
+        revenue = BigDecimal.ZERO;
       } else {
         revenue = cancelled ? BigDecimal.ZERO : estimateRevenue(shipment);
         // İptal edilen sefer faturalanmaz: yansıtılacak gider gelir tahmini değildir (zarar
@@ -1130,6 +1200,10 @@ public class TripFinanceService {
         if (revenue != null && !cancelled) {
           revenue = revenue.add(rebillTotals.getOrDefault(shipment.getId(), BigDecimal.ZERO));
         }
+      }
+      BigDecimal extra = bulkRevenue.get(shipment.getId());
+      if (revenue != null && extra != null) {
+        revenue = revenue.add(extra);
       }
       BigDecimal cost = costTotals.getOrDefault(shipment.getId(), BigDecimal.ZERO);
       BigDecimal margin = revenue == null ? null : revenue.subtract(cost);
@@ -1147,10 +1221,38 @@ public class TripFinanceService {
               cost,
               margin,
               percent,
-              invoice != null,
+              billed,
               cancelled));
     }
     return rows;
+  }
+
+  /**
+   * Toplu faturalardaki geçerli kalemlerin sefer başına TL neti; navlun kalemi olan seferler {@code
+   * invoiced} kümesine eklenir.
+   */
+  private Map<UUID, BigDecimal> bulkRevenue(List<UUID> ids, Set<UUID> invoiced) {
+    Map<UUID, BigDecimal> result = new HashMap<>();
+    if (ids.isEmpty()) {
+      return result;
+    }
+    for (FreightInvoiceLine line : lines.findByShipmentIdIn(ids)) {
+      invoiced.add(line.getShipmentId());
+      if (line.getNetTl() != null) {
+        result.merge(line.getShipmentId(), line.getNetTl(), BigDecimal::add);
+      }
+    }
+    Map<UUID, UUID> costShipment =
+        costs.findByShipmentIdIn(ids).stream()
+            .collect(Collectors.toMap(TripCost::getId, TripCost::getShipmentId, (a, b) -> a));
+    if (!costShipment.isEmpty()) {
+      for (FreightInvoiceLine line : lines.findByTripCostIdIn(costShipment.keySet())) {
+        if (line.getNetTl() != null) {
+          result.merge(costShipment.get(line.getTripCostId()), line.getNetTl(), BigDecimal::add);
+        }
+      }
+    }
+    return result;
   }
 
   private static UUID toUuid(Object value) {

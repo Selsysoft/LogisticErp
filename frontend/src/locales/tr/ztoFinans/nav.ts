@@ -73,6 +73,7 @@ export default {
   // TEMEL TANIMLAR (Blackrose eki; ZTO _Layout.cshtml:1263 "Temel Tanımlar", 12.1a §6.6)
   sectionBasicDefinitions: "TEMEL TANIMLAR",
   // 12.7 (§5.9): ZTO _Layout.cshtml:1201 "Masraf Kalemleri".
+  expenseTypes: "Masraf Türleri",
   expenseItems: "Masraf Kalemleri",
   // 12.8 (§5.9): ZTO _Layout.cshtml:1268 "Para Birimleri".
   currencies: "Para Birimleri",

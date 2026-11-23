@@ -26,6 +26,7 @@ import org.ece.blackrose.shipment.domain.FreightInvoice;
 import org.ece.blackrose.shipment.domain.FreightInvoiceLine;
 import org.ece.blackrose.shipment.domain.ShipmentDocument;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentType;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceKind;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CargoResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.DocumentContent;
 
@@ -267,7 +268,10 @@ final class ShipmentPdf {
       vat = vat.subtract(line.getVat().amount());
       total = total.subtract(line.getTotal().amount());
     }
-    invoiceRow(table, invoice.getKind().lineName(), net, vat, total);
+    // Toplu faturada (P6-B1) navlun da kalemdir; başlığın ayrı bir ana kalemi yoktur.
+    if (invoice.getKind() != InvoiceKind.BULK) {
+      invoiceRow(table, invoice.getKind().lineName(), net, vat, total);
+    }
     for (FreightInvoiceLine line : lines) {
       invoiceRow(
           table,

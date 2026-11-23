@@ -8,13 +8,13 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.ece.blackrose.common.TurkishText;
 import org.ece.blackrose.common.completeness.CompletenessService;
 import org.ece.blackrose.common.completeness.CompletenessTypes.Status;
 import org.ece.blackrose.common.completeness.CompletenessTypes.Subject;
@@ -30,6 +30,7 @@ import org.ece.blackrose.shipment.domain.ShipmentTypes.Ownership;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentSource;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.StatusGroup;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.TransportMode;
 import org.ece.blackrose.shipment.repository.ShipmentListQuery;
 import org.ece.blackrose.shipment.repository.ShipmentListQuery.Criteria;
 import org.ece.blackrose.shipment.repository.ShipmentListQuery.Estimate;
@@ -90,7 +91,45 @@ public class ShipmentListService {
       Collection<String> createdBy,
       Collection<String> carrierPlates,
       Status completeness,
-      Collection<String> missingCodes) {
+      Collection<String> missingCodes,
+      Set<TransportMode> transportModes) {
+
+    /** P5 süzgeçleri; taşıma şekli (P6-B4) yok. */
+    @SuppressWarnings("java:S107")
+    public Filter(
+        ShipmentStatus status,
+        Set<StatusGroup> statusGroups,
+        String search,
+        Collection<UUID> accountIds,
+        Collection<UUID> vehicleIds,
+        Collection<UUID> driverIds,
+        Collection<UUID> branchIds,
+        LocalDate from,
+        LocalDate to,
+        Set<Ownership> ownership,
+        Set<ShipmentSource> sources,
+        Collection<String> createdBy,
+        Collection<String> carrierPlates,
+        Status completeness,
+        Collection<String> missingCodes) {
+      this(
+          status,
+          statusGroups,
+          search,
+          accountIds,
+          vehicleIds,
+          driverIds,
+          branchIds,
+          from,
+          to,
+          ownership,
+          sources,
+          createdBy,
+          carrierPlates,
+          completeness,
+          missingCodes,
+          null);
+    }
 
     /** P4 süzgeçleri; eksik süzgeci (P5-B5) yok. */
     @SuppressWarnings("java:S107")
@@ -281,7 +320,7 @@ public class ShipmentListService {
     }
     Instant from = f.from() == null ? null : clock.startOf(f.from());
     Instant to = f.to() == null ? null : clock.startOf(f.to().plusDays(1));
-    String search = f.search() == null ? "" : f.search().trim().toLowerCase(Locale.ROOT);
+    String search = TurkishText.fold(f.search());
     return new Criteria(
         visible,
         f.status(),
@@ -302,7 +341,8 @@ public class ShipmentListService {
                 .filter(plate -> plate != null && !plate.isBlank())
                 .map(FleetRegistryService::normalizePlate)
                 .toList(),
-        completeness.criteria(Subject.SHIPMENT, f.completeness(), f.missingCodes()));
+        completeness.criteria(Subject.SHIPMENT, f.completeness(), f.missingCodes()),
+        f.transportModes());
   }
 
   private static String searchTerm(FacetField field, String search) {

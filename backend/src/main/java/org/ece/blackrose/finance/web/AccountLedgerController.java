@@ -32,9 +32,11 @@ import org.ece.blackrose.finance.web.AccountDtos.AccountTransactionPageResponse;
 import org.ece.blackrose.finance.web.AccountDtos.AccountTransactionVoidRequest;
 import org.ece.blackrose.finance.web.AccountDtos.TransactionSourceResponse;
 import org.ece.blackrose.finance.web.FinanceDtos.AccountTransactionResponse;
+import org.ece.blackrose.reporting.service.TableDownload;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -182,6 +184,41 @@ public class AccountLedgerController {
             facets),
         page,
         size);
+  }
+
+  /**
+   * Aynı süzgeçle tüm satırlar dosya olarak (P6-B7): {@code format=xlsx|csv|pdf}; sayfalama yok, en
+   * çok 50.000 satır (422 {@code RESULT_TOO_LARGE}).
+   */
+  @GetMapping("/account-transactions/export")
+  @PreAuthorize(VIEW)
+  ResponseEntity<byte[]> exportTransactions(
+      @RequestParam String format,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      @RequestParam(required = false) UUID accountId,
+      @RequestParam(required = false) String currency,
+      @RequestParam(required = false) UUID companyId,
+      @RequestParam(required = false) List<UUID> branchIds,
+      @RequestParam(required = false) List<AccountType> accountTypes,
+      @RequestParam(required = false) List<String> subGroups,
+      @RequestParam(required = false) List<TransactionKind> kinds) {
+    TableDownload.requireFormat(format);
+    return TableDownload.respond(
+        queries.exportTable(
+            new AccountTransactionQuery(
+                from,
+                to,
+                accountId,
+                currency,
+                companyId,
+                branchIds,
+                accountTypes,
+                subGroups,
+                kinds,
+                false)),
+        format,
+        "cari-hareketleri");
   }
 
   @GetMapping("/accounts/transactions/{id}")

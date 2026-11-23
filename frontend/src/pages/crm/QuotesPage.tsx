@@ -108,6 +108,8 @@ export function QuotesPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const canEdit = useCan("CRM_EDIT");
+  // P6-B6: mali izni olmayan kullanıcıya tutarlar boş gelir; tutar sütunu gizlenir.
+  const canFinancial = useCan("FINANCIAL_VIEW");
   const customers = useCustomers();
   const tariffs = useTariffs();
   const taxRates = useTaxRates();
@@ -185,7 +187,15 @@ export function QuotesPage() {
             },
             { header: t("crm.field.validUntil"), render: (r) => formatDate(r.validUntil) },
             { header: t("finance.field.status"), render: (r) => t(`crm.quoteStatus.${r.status}`) },
-            { header: t("crm.field.total"), align: "right", render: (r) => formatMoney(r.total) },
+            ...(canFinancial
+              ? [
+                  {
+                    header: t("crm.field.total"),
+                    align: "right" as const,
+                    render: (r: Quote) => (r.total ? formatMoney(r.total) : ""),
+                  },
+                ]
+              : []),
           ]}
           pagination={list.pagination}
         />
@@ -267,6 +277,7 @@ export function QuoteDetailPage() {
   const navigate = useNavigate();
   const client = useQueryClient();
   const canEdit = useCan("CRM_EDIT");
+  const canFinancial = useCan("FINANCIAL_VIEW");
   const customers = useCustomers();
   const tariffs = useTariffs();
   const [dialog, setDialog] = useState<"line" | "accept" | null>(null);
@@ -298,7 +309,10 @@ export function QuoteDetailPage() {
 
   const data = quote.data;
   const isDraft = data?.status === "DRAFT";
-  const amount = (value: number) => `${formatAmount(value)} ${data?.currency}`;
+  const amount = (value: number | null) =>
+    value == null ? "" : `${formatAmount(value)} ${data?.currency}`;
+  // P6-B6: tutarlar FINANCIAL_VIEW yoksa sunucudan boş gelir; tutar sütunları ve toplamlar gizlenir.
+  const showAmounts = canFinancial && data?.net != null;
 
   return (
     <Stack spacing={3}>
@@ -360,9 +374,25 @@ export function QuoteDetailPage() {
               { header: t("crm.field.origin"), render: (r) => r.origin },
               { header: t("crm.field.destination"), render: (r) => r.destination },
               { header: t("crm.field.vehicleType"), render: (r) => r.vehicleType },
-              { header: t("crm.field.net"), align: "right", render: (r) => amount(r.net) },
-              { header: t("crm.field.vat"), align: "right", render: (r) => amount(r.vat) },
-              { header: t("crm.field.total"), align: "right", render: (r) => amount(r.total) },
+              ...(showAmounts
+                ? [
+                    {
+                      header: t("crm.field.net"),
+                      align: "right" as const,
+                      render: (r: QuoteLine) => amount(r.net),
+                    },
+                    {
+                      header: t("crm.field.vat"),
+                      align: "right" as const,
+                      render: (r: QuoteLine) => amount(r.vat),
+                    },
+                    {
+                      header: t("crm.field.total"),
+                      align: "right" as const,
+                      render: (r: QuoteLine) => amount(r.total),
+                    },
+                  ]
+                : []),
               {
                 header: t("common.actions"),
                 align: "right",
@@ -381,22 +411,24 @@ export function QuoteDetailPage() {
               },
             ]}
           />
-          <Stack sx={{ alignItems: "flex-end" }}>
-            <Typography variant="body2">
-              {t("crm.field.net")}: {formatMoney(data.net)}
-            </Typography>
-            <Typography variant="body2">
-              {t("crm.field.vat")}: {formatMoney(data.vat)}
-            </Typography>
-            {Number(data.withholding.amount) > 0 && (
+          {showAmounts && data.net && data.vat && data.total && (
+            <Stack sx={{ alignItems: "flex-end" }}>
               <Typography variant="body2">
-                {t("crm.field.withholding")}: −{formatMoney(data.withholding)}
+                {t("crm.field.net")}: {formatMoney(data.net)}
               </Typography>
-            )}
-            <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-              {t("crm.field.total")}: {formatMoney(data.total)}
-            </Typography>
-          </Stack>
+              <Typography variant="body2">
+                {t("crm.field.vat")}: {formatMoney(data.vat)}
+              </Typography>
+              {data.withholding && Number(data.withholding.amount) > 0 && (
+                <Typography variant="body2">
+                  {t("crm.field.withholding")}: −{formatMoney(data.withholding)}
+                </Typography>
+              )}
+              <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+                {t("crm.field.total")}: {formatMoney(data.total)}
+              </Typography>
+            </Stack>
+          )}
           <FilesSection ownerType="QUOTE" ownerId={data.id} />
           <QuoteDeliveriesSection quoteId={data.id} />
         </>
@@ -500,7 +532,7 @@ export function QuoteDetailPage() {
       <Dialog open={!!viewing} fullWidth maxWidth="sm" onClose={() => setViewing(null)}>
         <DialogTitle>{t("crm.sections.breakdown")}</DialogTitle>
         <DialogContent>
-          {viewing && <PriceBreakdownTable price={viewing.breakdown} />}
+          {viewing?.breakdown && <PriceBreakdownTable price={viewing.breakdown} />}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setViewing(null)}>{t("crm.action.close")}</Button>

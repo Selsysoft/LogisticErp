@@ -22,6 +22,7 @@ import { ClientFacetAccessors } from "../../components/filters/clientFacets";
 import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
 import { useHybridList } from "../../components/filters/hybridList";
 import { DateField } from "../../components/DateField";
+import { RecordTrail } from "../../components/RecordTrail";
 import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { cancelDocument, useAccountBalances } from "./accountApi";
 import { useAuthStore } from "../../auth/authStore";
@@ -407,6 +408,12 @@ export function AccountDetailPage() {
               </Card>
             ))}
           </Box>
+          <RecordTrail
+            createdByName={account.data.createdByName ?? account.data.createdBy}
+            createdAt={account.data.createdAt}
+            updatedByName={account.data.updatedByName ?? account.data.updatedBy}
+            updatedAt={account.data.updatedAt}
+          />
         </>
       )}
       <SectionHeader title={t("finance.action.statement")}>

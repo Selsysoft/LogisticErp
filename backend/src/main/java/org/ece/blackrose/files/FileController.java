@@ -3,6 +3,7 @@ package org.ece.blackrose.files;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.ece.blackrose.files.FileService.Download;
 import org.springframework.core.io.InputStreamResource;
@@ -49,6 +50,9 @@ public class FileController {
     }
   }
 
+  private static final Set<String> INLINE_TYPES =
+      Set.of("application/pdf", "image/png", "image/jpeg");
+
   private final FileService files;
 
   public FileController(FileService files) {
@@ -74,6 +78,31 @@ public class FileController {
     return attachment(files.download(id));
   }
 
+  /**
+   * Önizleme (P6-B2): yalnız görsel ve PDF tarayıcıda açılır (inline); diğer türler indirilir. Tür
+   * dosya adından türetilmiş sunucu değeridir, {@code nosniff} ve kısıtlı CSP ile sunulur.
+   */
+  @GetMapping("/{id}/preview")
+  ResponseEntity<InputStreamResource> preview(@PathVariable UUID id) {
+    Download download = files.preview(id);
+    if (!INLINE_TYPES.contains(download.file().getContentType())) {
+      return attachment(download);
+    }
+    StoredFile file = download.file();
+    return ResponseEntity.ok()
+        .header(
+            HttpHeaders.CONTENT_DISPOSITION,
+            ContentDisposition.inline()
+                .filename(file.getFileName(), StandardCharsets.UTF_8)
+                .build()
+                .toString())
+        .header("X-Content-Type-Options", "nosniff")
+        .header("Content-Security-Policy", "default-src 'none'; sandbox")
+        .contentType(MediaType.parseMediaType(file.getContentType()))
+        .contentLength(file.getSizeBytes())
+        .body(new InputStreamResource(download.content()));
+  }
+
   @DeleteMapping("/{id}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   void delete(@PathVariable UUID id) {
@@ -90,6 +119,7 @@ public class FileController {
                 .filename(file.getFileName(), StandardCharsets.UTF_8)
                 .build()
                 .toString())
+        .header("X-Content-Type-Options", "nosniff")
         .contentType(MediaType.parseMediaType(file.getContentType()))
         .contentLength(file.getSizeBytes())
         .body(new InputStreamResource(download.content()));

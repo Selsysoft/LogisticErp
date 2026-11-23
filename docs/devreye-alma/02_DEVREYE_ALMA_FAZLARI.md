@@ -719,7 +719,7 @@ Ayrıntı: [04_TASARIM_PLANI.md](04_TASARIM_PLANI.md). Yön: AdminLTE klasik dü
 |---|---|
 | Faz 4: sefer düzenleme, dönemsel fatura, faturasız kapanış | DA-1 |
 | Faz 5: kalıcı eşleme, ceza, takograf/ruhsat, bakım planı, lastik | DA-1, DA-2, DA-7 |
-| Faz 8: e-belge, araç takip, harita, SMS, banka, muhasebe | DA-5, DA-6, DA-13 |
+| Faz 8: araç takip, harita, banka, muhasebe | DA-5, DA-6, DA-13 |
 | Faz 9: dışa aktarım, boş km, bekleme süresi | DA-7, DA-13 |
 | Faz 10: gerçek cihaz, push | DA-10 |
 | Faz 11: plan, ödeme sağlayıcısı, KVKK | DA-0, DA-14 |

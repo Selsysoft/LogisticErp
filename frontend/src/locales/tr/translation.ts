@@ -1,7 +1,9 @@
 // "translation" (varsayılan) ad alanı: modül parçaları tek anahtar ağacında birleşir.
 // Anahtar ağacı eski tek dosya i18n.ts ile birebir aynıdır; t("finance.title") gibi çağrılar değişmez.
 import account from "./account";
+import approvals from "./approvals";
 import audit from "./audit";
+import bulkInvoice from "./bulkInvoice";
 import common from "./common";
 import completeness from "./completeness";
 import costs from "./costs";
@@ -18,6 +20,7 @@ import forbidden from "./forbidden";
 import forgot from "./forgot";
 import home from "./home";
 import integrations from "./integrations";
+import legTransport from "./legTransport";
 import login from "./login";
 import moduleTexts from "./module";
 import nav from "./nav";
@@ -29,9 +32,11 @@ import reports from "./reports";
 import roles from "./roles";
 import saas from "./saas";
 import setPassword from "./setPassword";
+import shipmentMovements from "./shipmentMovements";
 import subscription from "./subscription";
 import tracking from "./tracking";
 import users from "./users";
+import vehicleStatus from "./vehicleStatus";
 import warehouse from "./warehouse";
 
 export default {
@@ -71,4 +76,10 @@ export default {
   dailyRates,
   completeness,
   crmImport,
+  // P6-F0: Paket 6 kartlarının ad alanları.
+  bulkInvoice,
+  approvals,
+  vehicleStatus,
+  shipmentMovements,
+  legTransport,
 };

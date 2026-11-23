@@ -353,6 +353,31 @@ public class FleetInsightService {
     return latest.isBefore(validThrough) ? Optional.of("EXPIRED:" + docType) : Optional.empty();
   }
 
+  /**
+   * {@link #documentIssue} işleminin toplu hâli: belge sorunu olan kaynakların kimliği → {@code
+   * MISSING:<tip>} / {@code EXPIRED:<tip>}; sorunsuzlar haritada yoktur. Tek belge sorgusu.
+   */
+  @Transactional(readOnly = true)
+  public Map<UUID, String> documentIssues(
+      SubjectType type, Collection<UUID> ids, DocumentType docType, LocalDate validThrough) {
+    Map<UUID, List<ComplianceDocument>> docs = documentsOf(type, List.copyOf(ids));
+    Map<UUID, String> issues = new HashMap<>();
+    for (UUID id : ids) {
+      LocalDate latest =
+          docs.getOrDefault(id, List.of()).stream()
+              .filter(document -> document.getDocType() == docType)
+              .map(ComplianceDocument::getExpiresOn)
+              .max(Comparator.naturalOrder())
+              .orElse(null);
+      if (latest == null) {
+        issues.put(id, "MISSING:" + docType);
+      } else if (latest.isBefore(validThrough)) {
+        issues.put(id, "EXPIRED:" + docType);
+      }
+    }
+    return issues;
+  }
+
   @Transactional(readOnly = true)
   public boolean blocksOnExpired() {
     return blockOnExpired();

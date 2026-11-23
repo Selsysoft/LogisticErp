@@ -292,6 +292,8 @@ export function TariffDetailPage() {
   const { id = "" } = useParams();
   const client = useQueryClient();
   const canEdit = useCan("CRM_EDIT");
+  // P6-B6: birim fiyat ve asgari tutar FINANCIAL_VIEW yoksa sunucudan boş gelir; sütunlar gizlenir.
+  const canFinancial = useCan("FINANCIAL_VIEW");
   const tariffs = useTariffs();
   const tariff = tariffs.data?.find((item) => item.id === id);
   const [adding, setAdding] = useState(false);
@@ -327,16 +329,21 @@ export function TariffDetailPage() {
             { header: t("crm.field.destination"), render: (r) => r.destination },
             { header: t("crm.field.vehicleType"), render: (r) => r.vehicleType },
             { header: t("crm.field.unit"), render: (r) => t(`crm.unit.${r.unit}`) },
-            {
-              header: t("crm.field.unitPrice"),
-              align: "right",
-              render: (r) => formatAmount(r.unitPrice),
-            },
-            {
-              header: t("crm.field.minAmount"),
-              align: "right",
-              render: (r) => (r.minAmount ? formatAmount(r.minAmount) : ""),
-            },
+            ...(canFinancial
+              ? [
+                  {
+                    header: t("crm.field.unitPrice"),
+                    align: "right" as const,
+                    render: (r: TariffLine) =>
+                      r.unitPrice == null ? "" : formatAmount(r.unitPrice),
+                  },
+                  {
+                    header: t("crm.field.minAmount"),
+                    align: "right" as const,
+                    render: (r: TariffLine) => (r.minAmount ? formatAmount(r.minAmount) : ""),
+                  },
+                ]
+              : []),
             {
               header: t("common.actions"),
               align: "right",

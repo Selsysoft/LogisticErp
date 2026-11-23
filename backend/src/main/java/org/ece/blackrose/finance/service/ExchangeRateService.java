@@ -117,6 +117,14 @@ public class ExchangeRateService {
     return rounding().apply(value);
   }
 
+  /**
+   * Kiracının para yuvarlaması (her çağrıda kiracı kaydı okunur). Satır başına {@link #tlAt} yerine
+   * çok satırlı raporlar bunu bir kez alıp uygular (P6-B6: kur farkı raporunda N+1).
+   */
+  public MoneyRounding currentRounding() {
+    return rounding();
+  }
+
   private MoneyRounding rounding() {
     return tenants
         .findByCode(TenantContext.currentCode().orElseThrow())

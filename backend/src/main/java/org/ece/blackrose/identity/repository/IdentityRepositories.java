@@ -33,6 +33,9 @@ public final class IdentityRepositories {
 
     Optional<UserAccount> findByEmail(String email);
 
+    /** Kayıt izi adları (P6-B2): birçok e-posta tek sorguda. */
+    List<UserAccount> findByEmailIn(Collection<String> emails);
+
     /**
      * Yönetici 2FA sıfırlaması: TOTP kapanır, kilit açılır, açık oturumlar geçersizleşir. Hedefli
      * UPDATE: girişte okunmuş bayat kayıt {@code token_version} artışını ezemez (@DynamicUpdate).

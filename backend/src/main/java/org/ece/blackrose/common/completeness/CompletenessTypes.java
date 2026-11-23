@@ -54,7 +54,19 @@ public final class CompletenessTypes {
         "coalesce(e.invoice_number, to_char(e.invoice_date, 'DD.MM.YYYY'))",
         "e.branch_id",
         false,
-        "e.deleted = false and e.status = 'POSTED'");
+        "e.deleted = false and e.status = 'POSTED'"),
+    /** Onay kutusundan ödenmiş talebin ödeme izi (P6-B5); adı kaynağın numarası ya da kişisi. */
+    PAYMENT_EVIDENCE(
+        "payment_evidence",
+        "pe",
+        "coalesce((select cr_r.request_no from driver_advance_request cr_r where cr_r.id ="
+            + " pe.source_id), (select cr_a.name from payment_plan cr_p join account cr_a on"
+            + " cr_a.id = cr_p.account_id where cr_p.id = pe.source_id), (select cr_d.full_name"
+            + " from driver_expense cr_e join driver cr_d on cr_d.id = cr_e.driver_id where"
+            + " cr_e.id = pe.source_id), '')",
+        "pe.branch_id",
+        false,
+        "pe.deleted = false and pe.paid_at is not null");
 
     private final String table;
     private final String alias;

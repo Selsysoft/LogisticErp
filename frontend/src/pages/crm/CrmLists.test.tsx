@@ -24,6 +24,10 @@ vi.mock("../../api/client", async (importOriginal) => ({
     if (path.startsWith("/crm/opportunities?")) return page(opportunities);
     if (path.startsWith("/crm/contracts?")) return page(contracts);
     if (path === "/crm/tariffs") return tariffs;
+    if (path === "/crm/tariffs/t1/lines") return [MASKED_TARIFF_LINE];
+    if (path === "/crm/quotes/q1") return MASKED_QUOTE;
+    if (path === "/crm/quotes/q1/deliveries") return [];
+    if (path.startsWith("/files")) return [];
     if (path === "/crm/tax-rates") return [];
     if (path.startsWith("/crm/customers?")) return page(CUSTOMERS);
     if (path === "/finance/currencies") return [{ code: "TRY", name: "Türk lirası" }];
@@ -32,13 +36,64 @@ vi.mock("../../api/client", async (importOriginal) => ({
   },
 }));
 
-import "../../i18n";
+import i18n from "../../i18n";
 import { useAuthStore } from "../../auth/authStore";
 import { ContractsPage } from "./ContractsPage";
 import { CustomersPage } from "./CustomersPage";
 import { OpportunitiesPage } from "./OpportunitiesPage";
 import { PriceBreakdownTable } from "./PriceBreakdownTable";
-import { TariffsPage } from "./TariffsPage";
+import { QuoteDetailPage } from "./QuotesPage";
+import { TariffDetailPage, TariffsPage } from "./TariffsPage";
+import { Route, Routes } from "react-router-dom";
+
+/** P6-B6: FINANCIAL_VIEW olmadan sunucu tutarları boş gönderir. */
+const MASKED_TARIFF_LINE = {
+  id: "l1",
+  tariffId: "t1",
+  kind: "ROUTE",
+  origin: "İstanbul",
+  destination: "Ankara",
+  vehicleType: null,
+  unit: "TRIP",
+  unitPrice: null,
+  minAmount: null,
+};
+
+const MASKED_QUOTE = {
+  id: "q1",
+  number: "TK-1",
+  version: 1,
+  accountId: "a1",
+  companyId: "co1",
+  opportunityId: null,
+  tariffId: null,
+  taxRateId: null,
+  currency: "TRY",
+  validUntil: "2026-12-31",
+  status: "DRAFT",
+  net: null,
+  vat: null,
+  withholding: null,
+  total: null,
+  notes: null,
+  lines: [
+    {
+      id: "ql1",
+      origin: "İzmir",
+      destination: "Bursa",
+      vehicleType: null,
+      weightTon: null,
+      pallets: null,
+      distanceKm: null,
+      description: null,
+      net: null,
+      vat: null,
+      withholding: null,
+      total: null,
+      breakdown: null,
+    },
+  ],
+};
 
 const CUSTOMERS = [
   {
@@ -310,5 +365,56 @@ describe("Fiyat kırılımı (P4b-F1)", () => {
     );
     expect(screen.getByText("Elle girildi")).toBeTruthy();
     expect(screen.queryByText("MANUAL")).toBeNull();
+  });
+
+  it("mali izin yokken (tutarlar boş) tutar sütunu ve toplamlar çizilmez", () => {
+    render(
+      <PriceBreakdownTable
+        price={{
+          source: "TARIFF",
+          tariffId: null,
+          tariffCode: "GENEL",
+          contractId: null,
+          tariffLineId: null,
+          currency: "TRY",
+          components: [{ code: "MANUAL", basis: null, amount: null }],
+          net: null,
+          vatPercent: null,
+          vat: null,
+          withholding: null,
+          total: null,
+        }}
+      />,
+    );
+    expect(screen.getByText(i18n.t("crm.component.MANUAL"))).toBeTruthy();
+    expect(screen.queryByText(i18n.t("crm.field.amount"))).toBeNull();
+    expect(screen.queryByText(new RegExp(`^${i18n.t("crm.field.total")}:`))).toBeNull();
+  });
+});
+
+describe("Mali maske (P6-B6)", { timeout: 30_000 }, () => {
+  it("teklif ayrıntısı tutarsız yanıtla çökmez; tutar sütunları ve toplamlar gizli", async () => {
+    login(["CRM_VIEW", "CRM_EDIT"]);
+    renderAt(
+      <Routes>
+        <Route path="/crm/quotes/:id" element={<QuoteDetailPage />} />
+      </Routes>,
+      "/crm/quotes/q1",
+    );
+    expect(await screen.findByText("İzmir")).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: i18n.t("crm.field.net") })).toBeNull();
+    expect(screen.queryByText(new RegExp(`^${i18n.t("crm.field.total")}:`))).toBeNull();
+  });
+
+  it("tarife satırlarında birim fiyat ve asgari tutar sütunu yok", async () => {
+    login(["CRM_VIEW"]);
+    renderAt(
+      <Routes>
+        <Route path="/crm/tariffs/:id" element={<TariffDetailPage />} />
+      </Routes>,
+      "/crm/tariffs/t1",
+    );
+    expect(await screen.findByText("Ankara")).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: i18n.t("crm.field.unitPrice") })).toBeNull();
   });
 });

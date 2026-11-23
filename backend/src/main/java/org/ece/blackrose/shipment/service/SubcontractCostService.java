@@ -53,6 +53,7 @@ import org.ece.blackrose.shipment.web.ShipmentDtos.SubcontractCurrencyAmountResp
 import org.ece.blackrose.shipment.web.ShipmentDtos.SubcontractLedgerRefResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SubcontractSummaryResponse;
 import org.ece.blackrose.tenant.TenantClock;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,6 +68,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class SubcontractCostService {
 
   static final String SOURCE = "TRIP_COST";
+
+  /** Etap başına tek etkin taşeron satırı (V68). */
+  static final String SINGLE_ACTIVE_INDEX = "trip_cost_leg_subcontract_uq";
+
   static final int DEFAULT_DAYS = 150;
   static final int MAX_DAYS = 365;
 
@@ -155,10 +160,7 @@ public class SubcontractCostService {
 
     List<TripCost> active = costs.findByLegIdAndKindOrderByCreatedAt(legId, CostKind.SUBCONTRACTOR);
     if (active.size() > 1) {
-      throw new BusinessException(
-          HttpStatus.CONFLICT,
-          "COST_DUPLICATE",
-          "Bu etapta birden çok taşeron gideri var; sefer ekranından düzeltin.");
+      throw duplicate();
     }
     TripCost existing = active.isEmpty() ? null : active.get(0);
     if (existing != null && !carrier.equals(existing.getAccountId())) {
@@ -192,13 +194,16 @@ public class SubcontractCostService {
       requireNoOpenPlan(existing.getId());
       ledger.reverseSource(
           SOURCE, existing.getId(), r.costDate(), "Düzeltme: " + shipment.getNumber());
+      // Etap başına tek etkin satır (V68): eski satır yenisi yazılmadan kapanıp diske yazılır.
+      existing.reverse(r.costDate(), "Düzeltme", null);
+      costs.flush();
       target = newCost(shipment, leg, r, description);
+      existing.replacedBy(target.getId());
       // Masrafın sahibi (1.40) düzeltmede yeni satıra geçer.
       target.assignRebill(existing.getRebill(), existing.getRebillAccountId());
       costs.flush();
       // Paylar (P4b-B4) eski satırda ters kayıtla kapanır, yenisinde yeni tutarla kurulur.
       costShares.carryOver(SourceType.TRIP_COST, existing.getId(), target.getId(), r.costDate());
-      existing.reverse(r.costDate(), "Düzeltme", target.getId());
       audit.record(
           AuditEvent.TRIP_COST_REVERSED,
           SOURCE + ":" + existing.getId(),
@@ -455,7 +460,15 @@ public class SubcontractCostService {
         r.costDate(),
         r.exchangeRate() != null ? r.exchangeRate() : conversion.rate(),
         description);
-    return costs.saveAndFlush(cost);
+    try {
+      return costs.saveAndFlush(cost);
+    } catch (DataIntegrityViolationException ex) {
+      // Yarışta ikinci etkin satır tekil dizine (V68) takılır.
+      if (String.valueOf(ex.getMostSpecificCause().getMessage()).contains(SINGLE_ACTIVE_INDEX)) {
+        throw duplicate();
+      }
+      throw ex;
+    }
   }
 
   /** Ödenecek tutarı cariye alacak olarak yazar ve satırı POSTED yapar. */
@@ -476,6 +489,8 @@ public class SubcontractCostService {
             SOURCE,
             cost.getId(),
             cost.getExchangeRate()));
+    // Etabın açık taşeron avansları (P6-B8) bu hakedişe mahsup edilir; plan bu yolda açılmaz.
+    costShares.offsetAdvances(cost.getId());
     cost.markPosted(Instant.now());
     audit.record(
         AuditEvent.TRIP_COST_POSTED,
@@ -561,6 +576,13 @@ public class SubcontractCostService {
     if (mode != null) {
       leg.changeTransportMode(mode);
     }
+  }
+
+  private static BusinessException duplicate() {
+    return new BusinessException(
+        HttpStatus.CONFLICT,
+        "COST_DUPLICATE",
+        "Bu etapta birden çok taşeron gideri var; sefer ekranından düzeltin.");
   }
 
   private static BusinessException costNotFound() {

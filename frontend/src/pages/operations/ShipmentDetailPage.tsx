@@ -6,9 +6,9 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { apiDownload, apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
 import { PageHeader } from "../../components/PageHeader";
+import { RecordTrail } from "../../components/RecordTrail";
 import { SectionBox } from "../../components/SectionBox";
 import { orNull } from "../crm/common";
-import { FilesSection } from "../crm/FilesSection";
 import { PriceBreakdownTable } from "../crm/PriceBreakdownTable";
 import { DataTable, FormDialog, QueryState, SectionHeader, useCan } from "../finance/common";
 import { cancelModeOf, CancelShipmentDialog } from "./CancelShipmentDialog";
@@ -16,7 +16,9 @@ import { CargoSection } from "./CargoSection";
 import { formatDateTime, STATUS_COLORS } from "./common";
 import { CostsSection, InvoiceSection } from "./FinanceSections";
 import { LegsSection } from "./LegsSection";
+import { MovementsTab } from "./MovementsTab";
 import { ShipmentDrawer } from "./ShipmentDrawer";
+import { ShipmentFilesSection } from "./ShipmentFilesSection";
 import { useShipmentDrawer } from "./shipmentDrawerParams";
 import { PodSection } from "./PodSection";
 import { Shipment, ShipmentDocument, ShipmentEvent } from "./types";
@@ -298,13 +300,14 @@ function TimelineSection({ shipmentId }: { shipmentId: string }) {
 }
 
 /** Sağdaki sekmeler; adresteki `bolum` anahtarı (çekmecenin `sekme` anahtarıyla çakışmaz). */
-const DETAIL_TABS = ["ilerleyis", "yuk", "gider", "belgeler"] as const;
+const DETAIL_TABS = ["ilerleyis", "yuk", "gider", "hareketler", "belgeler"] as const;
 type DetailTab = (typeof DETAIL_TABS)[number];
 const TAB_KEY = "bolum";
 const TAB_LABEL: Record<DetailTab, string> = {
   ilerleyis: "operations.detail.tabs.flow",
   yuk: "operations.detail.tabs.cargo",
   gider: "operations.detail.tabs.costs",
+  hareketler: "shipmentMovements.tab",
   belgeler: "operations.detail.tabs.documents",
 };
 
@@ -489,19 +492,22 @@ export function ShipmentDetailPage() {
                 </>
               )}
               {tab === "gider" && <CostsSection shipment={data} />}
+              {tab === "hareketler" && <MovementsTab shipment={data} />}
               {tab === "belgeler" && (
                 <>
                   <DocumentsSection shipment={data} />
-                  <FilesSection
-                    ownerType="SHIPMENT"
-                    ownerId={id}
-                    editPermission="SHIPMENT_DISPATCH"
-                  />
+                  <ShipmentFilesSection shipmentId={id} />
                 </>
               )}
             </Stack>
           </Box>
         </SectionBox>
+        <RecordTrail
+          createdByName={data.createdByName}
+          createdAt={data.createdAt}
+          updatedByName={data.updatedByName}
+          updatedAt={data.updatedAt}
+        />
       </Box>
       <ShipmentDrawer />
       {tracking && (

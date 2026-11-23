@@ -17,12 +17,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.ece.blackrose.common.TurkishText;
 import org.ece.blackrose.common.completeness.CompletenessCriteria;
 import org.ece.blackrose.organization.BranchFilter;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.Ownership;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentSource;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.StatusGroup;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.TransportMode;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -47,7 +49,9 @@ public class ShipmentListQuery {
     /** P5-B5: eksik var / tam. */
     COMPLETENESS("completeness"),
     /** P5-B5: eksik türü (kural kodu). */
-    MISSING_CODE("missingCode");
+    MISSING_CODE("missingCode"),
+    /** P6-B4: etap taşıma şekli (karayolu, deniz, demiryolu, hava). */
+    TRANSPORT_MODE("transportMode");
 
     private final String key;
 
@@ -85,7 +89,8 @@ public class ShipmentListQuery {
       Set<ShipmentSource> sources,
       Collection<String> createdBy,
       Collection<String> carrierPlates,
-      CompletenessCriteria completeness) {
+      CompletenessCriteria completeness,
+      Set<TransportMode> transportModes) {
 
     public Criteria {
       completeness = completeness == null ? CompletenessCriteria.none() : completeness;
@@ -146,10 +151,17 @@ public class ShipmentListQuery {
     String matched = "select s.id from shipment s where " + where.sql;
     Query invoiced =
         entityManager.createNativeQuery(
-            "select coalesce(sum(i.net_tl), 0) from freight_invoice i where i.status = 'ISSUED'"
-                + " and i.shipment_id in ("
+            "select (select coalesce(sum(i.net_tl), 0) from freight_invoice i"
+                + " where i.status = 'ISSUED' and i.shipment_id in ("
                 + matched
-                + ")");
+                + "))"
+                // P6-B1: toplu faturanın sefer ve yansıtma kalemleri (kalem TL neti).
+                + " + (select coalesce(sum(il.net_tl), 0) from freight_invoice_line il"
+                + " join freight_invoice bi on bi.id = il.invoice_id left join trip_cost ic"
+                + " on ic.id = il.trip_cost_id where il.deleted = false and il.net_tl is not null"
+                + " and bi.status = 'ISSUED' and coalesce(il.shipment_id, ic.shipment_id) in ("
+                + matched
+                + "))");
     where.bind(invoiced);
     Query cost =
         entityManager.createNativeQuery(
@@ -168,6 +180,8 @@ public class ShipmentListQuery {
                 + " where ve.id = c.vehicle_expense_id and ve.deleted = false))"
                 + " and rs.status <> 'CANCELLED' and not exists (select 1 from freight_invoice i"
                 + " where i.shipment_id = rs.id and i.status = 'ISSUED')"
+                + " and not exists (select 1 from freight_invoice_line il"
+                + " where il.shipment_id = rs.id and il.deleted = false)"
                 + " and c.shipment_id in ("
                 + matched
                 + ")");
@@ -185,7 +199,9 @@ public class ShipmentListQuery {
                 + " from shipment s where "
                 + where.sql
                 + " and s.status <> 'CANCELLED' and not exists (select 1 from freight_invoice i"
-                + " where i.shipment_id = s.id and i.status = 'ISSUED')");
+                + " where i.shipment_id = s.id and i.status = 'ISSUED')"
+                + " and not exists (select 1 from freight_invoice_line il"
+                + " where il.shipment_id = s.id and il.deleted = false)");
     where.bind(estimates);
     List<Estimate> rows = new ArrayList<>();
     for (Object row : estimates.getResultList()) {
@@ -285,6 +301,16 @@ public class ShipmentListQuery {
               "lower(coalesce(u.full_name, '') || ' ' || s.created_by)",
               "s.created_by",
               "2",
+              search,
+              limit);
+      case TRANSPORT_MODE ->
+          grouped(
+              where,
+              "l.transport_mode, l.transport_mode, count(distinct s.id)",
+              " join shipment_leg l on l.shipment_id = s.id and l.deleted = false",
+              "l.transport_mode",
+              "l.transport_mode",
+              "l.transport_mode",
               search,
               limit);
       case CARRIER_PLATE ->
@@ -415,16 +441,30 @@ public class ShipmentListQuery {
     }
     if (c.search() != null && !c.search().isEmpty()) {
       w.add(
-          "(lower(s.number) like :search escape '\\' or lower(s.origin) like :search escape '\\'"
-              + " or lower(s.destination) like :search escape '\\'"
+          "("
+              + TurkishText.sql("s.number")
+              + " like :search escape '\\' or "
+              + TurkishText.sql("s.origin")
+              + " like :search escape '\\'"
+              + " or "
+              + TurkishText.sql("s.destination")
+              + " like :search escape '\\'"
               // P4-B1b: fatura no, belge (irsaliye) no ve taşeron plakası da aranır.
-              + " or exists (select 1 from freight_invoice fi where fi.shipment_id = s.id"
-              + " and lower(fi.number) like :search escape '\\')"
+              + " or exists (select 1 from freight_invoice fi where (fi.shipment_id = s.id"
+              // P6-B1: toplu faturada sefer kalemdedir.
+              + " or exists (select 1 from freight_invoice_line fl where fl.invoice_id = fi.id"
+              + " and fl.shipment_id = s.id and fl.deleted = false))"
+              + " and "
+              + TurkishText.sql("fi.number")
+              + " like :search escape '\\')"
               + " or exists (select 1 from shipment_document sd where sd.shipment_id = s.id"
-              + " and sd.deleted = false and lower(sd.number) like :search escape '\\')"
+              + " and sd.deleted = false and "
+              + TurkishText.sql("sd.number")
+              + " like :search escape '\\')"
               + " or "
               + LEG_EXISTS
-              + "lower(l.carrier_plate) like :search escape '\\'))",
+              + TurkishText.sql("l.carrier_plate")
+              + " like :search escape '\\'))",
           "search",
           "%" + escapeLike(c.search()) + "%");
     }
@@ -463,6 +503,12 @@ public class ShipmentListQuery {
           LEG_EXISTS + "l.carrier_plate in (:carrierPlates))",
           "carrierPlates",
           List.copyOf(c.carrierPlates()));
+    }
+    if (except != FacetField.TRANSPORT_MODE && !isEmpty(c.transportModes())) {
+      w.add(
+          LEG_EXISTS + "l.transport_mode in (:transportModes))",
+          "transportModes",
+          c.transportModes().stream().map(Enum::name).toList());
     }
     CompletenessCriteria completeness = c.completeness();
     if (except != FacetField.COMPLETENESS) {

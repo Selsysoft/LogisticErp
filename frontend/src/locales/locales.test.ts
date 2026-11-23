@@ -79,6 +79,9 @@ const TWELVE_EIGHT_PARTS = [
   "treasury",
 ] as const;
 
+/** Paket 6 parçaları: P6-Z1 Ödeme Onay panosu, P6-Z3 Masraf Türleri (yer tutucular sahip testlerinde). */
+const P6_PARTS = ["paymentApproval", "expenseTypes"] as const;
+
 const translationLeaves = flatten(tr.translation);
 const ztoLeaves = flatten(tr.ztoFinans);
 
@@ -119,6 +122,11 @@ describe("translation ad alanı (eski i18n.ts'ten bölünen)", () => {
       "dailyRates",
       "completeness",
       "crmImport",
+      "bulkInvoice",
+      "approvals",
+      "vehicleStatus",
+      "shipmentMovements",
+      "legTransport",
     ]);
     // Bölünme anında 1274 + nav.ztoFinance; anahtar silinirse sayı düşer.
     expect(translationLeaves.length).toBeGreaterThanOrEqual(1275);
@@ -208,6 +216,7 @@ describe("ztoFinans ad alanı", () => {
       ...TWELVE_THREE_PARTS,
       ...TWELVE_SEVEN_PARTS,
       ...TWELVE_EIGHT_PARTS,
+      ...P6_PARTS,
     ]);
     expect(i18n.options.ns).toEqual(["translation", "ztoFinans"]);
     // 12.2 parçaları kayıtlı nesneler (boş olabilir; sahipleri doldurur).
@@ -217,6 +226,7 @@ describe("ztoFinans ad alanı", () => {
       ...TWELVE_THREE_PARTS,
       ...TWELVE_SEVEN_PARTS,
       ...TWELVE_EIGHT_PARTS,
+      ...P6_PARTS,
     ]) {
       expect(typeof tr.ztoFinans[part], part).toBe("object");
     }
@@ -275,6 +285,7 @@ describe("ztoFinans ad alanı", () => {
               ...TWELVE_THREE_PARTS,
               ...TWELVE_SEVEN_PARTS,
               ...TWELVE_EIGHT_PARTS,
+              ...P6_PARTS,
             ].some((part) => k.startsWith(`${part}.`)),
         )
         .filter(([, v]) => variables(v).length > 0)

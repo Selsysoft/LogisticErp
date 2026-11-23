@@ -44,6 +44,9 @@ export default defineConfig({
   // Uçtan uca testler (e2e/) Playwright ile ayrıca çalışır.
   test: {
     include: ["src/**/*.test.{ts,tsx}"],
+    // Tam koşuda (260+ dosya, jsdom) yerel makinede yük altında 5 sn'lik varsayılan yetmiyor;
+    // tek başına yeşil testler rastgele zaman aşımına düşüyordu (GUNLUK O-51).
+    testTimeout: 15000,
     // Ekranlar (.tsx) uçtan uca testlerle sınanır; birim kapsamı ekrandan bağımsız mantığı ölçer:
     // API istemcisi, oturum, çevrimdışı sürücü kuyruğu, durum kuralları, biçimlendirme.
     coverage: {

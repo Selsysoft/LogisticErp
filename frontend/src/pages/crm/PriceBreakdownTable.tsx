@@ -3,10 +3,15 @@ import { useTranslation } from "react-i18next";
 import { DataTable, formatAmount } from "../finance/common";
 import { PriceBreakdown } from "./types";
 
-/** Hangi kalemin ne kattığını gösterir. */
+/**
+ * Hangi kalemin ne kattığını gösterir. `FINANCIAL_VIEW` yoksa sunucu tutarları boş gönderir (P6-B6):
+ * tutar sütunu ve toplamlar çizilmez, yalnız kalemler ve hesap kaynağı görünür.
+ */
 export function PriceBreakdownTable({ price }: { price: PriceBreakdown }) {
   const { t } = useTranslation();
-  const amount = (value: number) => `${formatAmount(value)} ${price.currency}`;
+  const amount = (value: number | null) =>
+    value == null ? "" : `${formatAmount(value)} ${price.currency}`;
+  const financial = price.net != null;
 
   return (
     <Stack spacing={1}>
@@ -24,25 +29,35 @@ export function PriceBreakdownTable({ price }: { price: PriceBreakdown }) {
             // Elle tutarda sunucu ham "MANUAL" gönderir (P4b-F1); diğerleri hesap metnidir.
             render: (r) => (r.basis === "MANUAL" ? t("crm.lists.basisManual") : r.basis),
           },
-          { header: t("crm.field.amount"), align: "right", render: (r) => amount(r.amount) },
+          ...(financial
+            ? [
+                {
+                  header: t("crm.field.amount"),
+                  align: "right" as const,
+                  render: (r: PriceBreakdown["components"][number]) => amount(r.amount),
+                },
+              ]
+            : []),
         ]}
       />
-      <Stack sx={{ alignItems: "flex-end" }}>
-        <Typography variant="body2">
-          {t("crm.field.net")}: {amount(price.net)}
-        </Typography>
-        <Typography variant="body2">
-          {t("crm.field.vat")} (%{formatAmount(price.vatPercent)}): {amount(price.vat)}
-        </Typography>
-        {Number(price.withholding) > 0 && (
+      {financial && (
+        <Stack sx={{ alignItems: "flex-end" }}>
           <Typography variant="body2">
-            {t("crm.field.withholding")}: −{amount(price.withholding)}
+            {t("crm.field.net")}: {amount(price.net)}
           </Typography>
-        )}
-        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-          {t("crm.field.total")}: {amount(price.total)}
-        </Typography>
-      </Stack>
+          <Typography variant="body2">
+            {t("crm.field.vat")} (%{formatAmount(price.vatPercent ?? 0)}): {amount(price.vat)}
+          </Typography>
+          {Number(price.withholding) > 0 && (
+            <Typography variant="body2">
+              {t("crm.field.withholding")}: −{amount(price.withholding)}
+            </Typography>
+          )}
+          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+            {t("crm.field.total")}: {amount(price.total)}
+          </Typography>
+        </Stack>
+      )}
     </Stack>
   );
 }

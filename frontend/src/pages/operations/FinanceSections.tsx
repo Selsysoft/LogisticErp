@@ -21,6 +21,7 @@ import {
 } from "../finance/common";
 import { orNull } from "../crm/common";
 import { DailyRateNotice } from "../finance/DailyRateNotice";
+import { ApproveCostDialog, ReverseCostDialog } from "./CostApprovalDialogs";
 import { useShipmentOptions } from "./common";
 import { InvoiceLinesTable, IssueInvoiceDialog } from "./InvoiceDialogs";
 import { rebillSummaryText } from "./rebill";
@@ -508,10 +509,16 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
   const client = useQueryClient();
   const canDispatch = useCan("SHIPMENT_DISPATCH");
   const canFinancial = useCan("FINANCIAL_VIEW");
+  const canInvoice = useCan("SHIPMENT_INVOICE");
   const open = shipment.status !== "CLOSED" && shipment.status !== "CANCELLED";
   const [dialog, setDialog] = useState<"add" | "link" | null>(null);
   // P4b-F4: paylaştırılan sefer gideri (sunucu araç masrafına bağlıysa kaynağı masrafa çevirir).
   const [sharing, setSharing] = useState<TripCost | null>(null);
+  // P6-F2 (D-22): gider onayı / ters kayıt / reddetme diyaloğu.
+  const [action, setAction] = useState<{
+    cost: TripCost;
+    kind: "approve" | "reverse" | "reject";
+  } | null>(null);
   const costs = useQuery({
     queryKey: ["shipment", "costs", shipment.id],
     queryFn: () => apiGet<TripCost[]>(`/shipment/shipments/${shipment.id}/costs`),
@@ -523,6 +530,7 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
   const refresh = () => {
     setDialog(null);
     setSharing(null);
+    setAction(null);
     void client.invalidateQueries({ queryKey: ["shipment"] });
   };
   const costLabel = (c: TripCost) =>
@@ -645,6 +653,35 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
                       {t("costs.share.action")}
                     </Button>
                   )}
+                  {canInvoice && c.status === "OPEN" && (
+                    <>
+                      <Button
+                        size="small"
+                        aria-label={t("shipmentMovements.cost.approveFor", { name: costLabel(c) })}
+                        onClick={() => setAction({ cost: c, kind: "approve" })}
+                      >
+                        {t("shipmentMovements.cost.approve")}
+                      </Button>
+                      <Button
+                        size="small"
+                        color="error"
+                        aria-label={t("shipmentMovements.cost.rejectFor", { name: costLabel(c) })}
+                        onClick={() => setAction({ cost: c, kind: "reject" })}
+                      >
+                        {t("shipmentMovements.cost.reject")}
+                      </Button>
+                    </>
+                  )}
+                  {canInvoice && c.status === "POSTED" && (
+                    <Button
+                      size="small"
+                      color="error"
+                      aria-label={t("shipmentMovements.cost.reverseFor", { name: costLabel(c) })}
+                      onClick={() => setAction({ cost: c, kind: "reverse" })}
+                    >
+                      {t("shipmentMovements.cost.reverse")}
+                    </Button>
+                  )}
                   {c.postedAt || (c.status && c.status !== "OPEN") ? (
                     t("operations.field.posted")
                   ) : canDispatch && open && c.kind !== "SUBCONTRACTOR" && !c.rebillInvoiceId ? (
@@ -683,6 +720,21 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
             refresh();
             setSharing(split);
           }}
+        />
+      )}
+      {action?.kind === "approve" && (
+        <ApproveCostDialog
+          costId={action.cost.id}
+          onClose={() => setAction(null)}
+          onSaved={refresh}
+        />
+      )}
+      {(action?.kind === "reverse" || action?.kind === "reject") && (
+        <ReverseCostDialog
+          costId={action.cost.id}
+          reject={action.kind === "reject"}
+          onClose={() => setAction(null)}
+          onSaved={refresh}
         />
       )}
       {sharing && (
