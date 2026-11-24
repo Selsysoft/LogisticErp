@@ -1,16 +1,21 @@
 import {
   Box,
+  ButtonBase,
   Checkbox,
+  ClickAwayListener,
   FormControlLabel,
   FormGroup,
   InputAdornment,
+  Paper,
+  Popper,
   TextField,
   Typography,
 } from "@mui/material";
 import { TOKENS } from "../../theme";
+import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
 import SearchIcon from "@mui/icons-material/Search";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { matchesTerm } from "./clientFacets";
 
@@ -97,61 +102,129 @@ export function FacetFilterCard({
     }));
   const rows: { value: string; label: string; count: number | null }[] = [...missing, ...shown];
   const titleId = `${id}-baslik`;
+  const summaryId = `${id}-ozet`;
+  const listId = `${id}-liste`;
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const summary =
+    selected.length === 0
+      ? t("common.filters.all")
+      : selected.length === 1
+        ? labelOf(selected[0])
+        : t("common.filters.selectedCount", { count: selected.length });
 
   return (
     <Box
       component="section"
       aria-labelledby={titleId}
-      sx={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 0.75 }}
+      sx={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 0.5 }}
     >
       <Typography id={titleId} component="h3" sx={FILTER_LABEL_SX}>
         {title}
         {selected.length > 0 && ` (${selected.length})`}
       </Typography>
-      {searchable && (
-        <TextField
-          id={`${id}-ara`}
-          label={t("common.filters.searchIn", { name: title })}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          inputProps={{ spellCheck: false }}
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchIcon fontSize="small" aria-hidden />
-              </InputAdornment>
-            ),
+      {/* ZTO `.filter-field`: tek satır açılır kutu; değerler tıklanınca açılan listede. */}
+      <ButtonBase
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-labelledby={`${titleId} ${summaryId}`}
+        onClick={() => setOpen((value) => !value)}
+        sx={FILTER_TRIGGER_SX(selected.length > 0)}
+      >
+        <Box
+          component="span"
+          id={summaryId}
+          sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+        >
+          {summary}
+        </Box>
+        <ArrowDropDownIcon fontSize="small" aria-hidden />
+      </ButtonBase>
+      <Popper
+        open={open}
+        anchorEl={triggerRef.current}
+        placement="bottom-start"
+        // Değerler alanın kendi bölümünde çizilir (ekran okuyucu ve testler için alanın parçası).
+        disablePortal
+        sx={{ zIndex: (theme) => theme.zIndex.modal }}
+      >
+        <ClickAwayListener
+          onClickAway={(event) => {
+            if (triggerRef.current?.contains(event.target as Node)) return;
+            setOpen(false);
           }}
-        />
-      )}
-      <Box sx={FILTER_FIELD_SX}>
-        <FormGroup>
-          {rows.map((row) => (
-            <FormControlLabel
-              key={row.value}
-              sx={FILTER_OPTION_SX}
-              control={
-                <Checkbox
-                  size="small"
-                  checked={selected.includes(row.value)}
-                  onChange={(event) => onToggle(row.value, event.target.checked)}
-                />
+        >
+          <Paper
+            id={listId}
+            role="dialog"
+            aria-labelledby={titleId}
+            elevation={6}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setOpen(false);
+                triggerRef.current?.focus();
               }
-              label={row.count === null ? row.label : `${row.label} (${row.count})`}
-            />
-          ))}
-        </FormGroup>
-        {rows.length === 0 && (
-          <Typography variant="body2" color="text.secondary">
-            {found.isFetching ? t("common.loading") : t("common.filters.noValues")}
-          </Typography>
-        )}
-      </Box>
-      {facet?.truncated && !(searchable && term.length > 0) && (
-        <Typography variant="caption" color="text.secondary">
-          {t("common.filters.truncated")}
-        </Typography>
-      )}
+            }}
+            sx={{
+              mt: 0.5,
+              p: 1,
+              width: Math.max(triggerRef.current?.offsetWidth ?? 0, 240),
+              maxWidth: "calc(100vw - 32px)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 1,
+            }}
+          >
+            {searchable && (
+              <TextField
+                id={`${id}-ara`}
+                label={t("common.filters.searchIn", { name: title })}
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                inputProps={{ spellCheck: false }}
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchIcon fontSize="small" aria-hidden />
+                    </InputAdornment>
+                  ),
+                }}
+              />
+            )}
+            <Box sx={FILTER_LIST_SX}>
+              <FormGroup>
+                {rows.map((row) => (
+                  <FormControlLabel
+                    key={row.value}
+                    sx={FILTER_OPTION_SX}
+                    control={
+                      <Checkbox
+                        size="small"
+                        checked={selected.includes(row.value)}
+                        onChange={(event) => onToggle(row.value, event.target.checked)}
+                      />
+                    }
+                    label={row.count === null ? row.label : `${row.label} (${row.count})`}
+                  />
+                ))}
+              </FormGroup>
+              {rows.length === 0 && (
+                <Typography variant="body2" color="text.secondary">
+                  {found.isFetching ? t("common.loading") : t("common.filters.noValues")}
+                </Typography>
+              )}
+            </Box>
+            {facet?.truncated && !(searchable && term.length > 0) && (
+              <Typography variant="caption" color="text.secondary">
+                {t("common.filters.truncated")}
+              </Typography>
+            )}
+          </Paper>
+        </ClickAwayListener>
+      </Popper>
     </Box>
   );
 }
@@ -178,16 +251,36 @@ export const FILTER_LABEL_SX = {
 } as const;
 
 /**
- * Değer kutusu (ZTO `.filter-field`): beyaz, ince kenarlı. Sıkı satırlarla 7 değer kaydırmasız
- * sığar; daha çoğunda kutu içinde kaydırılır.
+ * Açılır kutu (ZTO `.filter-field`): beyaz, ince kenarlı tek satır; seçim varsa kenar birincil
+ * renkte. Odakta birincil kenar + halka (ZTO `.filter-field:focus`).
  */
-const FILTER_FIELD_SX = {
-  background: P.fieldBackground,
-  border: `1px solid ${P.fieldBorder}`,
-  borderRadius: `${P.fieldRadius}px`,
-  px: 1,
-  py: 0.5,
-  maxHeight: 200,
+const FILTER_TRIGGER_SX = (active: boolean) =>
+  ({
+    width: "100%",
+    minWidth: 0,
+    justifyContent: "space-between",
+    gap: 0.5,
+    background: P.fieldBackground,
+    border: `1px solid ${active ? TOKENS.primary.main : P.fieldBorder}`,
+    borderRadius: `${P.fieldRadius}px`,
+    px: 1.25,
+    py: 0.75,
+    fontSize: P.fontSize,
+    lineHeight: 1.5,
+    color: TOKENS.text.primary,
+    fontWeight: active ? 600 : 400,
+    textAlign: "left",
+    "&:hover": { borderColor: TOKENS.primary.main },
+    "&.Mui-focusVisible, &:focus-visible": {
+      borderColor: TOKENS.primary.main,
+      outline: `2px solid ${TOKENS.focusRing}`,
+      outlineOffset: 1,
+    },
+  }) as const;
+
+/** Açılan listedeki değerler: sıkı satırlar, uzun listede kaydırma. */
+const FILTER_LIST_SX = {
+  maxHeight: 280,
   overflowY: "auto",
 } as const;
 

@@ -45,6 +45,7 @@ import { PriceBreakdownTable } from "./PriceBreakdownTable";
 import { QuoteDetailPage } from "./QuotesPage";
 import { TariffDetailPage, TariffsPage } from "./TariffsPage";
 import { Route, Routes } from "react-router-dom";
+import { facetRegion } from "../../components/filters/facetTestUtils";
 
 /** P6-B6: FINANCIAL_VIEW olmadan sunucu tutarları boş gönderir. */
 const MASKED_TARIFF_LINE = {
@@ -333,13 +334,11 @@ describe("Müşteri eksik durumu (P5-F4)", { timeout: 30_000 }, () => {
     ).toBeTruthy();
     const beta = screen.getByRole("link", { name: "Beta" });
     expect(within(beta.closest("tr") as HTMLElement).queryByRole("img")).toBeNull();
-    const status = screen.getByRole("region", { name: "Durum" });
+    const status = facetRegion("Durum");
     fireEvent.click(await within(status).findByLabelText("Eksik var (1)"));
     await waitFor(() => expect(screen.queryByRole("link", { name: "Beta" })).toBeNull());
     expect(location).toContain("eksik=MISSING");
-    expect(
-      within(screen.getByRole("region", { name: "Eksik türü" })).getByLabelText("Vergi no yok (1)"),
-    ).toBeTruthy();
+    expect(within(facetRegion("Eksik türü")).getByLabelText("Vergi no yok (1)")).toBeTruthy();
   });
 });
 

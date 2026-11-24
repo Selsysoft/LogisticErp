@@ -32,6 +32,7 @@ import { QuotesPage } from "./crm/QuotesPage";
 import { AccountsPage } from "./finance/AccountsPage";
 import { InvoicesPage } from "./finance/InvoicesPage";
 import { ExpensesPage } from "./fleet/ExpensesPage";
+import { facetOption } from "../components/filters/facetTestUtils";
 
 const page = <T,>(content: T[], total = content.length) => ({
   content,
@@ -173,7 +174,7 @@ describe("MUI liste süzgeçleri (P4-UI1a)", { timeout: 60_000 }, () => {
     expect(within(chips).getByRole("button", { name: "Taslak 1" })).toBeTruthy();
     expect(within(chips).getByRole("button", { name: "Gönderildi 2" })).toBeTruthy();
     // Cari kartı durum süzgecinden geçen satırları sayar (kaskad).
-    await screen.findByRole("checkbox", { name: "Akın Gıda (1)" });
+    await facetOption("Akın Gıda (1)");
 
     fireEvent.change(screen.getByLabelText("Bitiş"), { target: { value: "2026-12-31" } });
     await waitFor(() => expect(location).toBe("?durum=SENT&bitis=2026-12-31"));
@@ -216,11 +217,11 @@ describe("MUI liste süzgeçleri (P4-UI1a)", { timeout: 60_000 }, () => {
     renderList(<InvoicesPage />, "/finance/invoices");
     await screen.findByText("F-001");
     expect(calls).toContain("/finance/purchase-invoices?page=0&size=200&sort=invoiceDate,desc");
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Yıldız Nakliye (1)" }));
+    fireEvent.click(await facetOption("Yıldız Nakliye (1)"));
     await waitFor(() => expect(location).toBe("?cari=s2"));
     expect(screen.queryByText("F-001")).toBeNull();
     expect(screen.getByText("F-002")).toBeTruthy();
-    expect(screen.getByRole("checkbox", { name: "İzmir (1)" })).toBeTruthy();
+    expect(await facetOption("İzmir (1)")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Temizle" }));
     fireEvent.change(screen.getByLabelText("Ara"), { target: { value: "mazot" } });
@@ -268,8 +269,8 @@ describe("MUI liste süzgeçleri (P4-UI1a)", { timeout: 60_000 }, () => {
     await screen.findByText("Opet");
     expect(calls).toContain("/fleet/expenses?page=0&size=200&sort=expenseDate,desc");
     expect(screen.queryByText("Lastik")).toBeNull();
-    expect(screen.getByRole("checkbox", { name: "İzmir (1)" })).toBeTruthy();
-    fireEvent.click(await screen.findByRole("checkbox", { name: "35 XYZ 2 (1)" }));
+    expect(await facetOption("İzmir (1)")).toBeTruthy();
+    fireEvent.click(await facetOption("35 XYZ 2 (1)"));
     await waitFor(() => expect(location).toBe("?tur=FUEL&plaka=v2"));
     expect(bodyRows()).toBe(1);
     expect(screen.getByText("Shell")).toBeTruthy();
@@ -328,14 +329,14 @@ describe("MUI liste süzgeçleri (P4-UI1a)", { timeout: 60_000 }, () => {
     expect(screen.queryByText("Akın Gıda")).toBeNull();
     // Süzülmüş küme sığdı: istemci kipi, uyarı yok.
     expect(screen.queryByTestId("cari-suzgec-kismi")).toBeNull();
-    expect(screen.getByRole("checkbox", { name: "Pasif (1)" })).toHaveProperty("checked", true);
+    expect(await facetOption("Pasif (1)")).toHaveProperty("checked", true);
 
     fireEvent.click(screen.getByRole("button", { name: "Temizle" }));
     await waitFor(() => expect(location).toBe(""));
     const note = await screen.findByTestId("cari-suzgec-kismi");
     expect(note.textContent).toContain("sunucudan sayfalayarak");
     expect(bodyRows()).toBe(3);
-    fireEvent.click(screen.getByRole("checkbox", { name: "İzmir (1)" }));
+    fireEvent.click(await facetOption("İzmir (1)"));
     await waitFor(() => expect(location).toBe("?isyeri=b2"));
     await waitFor(() =>
       expect(calls).toContain("/finance/accounts?page=0&size=200&sort=name&search=&branchIds=b2"),

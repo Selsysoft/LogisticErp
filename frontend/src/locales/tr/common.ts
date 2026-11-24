@@ -33,6 +33,9 @@ export default {
     to: "Bitiş",
     // P4b-F0: dar ekranda kartları açan düğme (n = etkin süzgeç sayısı).
     toggle: "Süzgeçler ({{count}})",
+    // DA-7.2: ZTO tarzı açılır süzgeç kutusu özeti.
+    all: "Tümü",
+    selectedCount: "{{count}} seçili",
   },
   // P4b-F0: ortak tarih alanı (components/DateField).
   date: {

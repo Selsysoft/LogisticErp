@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 import { FacetFilterBar, FacetFilterConfig, filterApiParams } from "./FacetFilterBar";
 import { Facet } from "./FacetFilterCard";
+import { facetOption } from "./facetTestUtils";
 
 const CONFIG: FacetFilterConfig = {
   chips: { field: "kind", urlKey: "tur", apiParam: "kind", label: "Tür" },
@@ -102,7 +103,7 @@ describe("FacetFilterBar", { timeout: 30_000 }, () => {
 
   it("kart seçimi ve tarih özetlenir; özet çipi tek süzgeci, Temizle hepsini kaldırır", async () => {
     renderBar("/liste?ara=x");
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Ayşe (2)" }));
+    fireEvent.click(await facetOption("Ayşe (2)"));
     fireEvent.change(screen.getByLabelText("Başlangıç"), { target: { value: "2026-11-01" } });
     await waitFor(() => expect(search).toBe("?ara=x&sahip=o1&bas=2026-11-01"));
 

@@ -35,6 +35,7 @@ import "../../i18n";
 import { useAuthStore } from "../../auth/authStore";
 import { useCompanyStore } from "../../auth/companyStore";
 import { DriverDetailPage, DriversPage } from "./DriversPage";
+import { facetRegion } from "../../components/filters/facetTestUtils";
 
 const page = <T,>(content: T[]) => ({
   content,
@@ -400,13 +401,11 @@ describe("Sürücü eksik durumu (P5-F4)", { timeout: 30_000 }, () => {
     expect(
       within(table).getAllByRole("img", { name: "1 eksik bilgi: T.C. kimlik no yok" }).length,
     ).toBeGreaterThan(0);
-    const status = screen.getByRole("region", { name: "Durum" });
+    const status = facetRegion("Durum");
     fireEvent.click(await within(status).findByLabelText(/Eksik var \(\d+\)/));
     await waitFor(() => expect(address()).toContain("eksik=MISSING"));
     expect(
-      within(screen.getByRole("region", { name: "Eksik türü" })).getByLabelText(
-        /T.C. kimlik no yok \(\d+\)/,
-      ),
+      within(facetRegion("Eksik türü")).getByLabelText(/T.C. kimlik no yok \(\d+\)/),
     ).toBeTruthy();
   });
 });
@@ -428,7 +427,7 @@ describe("Sürücü listesi süzgeci ve çekmecesi (P4-UI1b)", { timeout: 30_000
     expect(address()).toContain("durum=ON_LEAVE");
     // Kaskad: eşlenmiş araç kartı durum süzgeciyle sayılır (izindeki sürücünün aracı yok).
     expect(screen.queryByRole("region", { name: "Eşlenmiş araç" })).toBeNull();
-    const branch = screen.getByRole("region", { name: /İş yeri/ });
+    const branch = facetRegion(/İş yeri/);
     await waitFor(() => expect(within(branch).getByLabelText("Merkez (1)")).toBeTruthy());
     // "Ad soyad" kartı kalktı.
     expect(screen.queryByRole("region", { name: "Ad soyad" })).toBeNull();
@@ -437,7 +436,7 @@ describe("Sürücü listesi süzgeci ve çekmecesi (P4-UI1b)", { timeout: 30_000
   it("bekleyen talep çipi ve eşlenmiş araç kartı süzer", async () => {
     renderAt("/fleet/drivers");
     await screen.findByRole("table");
-    const vehicle = screen.getByRole("region", { name: "Eşlenmiş araç" });
+    const vehicle = facetRegion("Eşlenmiş araç");
     fireEvent.click(within(vehicle).getByLabelText("34ABC01 (1)"));
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(address()).toContain("plaka=v1");

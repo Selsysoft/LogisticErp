@@ -240,9 +240,10 @@ export function FacetFilterBar({
         sx={{
           ...FILTER_PANEL_SX,
           display: "grid",
-          gap: 2,
-          gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 190px), 1fr))",
-          alignItems: "start",
+          columnGap: 2,
+          rowGap: 1.5,
+          gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 170px), 1fr))",
+          alignItems: "end",
         }}
       >
         {visibleCards.map((def) => (
@@ -263,23 +264,35 @@ export function FacetFilterBar({
           <Box
             component="section"
             aria-labelledby={`${id}-tarih-baslik`}
-            sx={{ display: "flex", flexDirection: "column", gap: 1 }}
+            sx={{
+              display: "flex",
+              flexDirection: "column",
+              gap: 0.5,
+              gridColumn: { sm: "span 2" },
+              minWidth: 0,
+            }}
           >
             <Typography id={`${id}-tarih-baslik`} component="h3" sx={FILTER_LABEL_SX}>
               {range.label}
             </Typography>
-            <DateField
-              id={`${id}-${range.fromKey}`}
-              label={range.fromLabel}
-              value={search.get(range.fromKey) ?? ""}
-              onChange={(value) => setSingle(range.fromKey, value)}
-            />
-            <DateField
-              id={`${id}-${range.toKey}`}
-              label={range.toLabel}
-              value={search.get(range.toKey) ?? ""}
-              onChange={(value) => setSingle(range.toKey, value)}
-            />
+            <Box sx={{ display: "flex", gap: 1, pt: 0.75 }}>
+              <DateField
+                id={`${id}-${range.fromKey}`}
+                label={range.fromLabel}
+                size="small"
+                fullWidth
+                value={search.get(range.fromKey) ?? ""}
+                onChange={(value) => setSingle(range.fromKey, value)}
+              />
+              <DateField
+                id={`${id}-${range.toKey}`}
+                label={range.toLabel}
+                size="small"
+                fullWidth
+                value={search.get(range.toKey) ?? ""}
+                onChange={(value) => setSingle(range.toKey, value)}
+              />
+            </Box>
           </Box>
         )}
       </Box>

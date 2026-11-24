@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import "../../i18n";
 import { ClientFacetAccessors, useClientFacets, useClientPaging } from "./clientFacets";
 import { FacetFilterBar, FacetFilterConfig } from "./FacetFilterBar";
+import { openFacet } from "./facetTestUtils";
 
 interface Row {
   id: string;
@@ -66,6 +67,7 @@ describe("FacetFilterBar istemci modu", { timeout: 30_000 }, () => {
     renderHarness();
     const chips = screen.getByRole("group", { name: "Tür" });
     expect(within(chips).getByRole("button", { name: "A 12" })).toBeTruthy();
+    openFacet("Sahip");
     expect(screen.getByRole("checkbox", { name: "Sahip 01 (2)" })).toBeTruthy();
     expect(screen.getByTestId("ozet").textContent).toBe("15|0|5");
 
@@ -81,6 +83,7 @@ describe("FacetFilterBar istemci modu", { timeout: 30_000 }, () => {
   it("adresteki süzgeç ilk çizimde uygulanır; süzgeç değişince sayfa başa döner", async () => {
     renderHarness("/liste?sahip=Sahip%2001&sahip=Sahip%2002");
     expect(screen.getByTestId("ozet").textContent).toBe("4|0|4");
+    openFacet("Sahip");
     expect(screen.getByRole("checkbox", { name: "Sahip 01 (2)" })).toHaveProperty("checked", true);
 
     fireEvent.click(screen.getByRole("button", { name: "Temizle" }));
@@ -98,6 +101,7 @@ describe("FacetFilterBar istemci modu", { timeout: 30_000 }, () => {
 
   it("değer çoksa kart içi arama istemcide süzer, seçili değer görünür kalır", async () => {
     renderHarness("/liste?sahip=Sahip%2001");
+    openFacet("Sahip");
     const box = screen.getByLabelText("Sahip içinde ara");
     fireEvent.change(box, { target: { value: "sahip 1" } });
     // Gecikmesiz: istek yok, değerler hemen süzülür.

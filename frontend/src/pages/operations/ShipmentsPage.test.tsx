@@ -25,6 +25,7 @@ vi.mock("../../api/client", async (importOriginal) => {
 import "../../i18n";
 import { useAuthStore } from "../../auth/authStore";
 import { ShipmentsPage } from "./ShipmentsPage";
+import { facetOption } from "../../components/filters/facetTestUtils";
 
 /** P4-B1b: alt toplam yalnız mali veri izninde gelir; test bunu açıp kapatır. */
 let withTotals = true;
@@ -318,6 +319,7 @@ describe("Sefer listesi (DA-1 1.14)", { timeout: 30_000 }, () => {
 
   it("plaka kartında 8'den çok değerde arama sunucuya q ile gider, seçim listeyi süzer", async () => {
     renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^Plaka( \(\d+\))? / }));
     const search = await screen.findByLabelText("Plaka içinde ara");
     expect(screen.queryByLabelText("Müşteri içinde ara")).toBeNull();
     fireEvent.change(search, { target: { value: "06" } });
@@ -326,7 +328,7 @@ describe("Sefer listesi (DA-1 1.14)", { timeout: 30_000 }, () => {
         true,
       ),
     );
-    fireEvent.click(await screen.findByRole("checkbox", { name: "06ZZ99 (3)" }));
+    fireEvent.click(await facetOption("06ZZ99 (3)"));
     await waitFor(() => expect(lastList().getAll("vehicleId")).toEqual(["v99"]));
     expect(location).toContain("plaka=v99");
   });
@@ -439,6 +441,7 @@ describe("Sefer listesi P4-UI2a (1.14 kalanı, D-15)", { timeout: 30_000 }, () =
     renderPage("/operations?tasplaka=06TS123");
     await screen.findByRole("table", { name: "Seferler" });
     expect(lastList().getAll("carrierPlate")).toEqual(["06TS123"]);
+    fireEvent.click(await screen.findByRole("button", { name: /^Açan kullanıcı( \(\d+\))? / }));
     fireEvent.click(await screen.findByRole("checkbox", { name: "Ayşe Yılmaz (3)" }));
     await waitFor(() => expect(lastList().getAll("createdBy")).toEqual(["ayse@acme.test"]));
     expect(location).toContain("acan=ayse%40acme.test");

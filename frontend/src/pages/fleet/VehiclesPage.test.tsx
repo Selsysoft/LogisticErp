@@ -69,6 +69,7 @@ import { useAuthStore } from "../../auth/authStore";
 import { useCompanyStore } from "../../auth/companyStore";
 import { vehicleListPath } from "./vehicleApi";
 import { vehiclePayload, VehiclesPage } from "./VehiclesPage";
+import { facetRegion } from "../../components/filters/facetTestUtils";
 
 const page = <T,>(content: T[]) => ({
   content,
@@ -244,12 +245,12 @@ describe("VehiclesPage eksik durumu (P5-F4)", { timeout: 30_000 }, () => {
     expect(within(first!).getByRole("img", { name: "1 eksik bilgi: Km kaydı yok" })).toBeTruthy();
     expect(within(second!).queryByRole("img", { name: /eksik bilgi/ })).toBeNull();
 
-    const status = screen.getByRole("region", { name: "Durum" });
+    const status = facetRegion("Durum");
     await waitFor(() => expect(within(status).getByLabelText("Eksik var (1)")).toBeTruthy());
     fireEvent.click(within(status).getByLabelText("Eksik var (1)"));
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(address()).toContain("eksik=MISSING");
-    const type = screen.getByRole("region", { name: "Eksik türü" });
+    const type = facetRegion("Eksik türü");
     expect(within(type).getByLabelText("Km kaydı yok (1)")).toBeTruthy();
 
     fireEvent.click(within(rows()[0]).getByText("34ABC01"));
@@ -276,13 +277,13 @@ describe("VehiclesPage süzgeç (P4-UI1b)", { timeout: 30_000 }, () => {
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(address()).toContain("durum=MAINTENANCE");
     // Kaskad: tür kartı durum süzgeciyle sayılır (dorse 0, çekici 1).
-    const kind = screen.getByRole("region", { name: "Tür" });
+    const kind = facetRegion("Tür");
     expect(within(kind).getByLabelText("Çekici (1)")).toBeTruthy();
     expect(within(kind).getByLabelText("Dorse (0)")).toBeTruthy();
 
     fireEvent.click(within(chips).getByRole("button", { name: "Bakımda 1" }));
     await waitFor(() => expect(rows()).toHaveLength(2));
-    const docs = screen.getByRole("region", { name: "Belge durumu" });
+    const docs = facetRegion("Belge durumu");
     await waitFor(() =>
       expect(within(docs).getByLabelText("Eksik ya da süresi dolmuş (1)")).toBeTruthy(),
     );
@@ -297,9 +298,9 @@ describe("VehiclesPage süzgeç (P4-UI1b)", { timeout: 30_000 }, () => {
     renderPage("/fleet/vehicles?isyeri=b2");
     await screen.findByRole("button", { name: "06DRS02" });
     expect(rows()).toHaveLength(1);
-    const branch = screen.getByRole("region", { name: /İş yeri/ });
+    const branch = facetRegion(/İş yeri/);
     await waitFor(() => expect(within(branch).getByLabelText("Mersin (1)")).toBeTruthy());
-    const ownership = screen.getByRole("region", { name: "Sahiplik" });
+    const ownership = facetRegion("Sahiplik");
     expect(within(ownership).getByLabelText("Taşeron (1)")).toBeTruthy();
     expect(within(ownership).getByLabelText("Öz mal (0)")).toBeTruthy();
   });
@@ -514,7 +515,7 @@ describe("VehiclesPage operasyon durumu (P6-F4)", { timeout: 30_000 }, () => {
     expect(within(rows()[0]).getAllByText("Bakımda")).toHaveLength(2);
     expect(within(rows()[0]).getByText("Not: Servis randevusu")).toBeTruthy();
     expect(within(rows()[1]).getByText("Boşaltmış, müsait")).toBeTruthy();
-    const card = screen.getByRole("region", { name: "Operasyon durumu" });
+    const card = facetRegion("Operasyon durumu");
     await waitFor(() => expect(within(card).getByLabelText("Boşaltmış, müsait (1)")).toBeTruthy());
     fireEvent.click(within(card).getByLabelText("Boşaltmış, müsait (1)"));
     await waitFor(() => expect(rows()).toHaveLength(1));

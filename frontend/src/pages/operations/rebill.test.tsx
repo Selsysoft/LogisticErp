@@ -29,6 +29,7 @@ import { IssueInvoiceDialog } from "./InvoiceDialogs";
 import { RebillablesPage, rebillListParams, useRebillFilters } from "./RebillablesPage";
 import { issueInvoiceBody, rebillBody, rebillFields } from "./rebill";
 import { RebillCost, Shipment } from "./types";
+import { facetOption } from "../../components/filters/facetTestUtils";
 
 const t = i18n.t.bind(i18n);
 
@@ -240,7 +241,7 @@ describe("müşteriden tahsil edilecekler süzgeci (P4-UI2b)", { timeout: 30_000
     const list = calls.find((c) => c.path.startsWith("/shipment/rebill-costs?"))!;
     expect(list.path).toContain("vehicleId=v1");
     expect(list.path).toContain("sort=paidOn%2Casc");
-    fireEvent.click(await screen.findByRole("checkbox", { name: /Müşteri AŞ/ }));
+    fireEvent.click(await facetOption(/Müşteri AŞ/));
     await waitFor(() =>
       expect(
         calls.some(
