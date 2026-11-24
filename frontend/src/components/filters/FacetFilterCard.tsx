@@ -4,10 +4,10 @@ import {
   FormControlLabel,
   FormGroup,
   InputAdornment,
-  Paper,
   TextField,
   Typography,
 } from "@mui/material";
+import { TOKENS } from "../../theme";
 import SearchIcon from "@mui/icons-material/Search";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -99,12 +99,12 @@ export function FacetFilterCard({
   const titleId = `${id}-baslik`;
 
   return (
-    <Paper
+    <Box
       component="section"
       aria-labelledby={titleId}
-      sx={{ p: 1.5, minWidth: 0, display: "flex", flexDirection: "column", gap: 1 }}
+      sx={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 0.75 }}
     >
-      <Typography id={titleId} component="h3" variant="subtitle2" sx={{ fontWeight: 600 }}>
+      <Typography id={titleId} component="h3" sx={FILTER_LABEL_SX}>
         {title}
         {selected.length > 0 && ` (${selected.length})`}
       </Typography>
@@ -124,12 +124,12 @@ export function FacetFilterCard({
           }}
         />
       )}
-      <Box sx={{ maxHeight: 220, overflowY: "auto" }}>
+      <Box sx={FILTER_FIELD_SX}>
         <FormGroup>
           {rows.map((row) => (
             <FormControlLabel
               key={row.value}
-              sx={{ mr: 0 }}
+              sx={FILTER_OPTION_SX}
               control={
                 <Checkbox
                   size="small"
@@ -152,6 +152,48 @@ export function FacetFilterCard({
           {t("common.filters.truncated")}
         </Typography>
       )}
-    </Paper>
+    </Box>
   );
 }
+
+const P = TOKENS.filterPanel;
+
+/** Tüm süzgeç alanlarını saran panel (ZTO `.erp-filter-card`). */
+export const FILTER_PANEL_SX = {
+  background: P.background,
+  border: `1px solid ${P.border}`,
+  borderRadius: `${P.radius}px`,
+  boxShadow: P.shadow,
+  p: "15px",
+} as const;
+
+/** Alan başlığı (ZTO `.filter-label`): küçük, kalın, büyük harf, gri. */
+export const FILTER_LABEL_SX = {
+  fontSize: P.labelSize,
+  fontWeight: 600,
+  color: P.label,
+  textTransform: "uppercase",
+  letterSpacing: "0.5px",
+  lineHeight: 1.4,
+} as const;
+
+/**
+ * Değer kutusu (ZTO `.filter-field`): beyaz, ince kenarlı. Sıkı satırlarla 7 değer kaydırmasız
+ * sığar; daha çoğunda kutu içinde kaydırılır.
+ */
+const FILTER_FIELD_SX = {
+  background: P.fieldBackground,
+  border: `1px solid ${P.fieldBorder}`,
+  borderRadius: `${P.fieldRadius}px`,
+  px: 1,
+  py: 0.5,
+  maxHeight: 200,
+  overflowY: "auto",
+} as const;
+
+const FILTER_OPTION_SX = {
+  mr: 0,
+  ml: 0,
+  "& .MuiCheckbox-root": { p: 0.5 },
+  "& .MuiFormControlLabel-label": { fontSize: P.fontSize, lineHeight: 1.3 },
+} as const;

@@ -5,7 +5,6 @@ import {
   Button,
   Chip,
   Collapse,
-  Paper,
   Stack,
   Typography,
   useMediaQuery,
@@ -17,7 +16,13 @@ import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { DateField, formatDisplayDate } from "../DateField";
 import { CLIENT_LIMIT, type ClientFacetState } from "./clientFacets";
-import { Facet, FacetFilterCard, FacetValue } from "./FacetFilterCard";
+import {
+  Facet,
+  FacetFilterCard,
+  FacetValue,
+  FILTER_LABEL_SX,
+  FILTER_PANEL_SX,
+} from "./FacetFilterCard";
 
 /** Sunucu süzgeç alanı ↔ URL anahtarı ↔ liste ucu parametresi. */
 export interface FacetFieldDef {
@@ -233,9 +238,10 @@ export function FacetFilterBar({
     visibleCards.length > 0 || range ? (
       <Box
         sx={{
+          ...FILTER_PANEL_SX,
           display: "grid",
-          gap: 1.5,
-          gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 200px), 1fr))",
+          gap: 2,
+          gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 190px), 1fr))",
           alignItems: "start",
         }}
       >
@@ -254,17 +260,12 @@ export function FacetFilterBar({
           />
         ))}
         {range && (
-          <Paper
+          <Box
             component="section"
             aria-labelledby={`${id}-tarih-baslik`}
-            sx={{ p: 1.5, display: "flex", flexDirection: "column", gap: 1 }}
+            sx={{ display: "flex", flexDirection: "column", gap: 1 }}
           >
-            <Typography
-              id={`${id}-tarih-baslik`}
-              component="h3"
-              variant="subtitle2"
-              sx={{ fontWeight: 600 }}
-            >
+            <Typography id={`${id}-tarih-baslik`} component="h3" sx={FILTER_LABEL_SX}>
               {range.label}
             </Typography>
             <DateField
@@ -279,7 +280,7 @@ export function FacetFilterBar({
               value={search.get(range.toKey) ?? ""}
               onChange={(value) => setSingle(range.toKey, value)}
             />
-          </Paper>
+          </Box>
         )}
       </Box>
     ) : null;

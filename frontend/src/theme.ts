@@ -55,6 +55,22 @@ export const TOKENS = {
   },
   divider: "#e2e8f0",
   tableHead: { background: "#f8fafc", text: "#475569" },
+  /**
+   * Liste süzgeç paneli: ZTO finans `.erp-filter-card`, `.filter-label`, `.filter-field` ile aynı
+   * değerler (zto/styles/pages/scoped/banks.css). Etiket #64748b açık zeminde ≥ 4,5:1.
+   */
+  filterPanel: {
+    background: "#f8fafc",
+    border: "#e2e8f0",
+    radius: 8,
+    shadow: "0 1px 3px rgba(0, 0, 0, 0.03)",
+    label: "#64748b",
+    fieldBackground: "#ffffff",
+    fieldBorder: "#cbd5e0",
+    fieldRadius: 5,
+    fontSize: 12,
+    labelSize: 11,
+  },
   text: { primary: "#1e293b", secondary: "#4b5563" },
   /** Form denetimi kenarı: beyaz zeminde ≥ 3:1 (05 §6). */
   inputBorder: "#767676",
