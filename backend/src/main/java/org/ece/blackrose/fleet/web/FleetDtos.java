@@ -72,6 +72,19 @@ public final class FleetDtos {
       /** Depo kapasitesi (L, P7-B1); aşan yakıt girişi uyarı verir, engellemez. */
       @Positive @Digits(integer = 7, fraction = 1) BigDecimal tankCapacityLiters) {}
 
+  /**
+   * Liste satırındaki güncel eşleme (Araçlar "Takımlar" görünümü): çekicide bağlı dorse, dorsede
+   * bağlı çekici, araçta sabit sürücü. Güncel = {@code valid_to} boş (V42).
+   */
+  @Schema(name = "VehiclePairing")
+  public record VehiclePairing(
+      UUID trailerId,
+      String trailerPlate,
+      UUID tractorId,
+      String tractorPlate,
+      UUID driverId,
+      String driverName) {}
+
   public record VehicleResponse(
       UUID id,
       String plate,
@@ -104,6 +117,8 @@ public final class FleetDtos {
       VehicleOperationResponse operation,
       // P5-B5: liste satırında etkin kurallara göre eksikler; tek kayıt yanıtlarında boş.
       List<MissingItem> missing,
+      // Takım görünümü: güncel çekici–dorse ve araç–sürücü eşlemesi; yalnız liste satırında dolu.
+      VehiclePairing pairing,
       // P6-B2 kayıt izi: ad yalnız tek kayıt yanıtlarında çözülür (listede boş).
       String createdBy,
       String createdByName,

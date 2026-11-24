@@ -38,6 +38,7 @@ import org.ece.blackrose.fleet.service.VehicleExpenseService;
 import org.ece.blackrose.fleet.service.VehicleLedgerService;
 import org.ece.blackrose.fleet.service.VehicleOperationStatusService;
 import org.ece.blackrose.fleet.service.VehicleOperationStatusService.OperationPage;
+import org.ece.blackrose.fleet.service.VehiclePairingQuery;
 import org.ece.blackrose.fleet.web.FleetDtos.AssignDriverRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.AssignTrailerRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.AvailabilityResponse;
@@ -79,6 +80,7 @@ import org.ece.blackrose.fleet.web.FleetDtos.UpdatePersonnelDocumentTypeRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleCostRow;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleExpenseResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleOperationResponse;
+import org.ece.blackrose.fleet.web.FleetDtos.VehiclePairing;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleResponse;
 import org.ece.blackrose.fleet.web.LedgerDtos.DriverLedgerResponse;
 import org.ece.blackrose.fleet.web.LedgerDtos.VehicleDriverBreakdownResponse;
@@ -132,6 +134,7 @@ public class FleetController {
   private final FuelAllocationService fuelAllocation;
   private final VehicleLedgerService vehicleLedger;
   private final DriverLedgerService driverLedger;
+  private final VehiclePairingQuery pairingQuery;
 
   @SuppressWarnings("java:S107")
   public FleetController(
@@ -151,7 +154,9 @@ public class FleetController {
       VehicleOperationStatusService operations,
       FuelAllocationService fuelAllocation,
       VehicleLedgerService vehicleLedger,
-      DriverLedgerService driverLedger) {
+      DriverLedgerService driverLedger,
+      VehiclePairingQuery pairingQuery) {
+    this.pairingQuery = pairingQuery;
     this.vehicleLedger = vehicleLedger;
     this.driverLedger = driverLedger;
     this.fuelAllocation = fuelAllocation;
@@ -184,13 +189,15 @@ public class FleetController {
     OperationPage result = operations.list(search, kind, status, operationStatus, pageable);
     Page<Vehicle> page = result.page();
     Map<UUID, List<MissingItem>> missing = insights.vehicleMissing(page.getContent());
+    Map<UUID, VehiclePairing> pairings = pairingQuery.of(page.getContent());
     return PageResponse.from(
         page,
         vehicle ->
             mapper.toResponse(
                 vehicle,
                 missing.getOrDefault(vehicle.getId(), List.of()),
-                result.operations().get(vehicle.getId())));
+                result.operations().get(vehicle.getId()),
+                pairings.get(vehicle.getId())));
   }
 
   @GetMapping("/vehicles/{id}")

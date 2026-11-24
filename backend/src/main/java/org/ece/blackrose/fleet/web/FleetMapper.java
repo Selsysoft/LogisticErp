@@ -21,6 +21,7 @@ import org.ece.blackrose.fleet.web.FleetDtos.PersonnelDocumentTypeResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.TrackingProviderResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleExpenseResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleOperationResponse;
+import org.ece.blackrose.fleet.web.FleetDtos.VehiclePairing;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleResponse;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -30,6 +31,7 @@ public interface FleetMapper {
 
   @Mapping(target = "missing", expression = "java(java.util.List.of())")
   @Mapping(target = "operation", ignore = true)
+  @Mapping(target = "pairing", ignore = true)
   @Mapping(target = "createdByName", source = "createdBy", qualifiedByName = AuditNames.QUALIFIER)
   @Mapping(target = "updatedByName", source = "updatedBy", qualifiedByName = AuditNames.QUALIFIER)
   VehicleResponse toResponse(Vehicle vehicle);
@@ -37,6 +39,7 @@ public interface FleetMapper {
   /** Tek kayıt: operasyon durumuyla (P6-B10). */
   @Mapping(target = "missing", expression = "java(java.util.List.of())")
   @Mapping(target = "operation", source = "operation")
+  @Mapping(target = "pairing", ignore = true)
   @Mapping(target = "status", source = "vehicle.status")
   @Mapping(
       target = "createdByName",
@@ -51,11 +54,15 @@ public interface FleetMapper {
   /** Liste satırı: eksiklerle (P5-B5); kayıt izi adı çözülmez (N+1 olmasın). */
   @Mapping(target = "missing", source = "missing")
   @Mapping(target = "operation", source = "operation")
+  @Mapping(target = "pairing", source = "pairing")
   @Mapping(target = "status", source = "vehicle.status")
   @Mapping(target = "createdByName", ignore = true)
   @Mapping(target = "updatedByName", ignore = true)
   VehicleResponse toResponse(
-      Vehicle vehicle, List<MissingItem> missing, VehicleOperationResponse operation);
+      Vehicle vehicle,
+      List<MissingItem> missing,
+      VehicleOperationResponse operation,
+      VehiclePairing pairing);
 
   /** Kimlik no yalnız maskeli; adres yalnız "var" bayrağı (2.10). */
   @Mapping(target = "hasAddress", expression = "java(driver.getAddressEnc() != null)")

@@ -23204,6 +23204,32 @@
         },
         "type" : "object"
       },
+      "VehiclePairing" : {
+        "properties" : {
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverName" : {
+            "type" : "string"
+          },
+          "tractorId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "tractorPlate" : {
+            "type" : "string"
+          },
+          "trailerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "trailerPlate" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "VehiclePolicyResponse" : {
         "properties" : {
           "branchId" : {
@@ -23368,6 +23394,9 @@
           "ownership" : {
             "enum" : [ "OWNED", "LEASED", "SUBCONTRACTED" ],
             "type" : "string"
+          },
+          "pairing" : {
+            "$ref" : "#/components/schemas/VehiclePairing"
           },
           "plate" : {
             "type" : "string"

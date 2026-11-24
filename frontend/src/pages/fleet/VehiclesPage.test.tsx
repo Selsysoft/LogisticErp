@@ -120,10 +120,18 @@ const VEHICLE = {
     code: string;
     severity: "WARNING" | "CRITICAL";
   }[],
+  // Takım: v1 çekicisine v2 dorsesi bağlı.
+  pairing: {
+    trailerId: "v2",
+    trailerPlate: "06DRS02",
+    tractorId: null,
+    tractorPlate: null,
+    driverId: null,
+    driverName: null,
+  } as Record<string, string | null> | null,
 };
 const TRAILER = {
   ...VEHICLE,
-  missing: [],
   id: "v2",
   plate: "06DRS02",
   kind: "TRAILER",
@@ -131,6 +139,15 @@ const TRAILER = {
   ownership: "SUBCONTRACTED",
   branchId: "b2",
   operation: { status: "UNLOADED_AVAILABLE", location: "Gebze" },
+  missing: [] as { code: string; severity: "WARNING" | "CRITICAL" }[],
+  pairing: {
+    trailerId: null,
+    trailerPlate: null,
+    tractorId: "v1",
+    tractorPlate: "34ABC01",
+    driverId: null,
+    driverName: null,
+  } as Record<string, string | null> | null,
 };
 
 function respond(path: string): unknown {
@@ -183,7 +200,12 @@ function Location() {
   return <div data-testid="adres">{useLocation().search}</div>;
 }
 
+/**
+ * Süzgeç testleri tüm araçları görür ("Tümü"); görünüm testleri adresi açıkça verir. Varsayılan
+ * görünüm (adreste yok) Takımlar'dır.
+ */
 function renderPage(url = "/fleet/vehicles") {
+  if (!url.includes("gorunum=")) url += (url.includes("?") ? "&" : "?") + "gorunum=tumu";
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
@@ -559,5 +581,37 @@ describe("VehiclesPage operasyon durumu (P6-F4)", { timeout: 30_000 }, () => {
     renderPage("/fleet/vehicles?arac=v1&sekme=genel");
     await screen.findByRole("heading", { name: "34ABC01 · Çekici" });
     expect(screen.queryByRole("button", { name: "Durumu ayarla" })).toBeNull();
+  });
+});
+
+describe("Araç görünümleri: Takımlar / Dorseler / Tümü", { timeout: 30_000 }, () => {
+  it("Takımlar varsayılan: bağlı dorse çekici satırında, ayrı satır yok; eksikler birleşik", async () => {
+    TRAILER.missing = [{ code: "REGISTRATION_IMAGE_MISSING", severity: "WARNING" }];
+    renderPage("/fleet/vehicles?gorunum=takimlar");
+    expect(await screen.findByRole("tab", { name: "Takımlar (1)", selected: true })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Dorseler (1)" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Tümü (2)" })).toBeTruthy();
+    expect(rows()).toHaveLength(1);
+    const team = rows()[0];
+    expect(within(team).getByRole("button", { name: "06DRS02 dorse kartını aç" })).toBeTruthy();
+    // Çekicinin km eksiği + dorsenin ruhsat görseli eksiği tek ikonda.
+    expect(within(team).getByRole("img", { name: /2 eksik/ })).toBeTruthy();
+
+    fireEvent.click(within(team).getByRole("button", { name: "06DRS02 dorse kartını aç" }));
+    await waitFor(() => expect(address()).toContain("arac=v2"));
+    TRAILER.missing = [];
+  });
+
+  it("Dorseler: yalnız dorseler, bağlı olduğu çekiciyle; sekme adrese yazılır", async () => {
+    renderPage("/fleet/vehicles?gorunum=takimlar");
+    fireEvent.click(await screen.findByRole("tab", { name: "Dorseler (1)" }));
+    await waitFor(() => expect(address()).toContain("gorunum=dorseler"));
+    expect(rows()).toHaveLength(1);
+    expect(
+      within(rows()[0]).getByRole("button", { name: "34ABC01 çekici kartını aç" }),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Takımlar (1)" }));
+    await waitFor(() => expect(address()).not.toContain("gorunum="));
   });
 });

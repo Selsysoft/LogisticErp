@@ -385,6 +385,22 @@ export default {
   // P4b-F2: araç listesi ve kartı ekleri.
   vehicleOps: {
     currentDriver: "Sürücü",
+    // Araçlar görünümleri: takım = çekici + bağlı dorse + sürücü.
+    view: {
+      label: "Araç görünümü",
+      teams: "Takımlar ({{count}})",
+      trailers: "Dorseler ({{count}})",
+      all: "Tümü ({{count}})",
+    },
+    pairing: {
+      column: "Eşleşme",
+      trailer: "Dorse: {{plate}}",
+      tractor: "Çekici: {{plate}}",
+      noTrailer: "Dorsesiz",
+      idle: "Boşta",
+      openTrailer: "{{plate}} dorse kartını aç",
+      openTractor: "{{plate}} çekici kartını aç",
+    },
     backToList: "← Araçlar",
     empty: "Henüz araç yok.",
     emptyHelp: "Araç ekleyin ya da toplu içe aktarın; belgeler, eşleme ve km karttan yönetilir.",

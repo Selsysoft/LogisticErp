@@ -173,6 +173,40 @@ class FleetAssignmentIT extends AbstractIntegrationTest {
         .andExpect(jsonPath("$.validTo").value("2026-04-10"));
   }
 
+  @Test
+  void vehicleListCarriesCurrentPairingForTeamView() throws Exception {
+    Ctx c = ctx("tak");
+    String tractor = vehicle(c, "06TK01", "TRACTOR", c.branch());
+    String trailer = vehicle(c, "06DK01", "TRAILER", c.branch());
+    String alone = vehicle(c, "06TK02", "TRACTOR", c.branch());
+    String driver = driver(c, "TK1", c.branch());
+    assignTrailer(c.t(), null, tractor, trailer, TODAY.toString()).andExpect(status().isCreated());
+    assignDriver(c.t(), null, tractor, driver, TODAY.toString()).andExpect(status().isCreated());
+
+    JsonNode rows = body(send(c.t(), null, get(FLEET + "/vehicles?size=50"))).get("content");
+    Map<String, JsonNode> byId = new HashMap<>();
+    rows.forEach(row -> byId.put(row.get("id").asText(), row));
+    JsonNode ofTractor = byId.get(tractor).get("pairing");
+    assertThat(ofTractor.get("trailerId").asText()).isEqualTo(trailer);
+    assertThat(ofTractor.get("trailerPlate").asText()).isEqualTo("06DK01");
+    assertThat(ofTractor.get("driverId").asText()).isEqualTo(driver);
+    assertThat(ofTractor.get("driverName").asText()).isEqualTo("Sürücü TK1");
+    JsonNode ofTrailer = byId.get(trailer).get("pairing");
+    assertThat(ofTrailer.get("tractorId").asText()).isEqualTo(tractor);
+    assertThat(ofTrailer.get("tractorPlate").asText()).isEqualTo("06TK01");
+    assertThat(byId.get(alone).get("pairing").isNull()).isTrue();
+
+    // Eşleme kapanınca dorse yeniden "boşta" görünür.
+    close(c.t(), tractor, "trailers", TODAY.toString()).andExpect(status().isOk());
+    JsonNode after = body(send(c.t(), null, get(FLEET + "/vehicles?size=50"))).get("content");
+    after.forEach(
+        row -> {
+          if (row.get("id").asText().equals(trailer)) {
+            assertThat(row.get("pairing").isNull()).isTrue();
+          }
+        });
+  }
+
   // --- Km kaydı
 
   @Test

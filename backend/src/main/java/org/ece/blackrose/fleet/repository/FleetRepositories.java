@@ -196,6 +196,8 @@ public final class FleetRepositories {
 
     List<TractorTrailerAssignment> findByTractorIdInAndValidToIsNull(Collection<UUID> tractorIds);
 
+    List<TractorTrailerAssignment> findByTrailerIdInAndValidToIsNull(Collection<UUID> trailerIds);
+
     @Query(
         """
         select a from TractorTrailerAssignment a

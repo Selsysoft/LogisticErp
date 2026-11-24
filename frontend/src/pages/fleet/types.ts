@@ -43,6 +43,18 @@ export interface Vehicle {
   marketDriverPhone: string | null;
   /** P6-B10: operasyon durumu. */
   operation?: VehicleOperation | null;
+  /** Liste satırında güncel çekici–dorse ve sürücü eşlemesi (Takımlar görünümü). */
+  pairing?: VehiclePairing | null;
+}
+
+/** Sunucu `VehiclePairing`: çekicide dorse, dorsede çekici, araçta sabit sürücü. */
+export interface VehiclePairing {
+  trailerId: string | null;
+  trailerPlate: string | null;
+  tractorId: string | null;
+  tractorPlate: string | null;
+  driverId: string | null;
+  driverName: string | null;
 }
 
 /** DA-2 2.3: etkin takip sağlayıcısı (bağlantı ayarları DA-5). */

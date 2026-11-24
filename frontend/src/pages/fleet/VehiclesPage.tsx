@@ -1,4 +1,4 @@
-import { Button, Chip, Link, Stack, Tooltip, Typography } from "@mui/material";
+import { Button, Chip, Link, Stack, Tab, Tabs, Tooltip, Typography } from "@mui/material";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -47,6 +47,29 @@ import { FleetBox, useVehicleFields, vehiclePayload, VehicleStatusChip } from ".
 export { FleetBox, useVehicleFields, vehiclePayload, VehicleStatusChip };
 
 const SEARCH_KEY = "ara";
+/** Araç görünümü (adreste): takım = çekici + bağlı dorse + sürücü; dorseler; tümü. */
+const VIEW_KEY = "gorunum";
+const VIEWS = ["takimlar", "dorseler", "tumu"] as const;
+type VehicleView = (typeof VIEWS)[number];
+
+/** Görünüme giren satırlar: Takımlar'da dorseler kendi satırında değil, çekici satırında görünür. */
+function inView(view: VehicleView, vehicle: Vehicle) {
+  if (view === "dorseler") return vehicle.kind === "TRAILER";
+  if (view === "takimlar") return vehicle.kind !== "TRAILER";
+  return true;
+}
+
+/** Çekici + bağlı dorse eksikleri (Takımlar görünümünde dorse uyarısı kaybolmasın); aynı kod bir kez. */
+function teamMissing(vehicle: Vehicle, all: Vehicle[] | undefined) {
+  const trailerId = vehicle.pairing?.trailerId;
+  const trailer = trailerId ? all?.find((row) => row.id === trailerId) : undefined;
+  const items = [...(vehicle.missing ?? []), ...(trailer?.missing ?? [])];
+  return items.filter(
+    (item, index) =>
+      items.findIndex((other) => other.code === item.code && other.severity === item.severity) ===
+      index,
+  );
+}
 
 /**
  * Araç listesi süzgeci (P4-UI1b, P4b-F2; istemci modu): durum çipleri; tür, sahiplik, iş yeri, belge.
@@ -118,7 +141,10 @@ export function VehiclesPage() {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canEdit = useCan("FLEET_EDIT");
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const view: VehicleView = (VIEWS as readonly string[]).includes(params.get(VIEW_KEY) ?? "")
+    ? (params.get(VIEW_KEY) as VehicleView)
+    : "takimlar";
   const [adding, setAdding] = useState(false);
   const { fields, ready } = useVehicleFields();
   const drawer = useVehicleDrawer();
@@ -169,17 +195,30 @@ export function VehiclesPage() {
       missingCode: missingTypeField<Vehicle>((r) => r.missing, t),
     },
   };
+  const content = vehicles.data?.content;
+  const viewRows = content?.filter((row) => inView(view, row));
+  const viewCount = (v: VehicleView) => content?.filter((row) => inView(v, row)).length ?? 0;
+  // Liste tamsa (≤ 200) süzgeç toplamı görünümün satırlarıdır; kesikse sunucu toplamı korunur.
+  const complete = (content?.length ?? 0) === (vehicles.data?.totalElements ?? 0);
   const filter = useClientFacets(
-    vehicles.data?.content,
-    vehicles.data?.totalElements,
+    viewRows,
+    complete ? viewRows?.length : vehicles.data?.totalElements,
     config,
     accessors,
   );
+  const setView = (next: VehicleView) => {
+    const copy = new URLSearchParams(params);
+    if (next === "takimlar") copy.delete(VIEW_KEY);
+    else copy.set(VIEW_KEY, next);
+    setParams(copy);
+  };
   // Çekmeceyi açmak sayfayı değiştirmez; yalnız süzgeç değişince ilk sayfaya dönülür.
   const paging = useClientPaging(filter.rows, withoutDrawerKeys(params));
   const openVehicle = (id: string) => drawer.open(id, drawer.id ? drawer.tab : "genel");
   const narrowed =
-    !!params.get(SEARCH_KEY) || filter.rows.length !== (vehicles.data?.content.length ?? 0);
+    !!params.get(SEARCH_KEY) ||
+    view !== "tumu" ||
+    filter.rows.length !== (vehicles.data?.content.length ?? 0);
 
   return (
     <Stack spacing={2}>
@@ -196,6 +235,22 @@ export function VehiclesPage() {
           </Button>
         )}
       </SectionHeader>
+      <Tabs
+        value={view}
+        onChange={(_, next: VehicleView) => setView(next)}
+        aria-label={t("fleet.vehicleOps.view.label")}
+        sx={{ borderBottom: 1, borderColor: "divider", minHeight: 40 }}
+      >
+        <Tab
+          value="takimlar"
+          label={t("fleet.vehicleOps.view.teams", { count: viewCount("takimlar") })}
+        />
+        <Tab
+          value="dorseler"
+          label={t("fleet.vehicleOps.view.trailers", { count: viewCount("dorseler") })}
+        />
+        <Tab value="tumu" label={t("fleet.vehicleOps.view.all", { count: viewCount("tumu") })} />
+      </Tabs>
       <FacetFilterBar id="arac-suzgec" config={config} client={filter.state} />
       <FleetBox tone="primary">
         <QueryState isPending={vehicles.isPending} error={vehicles.error} />
@@ -242,6 +297,50 @@ export function VehiclesPage() {
                 render: (r) => t(`fleet.vehicleKind.${r.kind}`),
               },
               {
+                id: "pairing",
+                header: t("fleet.vehicleOps.pairing.column"),
+                render: (r) => {
+                  const p = r.pairing;
+                  if (r.kind === "TRAILER") {
+                    return p?.tractorId ? (
+                      <Link
+                        component="button"
+                        type="button"
+                        aria-label={t("fleet.vehicleOps.pairing.openTractor", {
+                          plate: p.tractorPlate,
+                        })}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openVehicle(p.tractorId!);
+                        }}
+                      >
+                        {t("fleet.vehicleOps.pairing.tractor", { plate: p.tractorPlate })}
+                      </Link>
+                    ) : (
+                      t("fleet.vehicleOps.pairing.idle")
+                    );
+                  }
+                  if (r.kind !== "TRACTOR") return "—";
+                  return p?.trailerId ? (
+                    <Link
+                      component="button"
+                      type="button"
+                      aria-label={t("fleet.vehicleOps.pairing.openTrailer", {
+                        plate: p.trailerPlate,
+                      })}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        openVehicle(p.trailerId!);
+                      }}
+                    >
+                      {t("fleet.vehicleOps.pairing.trailer", { plate: p.trailerPlate })}
+                    </Link>
+                  ) : (
+                    t("fleet.vehicleOps.pairing.noTrailer")
+                  );
+                },
+              },
+              {
                 id: "brand",
                 header: t("fleet.field.brand"),
                 render: (r) => [r.brand, r.model].filter(Boolean).join(" "),
@@ -255,7 +354,9 @@ export function VehiclesPage() {
                 id: "driver",
                 header: t("fleet.vehicleOps.currentDriver"),
                 render: (r) => {
-                  const driver = driverOf(r.id);
+                  const driver = r.pairing?.driverId
+                    ? { id: r.pairing.driverId, fullName: r.pairing.driverName ?? "" }
+                    : driverOf(r.id);
                   return driver ? (
                     <Link component={RouterLink} to={`/fleet/drivers?surucu=${driver.id}`}>
                       {driver.fullName}
@@ -300,7 +401,11 @@ export function VehiclesPage() {
               {
                 id: "completeness",
                 header: t("completeness.column"),
-                render: (r) => <MissingStatusIcon missing={r.missing} />,
+                render: (r) => (
+                  <MissingStatusIcon
+                    missing={view === "takimlar" ? teamMissing(r, content) : r.missing}
+                  />
+                ),
               },
               {
                 id: "capacityTon",
