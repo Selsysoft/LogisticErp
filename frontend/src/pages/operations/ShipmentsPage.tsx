@@ -542,6 +542,7 @@ export function ShipmentsPage() {
   const navigate = useNavigate();
   const canDispatch = useCan("SHIPMENT_DISPATCH");
   const canInvoice = useCan("SHIPMENT_INVOICE");
+  const canFinancial = useCan("FINANCIAL_VIEW");
   const config = useShipmentFilterConfig();
   const drawer = useShipmentDrawer();
   const [search, setSearch] = useSearchParams();
@@ -723,13 +724,18 @@ export function ShipmentsPage() {
       header: t("completeness.column"),
       render: (r) => <MissingStatusIcon missing={r.missing} />,
     },
-    {
-      id: "total",
-      header: t("crm.field.total"),
-      sort: "total",
-      align: "right",
-      render: (r) => formatMoney(r.total),
-    },
+    // Mali veri izni yoksa sunucu tutarı göndermez; sütun hiç çizilmez (P5-B1).
+    ...(canFinancial
+      ? [
+          {
+            id: "total",
+            header: t("crm.field.total"),
+            sort: "total",
+            align: "right" as const,
+            render: (r: ShipmentListRow) => formatMoney(r.total),
+          },
+        ]
+      : []),
   ];
   const sortedColumn = columns.find((column) => column.sort === sort.field);
   const sortText = t(

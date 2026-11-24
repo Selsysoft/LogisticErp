@@ -161,7 +161,8 @@ test("2) araç, dorse, sürücü kaydı ve sürücülerden personel üret", asyn
   await dialog.getByRole("button", { name: "Üret" }).click();
   // Sonuç iletisi: "{{created}} kart açıldı, ..." (en az bir kart açılmış olmalı).
   await expect(page.getByText(/[1-9]\d* kart açıldı/)).toBeVisible();
-  await expect(page.getByRole("link", { name: `${driverName} kartını aç` })).toBeVisible();
+  // Üretilen kart personel listesinde satır olarak görünür (ad hücresi kartı açan düğmedir).
+  await expect(page.getByRole("row").filter({ hasText: driverName })).toHaveCount(1);
 });
 
 test("3) müşteri CSV şablonu indir, yükle: önizleme ve yükleme", async ({ page }) => {
@@ -227,8 +228,11 @@ test("4) sefer teslim (belgesiz, eksik ikonu) ve toplu fatura", async ({ page })
   await page.getByRole("textbox", { name: /^Fatura no/ }).fill(unique("KAPI-"));
   await page.getByRole("button", { name: "Faturayı kes" }).click();
   // Belge yüklenmediği için "belge yüklenmeden kesildi" iletisi gelir; her iki ileti de başarıdır.
-  await expect(page.getByText(/numaralı fatura kesildi/)).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("Bu oturumda kesilen faturalar")).toBeVisible();
+  await expect(page.getByText(/numaralı fatura (belge yüklenmeden )?kesildi/)).toBeVisible({
+    timeout: 30_000,
+  });
+  // Kesilen fatura kalıcı "Kesilen toplu faturalar" listesinde görünür.
+  await expect(page.getByText("Kesilen toplu faturalar")).toBeVisible();
 });
 
 test("5) sürücü avans talebi: onay, talimat, ödeme ve dekont, Tamamlandı", async ({ page }) => {
@@ -277,7 +281,8 @@ test("5) sürücü avans talebi: onay, talimat, ödeme ve dekont, Tamamlandı", 
     .filter({ has: page.getByRole("heading", { name: "Banka Talimatı Detayları" }) });
   await instruction.getByRole("button", { name: "Kendim Girmek İstiyorum" }).click();
   await instruction.getByLabel(/alıcı IBAN$/).fill(TR_IBAN);
-  await instruction.getByLabel(/alıcı hesap adı$/).fill(driverName);
+  // Alıcı hesap adı ZTO'daki gibi cariden gelen salt-okunur metindir, doldurulmaz.
+  await expect(instruction.getByText(driverName).first()).toBeVisible();
   const note = instruction.getByLabel(/ açıklama$/);
   if (!(await note.inputValue())) await note.fill("Avans ödemesi");
   await instruction.getByRole("button", { name: "Bankaya Talimat Ver ve Excel İndir" }).click();

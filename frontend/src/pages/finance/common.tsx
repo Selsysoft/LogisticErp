@@ -80,7 +80,12 @@ export function formatAmount(value: string | number) {
   return amountFormat.format(Number(value));
 }
 
-export function formatMoney(money: Money) {
+/**
+ * Tutar yoksa "—". Sunucu FINANCIAL_VIEW izni olmayan kullanıcıda tutar alanlarını boş gönderir
+ * (P5-B1 FinancialMask); boş tutar ekranı çökertmemeli (Kapı-1 duman e2e, 2026-11-24).
+ */
+export function formatMoney(money: Money | null | undefined) {
+  if (!money) return "—";
   return `${formatAmount(money.amount)} ${money.currency}`;
 }
 
