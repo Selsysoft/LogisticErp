@@ -17,10 +17,13 @@ import HubIcon from "@mui/icons-material/Hub";
 import LocalShippingIcon from "@mui/icons-material/LocalShipping";
 import LogoutIcon from "@mui/icons-material/Logout";
 import MenuIcon from "@mui/icons-material/Menu";
+import PaymentsIcon from "@mui/icons-material/Payments";
 import PeopleAltIcon from "@mui/icons-material/PeopleAlt";
 import PersonIcon from "@mui/icons-material/Person";
 import PublicIcon from "@mui/icons-material/Public";
+import RequestQuoteIcon from "@mui/icons-material/RequestQuote";
 import SmartphoneIcon from "@mui/icons-material/Smartphone";
+import TravelExploreIcon from "@mui/icons-material/TravelExplore";
 import WarehouseIcon from "@mui/icons-material/Warehouse";
 import {
   alpha,
@@ -219,9 +222,38 @@ const FLEET_SHORTCUTS: NavItem[] = [
   },
 ];
 
+/** Personel altındaki maaş ekranları (P8-F0); menüde yalnız PAYROLL_VIEW sahibine görünür. */
+const PERSONNEL_SHORTCUTS: NavItem[] = [
+  {
+    path: "/personnel/salary",
+    label: "nav.salary",
+    permission: "PAYROLL_VIEW",
+    Icon: PaymentsIcon,
+    section: "logistics",
+  },
+  {
+    path: "/personnel/payroll",
+    label: "nav.payroll",
+    permission: "PAYROLL_VIEW",
+    Icon: RequestQuoteIcon,
+    section: "logistics",
+  },
+  {
+    path: "/personnel/per-diem",
+    label: "nav.perDiem",
+    permission: "PAYROLL_VIEW",
+    Icon: TravelExploreIcon,
+    section: "logistics",
+  },
+];
+
 const NAV_ITEMS = [
   ...MODULE_ITEMS.filter((item) => item.inMenu !== false).flatMap((item) =>
-    item.path === "/operations" ? [item, ...FLEET_SHORTCUTS] : [item],
+    item.path === "/operations"
+      ? [item, ...FLEET_SHORTCUTS]
+      : item.path === "/personnel"
+        ? [item, ...PERSONNEL_SHORTCUTS]
+        : [item],
   ),
   ...ADMIN_ITEMS,
 ];

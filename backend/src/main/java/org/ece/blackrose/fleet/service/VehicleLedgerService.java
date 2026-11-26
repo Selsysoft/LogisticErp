@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,7 +16,6 @@ import org.ece.blackrose.common.security.FinancialMask;
 import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
 import org.ece.blackrose.fleet.service.LedgerSupport.Period;
-import org.ece.blackrose.fleet.service.ShipmentRevenueProvider.ShipmentRevenue;
 import org.ece.blackrose.fleet.web.FuelAllocationDtos.FuelAllocationResponse;
 import org.ece.blackrose.fleet.web.FuelAllocationDtos.FuelAllocationSummaryResponse;
 import org.ece.blackrose.fleet.web.FuelAllocationDtos.FuelTripResponse;
@@ -164,7 +164,7 @@ public class VehicleLedgerService {
             .filter(e -> e.type() == LedgerEntryType.TRIP && !"CANCELLED".equals(e.status()))
             .toList();
     BigDecimal expense = LedgerSupport.expenseTotal(all);
-    BigDecimal revenue = FinancialMask.visible() ? revenue(trips) : null;
+    BigDecimal revenue = FinancialMask.visible() ? revenue(vehicle.getId(), trips) : null;
     BigDecimal net = revenue == null ? null : revenue.subtract(expense);
     BigDecimal km = fuelSummary.totalKm();
     BigDecimal costPerKm = km.signum() > 0 ? expense.divide(km, SCALE, RoundingMode.HALF_UP) : null;
@@ -184,22 +184,33 @@ public class VehicleLedgerService {
         FinancialMask.value(net));
   }
 
-  /** Aracın etaplarındaki seferlerin geliri; çok araçlı seferde araçlar arasında eşit bölünür. */
-  private BigDecimal revenue(List<LedgerEntry> trips) {
+  /**
+   * Aracın etaplarındaki seferlerin geliri: kârlılık tabanının (ProfitBasis) yalnız bu araca düşen
+   * etap payları (km oranı). Dorse pay almaz; filo toplamı yönetim kârlılık raporuyla aynıdır.
+   */
+  BigDecimal revenue(UUID vehicleId, List<LedgerEntry> trips) {
+    return revenues(Map.of(vehicleId, trips)).get(vehicleId);
+  }
+
+  /** Birden çok aracın geliri tek taban çağrısıyla (R.24); her araç için anahtar döner. */
+  Map<UUID, BigDecimal> revenues(Map<UUID, List<LedgerEntry>> tripsByVehicle) {
     Set<UUID> shipmentIds = new HashSet<>();
-    trips.forEach(t -> shipmentIds.add(t.shipmentId()));
-    Map<UUID, ShipmentRevenue> byShipment = revenues.revenues(shipmentIds);
-    BigDecimal total = BigDecimal.ZERO;
-    for (UUID id : shipmentIds) {
-      ShipmentRevenue r = byShipment.get(id);
-      if (r != null) {
-        total =
-            total.add(
-                r.revenueTl()
-                    .divide(BigDecimal.valueOf(r.vehicleCount()), SCALE, RoundingMode.HALF_UP));
-      }
-    }
-    return total;
+    tripsByVehicle.values().forEach(list -> list.forEach(t -> shipmentIds.add(t.shipmentId())));
+    Map<UUID, Map<UUID, BigDecimal>> shares = revenues.vehicleShares(shipmentIds);
+    Map<UUID, BigDecimal> result = new HashMap<>();
+    tripsByVehicle.forEach(
+        (vehicleId, trips) -> {
+          Set<UUID> own = new HashSet<>();
+          trips.forEach(t -> own.add(t.shipmentId()));
+          BigDecimal total = BigDecimal.ZERO;
+          for (UUID id : own) {
+            total =
+                total.add(
+                    shares.getOrDefault(id, Map.of()).getOrDefault(vehicleId, BigDecimal.ZERO));
+          }
+          result.put(vehicleId, total.setScale(SCALE, RoundingMode.HALF_UP));
+        });
+    return result;
   }
 
   private static final class Row {

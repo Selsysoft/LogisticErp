@@ -807,7 +807,9 @@ public class ShipmentController {
         null,
         null,
         row.invoiced(),
-        row.cancellationLoss());
+        row.cancellationLoss(),
+        null,
+        null);
   }
 
   // Sevk Nakliye Masrafları: taşeron gideri (12.7 §4.2)

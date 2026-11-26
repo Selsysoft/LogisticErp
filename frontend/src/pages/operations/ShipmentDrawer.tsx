@@ -30,6 +30,7 @@ import { CargoSection } from "./CargoSection";
 import { formatDateTime, STATUS_COLORS, toInstant, useShipmentOptions } from "./common";
 import { LegsSection } from "./LegsSection";
 import { MovementsTab } from "./MovementsTab";
+import { PerDiemSection } from "./PerDiemSection";
 import { PodSection } from "./PodSection";
 import { DRAWER_TABS, DrawerTab, useShipmentDrawer } from "./shipmentDrawerParams";
 import { lockReason, ShipmentField, toLocalInput } from "./shipmentEdit";
@@ -392,6 +393,8 @@ function ChangeLogTab({ shipmentId }: { shipmentId: string }) {
 
 function DrawerBody({ shipment, tab }: { shipment: UseQueryResult<Shipment>; tab: DrawerTab }) {
   const { t } = useTranslation();
+  // Harcırah ucu PAYROLL_VIEW ister; izinsiz kullanıcıda bölüm hiç çizilmez (403 kutusu yok).
+  const canPerDiem = useCan("PAYROLL_VIEW");
   if (!shipment.data) {
     return <QueryState isPending={shipment.isPending} error={shipment.error} />;
   }
@@ -421,7 +424,12 @@ function DrawerBody({ shipment, tab }: { shipment: UseQueryResult<Shipment>; tab
         {tab === "duraklar" && <StopsSection shipment={data} />}
         {tab === "etaplar" && <LegsSection shipment={data} />}
         {tab === "yuk" && <CargoSection shipment={data} />}
-        {tab === "teslim" && <PodSection shipment={data} />}
+        {tab === "teslim" && (
+          <>
+            <PodSection shipment={data} />
+            {canPerDiem && <PerDiemSection shipment={data} />}
+          </>
+        )}
         {tab === "hareketler" && <MovementsTab shipment={data} />}
         {tab === "belgeler" && (
           <>

@@ -148,6 +148,8 @@ test("2) araç, dorse, sürücü kaydı ve sürücülerden personel üret", asyn
   await page.goto("/fleet/vehicles");
   await page.getByRole("textbox", { name: "Ara" }).fill(tractorPlate);
   await expect(page.getByRole("row").filter({ hasText: tractorPlate })).toHaveCount(1);
+  // Varsayılan görünüm "Takımlar" dorseleri göstermez (DA-7.4); dorse "Dorseler" sekmesinde.
+  await page.getByRole("tab", { name: /Dorseler/ }).click();
   await page.getByRole("textbox", { name: "Ara" }).fill(trailerPlate);
   await expect(page.getByRole("row").filter({ hasText: trailerPlate })).toHaveCount(1);
 
@@ -327,7 +329,8 @@ test("6) günlük elle kur döviz giderinde önerilir; FINANCIAL_VIEW'siz kullan
   await expect(page.getByText("Günlük kur kaydedildi.")).toBeVisible();
 
   await page.goto("/fleet/expenses");
-  await page.getByRole("button", { name: "Gider ekle" }).click();
+  // Boş listede boş durum kartında ikinci bir "Gider ekle" düğmesi de var; üstteki menü düğmesi.
+  await page.getByRole("button", { name: "Gider ekle" }).first().click();
   await page.getByRole("menuitem", { name: "Diğer araç gideri" }).click();
   const dialog = page.getByRole("dialog");
   // BELİRSİZ: araç ve iş yeri seçici etiketleri (finans formlarındaki "Araç", "İş yeri" combobox).

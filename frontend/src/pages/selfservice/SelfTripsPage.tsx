@@ -43,8 +43,22 @@ function useTripParams() {
   return { scope, page, update };
 }
 
+/** Teslim adresi (liste yanıtındaki `destinationStop`); girilmemişse açıkça belirtilir. */
+function TripAddress({ trip }: { trip: DriverTripListItem }) {
+  const { t } = useTranslation();
+  const stop = trip.destinationStop;
+  const place = stop ? [stop.district, stop.city].filter(Boolean).join(" / ") : "";
+  const line = stop ? [stop.name, stop.address, place].filter(Boolean).join(", ") : "";
+  return (
+    <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
+      {t("driverSelf.trips.deliveryAddress")}: {line || t("driverSelf.trips.noDeliveryAddress")}
+    </Typography>
+  );
+}
+
 function TripCard({ trip }: { trip: DriverTripListItem }) {
   const { t } = useTranslation();
+  const map = trip.destinationStop ? mapUrl(trip.destinationStop) : null;
   return (
     <Card variant="outlined" component="li">
       <CardActionArea
@@ -76,8 +90,16 @@ function TripCard({ trip }: { trip: DriverTripListItem }) {
               .filter(Boolean)
               .join(" · ")}
           </Typography>
+          <TripAddress trip={trip} />
         </CardContent>
       </CardActionArea>
+      {map && (
+        <Box sx={{ px: 2, pb: 1 }}>
+          <Link href={map} target="_blank" rel="noopener noreferrer">
+            {t("driverSelf.trip.map")}
+          </Link>
+        </Box>
+      )}
     </Card>
   );
 }
@@ -131,10 +153,10 @@ export function SelfTripsPage() {
   );
 }
 
-/** Koordinatlı durakta harita bağlantısı (telefonda harita uygulamasını açar). */
+/** Koordinatlı durakta harita bağlantısı (OpenStreetMap; telefonda tarayıcıda açılır). */
 export function mapUrl(stop: Pick<DriverTripStop, "latitude" | "longitude">): string | null {
   if (stop.latitude == null || stop.longitude == null) return null;
-  return `https://www.google.com/maps/search/?api=1&query=${stop.latitude},${stop.longitude}`;
+  return `https://www.openstreetmap.org/?mlat=${stop.latitude}&mlon=${stop.longitude}`;
 }
 
 function StopItem({ stop }: { stop: DriverTripStop }) {

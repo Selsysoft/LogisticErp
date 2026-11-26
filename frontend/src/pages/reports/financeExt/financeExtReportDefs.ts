@@ -1,0 +1,141 @@
+import { col, ExtReportDef } from "../ext/extTypes";
+
+const LEDGER_TYPES = ["SALES", "SUPPLIERS", "MATERIAL", "LABOR", "OTHER", "PERSONNEL"];
+
+/**
+ * Finans (ek) sekmesi: R.50 yaşlandırma ve ödeme takvimi, R.53 cari listesi, R.54 günlük
+ * ödeme/tahsilat, R.63 belge takvimi. Finans uçları FINANCE_VIEW ister (REPORT_VIEW istemez).
+ */
+export const FINANCE_EXT_REPORTS: ExtReportDef[] = [
+  {
+    id: "aging",
+    path: "/finance/reports/aging",
+    rowsPath: "",
+    permissions: ["FINANCE_VIEW"],
+    reportView: false,
+    filters: [
+      {
+        type: "select",
+        param: "type",
+        options: ["RECEIVABLE", "PAYABLE"],
+        defaultValue: "RECEIVABLE",
+      },
+      { type: "date", param: "asOf" },
+      {
+        type: "select",
+        param: "basis",
+        options: ["TRANSACTION", "DUE"],
+        defaultValue: "TRANSACTION",
+      },
+    ],
+    currencyField: "currency",
+    exportPath: "/finance/reports/aging/export",
+    columns: [
+      col("accountCode", "text"),
+      col("accountName", "text"),
+      col("subGroupName", "text"),
+      col("currency", "text"),
+      col("notDue", "money", { total: true }),
+      col("days0To30", "money", { total: true }),
+      col("days31To60", "money", { total: true }),
+      col("days61To90", "money", { total: true }),
+      col("daysOver90", "money", { total: true }),
+      col("total", "money", { total: true }),
+      col("tlTotal", "money", { totalAlways: true }),
+    ],
+  },
+  {
+    id: "cashFlow",
+    path: "/finance/reports/cash-flow",
+    rowsPath: "rows",
+    permissions: ["FINANCE_VIEW"],
+    reportView: false,
+    filters: [{ type: "weeks" }],
+    exportPath: "/finance/reports/cash-flow/export",
+    columns: [
+      col("weekStart", "date"),
+      col("weekEnd", "date"),
+      col("receivableDue", "money", { total: true }),
+      col("payableDue", "money", { total: true }),
+      col("receivedChecks", "money", { total: true }),
+      col("issuedChecks", "money", { total: true }),
+      col("net", "money", { total: true }),
+      col("cumulative", "money"),
+    ],
+  },
+  {
+    id: "ledgerAccounts",
+    path: "/finance/reports/ledger-accounts",
+    rowsPath: "rows",
+    permissions: ["FINANCE_VIEW"],
+    reportView: false,
+    filters: [
+      { type: "select", param: "reportType", options: LEDGER_TYPES, defaultValue: "SALES" },
+      { type: "period" },
+    ],
+    currencyField: "currency",
+    exportPath: "/finance/reports/ledger-accounts/export",
+    columns: [
+      col("accountCode", "text"),
+      col("accountName", "text"),
+      col("companyName", "text"),
+      col("currency", "text"),
+      col("opening", "money", { total: true }),
+      col("debt", "money", { total: true }),
+      col("receivable", "money", { total: true }),
+      col("payment", "money", { total: true }),
+      col("collection", "money", { total: true }),
+      col("closing", "money", { total: true }),
+      col("lastMovementDate", "date"),
+    ],
+  },
+  {
+    id: "dailyFlow",
+    path: "/finance/reports/daily",
+    rowsPath: "rows",
+    permissions: ["FINANCE_VIEW"],
+    reportView: false,
+    filters: [
+      {
+        type: "select",
+        param: "type",
+        options: ["PAYMENT", "COLLECTION"],
+        defaultValue: "COLLECTION",
+      },
+      { type: "date", param: "date" },
+    ],
+    currencyField: "money.currency",
+    exportPath: "/finance/reports/daily/export",
+    columns: [
+      col("settlementDate", "date"),
+      col("fundName", "text"),
+      col("accountName", "text"),
+      col("method", "enum", { enumPrefix: "method" }),
+      col("documentNo", "text"),
+      col("description", "text"),
+      col("amount", "money", { field: "money.amount", total: true }),
+      col("amountCurrency", "text", { field: "money.currency" }),
+      col("tlAmount", "money"),
+    ],
+  },
+  {
+    id: "documentCalendar",
+    path: "/reports/document-calendar",
+    rowsPath: "rows",
+    permissions: ["FLEET_VIEW"],
+    filters: [
+      { type: "period", branch: true },
+      { type: "select", param: "subjectType", options: ["VEHICLE", "DRIVER"] },
+    ],
+    exportPath: "/reports/document-calendar/export",
+    columns: [
+      col("subjectType", "enum", { enumPrefix: "subjectType" }),
+      col("subjectLabel", "text"),
+      col("docTypeName", "text"),
+      col("number", "text"),
+      col("expiresOn", "date"),
+      col("daysLeft", "int"),
+      col("status", "enum", { enumPrefix: "docStatus" }),
+    ],
+  },
+];

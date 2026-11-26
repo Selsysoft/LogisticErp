@@ -35,6 +35,7 @@ import {
 } from "./DriverSections";
 import { AssignAssetDialog } from "./assets/AssignAssetDialog";
 import { DriverLedgerTab } from "./ledger/DriverLedgerTab";
+import { DriverSummaryCards } from "./DriverSummaryCards";
 import { DRIVER_PARAM, DRIVER_TABS, DriverTab, useFleetDrawer } from "./fleetDrawerParams";
 
 const P = "fleet.personnel";
@@ -301,6 +302,8 @@ export function DriverCard({
   const data = driver.data;
   const access = useDriverTabAccess();
   const tabs = DRIVER_TABS.filter((key) => access[key] !== false);
+  // Özet kartından döküm sekmesine geçerken taşınan tür süzgeci.
+  const [ledgerType, setLedgerType] = useState("");
   // İzni olmayan sekme adreste olsa da ilk sekme çizilir.
   const shown: DriverTab = tabs.includes(tab) ? tab : tabs[0];
   return (
@@ -325,6 +328,15 @@ export function DriverCard({
       <QueryState isPending={driver.isPending} error={driver.error} />
       {data && (
         <>
+          {access.dokum && (
+            <DriverSummaryCards
+              driverId={data.id}
+              onSelectType={(type) => {
+                setLedgerType(type);
+                onTab("dokum");
+              }}
+            />
+          )}
           <Tabs
             value={shown}
             onChange={(_, next: DriverTab) => onTab(next)}
@@ -351,7 +363,9 @@ export function DriverCard({
             {shown === "genel" && <DriverGeneralTab driver={data} />}
             {shown === "belgeler" && <DriverDocumentsTab driverId={data.id} />}
             {shown === "esleme" && <DriverAssignmentsTab driverId={data.id} />}
-            {shown === "dokum" && <DriverLedgerTab driverId={data.id} />}
+            {shown === "dokum" && (
+              <DriverLedgerTab key={ledgerType} driverId={data.id} initialType={ledgerType} />
+            )}
             {shown === "avanslar" && <DriverAdvancesTab driver={data} />}
             {shown === "izinler" && <DriverLeavesTab driver={data} />}
             {shown === "ekstre" && <DriverStatementTab driver={data} />}

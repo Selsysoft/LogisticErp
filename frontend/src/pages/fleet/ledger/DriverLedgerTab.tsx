@@ -137,11 +137,18 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
  * özeti (sefer, km, tüketim, masraf); tür ve tarih süzgeci sunucuya gider. Mali alanlar
  * FINANCIAL_VIEW yoksa sunucuda boştur; ilgili sütun ve özet kutuları da gizlenir.
  */
-export function DriverLedgerTab({ driverId }: { driverId: string }) {
+export function DriverLedgerTab({
+  driverId,
+  initialType = "",
+}: {
+  driverId: string;
+  /** Özet kartından gelen tür süzgeci (P8-F4); boşsa tümü. */
+  initialType?: string;
+}) {
   const { t } = useTranslation();
   const canFinancial = useCan("FINANCIAL_VIEW");
   const paging = usePaging(10);
-  const [type, setType] = useState("");
+  const [type, setType] = useState(initialType);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const ledger = useQuery({

@@ -1,0 +1,37 @@
+// "translation" ad alanı: salary.* anahtarları (P8 maaş tanımı).
+export default {
+  title: "Maaş tanımı",
+  subtitle: "Personelin resmi ve elden maaş tanımları.",
+  empty: "Henüz maaş tanımı yok.",
+  emptyHint: "Maaş tanımı girilecek personel kartı bulunamadı.",
+  toPersonnel: "Personel kartlarına git",
+  search: "Ara",
+  searchHint: "Ad, soyad ya da görev",
+  columns: {
+    person: "Personel",
+    place: "Şirket › İş yeri",
+    position: "Görev",
+    official: "Ana ödeme",
+    cash: "Ek ödeme",
+    validFrom: "Geçerlilik başlangıcı",
+  },
+  filters: {
+    company: "Şirket",
+    branch: "İş yeri",
+    position: "Görev",
+    defined: "Tanım durumu",
+    definedTrue: "Tanımı olan",
+    definedFalse: "Tanımı olmayan",
+  },
+  debt: "Açık borç: {{amount}}",
+  undefined: "Tanımsız",
+  saveAll: "Toplu kaydet",
+  saveAllCount: "Toplu kaydet ({{count}})",
+  saved: "{{count}} maaş tanımı kaydedildi.",
+  readOnly: "Maaş tanımlarını değiştirme yetkiniz yok; liste salt okunurdur.",
+  errors: {
+    amount: "{{name}}: tutar geçerli değil (ör. 12500,50).",
+    bothEmpty: "{{name}}: ana ya da ek ödeme girilmeli.",
+    validFrom: "{{name}}: geçerlilik başlangıcı girilmeli.",
+  },
+};

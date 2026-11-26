@@ -1,5 +1,6 @@
 package org.ece.blackrose.driverapp.web;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -7,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.TripCargo;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.TripLeg;
+import org.ece.blackrose.fleet.asset.AssetTypes.AssignmentStatus;
 import org.ece.blackrose.fleet.domain.FleetTypes.DriverStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.StopKind;
@@ -58,7 +60,34 @@ public final class DriverSelfDtos {
       String destination,
       Instant plannedPickup,
       Instant plannedDelivery,
-      String vehiclePlate) {}
+      String vehiclePlate,
+      DriverTripDestination destinationStop) {}
+
+  /**
+   * Seferin gideceği adres: son teslim durağı (P8-B4). Koordinat durakta yoksa null; fiyat ve cari
+   * yoktur.
+   */
+  @Schema(name = "DriverTripDestination")
+  public record DriverTripDestination(
+      String name,
+      String address,
+      String city,
+      String district,
+      BigDecimal latitude,
+      BigDecimal longitude) {}
+
+  /** Sürücünün kendi zimmeti (P8-B4): değer, kişi ve iş yeri alanı yok. */
+  @Schema(name = "DriverOwnAsset")
+  public record DriverOwnAsset(
+      UUID id,
+      String assetName,
+      String assetCategory,
+      String serialNo,
+      int quantity,
+      LocalDate assignedOn,
+      AssignmentStatus status,
+      LocalDate closedOn,
+      String notes) {}
 
   public record DriverTripDetailResponse(
       UUID id,

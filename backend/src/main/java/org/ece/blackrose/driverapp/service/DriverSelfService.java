@@ -15,12 +15,16 @@ import java.util.stream.Collectors;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.TripCargo;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.TripLeg;
+import org.ece.blackrose.driverapp.web.DriverSelfDtos.DriverOwnAsset;
 import org.ece.blackrose.driverapp.web.DriverSelfDtos.DriverSelfDocument;
 import org.ece.blackrose.driverapp.web.DriverSelfDtos.DriverSelfResponse;
+import org.ece.blackrose.driverapp.web.DriverSelfDtos.DriverTripDestination;
 import org.ece.blackrose.driverapp.web.DriverSelfDtos.DriverTripDetailResponse;
 import org.ece.blackrose.driverapp.web.DriverSelfDtos.DriverTripListItem;
 import org.ece.blackrose.driverapp.web.DriverSelfDtos.DriverTripStop;
 import org.ece.blackrose.driverapp.web.DriverSelfDtos.TripScope;
+import org.ece.blackrose.fleet.asset.FleetAsset;
+import org.ece.blackrose.fleet.asset.FleetAssetAssignment;
 import org.ece.blackrose.fleet.domain.ComplianceDocument;
 import org.ece.blackrose.fleet.domain.Driver;
 import org.ece.blackrose.fleet.domain.DriverDocument;
@@ -42,6 +46,7 @@ import org.ece.blackrose.shipment.domain.Shipment;
 import org.ece.blackrose.shipment.domain.ShipmentLeg;
 import org.ece.blackrose.shipment.domain.ShipmentStop;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.StopKind;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentCargoRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentLegRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
@@ -170,7 +175,9 @@ public class DriverSelfService {
             .setParameter("statuses", statuses)
             .setParameter("driver", driver.getId())
             .getSingleResult();
-    Map<UUID, String> plates = plates(driver, page.stream().map(Shipment::getId).toList());
+    List<UUID> shipmentIds = page.stream().map(Shipment::getId).toList();
+    Map<UUID, String> plates = plates(driver, shipmentIds);
+    Map<UUID, DriverTripDestination> destinations = destinations(shipmentIds);
     List<DriverTripListItem> items =
         page.stream()
             .map(
@@ -184,7 +191,8 @@ public class DriverSelfService {
                         s.getDestination(),
                         s.getPlannedPickup(),
                         s.getPlannedDelivery(),
-                        plates.get(s.getId())))
+                        plates.get(s.getId()),
+                        destinations.get(s.getId())))
             .toList();
     return new PageImpl<>(items, pageable, total);
   }
@@ -257,6 +265,76 @@ public class DriverSelfService {
         stop.getPlannedAt(),
         withContact ? stop.getContactName() : null,
         withContact ? stop.getContactPhone() : null);
+  }
+
+  /** Sürücünün zimmetleri (P8-B4): açıklar önce, sonra en yeni; değer ve kişi alanı yok. */
+  @Transactional(readOnly = true)
+  public List<DriverOwnAsset> assets() {
+    Driver driver = currentDriver.require();
+    List<FleetAssetAssignment> rows =
+        entityManager
+            .createQuery(
+                "select x from FleetAssetAssignment x where x.driverId = :driver"
+                    + " order by x.assignedOn desc, x.id",
+                FleetAssetAssignment.class)
+            .setParameter("driver", driver.getId())
+            .getResultList();
+    if (rows.isEmpty()) {
+      return List.of();
+    }
+    Map<UUID, FleetAsset> cards =
+        entityManager
+            .createQuery("select a from FleetAsset a where a.id in :ids", FleetAsset.class)
+            .setParameter("ids", rows.stream().map(FleetAssetAssignment::getAssetId).toList())
+            .getResultList()
+            .stream()
+            .collect(Collectors.toMap(FleetAsset::getId, Function.identity()));
+    return rows.stream()
+        .sorted(java.util.Comparator.comparing((FleetAssetAssignment x) -> !x.isActive()))
+        .map(
+            x -> {
+              FleetAsset card = cards.get(x.getAssetId());
+              return new DriverOwnAsset(
+                  x.getId(),
+                  card == null ? null : card.getName(),
+                  card == null ? null : card.getCategory(),
+                  card == null ? null : card.getSerialNo(),
+                  x.getQuantity(),
+                  x.getAssignedOn(),
+                  x.getStatus(),
+                  x.getClosedOn(),
+                  x.getNotes());
+            })
+        .toList();
+  }
+
+  /** Sayfadaki seferlerin gideceği adresi: son teslim durağı (tek sorgu); durak yoksa yok. */
+  private Map<UUID, DriverTripDestination> destinations(List<UUID> shipmentIds) {
+    Map<UUID, DriverTripDestination> result = new HashMap<>();
+    if (shipmentIds.isEmpty()) {
+      return result;
+    }
+    List<ShipmentStop> delivery =
+        entityManager
+            .createQuery(
+                "select s from ShipmentStop s where s.shipmentId in :ids and s.kind = :kind"
+                    + " order by s.sequenceNo",
+                ShipmentStop.class)
+            .setParameter("ids", shipmentIds)
+            .setParameter("kind", StopKind.DELIVERY)
+            .getResultList();
+    for (ShipmentStop stop : delivery) {
+      result.put(
+          stop.getShipmentId(),
+          new DriverTripDestination(
+              stop.getName(),
+              stop.getAddress(),
+              stop.getCity(),
+              stop.getDistrict(),
+              stop.getLatitude(),
+              stop.getLongitude()));
+    }
+    return result;
   }
 
   /** Sayfadaki seferlerde sürücünün ilk etabının plakası (tek sorgu + tek araç sorgusu). */

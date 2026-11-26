@@ -7,6 +7,8 @@ export const SELF_PATHS = {
   summary: SELF_SERVICE_PATH,
   trips: `${SELF_SERVICE_PATH}/seferler`,
   advances: `${SELF_SERVICE_PATH}/avanslar`,
+  earnings: `${SELF_SERVICE_PATH}/kazanclarim`,
+  assets: `${SELF_SERVICE_PATH}/zimmetim`,
   leaves: `${SELF_SERVICE_PATH}/izinler`,
   settings: `${SELF_SERVICE_PATH}/ayarlar`,
 } as const;

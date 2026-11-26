@@ -31,10 +31,14 @@ import nav from "./nav";
 import notFound from "./notFound";
 import operations from "./operations";
 import permissions from "./permissions";
+import payroll from "./payroll";
+import perDiem from "./perDiem";
 import personnelCard from "./personnelCard";
 import reports from "./reports";
+import reportsExt from "./reportsExt";
 import roles from "./roles";
 import saas from "./saas";
+import salary from "./salary";
 import setPassword from "./setPassword";
 import shipmentMovements from "./shipmentMovements";
 import subscription from "./subscription";
@@ -93,4 +97,9 @@ export default {
   incidents,
   assets,
   vehicleLedger,
+  // P8-F0: Paket 8 (maaş tanımı, maaş hesapla, harcırah, yeni raporlar) ad alanları.
+  salary,
+  payroll,
+  perDiem,
+  reportsExt,
 };

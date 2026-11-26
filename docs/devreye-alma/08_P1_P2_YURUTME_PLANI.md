@@ -542,7 +542,7 @@ Kaldırılanlar: paket başına kod incelemesi ajanı, paket başına güvenlik 
 - **P12-B2 — Plan fiyatı ve sürücü lisansı sınırı** · 14.1 · admin V13 · sonnet — Plan fiyat alanı, sürücü hesabı için ayrı sınır, konsolda elle "son ödeme" kaydı. Ödeme sağlayıcısı ve SaaS faturası yok.
 - **P12-D1 — Veri aktarım provası ve geçiş rehberi** · 3.1, 3.2, 3.3, 3.10, 3.11 · hat D · sonnet — CSV şablonlarıyla yerel prova (cari, açılış bakiyesi, açık fatura, güzergâh, tarife); banka/kasa açılışı ve çek/senet **elle, tek tek** giriş adımları; rol ve iş yeri kapsamı kurulum adımları; `GECIS_REHBERI.md` yeniden yazılır.
 - **P12-D2 — Kılavuzlar** · 3.5 · hat D · sonnet — Rol başına iki sayfalık resimli kılavuz (operasyon, muhasebe, filo, sürücü "Hesabım").
-- **P12-Q1 — Yük ve yanıt süresi ölçümü** · 3.13 · hat D · sonnet — Yerelde üretilmiş veriyle (160 araç, üç yıllık sefer) pano, sefer ve rapor süreleri; yavaşlar listelenir.
+- **P12-Q1 — Yük ve yanıt süresi ölçümü** · 3.13 · hat D · sonnet — Yerelde üretilmiş veriyle (160 araç, üç yıllık sefer) pano, sefer ve rapor süreleri; yavaşlar listelenir. **Eşzamanlı kullanıcı sayısı 50** (kullanıcı, 2026-11-26; 200 gerekmez).
 - **P2 kapanışı:** tam doğrulama, PG15, tam e2e, `ui-audit`, Fable incelemesi, düzeltme ajanı.
 
 ### Paket 13 — Temizlik turu (P2'den ve ilk testinizden sonra)

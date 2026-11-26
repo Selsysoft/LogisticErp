@@ -141,13 +141,11 @@ export interface Driver {
 
 export type DriverActivity = "ON_TRIP" | "AVAILABLE" | "ON_LEAVE";
 
-/** `POST /fleet/drivers/{id}/payments` türleri (K-3 basit ödeme). */
-export const DRIVER_PAYMENT_KINDS = [
-  "SALARY_OFFICIAL",
-  "SALARY_CASH",
-  "BONUS",
-  "PER_DIEM",
-] as const;
+/**
+ * `POST /fleet/drivers/{id}/payments` türleri (K-3 basit ödeme). Maaş (SALARY_*) P8'den beri
+ * yalnız Maaş hesapla ekranından ödenir; bu uç maaş türünde 409 döner.
+ */
+export const DRIVER_PAYMENT_KINDS = ["BONUS", "PER_DIEM"] as const;
 
 /** Ofis kayıt kanalları (karar 9): sürücü telefonla arar ya da ofise gelir. */
 export const OFFICE_CHANNELS = ["PHONE", "OFFICE"] as const;

@@ -17,7 +17,9 @@ public final class ReportDtos {
     CUSTOMER,
     ROUTE,
     VEHICLE,
-    OWNERSHIP
+    OWNERSHIP,
+    /** P8-B5: etabın sürücüsü (taşeron etabı taşeron adıyla); km oranlı etap payı. */
+    DRIVER
   }
 
   public enum ExportFormat {
@@ -41,7 +43,18 @@ public final class ReportDtos {
       BigDecimal marginTl,
       BigDecimal marginPercent,
       /** Gruptaki iptal edilmiş (iptal zararı) sefer sayısı (P4-B1a). */
-      long cancelledShipments) {}
+      long cancelledShipments,
+      /** P8-B5: kesilmiş faturalı gelir; {@code revenueTl} = faturalı + tahmini. */
+      BigDecimal billedRevenueTl,
+      /** P8-B5: faturası kesilmemiş seferlerin tahmini geliri. */
+      BigDecimal estimatedRevenueTl,
+      /**
+       * P8-B5: araç kırılımında dönem aylarına düşen poliçe/MTV payı (P7-B6); kâra dahil. Diğer
+       * kırılımlarda 0.
+       */
+      BigDecimal policyCostTl,
+      /** P8-B5: araç kırılımında etaplarda kullanılan dorse plakaları (virgülle); yoksa boş. */
+      String trailerPlates) {}
 
   public record ProfitReport(
       List<ProfitRow> rows,
@@ -49,7 +62,10 @@ public final class ReportDtos {
       BigDecimal revenueTl,
       BigDecimal costTl,
       BigDecimal marginTl,
-      BigDecimal marginPercent) {}
+      BigDecimal marginPercent,
+      BigDecimal billedRevenueTl,
+      BigDecimal estimatedRevenueTl,
+      BigDecimal policyCostTl) {}
 
   /**
    * Yalnız sistemin gerçekten ölçtüğü göstergeler. Boş km, bekleme süresi ve eksiksiz teslim için

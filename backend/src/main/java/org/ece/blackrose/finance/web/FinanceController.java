@@ -35,6 +35,7 @@ import org.ece.blackrose.finance.service.AccountService.StatementQuery;
 import org.ece.blackrose.finance.service.ExpenseItemService;
 import org.ece.blackrose.finance.service.ExpenseService;
 import org.ece.blackrose.finance.service.ExpenseService.ExpenseSearch;
+import org.ece.blackrose.finance.service.FinanceReportTables;
 import org.ece.blackrose.finance.service.FundQueryService;
 import org.ece.blackrose.finance.service.FundQueryService.FundSearch;
 import org.ece.blackrose.finance.service.FundService;
@@ -107,10 +108,12 @@ import org.ece.blackrose.finance.web.FinanceDtos.StatementResponse;
 import org.ece.blackrose.finance.web.FinanceDtos.ThresholdResponse;
 import org.ece.blackrose.finance.web.FinanceDtos.UpdateFundRequest;
 import org.ece.blackrose.organization.BranchScopeService;
+import org.ece.blackrose.reporting.service.TableDownload;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -660,6 +663,31 @@ public class FinanceController {
         date,
         new DailyReportFilter(branchIds, companyId, fundAccountIds, currency, methods),
         sort);
+  }
+
+  /** Günlük raporun dosya hali (P8-B8, R.54): ekranla aynı süzgeç ve satırlar. */
+  @GetMapping("/reports/daily/export")
+  @PreAuthorize(VIEW)
+  ResponseEntity<byte[]> dailyReportExport(
+      @RequestParam String format,
+      @RequestParam SettlementType type,
+      @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+      @RequestParam(required = false) List<UUID> branchIds,
+      @RequestParam(required = false) UUID companyId,
+      @RequestParam(required = false) List<UUID> fundAccountIds,
+      @RequestParam(required = false) String currency,
+      @RequestParam(name = "method", required = false) List<DocumentPaymentMethod> methods,
+      @RequestParam(required = false) DailyReportSort sort) {
+    TableDownload.requireFormat(format);
+    return TableDownload.respond(
+        FinanceReportTables.daily(
+            settlementQueries.daily(
+                type,
+                date,
+                new DailyReportFilter(branchIds, companyId, fundAccountIds, currency, methods),
+                sort)),
+        format,
+        type == SettlementType.COLLECTION ? "gunluk-tahsilat" : "gunluk-odeme");
   }
 
   // Tedarikçi faturası

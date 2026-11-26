@@ -59,6 +59,7 @@ export interface DriverTripListItem {
   plannedPickup: string | null;
   plannedDelivery: string | null;
   vehiclePlate: string | null;
+  destinationStop?: DriverTripDestination | null;
 }
 
 /** Şema `TripLeg`. */
@@ -154,4 +155,52 @@ export interface MyLeaveRequest {
   channel: RequestChannel;
   requestedAt: string;
   decidedAt: string | null;
+}
+
+/** Şema `DriverTripDestination`: liste kartında teslim adresi. */
+export interface DriverTripDestination {
+  name: string | null;
+  address: string | null;
+  city: string | null;
+  district: string | null;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+/** Şema `DriverEarningsLine`: para birimi başına dönem kazanç satırı. */
+export interface DriverEarningsLine {
+  currency: string;
+  officialSalary: number;
+  cashSalary: number;
+  perDiem: number;
+  bonus: number;
+  other: number;
+  deductions: number;
+  advancesPaid: number;
+  openAdvance: number;
+  openDebt: number;
+  paid: number;
+  remaining: number;
+}
+
+/** Şema `DriverEarningsResponse` (`GET /driver/earnings`, `GET /fleet/drivers/{id}/summary`). */
+export interface DriverEarnings {
+  driverId: string;
+  driverName: string;
+  from: string;
+  to: string;
+  lines: DriverEarningsLine[];
+}
+
+/** Şema `DriverOwnAsset` (`GET /driver/assets`). */
+export interface DriverOwnAsset {
+  id: string;
+  assetName: string;
+  assetCategory: string | null;
+  serialNo: string | null;
+  quantity: number;
+  assignedOn: string;
+  closedOn: string | null;
+  status: "ACTIVE" | "RETURNED" | "LOST" | "SCRAPPED";
+  notes: string | null;
 }

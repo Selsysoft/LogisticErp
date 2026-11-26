@@ -33,7 +33,6 @@ import org.ece.blackrose.crm.service.PricingService;
 import org.ece.blackrose.crm.web.CrmDtos.PriceBreakdown;
 import org.ece.blackrose.finance.domain.FinanceTypes.Direction;
 import org.ece.blackrose.finance.domain.PaymentPlan;
-import org.ece.blackrose.finance.repository.ExpenseRepositories.ExpenseRepository;
 import org.ece.blackrose.finance.repository.FinanceRepositories.AccountRepository;
 import org.ece.blackrose.finance.service.ExchangeRateService;
 import org.ece.blackrose.finance.service.LedgerService;
@@ -110,7 +109,7 @@ public class TripFinanceService {
   private final List<InvoiceCancelGuard> cancelGuards;
   private final DocumentNumberService numbers;
   private final BranchScopeService scope;
-  private final ExpenseRepository expenses;
+  private final ProfitBasis profitBasis;
   private final PricingService pricing;
   private final AuditService audit;
   private final FreightInvoiceLineRepository lines;
@@ -137,7 +136,7 @@ public class TripFinanceService {
       CompanyResolver companies,
       DocumentNumberService numbers,
       BranchScopeService scope,
-      ExpenseRepository expenses,
+      ProfitBasis profitBasis,
       PricingService pricing,
       AuditService audit,
       FreightInvoiceLineRepository lines,
@@ -155,7 +154,7 @@ public class TripFinanceService {
     this.pricing = pricing;
     this.audit = audit;
     this.scope = scope;
-    this.expenses = expenses;
+    this.profitBasis = profitBasis;
     this.numbers = numbers;
     this.companies = companies;
     this.cancelGuards = cancelGuards;
@@ -1163,124 +1162,34 @@ public class TripFinanceService {
         .toList();
   }
 
+  /** Sefer kartı satırları: rakamlar {@link ProfitBasis}'ten (raporlarla aynı taban, P8-B5). */
   private List<ProfitResponse> profitRows(List<Shipment> list) {
-    List<UUID> ids = list.stream().map(Shipment::getId).toList();
-    List<TripCost> liveCosts = live(costs.findByShipmentIdIn(ids));
-    // Faturalanmamış seferde müşteri payları tahmini gelirdir (1.40, P4b-B4: iki yönlü görünür).
-    Map<UUID, BigDecimal> rebillTotals = costShares.customerTlByShipment(ids);
-    Map<UUID, BigDecimal> costTotals =
-        liveCosts.stream()
-            .collect(
-                Collectors.groupingBy(
-                    TripCost::getShipmentId,
-                    Collectors.reducing(BigDecimal.ZERO, TripCost::getTlAmount, BigDecimal::add)));
-    // 12.8 OK-12.8-12: sefer bağlamlı kayıtlı masrafın KDV hariç net TL'si (ayna kayıt yok).
-    Map<UUID, BigDecimal> totals = new java.util.HashMap<>(costTotals);
-    if (!ids.isEmpty()) {
-      for (Object[] row : expenses.netTlByShipment(ids)) {
-        totals.merge(toUuid(row[0]), toDecimal(row[1]), BigDecimal::add);
-      }
-    }
-    costTotals = totals;
-    Map<UUID, FreightInvoice> invoiceByShipment =
-        ShipmentViews.index(
-            invoices.findByShipmentIdInAndStatus(ids, InvoiceStatus.ISSUED),
-            FreightInvoice::getShipmentId);
-    // Toplu fatura kalemleri (P6-B1): seferin navlun kalemi ve sefer giderinin yansıtma kalemi.
-    Set<UUID> bulkInvoiced = new HashSet<>();
-    Map<UUID, BigDecimal> bulkRevenue = bulkRevenue(ids, bulkInvoiced);
     Map<UUID, String> names =
         views.accountNames(list.stream().map(Shipment::getAccountId).collect(Collectors.toSet()));
     List<ProfitResponse> rows = new ArrayList<>();
-    for (Shipment shipment : list) {
-      FreightInvoice invoice = invoiceByShipment.get(shipment.getId());
-      boolean cancelled = shipment.getStatus() == ShipmentStatus.CANCELLED;
-      // İptal zararı: gelir yalnız iptal bedeli faturası, yoksa 0 (tahmin yok).
-      BigDecimal revenue;
-      boolean billed = invoice != null || bulkInvoiced.contains(shipment.getId());
-      if (invoice != null) {
-        revenue = invoice.getNetTl();
-      } else if (billed) {
-        revenue = BigDecimal.ZERO;
-      } else {
-        revenue = cancelled ? BigDecimal.ZERO : estimateRevenue(shipment);
-        // İptal edilen sefer faturalanmaz: yansıtılacak gider gelir tahmini değildir (zarar
-        // görünür).
-        if (revenue != null && !cancelled) {
-          revenue = revenue.add(rebillTotals.getOrDefault(shipment.getId(), BigDecimal.ZERO));
-        }
-      }
-      BigDecimal extra = bulkRevenue.get(shipment.getId());
-      if (revenue != null && extra != null) {
-        revenue = revenue.add(extra);
-      }
-      BigDecimal cost = costTotals.getOrDefault(shipment.getId(), BigDecimal.ZERO);
-      BigDecimal margin = revenue == null ? null : revenue.subtract(cost);
+    for (ProfitBasis.ShipmentProfit basis : profitBasis.of(list)) {
+      BigDecimal revenue = basis.revenueTl();
+      BigDecimal margin = basis.marginTl();
       BigDecimal percent =
           revenue == null || revenue.signum() == 0
               ? null
               : margin.multiply(HUNDRED).divide(revenue, PERCENT_SCALE, RoundingMode.HALF_UP);
       rows.add(
           new ProfitResponse(
-              shipment.getId(),
-              shipment.getNumber(),
-              names.get(shipment.getAccountId()),
-              shipment.getStatus(),
+              basis.shipmentId(),
+              basis.number(),
+              names.get(basis.accountId()),
+              basis.status(),
               revenue,
-              cost,
+              basis.costTl(),
               margin,
               percent,
-              billed,
-              cancelled));
+              basis.invoiced(),
+              basis.cancelled(),
+              basis.billedRevenueTl(),
+              basis.estimatedRevenueTl()));
     }
     return rows;
-  }
-
-  /**
-   * Toplu faturalardaki geçerli kalemlerin sefer başına TL neti; navlun kalemi olan seferler {@code
-   * invoiced} kümesine eklenir.
-   */
-  private Map<UUID, BigDecimal> bulkRevenue(List<UUID> ids, Set<UUID> invoiced) {
-    Map<UUID, BigDecimal> result = new HashMap<>();
-    if (ids.isEmpty()) {
-      return result;
-    }
-    for (FreightInvoiceLine line : lines.findByShipmentIdIn(ids)) {
-      invoiced.add(line.getShipmentId());
-      if (line.getNetTl() != null) {
-        result.merge(line.getShipmentId(), line.getNetTl(), BigDecimal::add);
-      }
-    }
-    Map<UUID, UUID> costShipment =
-        costs.findByShipmentIdIn(ids).stream()
-            .collect(Collectors.toMap(TripCost::getId, TripCost::getShipmentId, (a, b) -> a));
-    if (!costShipment.isEmpty()) {
-      for (FreightInvoiceLine line : lines.findByTripCostIdIn(costShipment.keySet())) {
-        if (line.getNetTl() != null) {
-          result.merge(costShipment.get(line.getTripCostId()), line.getNetTl(), BigDecimal::add);
-        }
-      }
-    }
-    return result;
-  }
-
-  private static UUID toUuid(Object value) {
-    return value instanceof UUID uuid ? uuid : UUID.fromString(value.toString());
-  }
-
-  private static BigDecimal toDecimal(Object value) {
-    return value instanceof BigDecimal decimal ? decimal : new BigDecimal(value.toString());
-  }
-
-  /** Fatura kesilmeden gelir tahminidir; kur bulunamazsa boş döner. */
-  private BigDecimal estimateRevenue(Shipment shipment) {
-    try {
-      return rates
-          .convert(shipment.getNet(), clock.dateOf(shipment.getPlannedPickup()), null)
-          .tlAmount();
-    } catch (BusinessException ex) {
-      return null;
-    }
   }
 
   private FreightInvoice findInvoice(UUID id) {

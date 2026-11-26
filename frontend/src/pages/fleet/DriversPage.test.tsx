@@ -596,11 +596,14 @@ describe("Sürücü satırı ⋮ menüsü (P4b-F2, karar 8)", { timeout: 30_000 
     expect(address()).not.toContain("surucu=");
   });
 
-  it("maaş ödemesi sürücünün şirketinin kasasından, fon para birimiyle", async () => {
+  it("prim ödemesi sürücünün şirketinin kasasından, fon para birimiyle; maaş türü sunulmaz", async () => {
     grant("FLEET_VIEW", "FINANCE_PAYMENT_CREATE");
     renderAt("/fleet/drivers");
     const dialog = await openMenuItem("Ali Veli", "Maaş / prim / harcırah ödemesi");
-    pick(dialog, /Ödeme türü/, "Maaş (elden)");
+    fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: /Ödeme türü/ }));
+    expect(screen.queryByRole("option", { name: "Maaş (elden)" })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+    pick(dialog, /Ödeme türü/, "Prim");
     fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: /Banka\/Kasa/ }));
     expect(screen.queryByRole("option", { name: "Başka şirket kasası" })).toBeNull();
     fireEvent.click(screen.getByRole("option", { name: "Kasa TL" }));
@@ -610,7 +613,7 @@ describe("Sürücü satırı ⋮ menüsü (P4b-F2, karar 8)", { timeout: 30_000 
     fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
     await waitFor(() => expect(posted("/fleet/drivers/d1/payments")).toBeTruthy());
     expect(posted("/fleet/drivers/d1/payments")?.body).toMatchObject({
-      kind: "SALARY_CASH",
+      kind: "BONUS",
       money: { amount: "30000", currency: "TRY" },
       fundAccountId: "f1",
       note: null,

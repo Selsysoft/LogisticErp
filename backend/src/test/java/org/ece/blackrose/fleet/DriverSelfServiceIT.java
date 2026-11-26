@@ -114,6 +114,13 @@ class DriverSelfServiceIT extends DriverAdvanceSupport {
     assertThat(quotedRow.get("confirmed").asBoolean()).isFalse();
     assertThat(up.get("content").get(0).get("confirmed").asBoolean()).isTrue();
     assertThat(up.get("content").get(0).get("vehiclePlate").asText()).isEqualTo("34ST01");
+    // P8-B4: gideceği adres (son durak); durak yoksa null; fiyat/cari yok.
+    JsonNode stop = up.get("content").get(0).get("destinationStop");
+    assertThat(stop.get("name").asText()).isEqualTo("Alıcı Depo");
+    assertThat(stop.get("address").asText()).isEqualTo("Ostim");
+    assertThat(stop.get("city").asText()).isEqualTo("Ankara");
+    assertThat(stop.has("latitude")).isTrue();
+    assertThat(up.get("content").get(1).get("destinationStop").isNull()).isTrue();
     assertThat(up.get("content").get(0).has("price")).isFalse();
     assertThat(up.get("content").get(0).has("accountId")).isFalse();
 

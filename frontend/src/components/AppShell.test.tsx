@@ -295,6 +295,16 @@ describe("AppShell kabuk (DA-T T2)", () => {
     expect(within(nav).getByRole("link", { name: "Filo" }).getAttribute("aria-current")).toBeNull();
   });
 
+  it("Maaş tanımı / Maaş hesapla / Harcırah tarifesi yalnız PAYROLL_VIEW ile (P8)", () => {
+    const labels = ["Maaş tanımı", "Maaş hesapla", "Harcırah tarifesi"];
+    renderShell();
+    for (const name of labels) expect(screen.queryByRole("link", { name })).toBeNull();
+    cleanup();
+    useAuthStore.setState({ me: { ...me, permissions: [...me.permissions, "PAYROLL_VIEW"] } });
+    renderShell();
+    for (const name of labels) expect(screen.getByRole("link", { name })).toBeTruthy();
+  });
+
   it("kullanıcı menüsünde Sürücü uygulaması yalnız DRIVER_APP izniyle", () => {
     renderShell();
     fireEvent.click(screen.getByRole("button", { name: "Ayşe Yılmaz" }));

@@ -4,6 +4,8 @@ import type { Page } from "../finance/types";
 import type {
   AdvanceKind,
   DriverAccountSummary,
+  DriverEarnings,
+  DriverOwnAsset,
   DriverSelf,
   DriverTripDetail,
   DriverTripListItem,
@@ -27,6 +29,8 @@ export const selfKeys = {
   trip: (id: string) => [...ROOT, "trip", id] as const,
   advances: [...ROOT, "advances"] as const,
   leaves: [...ROOT, "leaves"] as const,
+  earnings: (from: string, to: string) => [...ROOT, "earnings", from, to] as const,
+  assets: [...ROOT, "assets"] as const,
 };
 
 /** Bağsız `DRIVER_APP` kullanıcısının 403'ü: hata değil "bağlı değil" durumu. */
@@ -153,4 +157,26 @@ export function newClientId(): string {
     return crypto.randomUUID();
   }
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+/** Hesabım › Kazançlarım: dönem boşsa sunucu içinde bulunulan ayı alır. */
+export function useMyEarnings(from: string, to: string) {
+  const params = new URLSearchParams();
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+  const query = params.toString();
+  return useQuery({
+    queryKey: selfKeys.earnings(from, to),
+    queryFn: () => apiGet<DriverEarnings>(`/driver/earnings${query ? `?${query}` : ""}`),
+    placeholderData: keepPreviousData,
+    retry,
+  });
+}
+
+export function useMyAssets() {
+  return useQuery({
+    queryKey: selfKeys.assets,
+    queryFn: () => apiGet<DriverOwnAsset[]>("/driver/assets"),
+    retry,
+  });
 }

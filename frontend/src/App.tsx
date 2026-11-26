@@ -75,6 +75,30 @@ const InstrumentsPage = lazyPage(
 const InvoicesPage = lazyPage(() => import("./pages/finance/InvoicesPage"), "InvoicesPage");
 const DailyRatesPage = lazyPage(() => import("./pages/finance/DailyRatesPage"), "DailyRatesPage");
 const PersonnelPage = lazyPage(() => import("./pages/personnel/PersonnelPage"), "PersonnelPage");
+const SalaryPage = lazyPage(() => import("./pages/personnel/SalaryPage"), "SalaryPage");
+const PayrollPage = lazyPage(() => import("./pages/personnel/PayrollPage"), "PayrollPage");
+const PerDiemPage = lazyPage(() => import("./pages/personnel/PerDiemPage"), "PerDiemPage");
+const TripsReportPage = lazyPage(
+  () => import("./pages/reports/TripsReportPage"),
+  "TripsReportPage",
+);
+const CustomersReportPage = lazyPage(
+  () => import("./pages/reports/CustomersReportPage"),
+  "CustomersReportPage",
+);
+const VehiclesReportPage = lazyPage(
+  () => import("./pages/reports/VehiclesReportPage"),
+  "VehiclesReportPage",
+);
+const FuelReportPage = lazyPage(() => import("./pages/reports/FuelReportPage"), "FuelReportPage");
+const MaintenanceReportPage = lazyPage(
+  () => import("./pages/reports/MaintenanceReportPage"),
+  "MaintenanceReportPage",
+);
+const FinanceExtReportPage = lazyPage(
+  () => import("./pages/reports/FinanceExtReportPage"),
+  "FinanceExtReportPage",
+);
 const CrmImportPage = lazyPage(() => import("./pages/crm/CrmImportPage"), "CrmImportPage");
 const CompletenessReportPage = lazyPage(
   () => import("./pages/reports/CompletenessReportPage"),
@@ -133,6 +157,14 @@ const AccountPage = lazyPage(() => import("./pages/identity/AccountPage"), "Acco
 const SelfAdvancesPage = lazyPage(
   () => import("./pages/selfservice/SelfAdvancesPage"),
   "SelfAdvancesPage",
+);
+const SelfEarningsPage = lazyPage(
+  () => import("./pages/selfservice/SelfEarningsPage"),
+  "SelfEarningsPage",
+);
+const SelfAssetsPage = lazyPage(
+  () => import("./pages/selfservice/SelfAssetsPage"),
+  "SelfAssetsPage",
 );
 const SelfLeavesPage = lazyPage(
   () => import("./pages/selfservice/SelfLeavesPage"),
@@ -503,6 +535,8 @@ export function App() {
             <Route path="seferler" element={<SelfTripsPage />} />
             <Route path="seferler/:id" element={<SelfTripDetailPage />} />
             <Route path="avanslar" element={<SelfAdvancesPage />} />
+            <Route path="kazanclarim" element={<SelfEarningsPage />} />
+            <Route path="zimmetim" element={<SelfAssetsPage />} />
             <Route path="izinler" element={<SelfLeavesPage />} />
             <Route path="ayarlar" element={<AccountPage />} />
           </Route>
@@ -981,6 +1015,30 @@ export function App() {
               }
             />
             <Route
+              path="/personnel/salary"
+              element={
+                <RequirePermission permission="PAYROLL_VIEW">
+                  <SalaryPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/personnel/payroll"
+              element={
+                <RequirePermission permission="PAYROLL_VIEW">
+                  <PayrollPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/personnel/per-diem"
+              element={
+                <RequirePermission permission="PAYROLL_VIEW">
+                  <PerDiemPage />
+                </RequirePermission>
+              }
+            />
+            <Route
               path="/operations"
               element={
                 <RequirePermission permission="SHIPMENT_VIEW">
@@ -1065,6 +1123,12 @@ export function App() {
               <Route path="finance" element={<FinanceReportPage />} />
               <Route path="fleet" element={<FleetReportPage />} />
               <Route path="completeness" element={<CompletenessReportPage />} />
+              <Route path="trips" element={<TripsReportPage />} />
+              <Route path="customers" element={<CustomersReportPage />} />
+              <Route path="vehicles" element={<VehiclesReportPage />} />
+              <Route path="fuel" element={<FuelReportPage />} />
+              <Route path="maintenance" element={<MaintenanceReportPage />} />
+              <Route path="finance-ext" element={<FinanceExtReportPage />} />
             </Route>
             {MODULE_ITEMS.filter(
               (item) =>

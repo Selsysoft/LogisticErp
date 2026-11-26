@@ -189,5 +189,10 @@ public enum AuditEvent {
    * Zimmet kayıp ya da hurda olarak kapandı, adet stoktan düştü (P7-B7); hedef {@code
    * ASSET_ASSIGNMENT:<id>}, ayrıntıda sonuç ve adet.
    */
-  ASSET_WRITTEN_OFF
+  ASSET_WRITTEN_OFF,
+  /**
+   * Personelin maaş tanımı (Ana ödeme / Ek ödeme) girildi ya da değişti (P8-B1); hedef {@code
+   * PERSONNEL:<id>}, ayrıntıda tutarlar maskeli ("official: ***") ve geçerlilik tarihleri.
+   */
+  SALARY_DEFINITION_CHANGED
 }

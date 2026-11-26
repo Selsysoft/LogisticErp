@@ -59,7 +59,7 @@ class ReportIT extends AbstractIntegrationTest {
                 Map.of("amount", "3000", "currency", "TRY")))
         .andExpect(status().isOk());
     deliverAndInvoice(s, secondId);
-    // Faturalanmamış sefer kârlılığa girmez.
+    // Teklif aşamasındaki (QUOTED) sefer kârlılığa girmez (P8-B5: faturasız diğerleri tahmini).
     shipment(s, "99999", START);
 
     JsonNode bySefer = profit(s, "SHIPMENT");

@@ -10,6 +10,8 @@ import { Me, useAuthStore } from "../../auth/authStore";
 import { theme } from "../../theme";
 import { isDriverOnly } from "./access";
 import { SelfAdvancesPage, validAmount } from "./SelfAdvancesPage";
+import { SelfAssetsPage } from "./SelfAssetsPage";
+import { SelfEarningsPage } from "./SelfEarningsPage";
 import { canCancelLeave, SelfLeavesPage } from "./SelfLeavesPage";
 import { SelfServiceLayout } from "./SelfServiceLayout";
 import { documentState, SelfSummaryPage } from "./SelfSummaryPage";
@@ -184,6 +186,8 @@ const selfRoutes = (
       <Route path="seferler" element={<SelfTripsPage />} />
       <Route path="seferler/:id" element={<SelfTripDetailPage />} />
       <Route path="avanslar" element={<SelfAdvancesPage />} />
+      <Route path="kazanclarim" element={<SelfEarningsPage />} />
+      <Route path="zimmetim" element={<SelfAssetsPage />} />
       <Route path="izinler" element={<SelfLeavesPage />} />
       <Route path="ayarlar" element={<div>ayarlar sayfası</div>} />
     </Route>
@@ -247,7 +251,15 @@ describe("Hesabım kabuğu", () => {
       within(tabs)
         .getAllByRole("tab")
         .map((tab) => tab.textContent),
-    ).toEqual(["Özet", "Seferlerim", "Avanslarım", "İzinlerim", "Ayarlar"]);
+    ).toEqual([
+      "Özet",
+      "Seferlerim",
+      "Kazançlarım",
+      "Zimmetim",
+      "Avanslarım",
+      "İzinlerim",
+      "Ayarlar",
+    ]);
     expect(screen.getByText(/Acil durumda yetkiliyi telefonla arayın/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Sefer uygulaması" }).getAttribute("href")).toBe(
       "/driver",
@@ -314,6 +326,32 @@ describe("Seferlerim", () => {
     expect(vi.mocked(apiGet)).toHaveBeenCalledWith("/driver/trips/list?scope=PAST&page=0&size=10");
   });
 
+  it("liste kartında teslim adresi ve harita bağlantısı (güvenli rel); adressiz sefer uyarılır", async () => {
+    const withStop: DriverTripListItem = {
+      ...trip,
+      id: "s2",
+      number: "SF-0002",
+      destinationStop: {
+        name: "Alıcı Depo",
+        address: "Kızılay Cd. 5",
+        city: "Ankara",
+        district: "Çankaya",
+        latitude: 39.9,
+        longitude: 32.8,
+      },
+    };
+    responses["/driver/trips/list"] = page([trip, withStop]);
+    renderAt("/hesabim/seferler?donem=gecmis", selfRoutes);
+    expect(
+      await screen.findByText("Teslim adresi: Alıcı Depo, Kızılay Cd. 5, Çankaya / Ankara"),
+    ).toBeTruthy();
+    expect(screen.getByText("Teslim adresi: Teslim adresi girilmemiş.")).toBeTruthy();
+    const map = screen.getByRole("link", { name: "Haritada aç" });
+    expect(map.getAttribute("href")).toBe("https://www.openstreetmap.org/?mlat=39.9&mlon=32.8");
+    expect(map.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(map.getAttribute("target")).toBe("_blank");
+  });
+
   it("boş geçmiş listede açıklama", async () => {
     responses["/driver/trips/list"] = page([]);
     renderAt("/hesabim/seferler?donem=gecmis", selfRoutes);
@@ -365,9 +403,7 @@ describe("Seferlerim", () => {
     expect(await screen.findByText("Gönderici: Gönderici Tekstil", { exact: false })).toBeTruthy();
     const maps = screen.getAllByRole("link", { name: "Haritada aç" });
     expect(maps).toHaveLength(1);
-    expect(maps[0].getAttribute("href")).toBe(
-      "https://www.google.com/maps/search/?api=1&query=40.8,29.3",
-    );
+    expect(maps[0].getAttribute("href")).toBe("https://www.openstreetmap.org/?mlat=40.8&mlon=29.3");
     expect(screen.getByText("Kızılay Cd. 5, Ankara")).toBeTruthy();
     expect(screen.getByRole("link", { name: "0555 111 22 33" }).getAttribute("href")).toBe(
       "tel:05551112233",
@@ -388,7 +424,7 @@ describe("Seferlerim", () => {
 
   it("harita bağlantısı yalnız iki koordinat doluysa", () => {
     expect(mapUrl({ latitude: null, longitude: 29 })).toBeNull();
-    expect(mapUrl({ latitude: 0, longitude: 0 })).toContain("query=0,0");
+    expect(mapUrl({ latitude: 0, longitude: 0 })).toContain("mlat=0&mlon=0");
   });
 });
 
@@ -505,5 +541,80 @@ describe("İzinlerim", () => {
       canCancelLeave(leave({ status: "APPROVED", startDate: "2026-11-21" }), "2026-11-21"),
     ).toBe(false);
     expect(canCancelLeave(leave({ status: "CANCELLED" }), "2026-11-21")).toBe(false);
+  });
+});
+
+describe("Kazançlarım ve Zimmetim", () => {
+  const line = {
+    currency: "TRY",
+    officialSalary: 20000,
+    cashSalary: 5000,
+    perDiem: 1200,
+    bonus: 300,
+    other: 0,
+    deductions: 100,
+    advancesPaid: 2000,
+    openAdvance: 1500,
+    openDebt: 0,
+    paid: 23000,
+    remaining: 1400,
+  };
+
+  it("dönem ve kalemler para birimi kutusunda; dönem seçilince uç tarihle çağrılır", async () => {
+    responses["/driver/earnings"] = {
+      driverId: "d1",
+      driverName: "Veli Sürücü",
+      from: "2026-11-01",
+      to: "2026-11-30",
+      lines: [line],
+    };
+    renderAt("/hesabim/kazanclarim", selfRoutes);
+    expect(await screen.findByText("Resmi maaş")).toBeTruthy();
+    expect(screen.getByText("20.000,00 TRY")).toBeTruthy();
+    expect(screen.getByText("Kalan")).toBeTruthy();
+    expect(screen.getByText(/Dönem: 01\.11\.2026/)).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Kazançlarım" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    fireEvent.change(screen.getByLabelText("Başlangıç"), { target: { value: "2026-10-01" } });
+    await waitFor(() =>
+      expect(vi.mocked(apiGet)).toHaveBeenCalledWith("/driver/earnings?from=2026-10-01"),
+    );
+  });
+
+  it("kazanç yoksa boş durum", async () => {
+    responses["/driver/earnings"] = {
+      driverId: "d1",
+      driverName: "Veli",
+      from: "2026-11-01",
+      to: "2026-11-30",
+      lines: [],
+    };
+    renderAt("/hesabim/kazanclarim", selfRoutes);
+    expect(await screen.findByText("Bu dönemde kazanç kaydınız yok.")).toBeTruthy();
+  });
+
+  it("zimmetler: ad, durum, seri no; boşsa açıklama", async () => {
+    responses["/driver/assets"] = [
+      {
+        id: "z1",
+        assetName: "Tablet",
+        assetCategory: "Elektronik",
+        serialNo: "SN-77",
+        quantity: 1,
+        assignedOn: "2026-10-01",
+        closedOn: null,
+        status: "ACTIVE",
+        notes: null,
+      },
+    ];
+    const first = renderAt("/hesabim/zimmetim", selfRoutes);
+    expect(await screen.findByText("Tablet")).toBeTruthy();
+    expect(screen.getByText("Üzerinizde")).toBeTruthy();
+    expect(screen.getByText(/Seri no: SN-77/)).toBeTruthy();
+    first.unmount();
+    responses["/driver/assets"] = [];
+    renderAt("/hesabim/zimmetim", selfRoutes);
+    expect(await screen.findByText("Üzerinizde zimmetli eşya yok.")).toBeTruthy();
   });
 });

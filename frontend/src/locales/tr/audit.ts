@@ -208,5 +208,6 @@ export default {
     APPROVAL_SETTINGS_CHANGED: "Onay ayarı değişti",
     ASSET_DEACTIVATED: "Demirbaş pasife alındı",
     ASSET_WRITTEN_OFF: "Zimmet kayıp/hurda olarak kapandı",
+    SALARY_DEFINITION_CHANGED: "Maaş tanımı (Ana/Ek ödeme) değişti",
   },
 };

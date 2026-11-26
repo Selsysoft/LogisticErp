@@ -809,7 +809,11 @@ public final class ShipmentDtos {
       BigDecimal marginPercent,
       boolean invoiced,
       /** İptal edilmiş sefer: gelir yalnız iptal bedeli (yoksa 0), gider gerçekleşen (P4-B1a). */
-      boolean cancellationLoss) {}
+      boolean cancellationLoss,
+      /** P8-B5: kesilmiş fatura (ve toplu fatura kalemi) net TL; gelir = faturalı + tahmini. */
+      BigDecimal billedRevenueTl,
+      /** P8-B5: faturası kesilmemiş seferin tahmini geliri; fatura kesilince 0, kur yoksa boş. */
+      BigDecimal estimatedRevenueTl) {}
 
   /**
    * Kısmi bedelle iptal (P4-B1a, D-15). Seferin cariye bağlı her açık gideri ya onaylanır ({@code

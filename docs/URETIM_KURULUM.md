@@ -68,6 +68,19 @@ docker run -d -p 8080:8080 -e BACKEND_URL=http://<backend>:8080 blackrose-web
 
 2026-11-06'da yerelde denendi: başlıklar, `/api` yönlendirmesi, giriş, sayfa yenilemede çerezle oturumun sürmesi, rapor/filo/hesap ekranlarında CSP ihlali olmaması. Gerçek TLS ve yük dengeleyici arkasında denenmedi.
 
+### Sürüm numarası (`VITE_APP_VERSION`)
+
+Uygulamada sürüm, sağ üstteki kullanıcı menüsünün altında "Sürüm …" satırı olarak görünür (`AppShell`, anahtar `nav.version`). Metin derleme anında `frontend/vite.config.ts` ile belirlenir: kısa commit + derleme tarihi (ör. `a1b2c3d · 2026-11-23`).
+
+- Docker ile derlemede kapsayıcıda `.git` yoktur; sürüm `--build-arg` ile verilmelidir:
+  ```
+  docker build --build-arg VITE_APP_VERSION="$(git rev-parse --short HEAD) · $(date +%F)" frontend
+  ```
+  `docker-compose.e2e.yml` aynı değeri `APP_VERSION` ortam değişkeninden alır.
+- Verilmezse metin "bilinmiyor · <derleme tarihi>" olur; yerel geliştirme sunucusunda (`npm run dev`) menüde "geliştirme" metni görünür.
+- Windows/IIS kurulumunda (`npm run build`) git varsa commit otomatik alınır; elle vermek için derlemeden önce `VITE_APP_VERSION` ortam değişkeni tanımlanır.
+- Destek talebinde müşteriden bu satırı istemek hangi derlemenin çalıştığını netleştirir.
+
 ## E-posta
 
 E-posta iki yoldan gider; `BULKMAIL_API_KEY` verilirse BulkMail, verilmezse SMTP.

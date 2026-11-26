@@ -18,6 +18,7 @@ const SPEC = resolve(SRC, "../../docs/api/openapi.json");
 /** Adı şemadakinden farklı olan tipler: "modül/Tip" -> şema adı. */
 const SCHEMA_OF: Record<string, string> = {
   "crm/StoredFile": "FileResponse",
+  "personnel/SalaryRow": "SalaryDefinitionRowResponse",
   "crm/Dashboard": "CrmDashboardResponse",
   "finance/Invoice": "PurchaseInvoiceResponse",
   "finance/Rate": "ExchangeRateResponse",
@@ -149,6 +150,11 @@ const LOCAL = new Set([
   "fleet/FixedTarget",
   "fleet/StatementRow",
   "fleet/StatementLineBody",
+  // P8: rapor ekranı tanım tipleri (sütun/rapor yapılandırması, API yanıtı değil).
+  "reports/ExtColumn",
+  "reports/ExtReportDef",
+  "reports/ReportColumn",
+  "reports/ReportDef",
 ]);
 
 interface Property {

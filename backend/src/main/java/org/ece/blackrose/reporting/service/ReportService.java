@@ -6,16 +6,22 @@ import jakarta.persistence.Query;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.security.FinancialMask;
 import org.ece.blackrose.finance.repository.FinanceReportRepositories;
+import org.ece.blackrose.fleet.policy.PolicyAllocationService;
 import org.ece.blackrose.organization.BranchFilter;
 import org.ece.blackrose.organization.BranchScopeService;
 import org.ece.blackrose.reporting.service.ForecastCalculator.Due;
@@ -28,17 +34,23 @@ import org.ece.blackrose.reporting.web.ReportDtos.ProfitGroup;
 import org.ece.blackrose.reporting.web.ReportDtos.ProfitReport;
 import org.ece.blackrose.reporting.web.ReportDtos.ProfitRow;
 import org.ece.blackrose.reporting.web.ReportDtos.SettlementPerformanceRow;
+import org.ece.blackrose.shipment.service.ProfitBasis;
+import org.ece.blackrose.shipment.service.ProfitBasis.LegShare;
+import org.ece.blackrose.shipment.service.ProfitBasis.ShipmentProfit;
 import org.ece.blackrose.tenant.TenantClock;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Yönetim raporları. Hesaplar veritabanında yapılır. Gelir, kesilmiş faturanın net TL tutarı;
- * gider, sefere yazılan ve iptal edilmemiş giderdir; 12.8 (OK-12.8-12): sefer bağlamlı kayıtlı
- * masrafın KDV hariç net TL tutarı da gidere eklenir (ayna kayıt yok). Faturalanmamış sefer
- * kârlılığa girmez; iptal edilen sefer gideri ya da iptal bedeli faturası varsa "iptal zararı"
- * olarak girer: gelir yalnız iptal bedeli, gider gerçekleşen (P4-B1a, D-15).
+ * Yönetim raporları. Kârlılığın her kırılımı (sefer, müşteri, güzergâh, araç, sürücü, mülkiyet)
+ * rakamı sefer kartıyla aynı tabandan, {@link ProfitBasis}'ten alır (P8-B5): faturalı ve tahmini
+ * gelir ayrı sütun, toplamda birlikte; gider KDV hariç tek taban; çok etaplı seferde gelir ve gider
+ * etaplara km oranında dağılır. Teklif aşamasındaki (QUOTED) sefer girmez; iptal edilen sefer
+ * yalnız gideri ya da iptal bedeli faturası varsa "iptal zararı" olarak girer (P4-B1a, D-15, O-33).
+ * Araç kırılımında poliçe/MTV gideri ödeme tarihinde değil {@link PolicyAllocationService} aylık
+ * dağıtımıyla ayrı sütunda sayılır ve kâra dahildir (P7-B6). Diğer raporlar veritabanında
+ * hesaplanır.
  */
 @Service
 @Transactional(readOnly = true)
@@ -50,100 +62,87 @@ public class ReportService {
   private static final int FORECAST_WEEKS = 12;
   private static final String OWN_FLEET = "Öz filo";
   private static final String SUBCONTRACTOR = "Taşeron";
+  private static final String CARRIER_PREFIX = "Taşeron: ";
+  private static final String UNASSIGNED = "Atanmamış";
+  private static final String NONE_KEY = "-";
 
-  /** Dönemdeki kesinleşmiş seferler ve her birinin gelir ve gideri. */
-  private static final String BASE =
+  /** Dönemin kârlılığa aday seferleri (teklif aşaması hariç); rakamlar {@link ProfitBasis}'ten. */
+  private static final String CANDIDATES =
       """
-      with all_base as (
-        select s.id, s.number, s.account_id, s.origin, s.destination, s.status,
-          coalesce((select fi.net_tl from freight_invoice fi
-                    where fi.shipment_id = s.id and fi.status = 'ISSUED' and fi.deleted = false), 0)
-          -- P6-B1: toplu faturada sefer kalemdedir; seferin navlun ve yansıtma kalemleri.
-          + coalesce((select sum(il.net_tl) from freight_invoice_line il
-                      join freight_invoice bi on bi.id = il.invoice_id
-                      left join trip_cost ic on ic.id = il.trip_cost_id
-                      where il.deleted = false and bi.status = 'ISSUED' and bi.deleted = false
-                        and coalesce(il.shipment_id, ic.shipment_id) = s.id), 0)
-            as revenue,
-          coalesce((select sum(c.tl_amount) from trip_cost c
-                    left join vehicle_expense ve on ve.id = c.vehicle_expense_id
-                    where c.shipment_id = s.id and c.deleted = false
-                      and (c.vehicle_expense_id is null or ve.deleted = false)), 0)
-          + coalesce((select sum(round(e.net_amount * e.exchange_rate, 2)) from expense e
-                      where e.shipment_id = s.id and e.status = 'POSTED'
-                        and e.deleted = false), 0) as cost
-        from shipment s
-        where s.deleted = false and s.status in ('INVOICED', 'CLOSED', 'CANCELLED')
-          and s.planned_pickup >= :start and s.planned_pickup < :end %s
-      ),
-      base as (
-        select * from all_base
-        where status <> 'CANCELLED' or revenue <> 0 or cost <> 0
-      ),
-      legs as (
-        select b.id, b.status, b.revenue, b.cost, l.vehicle_id, l.carrier_account_id,
-               count(*) over (partition by b.id) as leg_count
-        from base b join shipment_leg l on l.shipment_id = b.id and l.deleted = false
-      )
+      select s.id from shipment s
+      where s.deleted = false and s.status <> 'QUOTED'
+        and s.planned_pickup >= :start and s.planned_pickup < :end %s
       """;
 
-  private static final Map<ProfitGroup, String> GROUPS =
-      Map.of(
-          ProfitGroup.SHIPMENT,
-          """
-          select cast(b.id as varchar) as k, b.number || ' · ' || a.name as label,
-                 1 as shipments, b.revenue, b.cost,
-                 case when b.status = 'CANCELLED' then 1 else 0 end as cancelled
-          from base b join account a on a.id = b.account_id
-          """,
-          ProfitGroup.CUSTOMER,
-          """
-          select cast(b.account_id as varchar) as k, a.name as label, count(*) as shipments,
-                 sum(b.revenue) as revenue, sum(b.cost) as cost,
-                 count(*) filter (where b.status = 'CANCELLED') as cancelled
-          from base b join account a on a.id = b.account_id
-          group by b.account_id, a.name
-          """,
-          ProfitGroup.ROUTE,
-          """
-          select b.origin || ' - ' || b.destination as k, b.origin || ' - ' || b.destination as label,
-                 count(*) as shipments, sum(b.revenue) as revenue, sum(b.cost) as cost,
-                 count(*) filter (where b.status = 'CANCELLED') as cancelled
-          from base b group by b.origin, b.destination
-          """,
-          ProfitGroup.VEHICLE,
-          """
-          select coalesce(cast(l.vehicle_id as varchar), cast(l.carrier_account_id as varchar), '-') as k,
-                 coalesce(v.plate, 'Taşeron: ' || a.name, 'Atanmamış') as label,
-                 count(distinct l.id) as shipments,
-                 sum(l.revenue / l.leg_count) as revenue, sum(l.cost / l.leg_count) as cost,
-                 count(distinct l.id) filter (where l.status = 'CANCELLED') as cancelled
-          from legs l
-          left join vehicle v on v.id = l.vehicle_id
-          left join account a on a.id = l.carrier_account_id
-          group by 1, 2
-          """,
-          ProfitGroup.OWNERSHIP,
-          """
-          select case when l.carrier_account_id is null then 'OWN' else 'CARRIER' end as k,
-                 case when l.carrier_account_id is null then '%s' else '%s' end as label,
-                 count(distinct l.id) as shipments,
-                 sum(l.revenue / l.leg_count) as revenue, sum(l.cost / l.leg_count) as cost,
-                 count(distinct l.id) filter (where l.status = 'CANCELLED') as cancelled
-          from legs l group by 1, 2
-          """
-              .formatted(OWN_FLEET, SUBCONTRACTOR));
+  /** Kırılım satırı birikimi. */
+  private static final class Bucket {
+    private final String key;
+    private final String label;
+    private final UUID vehicleId;
+    private final Set<UUID> shipments = new HashSet<>();
+    private final Set<UUID> cancelled = new HashSet<>();
+    private final Set<String> trailers = new TreeSet<>();
+    private BigDecimal billed = BigDecimal.ZERO;
+    private BigDecimal estimated = BigDecimal.ZERO;
+    private BigDecimal cost = BigDecimal.ZERO;
+    private BigDecimal policy = BigDecimal.ZERO;
+
+    private Bucket(String key, String label, UUID vehicleId) {
+      this.key = key;
+      this.label = label;
+      this.vehicleId = vehicleId;
+    }
+
+    private void addWhole(ShipmentProfit shipment) {
+      add(shipment, shipment.billedRevenueTl(), shipment.estimatedRevenueTl(), shipment.costTl());
+    }
+
+    private void add(
+        ShipmentProfit shipment,
+        BigDecimal billedPart,
+        BigDecimal estimatedPart,
+        BigDecimal costPart) {
+      shipments.add(shipment.shipmentId());
+      if (shipment.cancelled()) {
+        cancelled.add(shipment.shipmentId());
+      }
+      billed = billed.add(billedPart);
+      // Kur bulunamayan tahmin raporda 0 sayılır (kartta gelir boş görünür).
+      estimated = estimated.add(estimatedPart == null ? BigDecimal.ZERO : estimatedPart);
+      cost = cost.add(costPart);
+    }
+
+    private BigDecimal revenue() {
+      return billed.add(estimated);
+    }
+
+    private BigDecimal margin() {
+      return revenue().subtract(cost).subtract(policy);
+    }
+  }
+
+  /** Kırılım etiketleri için adlar. */
+  private record Names(
+      Map<UUID, String> accounts, Map<UUID, String> plates, Map<UUID, String> drivers) {}
 
   @PersistenceContext private EntityManager entityManager;
   private final TenantClock clock;
   private final BranchScopeService scope;
   private final FinanceReportRepositories financeReports;
+  private final ProfitBasis profitBasis;
+  private final PolicyAllocationService policies;
 
   public ReportService(
-      TenantClock clock, BranchScopeService scope, FinanceReportRepositories financeReports) {
+      TenantClock clock,
+      BranchScopeService scope,
+      FinanceReportRepositories financeReports,
+      ProfitBasis profitBasis,
+      PolicyAllocationService policies) {
     this.clock = clock;
     this.scope = scope;
     this.financeReports = financeReports;
+    this.profitBasis = profitBasis;
+    this.policies = policies;
   }
 
   /**
@@ -168,8 +167,8 @@ public class ReportService {
   }
 
   /**
-   * Kârlılık. P5-B1: {@code FINANCIAL_VIEW} yoksa satır ve toplamlarda gelir, gider, kâr ve kâr
-   * yüzdesi boş; gruplama ve sefer adetleri kalır.
+   * Kârlılık. P5-B1: {@code FINANCIAL_VIEW} yoksa satır ve toplamlarda tutar ve yüzde alanları boş;
+   * gruplama, sefer adetleri ve dorse plakaları kalır.
    */
   public ProfitReport profitability(
       ProfitGroup group, LocalDate from, LocalDate to, UUID branchId, int page, int size) {
@@ -189,9 +188,16 @@ public class ReportService {
                         null,
                         null,
                         null,
-                        row.cancelledShipments()))
+                        row.cancelledShipments(),
+                        null,
+                        null,
+                        null,
+                        row.trailerPlates()))
             .toList(),
         report.totalElements(),
+        null,
+        null,
+        null,
         null,
         null,
         null,
@@ -202,49 +208,202 @@ public class ReportService {
       ProfitGroup group, LocalDate from, LocalDate to, UUID branchId, int page, int size) {
     ensurePeriod(from, to);
     BranchCondition branch = branchCondition(branchId);
-    String sql =
-        BASE.formatted(branch.sql())
-            + """
-            select q.k, q.label, q.shipments, q.revenue, q.cost, q.cancelled,
-                   count(*) over () as total_rows,
-                   sum(q.revenue) over () as total_revenue,
-                   sum(q.cost) over () as total_cost
-            from (%s) q
-            order by %s
-            limit :limit offset :offset
-            """
-                .formatted(
-                    GROUPS.get(group),
-                    // P5-B1: maskeli oturumda gelir sırası da sızmasın; ada göre sıralanır.
-                    FinancialMask.visible() ? "q.revenue desc, q.label" : "q.label, q.k");
-    Query query = period(sql, from, to, branch);
-    query.setParameter("limit", size);
-    query.setParameter("offset", page * size);
-    List<ProfitRow> rows = new ArrayList<>();
-    long total = 0;
-    BigDecimal totalRevenue = BigDecimal.ZERO;
-    BigDecimal totalCost = BigDecimal.ZERO;
-    for (Object row : query.getResultList()) {
-      Object[] cells = (Object[]) row;
-      BigDecimal revenue = money(cells[3]);
-      BigDecimal cost = money(cells[4]);
-      rows.add(
-          new ProfitRow(
-              (String) cells[0],
-              (String) cells[1],
-              ((Number) cells[2]).longValue(),
-              revenue,
-              cost,
-              revenue.subtract(cost),
-              percent(revenue.subtract(cost), revenue),
-              ((Number) cells[5]).longValue()));
-      total = ((Number) cells[6]).longValue();
-      totalRevenue = money(cells[7]);
-      totalCost = money(cells[8]);
+    List<UUID> ids = new ArrayList<>();
+    for (Object id : period(CANDIDATES.formatted(branch.sql()), from, to, branch).getResultList()) {
+      ids.add(toUuid(id));
     }
-    BigDecimal margin = totalRevenue.subtract(totalCost);
+    List<ShipmentProfit> basis =
+        profitBasis.ofIds(ids).stream()
+            // İptal edilen sefer yalnız gideri ya da iptal bedeli varsa "iptal zararı" satırıdır.
+            .filter(
+                p ->
+                    !p.cancelled() || p.billedRevenueTl().signum() != 0 || p.costTl().signum() != 0)
+            .toList();
+    Collection<Bucket> buckets = buckets(group, basis, names(basis)).values();
+    if (group == ProfitGroup.VEHICLE) {
+      YearMonth first = YearMonth.from(from);
+      YearMonth last = YearMonth.from(to);
+      for (Bucket bucket : buckets) {
+        if (bucket.vehicleId != null) {
+          bucket.policy =
+              policies.monthly(bucket.vehicleId, first, last).values().stream()
+                  .reduce(BigDecimal.ZERO, BigDecimal::add);
+        }
+      }
+    }
+    // P5-B1: maskeli oturumda gelir sırası da sızmasın; ada göre sıralanır.
+    Comparator<Bucket> byLabel =
+        Comparator.comparing((Bucket bucket) -> bucket.label).thenComparing(bucket -> bucket.key);
+    List<Bucket> sorted =
+        buckets.stream()
+            .sorted(
+                FinancialMask.visible()
+                    ? Comparator.comparing(Bucket::revenue).reversed().thenComparing(byLabel)
+                    : byLabel)
+            .toList();
+    BigDecimal billed = BigDecimal.ZERO;
+    BigDecimal estimated = BigDecimal.ZERO;
+    BigDecimal cost = BigDecimal.ZERO;
+    BigDecimal policy = BigDecimal.ZERO;
+    for (Bucket bucket : sorted) {
+      billed = billed.add(bucket.billed);
+      estimated = estimated.add(bucket.estimated);
+      cost = cost.add(bucket.cost);
+      policy = policy.add(bucket.policy);
+    }
+    List<ProfitRow> rows =
+        sorted.stream()
+            .skip((long) page * size)
+            .limit(size)
+            .map(
+                bucket ->
+                    new ProfitRow(
+                        bucket.key,
+                        bucket.label,
+                        bucket.shipments.size(),
+                        money(bucket.revenue()),
+                        money(bucket.cost),
+                        money(bucket.margin()),
+                        percent(bucket.margin(), bucket.revenue()),
+                        bucket.cancelled.size(),
+                        money(bucket.billed),
+                        money(bucket.estimated),
+                        money(bucket.policy),
+                        bucket.trailers.isEmpty() ? null : String.join(", ", bucket.trailers)))
+            .toList();
+    BigDecimal revenue = billed.add(estimated);
+    BigDecimal margin = revenue.subtract(cost).subtract(policy);
     return new ProfitReport(
-        rows, total, totalRevenue, totalCost, margin, percent(margin, totalRevenue));
+        rows,
+        sorted.size(),
+        money(revenue),
+        money(cost),
+        money(margin),
+        percent(margin, revenue),
+        money(billed),
+        money(estimated),
+        money(policy));
+  }
+
+  /** Seferleri kırılıma toplar; araç, sürücü ve mülkiyette etap payıyla. */
+  private static Map<String, Bucket> buckets(
+      ProfitGroup group, List<ShipmentProfit> basis, Names names) {
+    Map<String, Bucket> buckets = new LinkedHashMap<>();
+    for (ShipmentProfit shipment : basis) {
+      switch (group) {
+        case SHIPMENT ->
+            bucket(
+                    buckets,
+                    shipment.shipmentId().toString(),
+                    shipment.number() + " · " + names.accounts().get(shipment.accountId()),
+                    null)
+                .addWhole(shipment);
+        case CUSTOMER ->
+            bucket(
+                    buckets,
+                    String.valueOf(shipment.accountId()),
+                    names.accounts().get(shipment.accountId()),
+                    null)
+                .addWhole(shipment);
+        case ROUTE -> {
+          String route = shipment.origin() + " - " + shipment.destination();
+          bucket(buckets, route, route, null).addWhole(shipment);
+        }
+        default -> {
+          for (LegShare leg : shipment.legs()) {
+            Bucket bucket = legBucket(buckets, group, leg, names);
+            bucket.add(shipment, leg.billedRevenueTl(), leg.estimatedRevenueTl(), leg.costTl());
+            if (group == ProfitGroup.VEHICLE && leg.trailerId() != null) {
+              String trailer = names.plates().get(leg.trailerId());
+              if (trailer != null) {
+                bucket.trailers.add(trailer);
+              }
+            }
+          }
+        }
+      }
+    }
+    return buckets;
+  }
+
+  private static Bucket legBucket(
+      Map<String, Bucket> buckets, ProfitGroup group, LegShare leg, Names names) {
+    String carrierKey =
+        leg.carrierAccountId() != null ? leg.carrierAccountId().toString() : NONE_KEY;
+    String carrierLabel =
+        leg.carrierAccountId() != null
+            ? CARRIER_PREFIX + names.accounts().get(leg.carrierAccountId())
+            : UNASSIGNED;
+    return switch (group) {
+      case VEHICLE ->
+          leg.vehicleId() != null
+              ? bucket(
+                  buckets,
+                  leg.vehicleId().toString(),
+                  names.plates().getOrDefault(leg.vehicleId(), UNASSIGNED),
+                  leg.vehicleId())
+              : bucket(buckets, carrierKey, carrierLabel, null);
+      case DRIVER ->
+          leg.driverId() != null
+              ? bucket(
+                  buckets,
+                  leg.driverId().toString(),
+                  names.drivers().getOrDefault(leg.driverId(), UNASSIGNED),
+                  null)
+              : bucket(buckets, carrierKey, carrierLabel, null);
+      default ->
+          leg.carrierAccountId() == null
+              ? bucket(buckets, "OWN", OWN_FLEET, null)
+              : bucket(buckets, "CARRIER", SUBCONTRACTOR, null);
+    };
+  }
+
+  private static Bucket bucket(
+      Map<String, Bucket> buckets, String key, String label, UUID vehicleId) {
+    return buckets.computeIfAbsent(key, k -> new Bucket(k, label, vehicleId));
+  }
+
+  /** Kırılım etiketleri: cari adları, araç/dorse plakaları ve sürücü adları tek geçişte. */
+  private Names names(List<ShipmentProfit> basis) {
+    Set<UUID> accounts = new HashSet<>();
+    Set<UUID> vehicles = new HashSet<>();
+    Set<UUID> drivers = new HashSet<>();
+    for (ShipmentProfit shipment : basis) {
+      addIfPresent(accounts, shipment.accountId());
+      for (LegShare leg : shipment.legs()) {
+        addIfPresent(accounts, leg.carrierAccountId());
+        addIfPresent(vehicles, leg.vehicleId());
+        addIfPresent(vehicles, leg.trailerId());
+        addIfPresent(drivers, leg.driverId());
+      }
+    }
+    return new Names(
+        lookup("select id, name from account where id in (:ids)", accounts),
+        lookup("select id, plate from vehicle where id in (:ids)", vehicles),
+        lookup("select id, full_name from driver where id in (:ids)", drivers));
+  }
+
+  private Map<UUID, String> lookup(String sql, Set<UUID> ids) {
+    Map<UUID, String> result = new HashMap<>();
+    if (ids.isEmpty()) {
+      return result;
+    }
+    for (Object row :
+        entityManager.createNativeQuery(sql).setParameter("ids", ids).getResultList()) {
+      Object[] cells = (Object[]) row;
+      result.put(toUuid(cells[0]), (String) cells[1]);
+    }
+    return result;
+  }
+
+  private static void addIfPresent(Set<UUID> set, UUID id) {
+    if (id != null) {
+      set.add(id);
+    }
+  }
+
+  private static UUID toUuid(Object value) {
+    return value instanceof UUID uuid ? uuid : UUID.fromString(value.toString());
   }
 
   public KpiReport kpi(LocalDate from, LocalDate to, UUID branchId) {

@@ -80,11 +80,13 @@ public class SettlementService {
   static final String DRIVER_ROUTE = "/operations/driver-requests";
 
   /**
-   * Sürücü avansı ({@code dar:}) ve sürücü ödemesi ({@code dpay:}) settlement anahtarları
-   * (P4b-B2a). Bu kayıtlar düzeltilemez: bağlı talep/tahakkuk eski kayda bağlı kalırdı. Ters kayıt
-   * serbesttir (olayla bağlı kayıtlar güncellenir).
+   * Sürücü avansı ({@code dar:}), sürücü ödemesi ({@code dpay:}), maaş ödemesi ({@code spay:},
+   * P8-B2) ve harcırah ödemesi ({@code pdiem:}, P8-B3) settlement anahtarları. Bu kayıtlar
+   * düzeltilemez: bağlı talep/tahakkuk/hak ediş eski kayda bağlı kalırdı. Ters kayıt serbesttir
+   * (olayla bağlı kayıtlar güncellenir).
    */
-  private static final List<String> DRIVER_KEY_PREFIXES = List.of("dar:", "dpay:");
+  private static final List<String> DRIVER_KEY_PREFIXES =
+      List.of("dar:", "dpay:", "spay:", "pdiem:");
 
   private final SettlementRepository settlements;
   private final AccountRepository accounts;

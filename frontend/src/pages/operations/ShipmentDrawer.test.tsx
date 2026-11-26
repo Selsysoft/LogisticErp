@@ -307,6 +307,16 @@ describe("Sefer çekmecesi (DA-1 1.15 + D-10)", { timeout: 30_000 }, () => {
     expect(screen.getByText("Etap")).toBeTruthy();
   });
 
+  it("teslim sekmesi: PAYROLL_VIEW yoksa harcırah bölümü yok, istek atılmaz", async () => {
+    renderDrawer("?sefer=s1&sekme=teslim");
+    expect(await screen.findByRole("heading", { name: "Sefer SF-1" })).toBeTruthy();
+    await waitFor(() =>
+      expect(calls.some((c) => c.path.startsWith("/shipment/shipments/s1/pod"))).toBe(true),
+    );
+    expect(calls.some((c) => c.path.includes("/per-diem"))).toBe(false);
+    expect(screen.queryByRole("heading", { name: /Harcırah/ })).toBeNull();
+  });
+
   it("bilinmeyen sekme Genel açılır; kapatınca parametreler silinir", async () => {
     renderDrawer("?sefer=s1&sekme=xyz&durum=a");
     const tab = await screen.findByRole("tab", { name: "Genel" });

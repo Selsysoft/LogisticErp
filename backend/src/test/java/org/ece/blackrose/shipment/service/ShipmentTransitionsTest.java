@@ -190,6 +190,15 @@ class ShipmentTransitionsTest {
     assertThat(ShipmentTransitions.closeNote(List.of("x".repeat(600)))).hasSize(500);
   }
 
+  @Test
+  void perDiemOpensOnlyFromDeliveryOnwards() {
+    assertThat(ShipmentTransitions.perDiemOpen(ShipmentStatus.DELIVERED)).isTrue();
+    assertThat(ShipmentTransitions.perDiemOpen(ShipmentStatus.INVOICED)).isTrue();
+    assertThat(ShipmentTransitions.perDiemOpen(ShipmentStatus.CLOSED)).isTrue();
+    assertThat(ShipmentTransitions.perDiemOpen(ShipmentStatus.IN_TRANSIT)).isFalse();
+    assertThat(ShipmentTransitions.perDiemOpen(ShipmentStatus.CANCELLED)).isFalse();
+  }
+
   private static NextStep step(List<NextStep> steps, ShipmentStatus target) {
     return steps.stream().filter(step -> step.target() == target).findFirst().orElseThrow();
   }

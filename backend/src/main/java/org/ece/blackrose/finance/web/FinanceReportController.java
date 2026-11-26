@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.ece.blackrose.finance.domain.FinanceTypes.AgingBasis;
 import org.ece.blackrose.finance.domain.FinanceTypes.AgingType;
 import org.ece.blackrose.finance.service.FinanceReportService;
+import org.ece.blackrose.finance.service.FinanceReportTables;
 import org.ece.blackrose.finance.service.FxDifferenceService;
 import org.ece.blackrose.finance.service.FxDifferenceService.FxReportQuery;
 import org.ece.blackrose.finance.web.AccountDtos.AccountDocumentResponse;
@@ -23,8 +24,10 @@ import org.ece.blackrose.finance.web.FinanceReportDtos.FxDifferenceRequest;
 import org.ece.blackrose.finance.web.FinanceReportDtos.LedgerAccountsResponse;
 import org.ece.blackrose.finance.web.FinanceReportDtos.LedgerSummaryResponse;
 import org.ece.blackrose.finance.web.FinanceReportDtos.TreasuryResponse;
+import org.ece.blackrose.reporting.service.TableDownload;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -79,6 +82,71 @@ public class FinanceReportController {
       @RequestParam(required = false) List<UUID> branchIds) {
     return reports.aging(
         type, asOf, companyId, excludeIntercompany, basis, accountId, subGroups, branchIds);
+  }
+
+  /**
+   * Yaşlandırmanın dosya hali (P8-B8, R.50): ekranla aynı süzgeç ve satırlar; {@code
+   * format=xlsx|csv|pdf}.
+   */
+  @GetMapping("/reports/aging/export")
+  @PreAuthorize(VIEW)
+  ResponseEntity<byte[]> agingExport(
+      @RequestParam String format,
+      @RequestParam AgingType type,
+      @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOf,
+      @RequestParam(required = false) UUID companyId,
+      @RequestParam(defaultValue = "true") boolean excludeIntercompany,
+      @RequestParam(defaultValue = "TRANSACTION") AgingBasis basis,
+      @RequestParam(required = false) UUID accountId,
+      @RequestParam(required = false) List<String> subGroups,
+      @RequestParam(required = false) List<UUID> branchIds) {
+    TableDownload.requireFormat(format);
+    List<AgingResponse> rows =
+        reports.aging(
+            type, asOf, companyId, excludeIntercompany, basis, accountId, subGroups, branchIds);
+    TableDownload.requireWithinLimit(rows.size());
+    return TableDownload.respond(
+        FinanceReportTables.aging(rows, type, asOf),
+        format,
+        type == AgingType.RECEIVABLE ? "alacak-yaslandirma" : "borc-yaslandirma");
+  }
+
+  /** Ödeme takvimi (haftalık nakit akışı) dosya hali (P8-B8, R.50). */
+  @GetMapping("/reports/cash-flow/export")
+  @PreAuthorize(VIEW)
+  ResponseEntity<byte[]> cashFlowExport(
+      @RequestParam String format,
+      @RequestParam(defaultValue = "8") int weeks,
+      @RequestParam(required = false) String currency,
+      @RequestParam(required = false) UUID companyId,
+      @RequestParam(required = false) List<UUID> branchIds) {
+    TableDownload.requireFormat(format);
+    return TableDownload.respond(
+        FinanceReportTables.cashFlow(reports.cashFlow(weeks, currency, companyId, branchIds)),
+        format,
+        "odeme-takvimi");
+  }
+
+  /** Cari ekstre listesi (cari × şirket × para birimi) dosya hali (P8-B8, R.53). */
+  @GetMapping("/reports/ledger-accounts/export")
+  @PreAuthorize(VIEW)
+  ResponseEntity<byte[]> ledgerAccountsExport(
+      @RequestParam String format,
+      @RequestParam String reportType,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      @RequestParam(required = false) String currency,
+      @RequestParam(required = false) UUID accountId,
+      @RequestParam(required = false) UUID companyId,
+      @RequestParam(required = false) List<UUID> branchIds) {
+    TableDownload.requireFormat(format);
+    LedgerAccountsResponse report =
+        reports.ledgerAccounts(reportType, from, to, currency, accountId, companyId, branchIds);
+    TableDownload.requireWithinLimit(report.rows().size());
+    return TableDownload.respond(
+        FinanceReportTables.ledgerAccounts(report, "Cari listesi - " + reportType),
+        format,
+        "cari-listesi-" + reportType.toLowerCase(java.util.Locale.ROOT));
   }
 
   /** FinanceReport genel bakış ({@code to} boşsa bugün; kapanış bakiyesi). */

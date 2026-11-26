@@ -13,6 +13,12 @@ const TABS = [
   { path: `${ROOT}/finance`, label: "reports.tabs.finance", permission: "FINANCE_VIEW" },
   { path: `${ROOT}/fleet`, label: "reports.tabs.fleet", permission: "FLEET_VIEW" },
   { path: `${ROOT}/completeness`, label: "reports.tabs.completeness", permission: "REPORT_VIEW" },
+  { path: `${ROOT}/trips`, label: "reportsExt.tabs.trips", permission: "SHIPMENT_VIEW" },
+  { path: `${ROOT}/customers`, label: "reportsExt.tabs.customers", permission: "CRM_VIEW" },
+  { path: `${ROOT}/vehicles`, label: "reportsExt.tabs.vehicles", permission: "FLEET_VIEW" },
+  { path: `${ROOT}/fuel`, label: "reportsExt.tabs.fuel", permission: "FLEET_VIEW" },
+  { path: `${ROOT}/maintenance`, label: "reportsExt.tabs.maintenance", permission: "FLEET_VIEW" },
+  { path: `${ROOT}/finance-ext`, label: "reportsExt.tabs.financeExt", permission: "FINANCE_VIEW" },
 ];
 
 export function ReportsLayout() {

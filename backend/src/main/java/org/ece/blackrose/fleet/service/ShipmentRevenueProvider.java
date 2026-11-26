@@ -7,16 +7,15 @@ import java.util.UUID;
 
 /**
  * Filo modülünün sevkiyata bağımlı olmadan seferlerin gelirini öğrenmesini sağlar (P7-B3). Gelir,
- * sefer kârlılığıyla aynı kuraldır (fatura neti, yoksa tahmin; yansıtma dahil).
+ * kârlılık tabanıyla (ProfitBasis, P8-B5) aynı kuraldır: fatura neti, yoksa tahmin; yansıtma dahil;
+ * etaplara km oranında dağıtılır.
  */
 public interface ShipmentRevenueProvider {
 
-  /** Sefer başına gelir; hesaplanamayan (kur yok) sefer haritada yoktur. Sabit sorgu sayısı. */
-  Map<UUID, ShipmentRevenue> revenues(Collection<UUID> shipmentIds);
-
   /**
-   * {@code revenueTl} seferin TL geliri, {@code vehicleCount} seferin etaplarındaki ayrık araç
-   * sayısı (gelir araçlar arasında eşit bölünür; en az 1).
+   * Sefer → çekici aracı → o aracın etap paylarının TL geliri (faturalı + tahmini). Dorse etap payı
+   * almaz (gelir yalnız çekiciye yazılır, filo toplamında çift sayım yok); geliri bilinmeyen (kur
+   * yok) sefer haritada yoktur. Sabit sorgu sayısı.
    */
-  record ShipmentRevenue(BigDecimal revenueTl, int vehicleCount) {}
+  Map<UUID, Map<UUID, BigDecimal>> vehicleShares(Collection<UUID> shipmentIds);
 }

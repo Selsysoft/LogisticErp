@@ -132,6 +132,10 @@ describe("translation ad alanı (eski i18n.ts'ten bölünen)", () => {
       "incidents",
       "assets",
       "vehicleLedger",
+      "salary",
+      "payroll",
+      "perDiem",
+      "reportsExt",
     ]);
     // Bölünme anında 1274 + nav.ztoFinance; anahtar silinirse sayı düşer.
     expect(translationLeaves.length).toBeGreaterThanOrEqual(1275);

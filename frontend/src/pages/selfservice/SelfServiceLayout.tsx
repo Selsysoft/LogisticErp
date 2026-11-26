@@ -16,6 +16,8 @@ import { isNotLinked, useSelfProfile } from "./api";
 const TABS: ModuleTab[] = [
   { path: SELF_PATHS.summary, label: "driverSelf.tabs.summary" },
   { path: SELF_PATHS.trips, label: "driverSelf.tabs.trips" },
+  { path: SELF_PATHS.earnings, label: "driverSelf.tabs.earnings" },
+  { path: SELF_PATHS.assets, label: "driverSelf.tabs.assets" },
   { path: SELF_PATHS.advances, label: "driverSelf.tabs.advances" },
   { path: SELF_PATHS.leaves, label: "driverSelf.tabs.leaves" },
   { path: SELF_PATHS.settings, label: "driverSelf.tabs.settings" },

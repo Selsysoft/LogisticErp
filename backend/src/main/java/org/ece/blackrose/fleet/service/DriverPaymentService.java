@@ -1,6 +1,10 @@
 package org.ece.blackrose.fleet.service;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.finance.domain.FinanceTypes.Direction;
@@ -17,6 +21,7 @@ import org.ece.blackrose.finance.service.SettlementReversedEvent;
 import org.ece.blackrose.finance.service.SettlementService;
 import org.ece.blackrose.finance.web.FinanceDtos.SettlementRequest;
 import org.ece.blackrose.fleet.domain.Driver;
+import org.ece.blackrose.fleet.domain.DriverAdvanceTypes.DriverPaymentKind;
 import org.ece.blackrose.fleet.domain.DriverPayment;
 import org.ece.blackrose.fleet.repository.DriverAdvanceRepositories.DriverPaymentRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
@@ -47,6 +52,17 @@ public class DriverPaymentService {
   public static final String SOURCE = "DRIVER_PAYMENT";
 
   private static final String KEY = "dpay:";
+
+  /**
+   * P8-B2: maaş türleri bu basit ödemede kapandı (yeni kayıt 409 {@code SALARY_USE_PAYROLL}); eski
+   * kayıtlar kalır. Prim ve harcırah sürer.
+   */
+  static final Set<DriverPaymentKind> SALARY_KINDS =
+      EnumSet.of(DriverPaymentKind.SALARY_OFFICIAL, DriverPaymentKind.SALARY_CASH);
+
+  /** Maaş ekranı. */
+  static final String PAYROLL_ROUTE = "/personnel/payroll";
+
   private static final String CLIENT_INDEX = "driver_payment_client_uq";
 
   private final DriverPaymentRepository payments;
@@ -59,6 +75,8 @@ public class DriverPaymentService {
   private final SettlementService settlements;
   private final LedgerService ledger;
   private final PersonnelService personnel;
+
+  @PersistenceContext private EntityManager entityManager;
 
   @SuppressWarnings("java:S107")
   public DriverPaymentService(
@@ -115,6 +133,21 @@ public class DriverPaymentService {
     if (body.money().amount().signum() <= 0) {
       throw new BusinessException(
           HttpStatus.BAD_REQUEST, "AMOUNT_INVALID", "Tutar sıfırdan büyük olmalıdır.");
+    }
+    if (SALARY_KINDS.contains(body.kind())) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "SALARY_USE_PAYROLL",
+          "Maaş ödemesi Maaş ekranından yapılır (Maaş hesapla, tahakkuk ve ödeme).",
+          List.of("route=" + PAYROLL_ROUTE));
+    }
+    if (body.kind() == DriverPaymentKind.PER_DIEM && hasOpenPerDiem(driverId)) {
+      // P8 düzeltme: onaylı sefer harcırahı varken bu basit yol cariyi ikinci kez alacaklandırırdı.
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "PER_DIEM_USE_SHIPMENT",
+          "Bu sürücünün onaylı, ödenmemiş sefer harcırahı var; ödeme sefer kartındaki Harcırah"
+              + " bölümünden yapılır.");
     }
     UUID accountId = personnel.accountForDriver(driverId);
     FundAccount fund = funds.findVisible(body.fundAccountId());
@@ -178,6 +211,17 @@ public class DriverPaymentService {
             payment.getId(),
             body.exchangeRate()));
     return toResponse(payment);
+  }
+
+  /** Sürücünün onaylı, ödenmemiş sefer harcırahı (P8-B3) var mı? */
+  private boolean hasOpenPerDiem(UUID driverId) {
+    return !entityManager
+        .createNativeQuery(
+            "select 1 from per_diem where driver_id = :driver and status = 'APPROVED'"
+                + " and deleted = false limit 1")
+        .setParameter("driver", driverId)
+        .getResultList()
+        .isEmpty();
   }
 
   /** Ödemenin settlement'ı ters çevrildi: tahakkuk da aynı tarihle ters çevrilir. */

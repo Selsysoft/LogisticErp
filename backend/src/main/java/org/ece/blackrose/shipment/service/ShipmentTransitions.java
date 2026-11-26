@@ -1,8 +1,10 @@
 package org.ece.blackrose.shipment.service;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.EditLevel;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
@@ -139,6 +141,19 @@ public final class ShipmentTransitions {
     }
     String note = "Eksiklerle kapandı: " + String.join("; ", missingLabels);
     return note.length() > NOTE_LIMIT ? note.substring(0, NOTE_LIMIT) : note;
+  }
+
+  /** Teslim ve sonrası (fatura, kapanış): harcırah önerisi onaylanabilir. */
+  private static final Set<ShipmentStatus> PER_DIEM_OPEN =
+      EnumSet.of(ShipmentStatus.DELIVERED, ShipmentStatus.INVOICED, ShipmentStatus.CLOSED);
+
+  /**
+   * Teslim kancası (P8-B3): sefer TESLİM edildikten sonra sürücü harcırahı önerilir ve onaylanır.
+   * Teslim hangi yoldan gelirse gelsin (ofis durum ucu, sürücü uygulaması) öneri bu durumlardan
+   * anlık hesaplanır; teslim öncesi onay 409 {@code PER_DIEM_NOT_DELIVERED}.
+   */
+  public static boolean perDiemOpen(ShipmentStatus status) {
+    return PER_DIEM_OPEN.contains(status);
   }
 
   /** PLANNED (ve teklif) tam; yüklenmiş/yoldaki kısıtlı; teslim ve sonrası yalnız not. */

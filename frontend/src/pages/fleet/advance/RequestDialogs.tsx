@@ -348,7 +348,7 @@ export function DriverPaymentDialog({ driver, onClose }: DialogProps) {
                 label: t(`${D}.field.paymentKind`),
                 type: "select",
                 required: true,
-                defaultValue: "SALARY_OFFICIAL",
+                defaultValue: "BONUS",
                 helperText: t(`${D}.paymentHelp`),
                 options: DRIVER_PAYMENT_KINDS.map((value) => ({
                   value,

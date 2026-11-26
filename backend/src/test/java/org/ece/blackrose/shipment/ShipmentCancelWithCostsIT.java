@@ -153,6 +153,10 @@ class ShipmentCancelWithCostsIT extends SettlementTestSupport {
     assertThat(report.get("costTl").decimalValue()).isEqualByComparingTo("950");
     assertThat(report.get("marginTl").decimalValue()).isEqualByComparingTo("-850");
     assertThat(report.get("rows").get(0).get("cancelledShipments").asLong()).isEqualTo(1);
+    // P8-B5 (O-33): iptal edilen seferde tahmini gelir yok; iptal bedeli faturalı sütunda.
+    assertThat(report.get("billedRevenueTl").decimalValue()).isEqualByComparingTo("100");
+    assertThat(report.get("estimatedRevenueTl").decimalValue()).isEqualByComparingTo("0");
+    assertThat(profit.get("estimatedRevenueTl").decimalValue()).isEqualByComparingTo("0");
     // Ortalama navlun yalnız navlun faturasından (iptal bedeli sayılmaz).
     JsonNode kpi =
         body(
