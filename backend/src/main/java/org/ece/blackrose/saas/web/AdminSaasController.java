@@ -28,6 +28,7 @@ import org.ece.blackrose.saas.service.SubscriptionService;
 import org.ece.blackrose.saas.service.TenantDataExporter;
 import org.ece.blackrose.saas.web.SaasAdminDtos.ResetTenantUserPasswordRequest;
 import org.ece.blackrose.saas.web.SaasDtos.ChangePlanRequest;
+import org.ece.blackrose.saas.web.SaasDtos.ChangeTenantTypeRequest;
 import org.ece.blackrose.saas.web.SaasDtos.CloseTenantRequest;
 import org.ece.blackrose.saas.web.SaasDtos.ExtendTrialRequest;
 import org.ece.blackrose.saas.web.SaasDtos.HealthResponse;
@@ -38,6 +39,7 @@ import org.ece.blackrose.saas.web.SaasDtos.SavePlanRequest;
 import org.ece.blackrose.saas.web.SaasDtos.TenantLimitsRequest;
 import org.ece.blackrose.saas.web.SaasDtos.TenantLimitsResponse;
 import org.ece.blackrose.saas.web.SaasDtos.TenantOverview;
+import org.ece.blackrose.saas.web.SaasDtos.TenantTypeResponse;
 import org.ece.blackrose.tenant.TenantContext;
 import org.ece.blackrose.tenant.domain.Tenant;
 import org.ece.blackrose.tenant.domain.TenantStatus;
@@ -143,6 +145,15 @@ public class AdminSaasController {
   @ResponseStatus(HttpStatus.NO_CONTENT)
   void changePlan(@PathVariable UUID id, @Valid @RequestBody ChangePlanRequest request) {
     subscriptions.changePlan(id, request.planId());
+  }
+
+  /** Kiracı türü (P9-B6): DEMO/TRIAL/REAL; REAL kiracıda ön yüz demo ibarelerini gizler. */
+  @PutMapping("/tenants/{id}/type")
+  @PreAuthorize("hasAuthority('SAAS_ADMIN')")
+  TenantTypeResponse changeTenantType(
+      @PathVariable UUID id, @Valid @RequestBody ChangeTenantTypeRequest request) {
+    Tenant tenant = subscriptions.changeTenantType(id, request.tenantType());
+    return new TenantTypeResponse(tenant.getId(), tenant.getTenantType());
   }
 
   /** Kiracıya özel sınırlar (DA 3.15); boş değer planın değerine döner. */

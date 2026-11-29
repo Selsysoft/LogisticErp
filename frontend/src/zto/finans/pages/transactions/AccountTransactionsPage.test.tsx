@@ -157,6 +157,65 @@ describe("AccountTransactionsPage", { timeout: 60_000 }, () => {
     expect(document.querySelector(".atx-opening-row")?.textContent).toContain("Cari Açılışı");
   });
 
+  it("P9-Z1: Son 30 Hareket grafiği, devir öncesi bakiye, taşınan satırda kaynak cari kodu", async () => {
+    api([season]);
+    fakeApi.on("GET", /^\/finance\/accounts\/a1\/balances/, (call: { path: string }) => ({
+      groupBy: "CURRENCY",
+      splitDate: call.path.includes("rolloverId") ? "2026-02-01" : null,
+      rows: [
+        balanceRow({}),
+        balanceRow({ segment: "BEFORE", balance: -500 }),
+        balanceRow({ segment: "BEFORE", currency: "USD", balance: 7 }),
+      ],
+      payableInvoiceTotals: [],
+    }));
+    fakeApi.on("GET", /^\/finance\/account-transactions\?/, {
+      content: [
+        makeRow("r2", {
+          transactionDate: "2026-02-15",
+          sourceType: "ACCOUNT_TRANSFER_IN",
+          sourceId: "l9",
+          transferRole: "IN",
+          documentNo: "TSM-1",
+        }),
+        makeRow("r1", { transactionDate: "2026-01-20" }),
+      ],
+      page: 0,
+      size: 500,
+      totalElements: 2,
+      totalPages: 1,
+      facets: null,
+    });
+    fakeApi.on(
+      "GET",
+      /^\/finance\/account-transfers\?/,
+      page([
+        { lineId: "l9", fromAccountCode: "TED-077", toAccountId: "a1" },
+        { lineId: "l8", fromAccountCode: "TED-001", toAccountId: "a5" },
+      ]),
+    );
+    open();
+    await screen.findByText("TSM-1", {}, { timeout: 20_000 });
+    // Grafik kartı ve lejant (ZTO Transactions.cshtml:1179-1199).
+    expect(screen.getByText("Son 30 Hareket - Bakiye Grafiği")).toBeTruthy();
+    expect(screen.getByText("Borçlu Durumda")).toBeTruthy();
+    expect(screen.getByText("Alacaklı Durumda")).toBeTruthy();
+    expect(screen.getByRole("img", { name: /Son 30 hareket bakiye grafiği/ })).toBeTruthy();
+    // Devir satırı: solda bilgi, Bakiye sütununda devir öncesi bakiye.
+    await waitFor(() =>
+      expect(document.querySelector("#allTransactionsTable .atx-season-bal")?.textContent).toBe(
+        "-500,00 ₺",
+      ),
+    );
+    const marker = document.querySelector("#allTransactionsTable .atx-season-row") as HTMLElement;
+    expect(marker.textContent).toContain("devir öncesi bakiye:");
+    expect(marker.querySelector(".atx-season-cell-left")?.getAttribute("colspan")).toBe("9");
+    // Taşınan satırda kaynak cari kodu.
+    const badge = await screen.findByText("Taşıma: TED-077");
+    expect(badge.closest("tr")?.textContent).toContain("TSM-1");
+    expect(fakeApi.log("GET").some((p) => p.startsWith("/finance/account-transfers?"))).toBe(true);
+  });
+
   it("Sil → Silme Onayı → void; kaynak modülde iptal edilen kayıtta ileti", async () => {
     api();
     fakeApi.on("POST", /\/void$/, () => {

@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import org.ece.blackrose.common.scheduling.JobLock;
 import org.ece.blackrose.finance.repository.FinanceRepositories.ExchangeRateRepository;
 import org.ece.blackrose.finance.service.RateSource.FetchedRate;
 import org.junit.jupiter.api.Test;
@@ -53,6 +54,25 @@ class RateRefresherTest {
     clock.now = START.plus(RateRefresher.FAILURE_BACKOFF).plusSeconds(1);
     refresher.refresh();
     verify(source, times(2)).fetchLatest();
+  }
+
+  @Test
+  void zamanlanmisCekimKilitBaskasindaysaAtlanir() {
+    List<String> names = new java.util.ArrayList<>();
+    JobLock busy =
+        (name, lease, job) -> {
+          names.add(name);
+          return false;
+        };
+    new RateRefresher(source, rates, true, clockAt(START), busy).refreshOnSchedule();
+    new RateRefresher(source, rates, false, clockAt(START), busy).refreshOnSchedule();
+
+    assertThat(names).containsExactly(RateRefresher.JOB);
+    verify(source, times(0)).fetchLatest();
+
+    when(source.fetchLatest()).thenReturn(List.of());
+    new RateRefresher(source, rates, true, clockAt(START), JobLock.NONE).refreshOnSchedule();
+    verify(source, times(1)).fetchLatest();
   }
 
   private static Clock clockAt(Instant instant) {

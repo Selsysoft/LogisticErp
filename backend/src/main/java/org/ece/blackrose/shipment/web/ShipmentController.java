@@ -61,6 +61,8 @@ import org.ece.blackrose.shipment.web.ShipmentDtos.CreateShipmentRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.DocumentResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.EventResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.FacetValue;
+import org.ece.blackrose.shipment.web.ShipmentDtos.FreightInvoicePreview;
+import org.ece.blackrose.shipment.web.ShipmentDtos.FreightInvoicePreviewLine;
 import org.ece.blackrose.shipment.web.ShipmentDtos.InvoiceLineResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.InvoiceResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.IssueInvoiceRequest;
@@ -612,6 +614,37 @@ public class ShipmentController {
     return mapper.toResponse(finance.issueInvoice(id, request));
   }
 
+  /** Fatura önizlemesi (P9-B5): kalemler ve toplam; hiçbir şey yazılmaz. */
+  @PostMapping("/shipments/{id}/invoice/preview")
+  @PreAuthorize(INVOICE)
+  FreightInvoicePreview previewInvoice(
+      @PathVariable UUID id, @Valid @RequestBody IssueInvoiceRequest request) {
+    FreightInvoicePreview preview = finance.previewInvoice(id, request);
+    if (FinancialMask.visible()) {
+      return preview;
+    }
+    return new FreightInvoicePreview(
+        preview.shipmentId(),
+        preview.currency(),
+        preview.lines().stream()
+            .map(
+                line ->
+                    new FreightInvoicePreviewLine(
+                        line.kind(),
+                        line.description(),
+                        line.tripCostId(),
+                        line.chargeKind(),
+                        null,
+                        null,
+                        null,
+                        null))
+            .toList(),
+        null,
+        null,
+        null,
+        null);
+  }
+
   /** Seferin faturaları (iptal edilenler dahil), yeniden eskiye (P4b-B1). */
   @GetMapping("/shipments/{id}/invoices")
   @PreAuthorize(VIEW)
@@ -656,7 +689,9 @@ public class ShipmentController {
                     FinancialMask.value(line.getVat()),
                     FinancialMask.value(line.getWithholding()),
                     FinancialMask.value(line.getTotal()),
-                    line.getShipmentId()))
+                    line.getShipmentId(),
+                    line.getChargeKind(),
+                    line.getChargeShipmentId()))
         .toList();
   }
 
@@ -809,6 +844,7 @@ public class ShipmentController {
         row.invoiced(),
         row.cancellationLoss(),
         null,
+        null,
         null);
   }
 
@@ -937,7 +973,9 @@ public class ShipmentController {
         cost.getCostDate(),
         cost.getRebill(),
         cost.getRebillAccountId(),
-        invoiceId);
+        invoiceId,
+        financial ? cost.getVatRate() : null,
+        financial ? cost.gross() : null);
   }
 
   private static ResponseEntity<byte[]> pdfResponse(String fileName, byte[] content) {

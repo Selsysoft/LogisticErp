@@ -25,13 +25,19 @@ import org.ece.blackrose.common.security.FinancialMask;
 import org.ece.blackrose.fleet.domain.FleetTypes.OperationStatus;
 import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.service.FleetRegistryService;
+import org.ece.blackrose.fleet.service.FuelAllocationService;
+import org.ece.blackrose.fleet.service.FuelAllocationService.LegFuel;
 import org.ece.blackrose.fleet.service.VehicleOperationStatusService;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleOperationResponse;
 import org.ece.blackrose.organization.BranchFilter;
 import org.ece.blackrose.organization.BranchScopeService;
+import org.ece.blackrose.organization.CompanyIdentityService;
+import org.ece.blackrose.organization.CompanyResolver;
 import org.ece.blackrose.reporting.service.TableExporter.Table;
 import org.ece.blackrose.reporting.web.ShipmentReportDtos.CustomerProfitReport;
 import org.ece.blackrose.reporting.web.ShipmentReportDtos.CustomerProfitRow;
+import org.ece.blackrose.reporting.web.ShipmentReportDtos.CustomerStatement;
+import org.ece.blackrose.reporting.web.ShipmentReportDtos.CustomerStatementRow;
 import org.ece.blackrose.reporting.web.ShipmentReportDtos.ExceptionKind;
 import org.ece.blackrose.reporting.web.ShipmentReportDtos.OrgProfitGroup;
 import org.ece.blackrose.reporting.web.ShipmentReportDtos.OrgProfitReport;
@@ -54,10 +60,13 @@ import org.ece.blackrose.reporting.web.ShipmentReportDtos.TripReportKind;
 import org.ece.blackrose.reporting.web.ShipmentReportDtos.VehicleDailyReport;
 import org.ece.blackrose.reporting.web.ShipmentReportDtos.VehicleDailyRow;
 import org.ece.blackrose.reporting.web.ShipmentReportDtos.VehicleDailyStatusCount;
+import org.ece.blackrose.shipment.domain.Shipment;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
+import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
 import org.ece.blackrose.shipment.service.ProfitBasis;
 import org.ece.blackrose.shipment.service.ProfitBasis.LegShare;
 import org.ece.blackrose.shipment.service.ProfitBasis.ShipmentProfit;
+import org.ece.blackrose.shipment.service.TripCharges;
 import org.ece.blackrose.tenant.TenantClock;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -182,6 +191,8 @@ public class ShipmentReportService {
     private BigDecimal tonnage = BigDecimal.ZERO;
     private BigDecimal revenue = BigDecimal.ZERO;
     private BigDecimal cost = BigDecimal.ZERO;
+    private BigDecimal fuelLiters = BigDecimal.ZERO;
+    private BigDecimal fuelKm = BigDecimal.ZERO;
 
     private Bucket(String key, String label) {
       this.key = key;
@@ -194,6 +205,13 @@ public class ShipmentReportService {
       revenue = revenue.add(revenuePart);
       cost = cost.add(costPart);
     }
+
+    private void addFuel(LegFuel legFuel) {
+      if (legFuel != null) {
+        fuelLiters = fuelLiters.add(legFuel.liters());
+        fuelKm = fuelKm.add(legFuel.km());
+      }
+    }
   }
 
   @PersistenceContext private EntityManager entityManager;
@@ -202,13 +220,28 @@ public class ShipmentReportService {
   private final ProfitBasis profitBasis;
   private final FleetRegistryService registry;
   private final VehicleOperationStatusService operations;
+  private final ShipmentRepository shipments;
+  private final TripCharges tripCharges;
+  private final FuelAllocationService fuel;
+  private final CompanyResolver companies;
+  private final CompanyIdentityService identities;
 
   public ShipmentReportService(
       TenantClock clock,
       BranchScopeService scope,
       ProfitBasis profitBasis,
       FleetRegistryService registry,
-      VehicleOperationStatusService operations) {
+      VehicleOperationStatusService operations,
+      ShipmentRepository shipments,
+      TripCharges tripCharges,
+      FuelAllocationService fuel,
+      CompanyResolver companies,
+      CompanyIdentityService identities) {
+    this.identities = identities;
+    this.fuel = fuel;
+    this.companies = companies;
+    this.shipments = shipments;
+    this.tripCharges = tripCharges;
     this.clock = clock;
     this.scope = scope;
     this.profitBasis = profitBasis;
@@ -222,6 +255,12 @@ public class ShipmentReportService {
     List<Fact> facts = facts(filter, PROFIT_MODE);
     Map<UUID, ShipmentProfit> profit = profitOf(facts);
     boolean money = FinancialMask.visible();
+    // R.15 (P9-B2): bekleme saati, saat ücreti ve müşteri masrafları (seferin para biriminde).
+    Map<UUID, Shipment> trips = new HashMap<>();
+    shipments
+        .findAllById(facts.stream().map(Fact::id).toList())
+        .forEach(trip -> trips.put(trip.getId(), trip));
+    Map<UUID, List<TripCharges.Charge>> extras = tripCharges.of(trips.values());
     BigDecimal tonnage = BigDecimal.ZERO;
     BigDecimal revenue = BigDecimal.ZERO;
     BigDecimal cost = BigDecimal.ZERO;
@@ -234,6 +273,8 @@ public class ShipmentReportService {
       tonnage = tonnage.add(nz(fact.tonnage()));
       revenue = revenue.add(nz(rowRevenue));
       cost = cost.add(nz(rowCost));
+      Shipment trip = trips.get(fact.id());
+      List<TripCharges.Charge> charges = extras.getOrDefault(fact.id(), List.of());
       rows.add(
           new TripDumpRow(
               fact.id(),
@@ -249,7 +290,12 @@ public class ShipmentReportService {
               fact.tonnage(),
               money ? rowRevenue : null,
               money ? rowCost : null,
-              money ? rowMargin : null));
+              money ? rowMargin : null,
+              trip == null ? null : trip.getWaitingHours(),
+              money && trip != null ? trip.getWaitingHourlyRate() : null,
+              money && trip != null ? TripCharges.waitingAmount(trip) : null,
+              money ? TripCharges.stopTotal(charges) : null,
+              trip == null ? null : trip.getCurrency()));
     }
     return new TripDumpReport(
         rows,
@@ -267,6 +313,8 @@ public class ShipmentReportService {
     Map<String, Bucket> buckets = new LinkedHashMap<>();
     Names names =
         group == TonnageGroup.VEHICLE || group == TonnageGroup.DRIVER ? names(profit) : null;
+    // P9-B9: km başına yakıt, FuelAllocationService'in etap paylarından (hiçbir sonuç saklanmaz).
+    Map<UUID, LegFuel> legFuel = legFuel(profit.values(), filter);
     for (Fact fact : facts) {
       ShipmentProfit p = profit.get(fact.id());
       if (p == null || ignorable(p)) {
@@ -274,23 +322,29 @@ public class ShipmentReportService {
       }
       switch (group) {
         case CUSTOMER ->
-            bucket(buckets, fact.accountId().toString(), fact.accountName())
-                .add(fact.id(), nz(fact.tonnage()), nz(p.revenueTl()), p.costTl());
-        case ROUTE ->
-            bucket(buckets, fact.route(), fact.route())
-                .add(fact.id(), nz(fact.tonnage()), nz(p.revenueTl()), p.costTl());
+            whole(buckets, fact.accountId().toString(), fact.accountName(), fact, p, legFuel);
+        case ROUTE -> whole(buckets, fact.route(), fact.route(), fact, p, legFuel);
         case MONTH -> {
           String month = YearMonth.from(clock.dateOf(fact.plannedPickup())).toString();
-          bucket(buckets, month, month)
-              .add(fact.id(), nz(fact.tonnage()), nz(p.revenueTl()), p.costTl());
+          whole(buckets, month, month, fact, p, legFuel);
         }
-        case VEHICLE, DRIVER -> addLegs(buckets, fact, p, names, group == TonnageGroup.DRIVER);
+        case TONNAGE_CLASS -> {
+          String tonnageClass = tonnageClass(fact.tonnage());
+          whole(buckets, tonnageClass, tonnageClass, fact, p, legFuel);
+        }
+        case PICKUP_POINT -> whole(buckets, fact.origin(), fact.origin(), fact, p, legFuel);
+        case DELIVERY_POINT ->
+            whole(buckets, fact.destination(), fact.destination(), fact, p, legFuel);
+        case VEHICLE, DRIVER ->
+            addLegs(buckets, fact, p, names, group == TonnageGroup.DRIVER, legFuel);
       }
     }
     List<ProfitTonnageRow> rows = new ArrayList<>();
     BigDecimal tonnage = BigDecimal.ZERO;
     BigDecimal revenue = BigDecimal.ZERO;
     BigDecimal cost = BigDecimal.ZERO;
+    BigDecimal fuelLiters = BigDecimal.ZERO;
+    BigDecimal fuelKm = BigDecimal.ZERO;
     boolean money = FinancialMask.visible();
     List<Bucket> sorted =
         buckets.values().stream()
@@ -305,6 +359,8 @@ public class ShipmentReportService {
       tonnage = tonnage.add(bucket.tonnage);
       revenue = revenue.add(bucket.revenue);
       cost = cost.add(bucket.cost);
+      fuelLiters = fuelLiters.add(bucket.fuelLiters);
+      fuelKm = fuelKm.add(bucket.fuelKm);
       BigDecimal margin = bucket.revenue.subtract(bucket.cost);
       rows.add(
           new ProfitTonnageRow(
@@ -316,7 +372,10 @@ public class ShipmentReportService {
               money ? money(bucket.cost) : null,
               money ? money(margin) : null,
               money ? percent(margin, bucket.revenue) : null,
-              money ? perTon(bucket.revenue, bucket.tonnage) : null));
+              money ? perTon(bucket.revenue, bucket.tonnage) : null,
+              fuelValue(bucket.fuelLiters, bucket.fuelKm),
+              fuelValue(bucket.fuelKm, bucket.fuelKm),
+              perKm(bucket.fuelLiters, bucket.fuelKm)));
     }
     BigDecimal margin = revenue.subtract(cost);
     return new ProfitTonnageReport(
@@ -325,11 +384,68 @@ public class ShipmentReportService {
         money ? money(revenue) : null,
         money ? money(cost) : null,
         money ? money(margin) : null,
-        money ? percent(margin, revenue) : null);
+        money ? percent(margin, revenue) : null,
+        fuelValue(fuelLiters, fuelKm),
+        fuelValue(fuelKm, fuelKm),
+        perKm(fuelLiters, fuelKm));
+  }
+
+  /** Bütün seferi tek kırılıma yazar; yakıt seferin etaplarının paylarının toplamıdır. */
+  private static void whole(
+      Map<String, Bucket> buckets,
+      String key,
+      String label,
+      Fact fact,
+      ShipmentProfit p,
+      Map<UUID, LegFuel> legFuel) {
+    Bucket bucket = bucket(buckets, key, label);
+    bucket.add(fact.id(), nz(fact.tonnage()), nz(p.revenueTl()), p.costTl());
+    for (LegShare leg : p.legs()) {
+      bucket.addFuel(leg.legId() == null ? null : legFuel.get(leg.legId()));
+    }
+  }
+
+  /** Dönemde etabı olan araçların etap başına yakıt payı. */
+  private Map<UUID, LegFuel> legFuel(Collection<ShipmentProfit> profit, ReportFilter filter) {
+    Set<UUID> vehicles = new HashSet<>();
+    for (ShipmentProfit p : profit) {
+      for (LegShare leg : p.legs()) {
+        addIfPresent(vehicles, leg.vehicleId());
+      }
+    }
+    return fuel.legFuel(vehicles, filter.from(), filter.to());
+  }
+
+  /** Tonaj sınıfı (P9-B9): 0-5, 5-10, 10-20, 20+ ton; tonajı olmayan ayrı sınıf. */
+  static String tonnageClass(BigDecimal tonnage) {
+    if (tonnage == null || tonnage.signum() <= 0) {
+      return "Tonaj yok";
+    }
+    if (tonnage.compareTo(new BigDecimal("5")) <= 0) {
+      return "0-5 ton";
+    }
+    if (tonnage.compareTo(BigDecimal.TEN) <= 0) {
+      return "5-10 ton";
+    }
+    return tonnage.compareTo(new BigDecimal("20")) <= 0 ? "10-20 ton" : "20+ ton";
+  }
+
+  /** Yakıt payı yoksa (km sıfır) null; değer olduğu gibi. */
+  private static BigDecimal fuelValue(BigDecimal value, BigDecimal km) {
+    return km.signum() > 0 ? value : null;
+  }
+
+  private static BigDecimal perKm(BigDecimal liters, BigDecimal km) {
+    return km.signum() > 0 ? liters.divide(km, 3, RoundingMode.HALF_UP) : null;
   }
 
   private void addLegs(
-      Map<String, Bucket> buckets, Fact fact, ShipmentProfit p, Names names, boolean driver) {
+      Map<String, Bucket> buckets,
+      Fact fact,
+      ShipmentProfit p,
+      Names names,
+      boolean driver,
+      Map<UUID, LegFuel> legFuel) {
     List<LegShare> legs = p.legs();
     List<BigDecimal> tonnageParts = splitEven(nz(fact.tonnage()), legs.size(), 3);
     for (int i = 0; i < legs.size(); i++) {
@@ -348,8 +464,81 @@ public class ShipmentReportService {
         label = UNASSIGNED;
       }
       BigDecimal revenue = leg.billedRevenueTl().add(nz(leg.estimatedRevenueTl()));
-      bucket(buckets, key, label).add(fact.id(), tonnageParts.get(i), revenue, leg.costTl());
+      Bucket bucket = bucket(buckets, key, label);
+      bucket.add(fact.id(), tonnageParts.get(i), revenue, leg.costTl());
+      bucket.addFuel(leg.legId() == null ? null : legFuel.get(leg.legId()));
     }
+  }
+
+  // ------------------------------------------------ P9-B9 müşteri sefer icmali
+
+  /**
+   * Müşterinin dönemdeki seferleri (teklif ve iptal hariç), faturalı/faturasız işaretiyle. Tutar
+   * sefer tabanından ({@link ProfitBasis}): faturalıda faturalı gelir, faturasızda tahmini gelir.
+   * Mali izin yoksa tutar ve toplamlar null.
+   */
+  public CustomerStatement customerStatement(ReportFilter filter) {
+    if (filter.accountId() == null) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST, "STATEMENT_ACCOUNT_REQUIRED", "İcmal için müşteri seçilmelidir.");
+    }
+    List<Fact> facts = facts(filter, LIFECYCLE_MODE);
+    Map<UUID, ShipmentProfit> profit = profitOf(facts);
+    boolean money = FinancialMask.visible();
+    List<CustomerStatementRow> rows = new ArrayList<>();
+    BigDecimal invoiced = BigDecimal.ZERO;
+    BigDecimal uninvoiced = BigDecimal.ZERO;
+    long invoicedCount = 0;
+    long uninvoicedCount = 0;
+    for (Fact fact : facts) {
+      ShipmentProfit p = profit.get(fact.id());
+      boolean isInvoiced = p != null && p.invoiced();
+      BigDecimal amount =
+          p == null ? BigDecimal.ZERO : money(p.billedRevenueTl().add(nz(p.estimatedRevenueTl())));
+      if (isInvoiced) {
+        invoicedCount++;
+        invoiced = invoiced.add(amount);
+      } else {
+        uninvoicedCount++;
+        uninvoiced = uninvoiced.add(amount);
+      }
+      rows.add(
+          new CustomerStatementRow(
+              fact.id(),
+              fact.number(),
+              clock.dateOf(fact.plannedPickup()),
+              fact.route(),
+              vehicleText(fact),
+              money ? amount : null,
+              isInvoiced));
+    }
+    UUID company =
+        filter.companyId() != null
+            ? filter.companyId()
+            : facts.isEmpty() ? companies.defaultCompanyId() : facts.get(0).companyId();
+    String customer =
+        facts.isEmpty()
+            ? lookup("select id, name from account where id in (:ids)", Set.of(filter.accountId()))
+                .getOrDefault(filter.accountId(), "-")
+            : facts.get(0).accountName();
+    return new CustomerStatement(
+        company,
+        filter.accountId(),
+        customer,
+        filter.from(),
+        filter.to(),
+        rows,
+        invoicedCount,
+        uninvoicedCount,
+        money ? money(invoiced) : null,
+        money ? money(uninvoiced) : null,
+        money ? money(invoiced.add(uninvoiced)) : null);
+  }
+
+  /** İcmalın logolu PDF'i; başlık, icmalın şirketinin kimliğinden. */
+  public byte[] customerStatementPdf(ReportFilter filter) {
+    CustomerStatement statement = customerStatement(filter);
+    return CustomerStatementPdf.render(statement, identities.of(statement.companyId()));
   }
 
   // ------------------------------------------------ R.14 zamanında yükleme / teslim
@@ -871,6 +1060,11 @@ public class ShipmentReportService {
     if (money) {
       headers.addAll(List.of("Gelir (TL)", "Gider (TL)", "Kâr (TL)"));
     }
+    // R.15 (P9-B2): bekleme ve müşteri masrafları sona eklenir (önceki sütun sırası korunur).
+    headers.add("Bekleme (saat)");
+    if (money) {
+      headers.addAll(List.of("Saat ücreti", "Bekleme tutarı", "Durak masrafı", "Para birimi"));
+    }
     List<List<Object>> rows = new ArrayList<>();
     for (TripDumpRow r : report.rows()) {
       List<Object> cells =
@@ -887,6 +1081,11 @@ public class ShipmentReportService {
               r.tonnage());
       if (money) {
         cells.addAll(cells(r.revenueTl(), r.costTl(), r.marginTl()));
+      }
+      cells.add(r.waitingHours());
+      if (money) {
+        cells.addAll(
+            cells(r.waitingHourlyRate(), r.waitingAmount(), r.stopCharges(), r.currency()));
       }
       rows.add(cells);
     }
@@ -917,6 +1116,7 @@ public class ShipmentReportService {
       headers.addAll(
           List.of("Gelir (TL)", "Gider (TL)", "Kâr (TL)", "Kâr %", "Ton başı gelir (TL)"));
     }
+    headers.addAll(List.of("Yakıt (L)", "Yakıt km", "L/km"));
     List<List<Object>> rows = new ArrayList<>();
     for (ProfitTonnageRow r : report.rows()) {
       List<Object> cells = cells(r.label(), r.shipments(), r.tonnage());
@@ -924,6 +1124,7 @@ public class ShipmentReportService {
         cells.addAll(
             cells(r.revenueTl(), r.costTl(), r.marginTl(), r.marginPercent(), r.revenuePerTonTl()));
       }
+      cells.addAll(cells(r.fuelLiters(), r.fuelKm(), r.fuelLitersPerKm()));
       rows.add(cells);
     }
     if (money) {
@@ -936,7 +1137,10 @@ public class ShipmentReportService {
               report.costTl(),
               report.marginTl(),
               report.marginPercent(),
-              null));
+              null,
+              report.fuelLiters(),
+              report.fuelKm(),
+              report.fuelLitersPerKm()));
     }
     return new Table("Kırılımlı kârlılık ve tonaj", subtitle, headers, rows);
   }

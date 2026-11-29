@@ -1,0 +1,186 @@
+/*
+ * Kaynak: ZtoFabrika/Views/AccountCredits/Index.cshtml <style> :10-189 (P9-Z1, Müşteri Alacakları).
+ * Birebir kopya; kurallar .zto-finans.zto-page-account-credits altına alınır (prefixTransform.ts).
+ * Değişiklik yok (animate.css CDN bağlantısı taşınmadı; sayfada kullanılmıyor).
+ */
+/* --- Views/AccountCredits/Index.cshtml :10-189 --- */
+.small-icon i {
+  font-size: 10px;
+}
+
+.custom-badge {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translate(0%, 70%);
+  background-color: white;
+  color: black;
+  border-radius: 16%;
+  padding: 2px 6px;
+  font-size: 10px;
+  border: 0.5px solid gray;
+}
+
+.welcome {
+  padding: 10px;
+  background-color: #007bff;
+  color: white;
+  border-radius: 24px;
+  text-align: center;
+}
+
+.welcome-content {
+  margin-bottom: 5px;
+}
+
+.content {
+  margin-top: 20px;
+  margin-left: 10px;
+}
+
+.lower-opacity {
+  opacity: 0.7;
+}
+
+.dt-buttons .btn.btn-blue {
+  background-color: #007bff !important;
+  color: white !important;
+}
+
+.dt-buttons .btn.btn-green {
+  background-color: #28a745 !important;
+  color: white !important;
+}
+
+.dt-buttons .btn.btn-grey {
+  background-color: #505050 !important;
+  color: white !important;
+}
+
+.dt-buttons .btn.btn-red {
+  background-color: #dc3545 !important;
+  color: white !important;
+}
+
+.modal-lg-custom {
+  max-width: 90%;
+}
+
+.transaction-item {
+  border-bottom: 1px solid #e9ecef;
+  padding: 10px 0;
+}
+
+.transaction-item:last-child {
+  border-bottom: none;
+}
+
+.transaction-header {
+  background-color: #f8f9fa;
+  font-weight: bold;
+}
+
+.badge-success {
+  background-color: #28a745;
+}
+
+.badge-danger {
+  background-color: #dc3545;
+}
+
+.badge-warning {
+  background-color: #ffc107;
+  color: #212529;
+}
+
+.badge-info {
+  background-color: #17a2b8;
+}
+
+.badge-secondary {
+  background-color: #6c757d;
+}
+
+.badge-primary {
+  background-color: #007bff;
+}
+
+.total-amount {
+  font-weight: bold;
+  color: #dc3545;
+  font-size: 1.1em;
+}
+
+.currency-symbol {
+  color: #6c757d;
+  font-size: 0.9em;
+}
+
+.positive-amount {
+  color: #28a745;
+  font-weight: bold;
+}
+
+.negative-amount {
+  color: #dc3545;
+  font-weight: bold;
+}
+
+.date-range {
+  font-size: 0.85em;
+  color: #6c757d;
+}
+
+.payment-method-badge {
+  font-size: 0.75em;
+  padding: 3px 8px;
+}
+
+.accounting-type-badge {
+  font-size: 0.75em;
+  padding: 3px 8px;
+  margin-right: 5px;
+}
+
+.status-active {
+  color: #28a745;
+  font-weight: bold;
+}
+
+.status-inactive {
+  color: #dc3545;
+  font-weight: bold;
+}
+/* Mevcut CSS'e ekle */
+.net-positive {
+  color: #28a745;
+  font-weight: bold;
+}
+
+.net-negative {
+  color: #dc3545;
+  font-weight: bold;
+}
+
+.net-zero {
+  color: #6c757d;
+}
+
+/* Footer stilleri */
+#dataTable tfoot td {
+  background-color: #f8f9fa;
+  font-weight: bold;
+  border-top: 2px solid #dee2e6;
+}
+
+#dataTable tfoot .toplam-alacak {
+  color: #007bff;
+}
+
+#dataTable tfoot .toplam-tahsilat {
+  color: #28a745;
+}
+
+#dataTable tfoot .net-alacak {
+  color: #dc3545;
+}

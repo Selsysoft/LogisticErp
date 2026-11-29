@@ -177,6 +177,74 @@ describe("AccountStatementPage", () => {
     await waitFor(() => expect(document.querySelectorAll(".currency-section")).toHaveLength(0));
   });
 
+  it("P9-Z1 ayrıntılı ekstre: belge satırında İsk. Tutarı ve Diğer Vergiler sütunları", async () => {
+    fakeApi.on("GET", /^\/finance\/accounts\/a1\/statement/, {
+      ...STATEMENT,
+      lines: [line("l1", "2026-01-05", { sourceType: "ACCOUNT_DOCUMENT", sourceId: "d1" })],
+    });
+    const invoice = {
+      kind: "ACCOUNT_DOCUMENT",
+      id: "d1",
+      number: "B-l1",
+      documentType: "ALIS_FATURASI",
+      documentTypeName: "Alış Faturası",
+      invoiceDate: "2026-01-05",
+      dueDate: null,
+      netAmount: 90,
+      vatAmount: 18,
+      withholdingAmount: 2,
+      totalAmount: 111,
+      currency: "TRY",
+      reflected: true,
+      status: "OPEN",
+      companyId: "c1",
+      branchId: "b1",
+    };
+    fakeApi.on("GET", /^\/finance\/accounts\/a1\/invoices\?direction=PURCHASE/, [invoice]);
+    fakeApi.on("GET", /^\/finance\/accounts\/a1\/invoices\?direction=SALES/, []);
+    fakeApi.on("GET", "/finance/account-documents/d1", {
+      id: "d1",
+      tax: {
+        grossAmount: 100,
+        discountRate: 10,
+        discountAmount: 10,
+        netExclVat: 90,
+        vatRate: 20,
+        vatAmount: 18,
+        totalInclVat: 108,
+        withholdingAmount: 2,
+        otherTaxesAmount: 5,
+        netPayable: 111,
+      },
+    });
+    open("/zto-finans-yazdir/cari-ekstre/a1");
+    await screen.findByText("📍 Merkez");
+    fireEvent.click(screen.getByRole("switch"));
+    const detail = (await waitFor(() => {
+      const found = document.querySelector(".detail-row .detail-table");
+      if (!found) throw new Error("ayrıntı yok");
+      return found;
+    })) as HTMLElement;
+    expect(Array.from(detail.querySelectorAll("th"), (th) => th.textContent)).toEqual([
+      "İsk. Tutarı",
+      "KDV Hariç",
+      "KDV",
+      "Stopaj",
+      "Diğer Vergiler",
+      "Net",
+    ]);
+    await waitFor(() =>
+      expect(Array.from(detail.querySelectorAll("td"), (td) => td.textContent)).toEqual([
+        "10,00",
+        "90,00",
+        "18,00",
+        "2,00",
+        "5,00",
+        "111,00",
+      ]),
+    );
+  });
+
   it('12.2 Genel Özet\'te para birimi başına "Fatura bilgisi eksik" satırı', async () => {
     fakeApi.on("GET", /^\/finance\/accounts\/a1\/balances/, {
       groupBy: "CURRENCY",

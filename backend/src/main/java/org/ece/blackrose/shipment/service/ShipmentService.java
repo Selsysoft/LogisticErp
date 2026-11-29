@@ -89,6 +89,7 @@ public class ShipmentService {
   private final DispatchService dispatch;
   private final ShipmentRouteSupport routes;
   private final ShipmentStopRepository stops;
+  private final DuplicateTripGuard duplicates;
 
   @SuppressWarnings("java:S107")
   public ShipmentService(
@@ -112,7 +113,9 @@ public class ShipmentService {
       ShipmentChangeLogService changeLog,
       DispatchService dispatch,
       ShipmentRouteSupport routes,
-      ShipmentStopRepository stops) {
+      ShipmentStopRepository stops,
+      DuplicateTripGuard duplicates) {
+    this.duplicates = duplicates;
     this.routes = routes;
     this.stops = stops;
     this.dispatch = dispatch;
@@ -152,6 +155,7 @@ public class ShipmentService {
   public Shipment create(CreateShipmentRequest input) {
     planLimits.require(org.ece.blackrose.saas.domain.SaasTypes.LimitedResource.SHIPMENTS_MONTH);
     List<StopRequest> stopRequests = input.stops() == null ? List.of() : input.stops();
+    TripCharges.requireStopLimit(stopRequests.size());
     List<ShipmentStop.Place> places = stopRequests.stream().map(routes::resolve).toList();
     CreateShipmentRequest request = input;
     if (!stopRequests.isEmpty()) {
@@ -178,6 +182,14 @@ public class ShipmentService {
           "SHIPMENT_DATES_INVALID",
           "Teslim tarihi yüklemeden önce olamaz.");
     }
+    // P9-B5 (1.37): başka iş yerinde aynı gün/müşteri/güzergâh uyarısı; onayla geçer.
+    duplicates.check(
+        request.accountId(),
+        request.branchId(),
+        request.plannedPickup(),
+        request.origin(),
+        request.destination(),
+        request.confirmDuplicate());
     BigDecimal distance =
         request.distanceKm() != null
             ? request.distanceKm()
@@ -205,7 +217,14 @@ public class ShipmentService {
             request.plannedDelivery()));
     for (int i = 0; i < stopRequests.size(); i++) {
       ShipmentStop stop = new ShipmentStop(shipment.getId(), i + 1);
-      routes.fill(stop, stopRequests.get(i));
+      StopRequest stopRequest = stopRequests.get(i);
+      routes.fill(stop, stopRequest);
+      TripCharges.applyCharge(
+          stop,
+          shipment.getCurrency(),
+          stopRequest.chargeAmount(),
+          stopRequest.chargeCurrency(),
+          stopRequest.chargeDescription());
       stops.save(stop);
     }
     events.save(

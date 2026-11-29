@@ -112,7 +112,7 @@ public class SaasAuthService implements ApplicationRunner {
     String label = URLEncoder.encode(admin.getEmail(), StandardCharsets.UTF_8);
     return new TwoFactorSetupResponse(
         secret,
-        "otpauth://totp/Blackrose%%20SaaS:%s?secret=%s&issuer=Blackrose%%20SaaS"
+        "otpauth://totp/ZTO%%20Lojistik%%20SaaS:%s?secret=%s&issuer=ZTO%%20Lojistik%%20SaaS"
             .formatted(label, secret));
   }
 
@@ -183,7 +183,7 @@ public class SaasAuthService implements ApplicationRunner {
     notify(
         admin.getEmail(),
         "SaaS yöneticisi şifreniz değiştirildi",
-        "Blackrose SaaS konsolu şifreniz değiştirildi ve açık oturumlarınız kapatıldı. Bu"
+        "ZTO Lojistik SaaS konsolu şifreniz değiştirildi ve açık oturumlarınız kapatıldı. Bu"
             + " işlemi siz yapmadıysanız diğer yöneticilere hemen bildirin.");
   }
 
@@ -288,7 +288,7 @@ public class SaasAuthService implements ApplicationRunner {
       notify(
           recipient.getEmail(),
           "SaaS yöneticisi ortam değişkeniyle kurtarıldı",
-          "Blackrose SaaS konsolunda "
+          "ZTO Lojistik SaaS konsolunda "
               + admin.getEmail()
               + " hesabının iki adımlı doğrulaması ve giriş kilidi sunucu ortam değişkeniyle"
               + " (BLACKROSE_SAAS_RECOVERY_EMAIL) sıfırlandı. Bu işlemden haberiniz yoksa"

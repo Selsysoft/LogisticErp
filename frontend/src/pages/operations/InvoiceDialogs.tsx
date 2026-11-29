@@ -22,7 +22,7 @@ import { DataTable, formatMoney, normalizeAmount, shiftDays, today } from "../fi
 import { Page } from "../finance/types";
 import { useShipmentOptions } from "./common";
 import { issueInvoiceBody } from "./rebill";
-import { InvoiceLine, RebillCost, Shipment } from "./types";
+import { FreightInvoicePreview, InvoiceLine, RebillCost, Shipment } from "./types";
 
 const DEFAULT_DUE_DAYS = 30;
 
@@ -68,16 +68,24 @@ export function IssueInvoiceDialog({
   const rows = candidates.data ?? [];
   const eligible = rows.filter((row) => row.invoiceable);
   const chosen = selected ?? eligible.map((row) => row.id);
-  const save = useMutation({
+  const body = () =>
+    issueInvoiceBody(
+      { ...values, exchangeRate: normalizeAmount(values.exchangeRate) },
+      chosen.filter((id) => eligible.some((row) => row.id === id)),
+    );
+  // P9-F2 (P9-B5): fatura kesmeden önce önizleme; onaydan sonra aynı gövdeyle kesilir.
+  const [preview, setPreview] = useState<FreightInvoicePreview | null>(null);
+  const previewCall = useMutation({
     mutationFn: () =>
-      apiRequest(
+      apiRequest<FreightInvoicePreview>(
         "POST",
-        `/shipment/shipments/${shipment.id}/invoice`,
-        issueInvoiceBody(
-          { ...values, exchangeRate: normalizeAmount(values.exchangeRate) },
-          chosen.filter((id) => eligible.some((row) => row.id === id)),
-        ),
+        `/shipment/shipments/${shipment.id}/invoice/preview`,
+        body(),
       ),
+    onSuccess: setPreview,
+  });
+  const save = useMutation({
+    mutationFn: () => apiRequest("POST", `/shipment/shipments/${shipment.id}/invoice`, body()),
     onSuccess: onSaved,
   });
   const set = (name: keyof typeof values) => (event: { target: { value: string } }) =>
@@ -87,18 +95,32 @@ export function IssueInvoiceDialog({
     if (!values.invoiceDate || !values.dueDate) {
       return;
     }
-    save.mutate();
+    if (preview) {
+      save.mutate();
+    } else {
+      previewCall.mutate();
+    }
   };
   const toggle = (id: string, checked: boolean) =>
     setSelected(checked ? [...chosen, id] : chosen.filter((value) => value !== id));
 
   return (
-    <Dialog open fullWidth maxWidth="sm" onClose={onClose}>
+    <Dialog
+      open
+      fullWidth
+      maxWidth={preview ? "md" : "sm"}
+      onClose={onClose}
+      aria-labelledby="fatura-baslik"
+    >
       <form noValidate onSubmit={submit}>
-        <DialogTitle>{t("operations.action.issueInvoice")}</DialogTitle>
+        <DialogTitle id="fatura-baslik">
+          {preview ? t("operations.invoicePreview.title") : t("operations.action.issueInvoice")}
+        </DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          {preview && <InvoicePreviewBody preview={preview} />}
+          <Stack spacing={2} sx={{ pt: 1, display: preview ? "none" : undefined }}>
             {save.isError && <ErrorState error={save.error} />}
+            {previewCall.isError && <ErrorState error={previewCall.error} />}
             {/* P4b-F4: tarih biçimi tarayıcı dilinden bağımsız GG.AA.YYYY; değer ISO. */}
             <DateField
               id="fatura-tarih"
@@ -183,13 +205,93 @@ export function IssueInvoiceDialog({
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={onClose}>{t("common.cancel")}</Button>
-          <Button type="submit" variant="contained" disabled={save.isPending}>
-            {t("common.save")}
+          <Button type="button" onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
+          {preview && (
+            <Button type="button" onClick={() => setPreview(null)}>
+              {t("operations.invoicePreview.back")}
+            </Button>
+          )}
+          <Button
+            type="submit"
+            variant="contained"
+            disabled={save.isPending || previewCall.isPending}
+          >
+            {preview ? t("operations.invoicePreview.confirm") : t("operations.invoicePreview.show")}
           </Button>
         </DialogActions>
       </form>
     </Dialog>
+  );
+}
+
+/** Önizleme gövdesi: kalemler ve toplam; mali izni olmayana tutar sütunları çizilmez. */
+export function InvoicePreviewBody({ preview }: { preview: FreightInvoicePreview }) {
+  const { t } = useTranslation();
+  const money = preview.total !== null;
+  const lineName = (line: FreightInvoicePreview["lines"][number]) =>
+    line.description?.trim() || t(`operations.invoicePreview.kind.${line.kind}`);
+  const totals: [string, FreightInvoicePreview["net"]][] = [
+    [t("crm.field.net"), preview.net],
+    [t("crm.field.vat"), preview.vat],
+    [t("crm.field.withholding"), preview.withholding],
+    [t("crm.field.total"), preview.total],
+  ];
+  return (
+    <Box data-testid="fatura-onizleme" sx={{ pt: 1 }}>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        {t("operations.invoicePreview.help")}
+      </Typography>
+      <DataTable
+        rows={preview.lines}
+        rowKey={(line) => `${line.kind}:${line.tripCostId ?? line.chargeKind ?? "navlun"}`}
+        columns={[
+          {
+            id: "kind",
+            header: t("operations.invoicePreview.kindColumn"),
+            render: (line) => t(`operations.invoicePreview.kind.${line.kind}`),
+          },
+          { id: "description", header: t("finance.field.description"), render: lineName },
+          ...(money
+            ? [
+                {
+                  id: "net",
+                  header: t("crm.field.net"),
+                  align: "right" as const,
+                  render: (line: FreightInvoicePreview["lines"][number]) => formatMoney(line.net),
+                },
+                {
+                  id: "vat",
+                  header: t("crm.field.vat"),
+                  align: "right" as const,
+                  render: (line: FreightInvoicePreview["lines"][number]) => formatMoney(line.vat),
+                },
+                {
+                  id: "total",
+                  header: t("crm.field.total"),
+                  align: "right" as const,
+                  render: (line: FreightInvoicePreview["lines"][number]) => formatMoney(line.total),
+                },
+              ]
+            : []),
+        ]}
+      />
+      {money && (
+        <Box component="dl" sx={{ m: 0, mt: 2, textAlign: "right" }} data-testid="onizleme-toplam">
+          {totals.map(([label, value]) => (
+            <Box key={label} sx={{ display: "flex", justifyContent: "flex-end", gap: 2 }}>
+              <Typography component="dt" variant="body2" color="text.secondary">
+                {label}
+              </Typography>
+              <Typography component="dd" variant="body2" sx={{ m: 0, minWidth: 120 }}>
+                {formatMoney(value)}
+              </Typography>
+            </Box>
+          ))}
+        </Box>
+      )}
+    </Box>
   );
 }
 
@@ -201,7 +303,8 @@ export function InvoiceLinesTable({ invoiceId }: { invoiceId: string }) {
     queryFn: () => apiGet<InvoiceLine[]>(`/shipment/invoices/${invoiceId}/lines`),
   });
   const rows = lines.data ?? [];
-  if (!rows.some((line) => line.tripCostId)) {
+  // Ek kalem: yansıtılan gider ya da (P9-B2) bekleme / durak masrafı.
+  if (!rows.some((line) => line.tripCostId || line.chargeKind)) {
     return null;
   }
   return (

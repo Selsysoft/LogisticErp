@@ -20,10 +20,14 @@ export default {
   warnings:
     "{{count}} satırda uyarı var: kayıtlı sürücü ya da dorsenin mevcut eşlemesi kaydedince kapanır.",
   applied: "İçe aktarma tamamlandı.",
+  updateExisting: "Eşleşirse güncelle (plaka ya da T.C. kimlik no / sürücü kodu aynıysa)",
+  updatedCount: "{{count}} kayıt güncellenecek, diğerleri eklenecek.",
+  action: { CREATE: "Yeni", UPDATE: "Güncelle" },
   sheet: { VEHICLE: "Araç", DRIVER: "Sürücü" },
   status: { READY: "Hazır", ERROR: "Hatalı", WARNING: "Hazır, uyarılı" },
   column: {
     sheet: "Sayfa",
+    action: "İşlem",
     line: "Satır",
     key: "Plaka / kod",
     name: "Ad / marka",

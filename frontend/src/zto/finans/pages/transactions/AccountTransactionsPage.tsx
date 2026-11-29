@@ -1,17 +1,26 @@
+import { useQueries } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { apiGet } from "../../../../api/client";
 import { useAuthStore } from "../../../../auth/authStore";
 import { activeCompanies, useActiveCompanyId } from "../../../../auth/companyStore";
 import {
+  balancesQuery,
+  financeKeys,
   useAccount,
   useAccountBalances,
   useAccountTransactions,
   useDocumentTypes,
   useRollovers,
+  useTransferHistory,
 } from "../../../../pages/finance/accountApi";
 import { useBranches, useCan, useMultiCompany } from "../../../../pages/finance/common";
-import type { AccountTransactionRow, DocumentSide } from "../../../../pages/finance/types";
+import type {
+  AccountBalanceBreakdown,
+  AccountTransactionRow,
+  DocumentSide,
+} from "../../../../pages/finance/types";
 import { TX_SEARCH_IDS, ZtoAccountSearch, currencySymbol, formatN2 } from "../../../components";
 import { useZtoRootClass } from "../../ZtoRootClassContext";
 import {
@@ -21,6 +30,7 @@ import {
   statementPath,
   ZTO_FINANS_BASE,
 } from "../../navItems";
+import { preBalances, transferSourceCodes } from "./balanceChartLogic";
 import { CariSidebar } from "./CariSidebar";
 import { CariTransferModal } from "./CariTransferModal";
 import { DeleteTransactionModal } from "./DeleteTransactionModal";
@@ -142,6 +152,36 @@ export function AccountTransactionsPage() {
     branchIds,
   });
   const rows = useMemo(() => newestFirst(transactions.data ?? []), [transactions.data]);
+  // P9-Z1: Tüm Hareketler devir satırının devir öncesi bakiyesi (ZTO GetDevirBalances): her sezonun
+  // kendi devrine göre BEFORE kırılımı; aktif sezonunki yukarıdaki `breakdown` ile aynı sorgudur.
+  const preBalanceQueries = useQueries({
+    queries: seasons.map((s) => {
+      const params = { groupBy: "CURRENCY" as const, branchIds, rolloverId: s.id };
+      return {
+        queryKey: financeKeys.balances(id, params, activeCompanyId),
+        queryFn: () => apiGet<AccountBalanceBreakdown>(balancesQuery(id, params, activeCompanyId)),
+        enabled: !!a,
+      };
+    }),
+  });
+  const seasonPreBalances = useMemo(
+    () =>
+      preBalances(
+        seasons.map((s, i) => ({ id: s.id, rows: preBalanceQueries[i]?.data?.rows })),
+        currency,
+      ),
+    [seasons, preBalanceQueries, currency],
+  );
+  // P9-Z1: taşınan (gelen) satırlarda kaynak cari kodu; yalnız gelen taşıma satırı varsa sorulur.
+  const hasTransferIn = rows.some((r) => r.transferRole === "IN");
+  const transferHistory = useTransferHistory(
+    { accountId: id, from: "2000-01-01", to: "2099-12-31", size: 500 },
+    { enabled: !!a && hasTransferIn },
+  );
+  const transferSources = useMemo(
+    () => transferSourceCodes(transferHistory.data?.content, id),
+    [transferHistory.data, id],
+  );
   const balances = useMemo(() => runningBalances(rows), [rows]);
   const points = useMemo(
     () =>
@@ -602,6 +642,8 @@ export function AccountTransactionsPage() {
                   rows={rows}
                   balances={balances}
                   seasons={seasons}
+                  preBalances={seasonPreBalances}
+                  transferSources={transferSources}
                   seasonSelected={season !== SEASON_ALL}
                   loading={transactions.isFetching}
                   showInvoiceDate={INVOICE_DATE_GROUPS.has(a.subGroup)}

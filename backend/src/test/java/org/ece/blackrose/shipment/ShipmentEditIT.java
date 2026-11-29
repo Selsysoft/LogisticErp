@@ -724,7 +724,10 @@ class ShipmentEditIT extends AbstractIntegrationTest {
   }
 
   private JsonNode create(String t, Map<String, Object> body) throws Exception {
-    return body(post(t, API + "/shipments", body).andExpect(status().isCreated()));
+    // Başka iş yerindeki aynı gün/müşteri/güzergâh bilinçli (P9-B5 uyarısı onaylı).
+    Map<String, Object> confirmed = new HashMap<>(body);
+    confirmed.put("confirmDuplicate", true);
+    return body(post(t, API + "/shipments", confirmed).andExpect(status().isCreated()));
   }
 
   private JsonNode detail(String t, String token, String id) throws Exception {

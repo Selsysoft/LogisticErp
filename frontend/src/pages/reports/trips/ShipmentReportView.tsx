@@ -51,7 +51,8 @@ function formatDateTime(value: string) {
   return new Intl.DateTimeFormat("tr-TR", options).format(date);
 }
 
-const isNumeric = (column: ReportColumn) => column.kind === "money" || column.kind === "int";
+const isNumeric = (column: ReportColumn) =>
+  column.kind === "money" || column.kind === "int" || column.kind === "decimal";
 
 /** Sunucudan gelen ham değeri sütun türüne göre yazıya çevirir. */
 export function cellText(
@@ -67,6 +68,8 @@ export function cellText(
       return formatAmount(Number(value));
     case "percent":
       return formatPercent(Number(value));
+    case "decimal":
+      return new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 3 }).format(Number(value));
     case "date":
       return formatDateTime(String(value));
     case "status":

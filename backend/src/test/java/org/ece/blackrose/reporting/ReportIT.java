@@ -124,7 +124,6 @@ class ReportIT extends AbstractIntegrationTest {
             "/api/v1/shipment/legs/" + leg2 + "/assign",
             Map.of("vehicleId", b, "driverId", driver(s.tenant(), "S2")))
         .andExpect(status().isOk());
-    deliverAndInvoice(s, id);
 
     JsonNode expense =
         body(
@@ -146,6 +145,8 @@ class ReportIT extends AbstractIntegrationTest {
             "/api/v1/shipment/shipments/" + id + "/costs",
             Map.of("kind", "FUEL", "vehicleExpenseId", expenseId))
         .andExpect(status().isCreated());
+    // Faturalı sefere gider bağlanmaz (P9-B5): gider faturadan önce bağlanır.
+    deliverAndInvoice(s, id);
 
     JsonNode byVehicle = profit(s, "VEHICLE");
     assertThat(byVehicle.get("rows")).hasSize(2);

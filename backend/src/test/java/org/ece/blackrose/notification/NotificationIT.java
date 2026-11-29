@@ -60,22 +60,37 @@ class NotificationIT extends AbstractIntegrationTest {
         .andExpect(status().isOk());
     owner(t, post("/api/v1/finance/payment-plans/" + due + "/approve"), Map.of())
         .andExpect(status().isOk());
+    // Çek/senet vadesi: 7 gün içindeki açık çek listelenir, daha uzaktaki listelenmez.
+    String customer =
+        created(
+            owner(
+                t,
+                post("/api/v1/finance/accounts"),
+                Map.of("code", "M1", "name", "Müşteri AŞ", "type", "CUSTOMER")));
+    checkCollection(t, customer, branch, "75", "0000077", TODAY.plusDays(3));
+    checkCollection(t, customer, branch, "80", "0000078", TODAY.plusDays(30));
 
     assertThat(run(t, TODAY)).isEqualTo(2);
     Notice ownerMail = last(ownerEmail(t));
     assertThat(ownerMail.subject())
         .startsWith("Günlük özet:")
         .contains(
-            "Filo hatırlatması: 1 kayıt", "Onay bekleyen ödeme planı: 1", "Vadesi gelen ödeme: 1");
+            "Filo hatırlatması: 1 kayıt",
+            "Onay bekleyen ödeme planı: 1",
+            "Vadesi gelen ödeme: 1",
+            "Vadesi yaklaşan çek/senet: 1");
     assertThat(ownerMail.text())
         .contains(
             "06NT01 — Muayene",
             "Tedarikçi Ltd — 150 TRY",
             "Tedarikçi Ltd — 250 TRY",
-            "/finance/plans")
-        .doesNotContain("sürücü masrafı");
+            "/finance/plans",
+            "Alınan çek 0000077 — Müşteri AŞ — 75 TRY, vade " + DigestLines.date(TODAY.plusDays(3)),
+            "/finance/instruments")
+        .doesNotContain("sürücü masrafı", "0000078");
     Notice financeMail = last(finance);
-    assertThat(financeMail.subject()).isEqualTo("Vadesi gelen ödeme: 1");
+    assertThat(financeMail.subject())
+        .isEqualTo("Günlük özet: Vadesi gelen ödeme: 1; Vadesi yaklaşan çek/senet: 1");
     assertThat(financeMail.text()).doesNotContain("Filo", "150 TRY");
 
     assertThat(run(t, TODAY)).isZero();
@@ -91,7 +106,7 @@ class NotificationIT extends AbstractIntegrationTest {
                     .with(tenant(t))
                     .with(bearer(financeToken))));
     assertThat(financePrefs.findValuesAsText("topic"))
-        .containsExactly("PAYMENT_DUE", "PLAN_DECISION");
+        .containsExactly("PAYMENT_DUE", "PLAN_DECISION", "INSTRUMENT_DUE");
     mvc.perform(
             put("/api/v1/notifications/preferences")
                 .with(tenant(t))
@@ -174,6 +189,36 @@ class NotificationIT extends AbstractIntegrationTest {
                 Map.of("amount", amount, "currency", "TRY"),
                 "dueDate",
                 due.toString())));
+  }
+
+  private void checkCollection(
+      String t, String account, String branch, String amount, String number, LocalDate due)
+      throws Exception {
+    owner(
+            t,
+            post("/api/v1/finance/collections"),
+            Map.of(
+                "method",
+                "CHECK",
+                "accountId",
+                account,
+                "branchId",
+                branch,
+                "money",
+                Map.of("amount", amount, "currency", "TRY"),
+                "date",
+                TODAY.toString(),
+                "instrument",
+                Map.of(
+                    "kind",
+                    "CHECK",
+                    "number",
+                    number,
+                    "bankName",
+                    "Banka",
+                    "dueDate",
+                    due.toString())))
+        .andExpect(status().isCreated());
   }
 
   private void invite(String t, String email, String roleCode) throws Exception {

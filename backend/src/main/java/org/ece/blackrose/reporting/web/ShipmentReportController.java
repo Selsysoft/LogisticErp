@@ -12,6 +12,7 @@ import org.ece.blackrose.reporting.service.ShipmentReportService;
 import org.ece.blackrose.reporting.service.ShipmentReportService.ReportFilter;
 import org.ece.blackrose.reporting.service.TableDownload;
 import org.ece.blackrose.reporting.web.ShipmentReportDtos.CustomerProfitReport;
+import org.ece.blackrose.reporting.web.ShipmentReportDtos.CustomerStatement;
 import org.ece.blackrose.reporting.web.ShipmentReportDtos.OrgProfitGroup;
 import org.ece.blackrose.reporting.web.ShipmentReportDtos.OrgProfitReport;
 import org.ece.blackrose.reporting.web.ShipmentReportDtos.ProfitTonnageReport;
@@ -26,7 +27,10 @@ import org.ece.blackrose.reporting.web.ShipmentReportDtos.VehicleDailyReport;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
 import org.ece.blackrose.tenant.TenantClock;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.GrantedAuthority;
@@ -141,6 +145,37 @@ public class ShipmentReportController {
       @RequestParam(required = false) UUID accountId) {
     return reports.customerProfitability(
         filter(from, to, companyId, branchId, accountId, null, null));
+  }
+
+  /** P9-B9: müşteri sefer icmali (satırlar + toplamlar); mali izin yoksa tutarlar null. */
+  @GetMapping("/customer-statement")
+  @PreAuthorize(SHIPMENT)
+  CustomerStatement customerStatement(
+      @RequestParam UUID accountId,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      @RequestParam(required = false) UUID companyId,
+      @RequestParam(required = false) UUID branchId) {
+    return reports.customerStatement(filter(from, to, companyId, branchId, accountId, null, null));
+  }
+
+  /** P9-B9: logolu müşteri sefer icmali / mutabakat PDF'i. */
+  @GetMapping("/customer-statement/pdf")
+  @PreAuthorize(SHIPMENT)
+  ResponseEntity<byte[]> customerStatementPdf(
+      @RequestParam UUID accountId,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      @RequestParam(required = false) UUID companyId,
+      @RequestParam(required = false) UUID branchId) {
+    byte[] pdf =
+        reports.customerStatementPdf(filter(from, to, companyId, branchId, accountId, null, null));
+    return ResponseEntity.ok()
+        .header(
+            HttpHeaders.CONTENT_DISPOSITION,
+            ContentDisposition.attachment().filename("musteri-icmal.pdf").build().toString())
+        .contentType(MediaType.APPLICATION_PDF)
+        .body(pdf);
   }
 
   @GetMapping("/transit-quota")

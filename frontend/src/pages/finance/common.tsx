@@ -23,6 +23,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   KeyboardEvent,
   MouseEvent,
+  MutableRefObject,
   ReactNode,
   useCallback,
   useEffect,
@@ -306,6 +307,7 @@ export function FormDialog({
   onSaved,
   notice,
   onValuesChange,
+  applyRef,
 }: {
   title: string;
   fields: FieldDef[];
@@ -320,6 +322,8 @@ export function FormDialog({
    * çalışır; çizim gövdesinden çağrılmaz, üstün `setState`'i döngü kurmaz (12.2 §5.13 F8).
    */
   onValuesChange?: (values: FormValues) => void;
+  /** Üst bileşenin bir alana değer yazması için (örn. önerilen kuru uygulama); açılışta dolar. */
+  applyRef?: MutableRefObject<((name: string, value: string) => void) | null>;
 }) {
   const { t } = useTranslation();
   const schema = useMemo(
@@ -353,6 +357,15 @@ export function FormDialog({
     onValuesChangeRef.current?.(getValues());
     return () => subscription.unsubscribe();
   }, [watch, getValues, listensValues]);
+  useEffect(() => {
+    if (!applyRef) {
+      return;
+    }
+    applyRef.current = (name, value) => setValue(name, value, { shouldDirty: true });
+    return () => {
+      applyRef.current = null;
+    };
+  }, [applyRef, setValue]);
   // Yalnız bağımlı seçenekli formlar değerleri izler; diğerlerinde yeniden çizim değişmez.
   const dependent = fields.some((field) => field.optionsFrom);
   const current = dependent ? watch() : defaults;

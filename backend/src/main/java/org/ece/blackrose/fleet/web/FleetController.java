@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.ece.blackrose.common.changelog.EntityChangeLogDtos.EntityChangeLogResponse;
 import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
 import org.ece.blackrose.common.security.FinancialMask;
 import org.ece.blackrose.common.web.PageResponse;
@@ -79,6 +80,7 @@ import org.ece.blackrose.fleet.web.FleetDtos.UpdateDriverRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.UpdatePersonnelDocumentTypeRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleCostRow;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleExpenseResponse;
+import org.ece.blackrose.fleet.web.FleetDtos.VehicleListResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleOperationResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.VehiclePairing;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleResponse;
@@ -180,7 +182,7 @@ public class FleetController {
 
   @GetMapping("/vehicles")
   @PreAuthorize(VIEW)
-  PageResponse<VehicleResponse> listVehicles(
+  PageResponse<VehicleListResponse> listVehicles(
       @RequestParam(required = false) String search,
       @RequestParam(required = false) VehicleKind kind,
       @RequestParam(required = false) VehicleStatus status,
@@ -193,11 +195,18 @@ public class FleetController {
     return PageResponse.from(
         page,
         vehicle ->
-            mapper.toResponse(
+            mapper.toListResponse(
                 vehicle,
                 missing.getOrDefault(vehicle.getId(), List.of()),
                 result.operations().get(vehicle.getId()),
                 pairings.get(vehicle.getId())));
+  }
+
+  /** Araç kartının alan düzeyi değişiklik günlüğü (P9-B1); kişisel alanda değer yok. */
+  @GetMapping("/vehicles/{id}/change-log")
+  @PreAuthorize(VIEW)
+  List<EntityChangeLogResponse> vehicleChangeLog(@PathVariable UUID id) {
+    return registry.vehicleChangeLog(id);
   }
 
   @GetMapping("/vehicles/{id}")
@@ -264,6 +273,13 @@ public class FleetController {
                 missing.getOrDefault(driver.getId(), List.of()),
                 stats.getOrDefault(driver.getId(), DriverOverviewService.empty()),
                 fuel.get(driver.getId())));
+  }
+
+  /** Sürücü kartının alan düzeyi değişiklik günlüğü (P9-B1); T.C. no/telefon/adres değeri yok. */
+  @GetMapping("/drivers/{id}/change-log")
+  @PreAuthorize(VIEW)
+  List<EntityChangeLogResponse> driverChangeLog(@PathVariable UUID id) {
+    return registry.driverChangeLog(id);
   }
 
   @GetMapping("/drivers/{id}")

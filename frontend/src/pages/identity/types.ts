@@ -21,6 +21,9 @@ export interface User {
   branchScope: BranchScopeValue;
   /** DA 3.14: yönetici "ilk girişte değiştir" dediyse kullanıcı şifresini değiştirene kadar true. */
   mustChangePassword: boolean;
+  /** P9-B6: kullanıcı kodu (büyük harf, tekil) ve cep telefonu; eski yanıtta yok. */
+  userCode?: string | null;
+  mobilePhone?: string | null;
 }
 
 export type BranchScopeValue = "ALL" | "LIMITED";

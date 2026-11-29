@@ -88,8 +88,10 @@ public class DriverExpenseReviewService {
           CostKind.FUEL, CostKind.TOLL, CostKind.PER_DIEM, CostKind.BORDER_FEE, CostKind.OTHER);
   private static final Set<AdvanceChannel> OFFICE_CHANNELS =
       EnumSet.of(AdvanceChannel.OFFICE, AdvanceChannel.PHONE);
-  private static final Set<ShipmentStatus> NOT_EDITABLE =
-      EnumSet.of(ShipmentStatus.CLOSED, ShipmentStatus.CANCELLED);
+
+  /** Gider eklenemeyen sefer durumları (TripFinanceService.addCost kuralı; P9-B5). */
+  private static final Set<ShipmentStatus> NOT_EDITABLE = EnumSet.of(ShipmentStatus.CANCELLED);
+
   private static final Map<String, String> SORTS =
       Map.of(
           "date", "e.expense_date",
@@ -300,8 +302,8 @@ public class DriverExpenseReviewService {
   }
 
   /**
-   * Onay; sürücü carisine hemen yazar. Sefer kapalı/iptalse {@code withoutTrip=true} olmadan 409
-   * {@code SHIPMENT_NOT_EDITABLE}; onunla masraf sefere bağlanmadan yazılır.
+   * Onay; sürücü carisine hemen yazar. Sefer iptalse {@code withoutTrip=true} olmadan 409 {@code
+   * SHIPMENT_NOT_EDITABLE}; onunla masraf sefere bağlanmadan yazılır.
    */
   @Transactional
   public ReviewExpenseResponse approve(UUID id, boolean withoutTrip) {
@@ -455,7 +457,7 @@ public class DriverExpenseReviewService {
     }
   }
 
-  /** Seferi kapalı ya da iptal edilmiş mi (sefersiz onayın tek geçerli durumu). */
+  /** Seferi iptal edilmiş mi (sefersiz onayın tek geçerli durumu). */
   private boolean tripLocked(DriverExpense expense) {
     return shipments
         .findById(expense.getShipmentId())

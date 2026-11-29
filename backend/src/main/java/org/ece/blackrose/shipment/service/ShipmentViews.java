@@ -111,6 +111,9 @@ public class ShipmentViews {
     List<ShipmentStop> stopList = stops.findByShipmentIdOrderBySequenceNo(shipment.getId());
     Map<String, String> trail =
         auditNames.namesOf(Arrays.asList(shipment.getCreatedBy(), shipment.getUpdatedBy()));
+    List<TripCharges.Charge> charges = TripCharges.of(shipment, stopList);
+    String currency = shipment.getCurrency();
+    BigDecimal waiting = TripCharges.waitingAmount(shipment);
     return new ShipmentResponse(
         shipment.getId(),
         shipment.getNumber(),
@@ -149,6 +152,13 @@ public class ShipmentViews {
         stopResponses(stopList),
         routeSummary(stopList),
         financial ? rebills.ofShipment(shipment.getId()) : null,
+        shipment.getWaitingHours(),
+        financial && waiting != null ? new Money(shipment.getWaitingHourlyRate(), currency) : null,
+        financial && waiting != null ? new Money(waiting, currency) : null,
+        financial ? new Money(TripCharges.stopTotal(charges), currency) : null,
+        financial
+            ? new Money(shipment.getNet().amount().add(TripCharges.total(charges)), currency)
+            : null,
         shipment.getCreatedBy(),
         trail.get(shipment.getCreatedBy()),
         shipment.getCreatedAt(),
@@ -159,6 +169,7 @@ public class ShipmentViews {
 
   /** Durak yanıtları; cari adları tek sorguda. */
   public List<StopResponse> stopResponses(List<ShipmentStop> list) {
+    boolean financial = FinancialMask.visible();
     Set<UUID> accountIds = new HashSet<>();
     list.stream().map(ShipmentStop::getAccountId).filter(Objects::nonNull).forEach(accountIds::add);
     Map<UUID, String> names =
@@ -187,7 +198,9 @@ public class ShipmentViews {
                     stop.getArrivedAt(),
                     stop.getCompletedAt(),
                     stop.getNotes(),
-                    stop.getCargoIds().stream().sorted().toList()))
+                    stop.getCargoIds().stream().sorted().toList(),
+                    financial ? stop.getCharge() : null,
+                    stop.getChargeDescription()))
         .toList();
   }
 

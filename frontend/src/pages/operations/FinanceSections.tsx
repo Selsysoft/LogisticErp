@@ -27,7 +27,15 @@ import { InvoiceLinesTable, IssueInvoiceDialog } from "./InvoiceDialogs";
 import { rebillSummaryText } from "./rebill";
 import { FreightInvoice, LinkableExpense, Profit, Shipment, TripCost } from "./types";
 
-const COST_KINDS = ["FUEL", "TOLL", "PER_DIEM", "OTHER"];
+const COST_KINDS = ["FUEL", "TOLL", "PER_DIEM", "COMMISSION", "OTHER"];
+
+/** P9-B3: net + KDV oranından brüt; giriş geçersizse boş. */
+function grossOf(net: unknown, rate: unknown): number | null {
+  const amount = Number(String(net ?? "").replace(",", "."));
+  const percent = Number(String(rate ?? "").replace(",", ".") || "0");
+  if (!String(net ?? "") || Number.isNaN(amount) || Number.isNaN(percent)) return null;
+  return Math.round(amount * (100 + percent)) / 100;
+}
 const DEFAULT_DUE_DAYS = 30;
 
 export function InvoiceSection({ shipment }: { shipment: Shipment }) {
@@ -407,10 +415,13 @@ export function groupedCostAccounts(
 
 function AddCostDialog({
   shipmentId,
+  legs,
   onClose,
   onSaved,
 }: {
   shipmentId: string;
+  /** Çok etaplı seferde etap seçilir (harcırahta etap sürücüsünün carisi, P9-B3). */
+  legs: Shipment["legs"];
   onClose: () => void;
   /** "Kaydettikten sonra paylaştır" işaretliyse oluşan gider. */
   onSaved: (split: TripCost | null) => void;
@@ -440,15 +451,42 @@ function AddCostDialog({
           name: "accountId",
           label: t("operations.field.account"),
           type: "select",
-          required: true,
           options: groupedCostAccounts(
             options.data.costAccounts,
             options.data.carriers,
             t("costs.tripCost.carrierPrefix"),
           ),
-          helperText: t("costs.tripCost.accountHelp"),
+          helperText: `${t("costs.tripCost.accountHelp")} ${t("operations.tripCostVat.perDiemAccountHelp")}`,
         },
-        { name: "amount", label: t("finance.field.amount"), type: "amount", required: true },
+        ...(legs && legs.length > 1
+          ? [
+              {
+                name: "legId",
+                label: t("operations.tripCostVat.leg"),
+                type: "select" as const,
+                options: legs.map((leg) => ({
+                  value: leg.id,
+                  label: [
+                    t("operations.tripCostVat.legOption", {
+                      sequence: leg.sequenceNo,
+                      origin: leg.origin,
+                      destination: leg.destination,
+                    }),
+                    leg.driverName,
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+                })),
+              },
+            ]
+          : []),
+        { name: "amount", label: t("operations.field.net"), type: "amount", required: true },
+        {
+          name: "vatRate",
+          label: t("operations.tripCostVat.vatRate"),
+          type: "amount",
+          helperText: t("operations.tripCostVat.vatRateHelp"),
+        },
         {
           name: "currency",
           label: t("finance.field.currency"),
@@ -478,19 +516,31 @@ function AddCostDialog({
           helperText: t("costs.share.splitAfterHelp"),
         },
       ]}
-      notice={(values) => (
-        <DailyRateNotice
-          date={String(values.date ?? "")}
-          currency={String(values.currency ?? "")}
-          amount={String(values.amount ?? "")}
-          enteredRate={String(values.exchangeRate ?? "")}
-        />
-      )}
+      notice={(values) => {
+        const gross = grossOf(values.amount, values.vatRate);
+        return (
+          <>
+            {gross !== null && (
+              <Typography variant="body2">
+                {t("operations.tripCostVat.gross", { amount: formatAmount(gross) })}
+              </Typography>
+            )}
+            <DailyRateNotice
+              date={String(values.date ?? "")}
+              currency={String(values.currency ?? "")}
+              amount={String(values.amount ?? "")}
+              enteredRate={String(values.exchangeRate ?? "")}
+            />
+          </>
+        );
+      }}
       onClose={onClose}
       onSubmit={async (values, flags) => {
         const cost = await apiRequest<TripCost>("POST", `/shipment/shipments/${shipmentId}/costs`, {
           kind: values.kind,
-          accountId: values.accountId,
+          accountId: orNull(values.accountId),
+          legId: orNull(values.legId),
+          vatRate: orNull(values.vatRate),
           money: { amount: values.amount, currency: values.currency },
           exchangeRate: orNull(values.exchangeRate),
           date: values.date,
@@ -504,13 +554,33 @@ function AddCostDialog({
   );
 }
 
+/**
+ * Gider eklenebilir mi (P9-B5): iptal edilmemiş ve geçerli faturası olmayan her sefer, kapanmış olsa
+ * da. Kapanmış seferde fatura sorgusu (InvoiceSection ile aynı anahtar) bitene kadar eklenemez.
+ */
+export function useCanAddCost(shipment: Shipment) {
+  const closed = shipment.status === "CLOSED";
+  const invoices = useQuery({
+    queryKey: ["shipment", "invoices", shipment.id],
+    queryFn: () => apiGet<FreightInvoice[]>(`/shipment/shipments/${shipment.id}/invoices`),
+    enabled: closed,
+  });
+  if (shipment.status === "CANCELLED" || shipment.status === "INVOICED") {
+    return false;
+  }
+  if (!closed) {
+    return true;
+  }
+  return invoices.data !== undefined && !invoices.data.some((row) => row.status === "ISSUED");
+}
+
 export function CostsSection({ shipment }: { shipment: Shipment }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canDispatch = useCan("SHIPMENT_DISPATCH");
   const canFinancial = useCan("FINANCIAL_VIEW");
   const canInvoice = useCan("SHIPMENT_INVOICE");
-  const open = shipment.status !== "CLOSED" && shipment.status !== "CANCELLED";
+  const open = useCanAddCost(shipment);
   const [dialog, setDialog] = useState<"add" | "link" | null>(null);
   // P4b-F4: paylaştırılan sefer gideri (sunucu araç masrafına bağlıysa kaynağı masrafa çevirir).
   const [sharing, setSharing] = useState<TripCost | null>(null);
@@ -705,6 +775,20 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
           <Typography variant="body2">
             {t("operations.field.cost")}: {formatAmount(profit.data.costTl)}
           </Typography>
+          {profit.data.costBreakdown && profit.data.costBreakdown.length > 0 && (
+            <Box
+              component="ul"
+              aria-label={t("operations.tripCostVat.breakdown")}
+              sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexWrap: "wrap", gap: 1 }}
+            >
+              {profit.data.costBreakdown.map((share) => (
+                <Typography component="li" variant="body2" color="text.secondary" key={share.kind}>
+                  {t(`operations.costKind.${share.kind}`, { defaultValue: share.kind })}:{" "}
+                  {formatAmount(share.costTl)}
+                </Typography>
+              ))}
+            </Box>
+          )}
           <Typography variant="subtitle2">
             {t("operations.field.margin")}:{" "}
             {profit.data.marginTl === null ? "—" : formatAmount(profit.data.marginTl)}
@@ -715,6 +799,7 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
       {dialog === "add" && (
         <AddCostDialog
           shipmentId={shipment.id}
+          legs={shipment.legs}
           onClose={() => setDialog(null)}
           onSaved={(split) => {
             refresh();

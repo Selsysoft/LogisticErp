@@ -133,6 +133,27 @@ export function settlementListBase(type: SettlementType): string {
   return type === "PAYMENT" ? "/finance/payments" : "/finance/collections";
 }
 
+/**
+ * MUI kayıt ucu (P9-B7, 11.5): carili tahsilat `autoAllocate=true` ile gönderilir; sunucu tutarı
+ * açık faturalara en eski vadeden dağıtır, kalanı kapanan fatura "ödendi" olur.
+ */
+export function settlementCreatePath(
+  type: SettlementType,
+  accountId: string | null | undefined,
+): string {
+  const base = settlementListBase(type);
+  return type === "COLLECTION" && accountId ? `${base}?autoAllocate=true` : base;
+}
+
+/** Tahsilatın faturalara dağıtılmayan kalanı (aynı para birimindeki geçerli eşleşmeler düşülür). */
+export function unallocatedAmount(detail: SettlementDetail): number {
+  const money = detail.item.money;
+  const matched = detail.allocations
+    .filter((row) => row.active && row.money.currency === money.currency)
+    .reduce((sum, row) => sum + Number(row.money.amount), 0);
+  return Math.max(0, Math.round((Number(money.amount) - matched) * 100) / 100);
+}
+
 /** `GET /finance/payments?…` | `/finance/collections?…`. */
 export function settlementListPath(
   type: SettlementType,

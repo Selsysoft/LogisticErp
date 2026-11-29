@@ -139,6 +139,16 @@ class FleetRegistryDetailsIT extends AbstractIntegrationTest {
         .andExpect(jsonPath("$.marketDriverName").value("Piyasa Şoför"))
         .andExpect(jsonPath("$.marketDriverPhone").value("05551112233"));
 
+    // D-14: liste satırında piyasa şoförü telefonu yok (ad kalır); detayda var.
+    String listed =
+        send(c.t(), null, get(FLEET + "/vehicles").param("search", "34PYS01"))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(listed).contains("\"marketDriverName\":\"Piyasa Şoför\"");
+    assertThat(listed).doesNotContain("marketDriverPhone").doesNotContain("05551112233");
+
     Map<String, Object> wrongCarrier = vehicleBody("34PYS02", "TRUCK", "SUBCONTRACTED", c.branch());
     wrongCarrier.put("carrierAccountId", customer);
     expect(sendJson(c.t(), null, post(FLEET + "/vehicles"), wrongCarrier), 422, "CARRIER_INVALID");

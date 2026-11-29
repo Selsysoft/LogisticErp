@@ -49,7 +49,7 @@ import vehicleStatus from "./vehicleStatus";
 import warehouse from "./warehouse";
 
 export default {
-  appName: "Blackrose Nakliye",
+  appName: "ZTO Lojistik",
   common,
   nav,
   home,

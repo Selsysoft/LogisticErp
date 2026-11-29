@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.ece.blackrose.identity.domain.AuditLog;
 import org.springframework.stereotype.Repository;
 
@@ -50,7 +51,8 @@ public class AuditLogQuery {
 
   /**
    * Ölçütler. {@code search} küçük harfli; {@code from} dahil, {@code to} hariç an. Boş küme/null =
-   * süzgeç yok.
+   * süzgeç yok. {@code scope} (P9-B5) null = tüm iş yerleri; doluysa yalnız bu iş yerlerine atanmış
+   * kullanıcıların kayıtları, boşsa hiçbiri.
    */
   @Schema(name = "AuditLogQueryCriteria")
   public record Criteria(
@@ -58,7 +60,8 @@ public class AuditLogQuery {
       Collection<String> actors,
       Instant from,
       Instant to,
-      String search) {}
+      String search,
+      Collection<UUID> scope) {}
 
   @Schema(name = "AuditLogQueryFacetRow")
   public record FacetRow(String value, long count) {}
@@ -125,6 +128,16 @@ public class AuditLogQuery {
   private static Where where(Criteria criteria, FacetField skip) {
     StringBuilder sql = new StringBuilder("1 = 1");
     Map<String, Object> params = new HashMap<>();
+    if (criteria.scope() != null) {
+      if (criteria.scope().isEmpty()) {
+        sql.append(" and 1 = 0");
+      } else {
+        sql.append(
+            " and exists (select 1 from user_branch ub"
+                + " where ub.user_id = l.actor_id and ub.branch_id in (:scope))");
+        params.put("scope", criteria.scope());
+      }
+    }
     if (skip != FacetField.EVENT_TYPE && present(criteria.eventTypes())) {
       sql.append(" and l.event_type in (:eventTypes)");
       params.put("eventTypes", criteria.eventTypes());

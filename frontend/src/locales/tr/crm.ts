@@ -169,6 +169,7 @@ export default {
     linesHelp: "Her satır ayrı bir sefer olur.",
     linesRequired: "En az bir satır seçin.",
     done: "{{count}} sefer açıldı:",
+    duplicateTitle: "Mükerrer sefer uyarısı",
   },
   lineKind: { ROUTE: "Güzergâh", DISTANCE: "Mesafe" },
   unit: { TRIP: "Sefer", TON: "Ton", PALLET: "Palet", KM: "Km" },
@@ -189,6 +190,20 @@ export default {
     INSURANCE: "Sigorta",
     TOLL: "Geçiş ücreti",
     MANUAL: "Elle tutar",
+    CUSTOMER_ADJUSTMENT: "Müşteri iskonto/zam",
+  },
+  // P9-B4: müşteri fiyat çarpanı (işaretli yüzde) ve fiyat önerisi.
+  priceAdjustment: {
+    title: "Fiyat çarpanı",
+    none: "Yok (tarife fiyatı)",
+    discount: "%{{value}} iskonto",
+    surcharge: "%{{value}} zam",
+    edit: "Fiyat çarpanını düzenle",
+    percent: "Yüzde",
+    percentHint: "İskonto için eksi (-5), zam için artı (10); boş bırakılırsa çarpan uygulanmaz.",
+    tariffPrice: "Tarife fiyatı",
+    multiplier: "Çarpan",
+    suggestedPrice: "Öneri fiyatı",
   },
   // P4b-F1: CRM listeleri (arama + süzgeç adreste, boş durum ve birincil eylem).
   lists: {
@@ -215,6 +230,8 @@ export default {
       emptyHint: "Sözleşmeli müşteride sefer fiyatı sözleşmeden gelir.",
     },
     tariffs: {
+      detailTabsLabel: "Tarife bölümleri",
+      detailTab: { lines: "Kalemler", gunluk: "Günlük" },
       search: "Tarife ara",
       searchHint: "Kod, ad",
       state: "Durum",

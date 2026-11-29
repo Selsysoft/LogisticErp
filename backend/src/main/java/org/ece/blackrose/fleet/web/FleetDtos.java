@@ -128,6 +128,48 @@ public final class FleetDtos {
       Instant updatedAt) {}
 
   /**
+   * Araç LİSTE satırı (P9-B6, D-14): {@link VehicleResponse} ile aynı alanlar, piyasa şoförü
+   * telefonu hariç (kişisel veri yalnız detayda). Kayıt izi adları listede çözülmez.
+   */
+  @Schema(name = "VehicleListResponse")
+  public record VehicleListResponse(
+      UUID id,
+      String plate,
+      VehicleKind kind,
+      String brand,
+      String model,
+      Integer modelYear,
+      BigDecimal capacityTon,
+      BigDecimal capacityM3,
+      Integer capacityPallet,
+      String fuelType,
+      Ownership ownership,
+      VehicleStatus status,
+      UUID branchId,
+      BigDecimal odometerKm,
+      UUID trackingProviderId,
+      String trackingDeviceSerial,
+      String chassisNo,
+      String engineNo,
+      String registrationSerial,
+      LocalDate registrationDate,
+      BodyType bodyType,
+      boolean refrigerated,
+      String description,
+      UUID carrierAccountId,
+      String marketDriverName,
+      BigDecimal tankCapacityLiters,
+      VehicleOperationResponse operation,
+      List<MissingItem> missing,
+      VehiclePairing pairing,
+      String createdBy,
+      String createdByName,
+      Instant createdAt,
+      String updatedBy,
+      String updatedByName,
+      Instant updatedAt) {}
+
+  /**
    * Araç operasyon durumu (P6-B10). {@code location}: boşaltıldı - müsaitte son teslim yeri, boş
    * dönüşte hedef notu; {@code note}: garajda notu; {@code since}: durumun başlangıcı; {@code
    * expectedAt/expectedPlace}: yoldaki aracın planlanan teslim saati ve yeri.

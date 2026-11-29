@@ -1,5 +1,5 @@
 /** Sefer ve müşteri rapor sekmelerinin (P8-F5) rapor tanımları: uç, süzgeçler ve sütunlar. */
-export type ColumnKind = "text" | "int" | "money" | "percent" | "date" | "status";
+export type ColumnKind = "text" | "int" | "money" | "percent" | "decimal" | "date" | "status";
 
 export interface ReportColumn {
   /** Kararlı sütun kimliği (05 §5). */
@@ -65,6 +65,12 @@ export const TRIP_REPORTS: ReportDef[] = [
       col("revenueTl", "money", MONEY),
       col("costTl", "money", MONEY),
       col("marginTl", "money", MONEY),
+      // R.15 (P9-B2): bekleme ve müşteri masrafları (seferin para biriminde; toplam alınmaz).
+      col("waitingHours", "money", { total: true }),
+      col("waitingHourlyRate", "money", { financial: true }),
+      col("waitingAmount", "money", { financial: true }),
+      col("stopCharges", "money", { financial: true }),
+      col("currency", "text", { financial: true }),
     ],
   },
   {
@@ -75,7 +81,16 @@ export const TRIP_REPORTS: ReportDef[] = [
     period: true,
     branch: true,
     account: true,
-    groups: ["CUSTOMER", "ROUTE", "MONTH", "VEHICLE", "DRIVER"],
+    groups: [
+      "CUSTOMER",
+      "ROUTE",
+      "MONTH",
+      "VEHICLE",
+      "DRIVER",
+      "TONNAGE_CLASS",
+      "PICKUP_POINT",
+      "DELIVERY_POINT",
+    ],
     exportGroupParam: "tonnageGroup",
     columns: [
       col("label", "text"),
@@ -86,6 +101,9 @@ export const TRIP_REPORTS: ReportDef[] = [
       col("marginTl", "money", MONEY),
       col("marginPercent", "percent", { financial: true }),
       col("revenuePerTonTl", "money", { financial: true }),
+      col("fuelLiters", "money", { total: true }),
+      col("fuelKm", "money", { total: true }),
+      col("fuelLitersPerKm", "decimal"),
     ],
   },
   {

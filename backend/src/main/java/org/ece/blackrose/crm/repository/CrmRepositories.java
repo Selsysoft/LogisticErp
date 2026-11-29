@@ -40,7 +40,9 @@ public final class CrmRepositories {
     /**
      * CRM cari listesi, segment/etiket süzgeçli (Paket 4 düzeltmesi). Arama ve tür koşulu {@code
      * AccountRepository.searchFiltered} ile aynıdır ({@code term} {@code TurkishText.fold} ile
-     * katlanmış, boşsa ""); boş liste bayrağı "hepsi" demektir.
+     * katlanmış, boşsa ""); boş liste bayrağı "hepsi" demektir. {@code allBranches = false} ise
+     * yalnız şubesiz (ortak) ve {@code branchIds} iş yerlerinin carileri (P9-B5, kısıtlı
+     * kullanıcı).
      */
     @Query(
         """
@@ -54,6 +56,7 @@ public final class CrmRepositories {
                                                where p.accountId = a.id and p.segment in :segments))
           and (:allTags = true or exists (select 1 from CrmProfile p join p.tags tag
                                            where p.accountId = a.id and tag in :tags))
+          and (:allBranches = true or a.branchId is null or a.branchId in :branchIds)
         """)
     Page<Account> searchCustomers(
         @Param("term") String term,
@@ -64,6 +67,8 @@ public final class CrmRepositories {
         @Param("segments") Collection<String> segments,
         @Param("allTags") boolean allTags,
         @Param("tags") Collection<String> tags,
+        @Param("allBranches") boolean allBranches,
+        @Param("branchIds") Collection<UUID> branchIds,
         Pageable pageable);
   }
 
@@ -104,6 +109,17 @@ public final class CrmRepositories {
 
     @Query("select o from Opportunity o where (:stage is null or o.stage = :stage)")
     Page<Opportunity> search(@Param("stage") OpportunityStage stage, Pageable pageable);
+
+    /** Fırsatlar; {@code all = false} iken yalnız şubesiz ya da verilen iş yerlerindeki cariler. */
+    @Query(
+        "select o from Opportunity o where (:stage is null or o.stage = :stage) and (:all = true"
+            + " or exists (select a.id from Account a where a.id = o.accountId"
+            + " and (a.branchId is null or a.branchId in :branches)))")
+    Page<Opportunity> searchScoped(
+        @Param("stage") OpportunityStage stage,
+        @Param("all") boolean all,
+        @Param("branches") java.util.Collection<UUID> branches,
+        Pageable pageable);
 
     @Query(
         value =

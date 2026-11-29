@@ -849,7 +849,8 @@ public class AccountService {
                     Boolean.TRUE.equals(row.getReflected()),
                     row.getStatus(),
                     row.getCompanyId(),
-                    row.getBranchId()))
+                    row.getBranchId(),
+                    Boolean.TRUE.equals(row.getPaid())))
         .toList();
   }
 

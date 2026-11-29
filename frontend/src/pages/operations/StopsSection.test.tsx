@@ -26,6 +26,8 @@ import "../../i18n";
 import { useAuthStore } from "../../auth/authStore";
 import {
   applyPoint,
+  chargeEditable,
+  MAX_STOPS,
   moveStop,
   stopBody,
   StopFormValues,
@@ -117,6 +119,8 @@ const EMPTY: StopFormValues = {
   contactPhone: "",
   plannedAt: "",
   notes: "",
+  chargeAmount: "",
+  chargeDescription: "",
 };
 
 function renderSection(data: Shipment) {
@@ -259,5 +263,116 @@ describe("nokta seçimi (P4-UI2b, 1.18)", { timeout: 30_000 }, () => {
       longitude: 29.43,
     });
     expect(calls.some((c) => c.path.includes("search=Gebze"))).toBe(true);
+  });
+});
+
+describe("durak masrafı ve bekleme (P9-B2, 1.17, R.15)", { timeout: 30_000 }, () => {
+  const money = (amount: string) => ({ amount, currency: "TRY" });
+
+  function withMoney() {
+    const me = useAuthStore.getState().me!;
+    useAuthStore.setState({
+      me: { ...me, permissions: [...me.permissions, "FINANCIAL_VIEW"] },
+    });
+  }
+
+  it("masraf tutarı virgüllü okunur; geçersiz ya da sıfır tutar hata", () => {
+    expect(
+      stopBody(
+        { ...EMPTY, name: "X", chargeAmount: "150,5", chargeDescription: " Hamaliye " },
+        null,
+        [],
+      ),
+    ).toMatchObject({ chargeAmount: 150.5, chargeDescription: "Hamaliye" });
+    expect(stopBody({ ...EMPTY, name: "X" }, null, [])).toMatchObject({
+      chargeAmount: null,
+      chargeDescription: null,
+    });
+    expect(stopBody({ ...EMPTY, name: "X", chargeAmount: "0" }, null, [])).toEqual({
+      error: "operations.stops.chargeInvalid",
+    });
+    expect(stopBody({ ...EMPTY, name: "X", chargeAmount: "abc" }, null, [])).toEqual({
+      error: "operations.stops.chargeInvalid",
+    });
+  });
+
+  it("fatura kesilen, kapanan ya da iptal seferde masraf değişmez", () => {
+    expect(chargeEditable("DELIVERED")).toBe(true);
+    expect(chargeEditable("INVOICED")).toBe(false);
+    expect(chargeEditable("CLOSED")).toBe(false);
+    expect(chargeEditable("CANCELLED")).toBe(false);
+  });
+
+  it("en çok üç durak: üçüncüden sonra ekleme düğmesi yok, nedeni yazılı", () => {
+    expect(MAX_STOPS).toBe(3);
+    renderSection(shipment("QUOTED", [stop("a", 1), stop("b", 2), stop("c", 3)]));
+    expect(screen.queryByRole("button", { name: "Durak ekle" })).toBeNull();
+    expect(screen.getByText(/en çok 3 durak/)).toBeTruthy();
+  });
+
+  it("bekleme saat × ücret kaydedilir; alacak özeti gösterilir", async () => {
+    withMoney();
+    const data = {
+      ...shipment("DELIVERED", [
+        stop("a", 1),
+        stop("b", 2, { charge: money("150"), chargeDescription: "Hamaliye" }),
+      ]),
+      currency: "TRY",
+      waitingHours: null,
+      waitingHourlyRate: null,
+      waitingAmount: null,
+      stopCharges: money("150"),
+      receivable: money("1150"),
+      unbilledRebill: { count: 2, totals: [{ currency: "TRY", amount: "300" }], totalTl: "300" },
+    } as unknown as Shipment;
+    renderSection(data);
+    expect(screen.getByTestId("sefer-alacagi").textContent).toContain("1.150,00");
+    expect(screen.getByTestId("sefer-alacagi").textContent).toContain("navlun + ek alacak");
+    // Yansıtılan gider payları sefer alacağına katılmaz; ayrı satırda gösterilir.
+    expect(screen.getByTestId("sefer-yansitma").textContent).toContain("300,00");
+    expect(screen.getByText("Hamaliye")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Bekleme (saat)"), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Saat ücreti"), { target: { value: "400" } });
+    expect(screen.getByTestId("bekleme-onizleme").textContent).toContain("2.000,00");
+    fireEvent.click(screen.getByRole("button", { name: "Beklemeyi kaydet" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "PUT")).toEqual({
+        method: "PUT",
+        path: "/shipment/shipments/s1/waiting",
+        body: { hours: 5, hourlyRate: 400 },
+      }),
+    );
+  });
+
+  it("teslim edilmiş seferde durak masrafı ayrı pencereden yazılır", async () => {
+    withMoney();
+    renderSection(shipment("DELIVERED", [stop("a", 1), stop("b", 2)]));
+    const rows = screen.getAllByRole("row");
+    fireEvent.click(within(rows[2]).getByRole("button", { name: "Durak b masrafı" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Müşteriye yazılacak masraf"), {
+      target: { value: "75" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Masraf açıklaması"), {
+      target: { value: "Bekleme otoparkı" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "PUT")).toEqual({
+        method: "PUT",
+        path: "/shipment/stops/b/charge",
+        body: { amount: 75, description: "Bekleme otoparkı" },
+      }),
+    );
+  });
+
+  it("mali izin yoksa masraf ve bekleme ücreti alanları gösterilmez", () => {
+    renderSection({
+      ...shipment("DELIVERED", [stop("a", 1)]),
+      waitingHours: 5,
+    } as unknown as Shipment);
+    expect(screen.queryByLabelText("Saat ücreti")).toBeNull();
+    expect(screen.queryByRole("button", { name: /masrafı$/ })).toBeNull();
+    expect(screen.getByTestId("bekleme-saati").textContent).toContain("5");
   });
 });

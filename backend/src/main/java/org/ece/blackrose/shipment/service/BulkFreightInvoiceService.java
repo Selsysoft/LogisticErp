@@ -35,6 +35,7 @@ import org.ece.blackrose.organization.DocumentType;
 import org.ece.blackrose.shipment.domain.FreightInvoice;
 import org.ece.blackrose.shipment.domain.FreightInvoiceLine;
 import org.ece.blackrose.shipment.domain.Shipment;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.ChargeKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
@@ -90,6 +91,7 @@ public class BulkFreightInvoiceService {
   private final TenantClock clock;
   private final List<InvoiceCancelGuard> cancelGuards;
   private final DocumentSeriesRepository series;
+  private final TripCharges tripCharges;
 
   @SuppressWarnings("java:S107")
   public BulkFreightInvoiceService(
@@ -109,7 +111,8 @@ public class BulkFreightInvoiceService {
       ShipmentViews views,
       TenantClock clock,
       List<InvoiceCancelGuard> cancelGuards,
-      DocumentSeriesRepository series) {
+      DocumentSeriesRepository series,
+      TripCharges tripCharges) {
     this.candidates = candidates;
     this.rebills = rebills;
     this.shipments = shipments;
@@ -127,6 +130,7 @@ public class BulkFreightInvoiceService {
     this.clock = clock;
     this.cancelGuards = cancelGuards;
     this.series = series;
+    this.tripCharges = tripCharges;
   }
 
   /**
@@ -172,17 +176,19 @@ public class BulkFreightInvoiceService {
     }
     scope.requireCompanyVisible(companyId);
     Set<UUID> allowed = scope.allowedOrNull();
+    List<BulkInvoiceQuery.Row> rows =
+        candidates.candidates(
+            new BulkInvoiceQuery.Criteria(
+                accountId,
+                companyId,
+                currency,
+                allowed,
+                from == null ? null : clock.startOf(from),
+                to == null ? null : clock.startOf(to.plusDays(1))));
+    Map<UUID, List<TripCharges.Charge>> extras =
+        tripCharges.of(shipments.findAllById(rows.stream().map(BulkInvoiceQuery.Row::id).toList()));
     List<UninvoicedShipment> trips =
-        candidates
-            .candidates(
-                new BulkInvoiceQuery.Criteria(
-                    accountId,
-                    companyId,
-                    currency,
-                    allowed,
-                    from == null ? null : clock.startOf(from),
-                    to == null ? null : clock.startOf(to.plusDays(1))))
-            .stream()
+        rows.stream()
             .map(
                 row ->
                     new UninvoicedShipment(
@@ -198,7 +204,10 @@ public class BulkFreightInvoiceService {
                         new Money(row.net(), row.currency()),
                         new Money(row.vat(), row.currency()),
                         new Money(row.withholding(), row.currency()),
-                        new Money(row.total(), row.currency())))
+                        new Money(row.total(), row.currency()),
+                        new Money(
+                            TripCharges.total(extras.getOrDefault(row.id(), List.of())),
+                            row.currency())))
             .toList();
     Map<UUID, UUID> companyOfBranch = new HashMap<>();
     List<UninvoicedRebill> items =
@@ -241,8 +250,18 @@ public class BulkFreightInvoiceService {
   private record Amounts(
       BigDecimal net, BigDecimal vat, BigDecimal withholding, BigDecimal total) {}
 
+  /**
+   * Fatura kalemi: sefer navlunu ({@code shipmentId}), yansıtılan gider ({@code tripCostId}) ya da
+   * seferin ek alacağı ({@code kind}: bekleme / durak masrafı, P9-B2).
+   */
   private record Charge(
-      UUID shipmentId, UUID tripCostId, CostShare share, String description, Amounts price) {}
+      UUID shipmentId,
+      UUID tripCostId,
+      CostShare share,
+      String description,
+      Amounts price,
+      ChargeKind kind,
+      UUID stopId) {}
 
   @Transactional
   public FreightInvoice issue(BulkInvoiceRequest request) {
@@ -302,7 +321,10 @@ public class BulkFreightInvoiceService {
                   trip.getNet().amount(),
                   trip.getVat().amount(),
                   trip.getWithholding().amount(),
-                  trip.getTotal().amount())));
+                  trip.getTotal().amount()),
+              null,
+              null));
+      charges.addAll(extraCharges(trip, request));
     }
     charges.addAll(rebillCharges(shareIds, accountId, companyId, currency, request));
 
@@ -348,27 +370,43 @@ public class BulkFreightInvoiceService {
               .convert(
                   new Money(price.net(), currency), request.invoiceDate(), request.exchangeRate())
               .tlAmount();
-      FreightInvoiceLine line =
-          charge.shipmentId() != null
-              ? FreightInvoiceLine.shipmentLine(
-                  invoice.getId(),
-                  charge.shipmentId(),
-                  charge.description(),
-                  new Money(price.net(), currency),
-                  new Money(price.vat(), currency),
-                  new Money(price.withholding(), currency),
-                  new Money(price.total(), currency),
-                  lineTl)
-              : new FreightInvoiceLine(
-                      invoice.getId(),
-                      charge.tripCostId(),
-                      charge.share().getId(),
-                      charge.description(),
-                      new Money(price.net(), currency),
-                      new Money(price.vat(), currency),
-                      new Money(price.withholding(), currency),
-                      new Money(price.total(), currency))
-                  .withNetTl(lineTl);
+      FreightInvoiceLine line;
+      if (charge.kind() != null) {
+        line =
+            FreightInvoiceLine.chargeLine(
+                invoice.getId(),
+                charge.shipmentId(),
+                charge.kind(),
+                charge.stopId(),
+                charge.description(),
+                new Money(price.net(), currency),
+                new Money(price.vat(), currency),
+                new Money(price.withholding(), currency),
+                new Money(price.total(), currency),
+                lineTl);
+      } else {
+        line =
+            charge.shipmentId() != null
+                ? FreightInvoiceLine.shipmentLine(
+                    invoice.getId(),
+                    charge.shipmentId(),
+                    charge.description(),
+                    new Money(price.net(), currency),
+                    new Money(price.vat(), currency),
+                    new Money(price.withholding(), currency),
+                    new Money(price.total(), currency),
+                    lineTl)
+                : new FreightInvoiceLine(
+                        invoice.getId(),
+                        charge.tripCostId(),
+                        charge.share().getId(),
+                        charge.description(),
+                        new Money(price.net(), currency),
+                        new Money(price.vat(), currency),
+                        new Money(price.withholding(), currency),
+                        new Money(price.total(), currency))
+                    .withNetTl(lineTl);
+      }
       lines.save(line);
       if (charge.share() != null) {
         charge.share().markInvoiced(null);
@@ -477,7 +515,46 @@ public class BulkFreightInvoiceService {
               target.tripCostId(),
               share,
               truncate(TripFinanceService.lineDescription(cost) + " · " + trip.getNumber()),
-              new Amounts(price.net(), price.vat(), price.withholding(), price.total())));
+              new Amounts(price.net(), price.vat(), price.withholding(), price.total()),
+              null,
+              null));
+    }
+    return result;
+  }
+
+  /**
+   * Seferin bekleme ve durak masrafı kalemleri (P9-B2). KDV yansıtma kalemiyle aynı kuralla: {@code
+   * rebillTaxRateId}, boşsa seferin KDV yüzdesi (tevkifatsız).
+   */
+  private List<Charge> extraCharges(Shipment trip, BulkInvoiceRequest request) {
+    List<TripCharges.Charge> extras = tripCharges.of(trip);
+    if (extras.isEmpty()) {
+      return List.of();
+    }
+    BigDecimal vatPercent = null;
+    if (request.rebillTaxRateId() == null) {
+      PriceBreakdown current = views.readBreakdown(trip.getBreakdown());
+      vatPercent = current.vatPercent() == null ? BigDecimal.ZERO : current.vatPercent();
+    }
+    List<Charge> result = new ArrayList<>();
+    for (TripCharges.Charge extra : extras) {
+      PriceBreakdown price =
+          TripFinanceService.rebillPrice(
+              pricing,
+              extra.amount(),
+              false,
+              trip.getCurrency(),
+              request.rebillTaxRateId(),
+              vatPercent);
+      result.add(
+          new Charge(
+              trip.getId(),
+              null,
+              null,
+              extra.description(),
+              new Amounts(price.net(), price.vat(), price.withholding(), price.total()),
+              extra.kind(),
+              extra.stopId()));
     }
     return result;
   }

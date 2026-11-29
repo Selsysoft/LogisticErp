@@ -404,6 +404,37 @@ export default {
     FUND_OPENING: "Açılış bakiyesi",
     FUND_TRANSFER: "Transfer",
     FUND_TRANSFER_COST: "Transfer masrafı",
+    // P9-B7 cari döviz çevirme bacakları.
+    FX_CONVERSION_OUT: "Döviz çevirme (kapanış)",
+    FX_CONVERSION_IN: "Döviz çevirme (açılış)",
+  },
+  // P9-B7 (11.35): cari döviz bakiyesini seçilen kurla TL'ye ya da başka dövize çevirme.
+  // P9-B7 (11.5): tahsilat sonucu; tutarın faturalara dağılımı.
+  collectionResult: {
+    title: "Tahsilat kaydedildi",
+    total: "Tahsilat tutarı: {{amount}}",
+    none: "Tahsilat bir faturayla eşleşmedi (avans olarak cariye işlendi).",
+    invoice: "Fatura",
+    due: "Vade",
+    amount: "Eşleşen tutar",
+    rest: "Faturaya dağıtılmayan kalan: {{amount}}",
+    close: "Tamam",
+  },
+  fxConversion: {
+    open: "Döviz çevir",
+    title: "Döviz bakiyesi çevir",
+    from: "Çevrilecek döviz",
+    to: "Hedef döviz",
+    amount: "Çevrilecek tutar",
+    amountHint: "Bakiyeyi aşamaz; boş bırakılırsa bakiyenin tamamı önerilir.",
+    rate: "Kur (1 çevrilecek döviz = ? hedef döviz)",
+    tlRate: "Çevrilecek dövizin TL kuru",
+    tlRateHint: "Yalnız hedef döviz TRY değilse; boşsa günlük kur.",
+    suggest: "Günlük kurdan önerilen kur: {{rate}} (elle değiştirebilirsiniz).",
+    previewFrom: "{{currency}} bakiyesi: {{oldBalance}} → {{newBalance}}",
+    previewTo: "{{currency}} bakiyesi: {{oldBalance}} → {{newBalance}}",
+    reverse: "Çevirmeyi iptal et",
+    reverseHint: "İki bacak da ters kayıtla geri alınır.",
   },
   // 12.1 hareket türü (§3.5; ZTO sekme ve rozet adları).
   kind: { DEBT: "Borç", PAYMENT: "Ödeme", RECEIVABLE: "Alacak", COLLECTION: "Tahsilat" },

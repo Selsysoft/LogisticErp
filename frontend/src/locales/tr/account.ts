@@ -24,5 +24,7 @@ export default {
     PLAN_DECISION: "Girdiğim ödeme planı onaylanınca veya reddedilince (hemen)",
     EXPENSE_DECISION: "Masrafım onaylanınca veya reddedilince (hemen)",
     DRIVER_ADVANCE: "Yeni sürücü avans talepleri (girilince hemen)",
+    INSTRUMENT_DUE: "Vadesi 7 gün içinde olan ve geciken çek/senetler",
+    TRANSIT_DEADLINE: "Bitişi 3 gün içinde olan ve geciken açık transit belgeleri",
   },
 };

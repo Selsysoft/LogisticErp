@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.ece.blackrose.common.error.BusinessException;
+import org.ece.blackrose.common.security.FinancialMask;
 import org.ece.blackrose.identity.domain.AuditEvent;
 import org.ece.blackrose.identity.service.AuditService;
 import org.ece.blackrose.shipment.domain.Shipment;
@@ -28,7 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
  * atlanan durak düzenlenmez, silinmez, yeri değişmez; ondan önceki açık durak da silinmez (422
  * {@code STOP_COMPLETED}). Her yapısal değişiklikten sonra çıkış/varış duraklardan yeniden
  * türetilir. Durak durumu planlı, yüklenmiş ve yoldaki seferde güncellenir; seferin teslim koşulu
- * (tek teslim kanıtı) değişmez.
+ * (tek teslim kanıtı) değişmez. P9-B2: seferde en çok üç durak (422 {@code STOP_LIMIT_EXCEEDED});
+ * istekteki durak masrafı formla birlikte yazılır.
  */
 @Service
 public class ShipmentStopService {
@@ -75,6 +77,8 @@ public class ShipmentStopService {
     List<ShipmentStop> current = stops.findByShipmentIdOrderBySequenceNo(shipmentId);
     ShipmentStop stop = new ShipmentStop(shipmentId, current.size() + 1);
     routes.fill(stop, request);
+    applyCharge(stop, shipment, request);
+    TripCharges.requireStopLimit(current.size() + 1);
     stops.save(stop);
     log(stop, "added", null, label(stop));
     routes.rederive(shipment, null);
@@ -89,6 +93,10 @@ public class ShipmentStopService {
     requireOpen(stop);
     String before = label(stop);
     routes.fill(stop, request);
+    // Mali alanı görmeyen kullanıcının formu masrafı boş gönderir (maskeli): mevcut masraf korunur.
+    if (FinancialMask.visible()) {
+      applyCharge(stop, shipment, request);
+    }
     log(stop, "updated", before, label(stop));
     routes.rederive(shipment, null);
     return stop;
@@ -177,6 +185,15 @@ public class ShipmentStopService {
     log(stop, "status", stop.getStatus(), target);
     stop.changeStatus(target, at == null ? Instant.now() : at);
     return stop;
+  }
+
+  private static void applyCharge(ShipmentStop stop, Shipment shipment, StopRequest request) {
+    TripCharges.applyCharge(
+        stop,
+        shipment.getCurrency(),
+        request.chargeAmount(),
+        request.chargeCurrency(),
+        request.chargeDescription());
   }
 
   private ShipmentStop find(UUID stopId) {

@@ -1,17 +1,24 @@
+import { useQueries } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useParams, useSearchParams } from "react-router-dom";
-import { apiBlobUrl } from "../../../../api/client";
+import { apiBlobUrl, apiGet } from "../../../../api/client";
 import { useAuthStore } from "../../../../auth/authStore";
 import { activeCompanies, isMultiCompany } from "../../../../auth/companyStore";
 import {
+  financeKeys,
   useAccount,
   useAccountBalances,
   useAccountInvoices,
   useAccountStatement,
 } from "../../../../pages/finance/accountApi";
 import { useBranches } from "../../../../pages/finance/common";
-import type { AccountInvoiceRow, StatementDateBasis } from "../../../../pages/finance/types";
+import type {
+  AccountDocument,
+  AccountDocumentTax,
+  AccountInvoiceRow,
+  StatementDateBasis,
+} from "../../../../pages/finance/types";
 import { useCompany } from "../../../../pages/organization/api";
 import { currencySymbol, formatDate, formatDateTime, formatN2 } from "../../../components";
 import {
@@ -105,6 +112,21 @@ export function AccountStatementPage() {
       if (r.kind === "ACCOUNT_DOCUMENT") map.set(r.id, r);
     return map;
   }, [purchase.data, sales.data]);
+  // P9-Z1: İsk. Tutarı ve Diğer Vergiler belgenin vergi kırılımından (ZTO _CurrencyStatementPartial).
+  const documentIds = useMemo(() => [...documents.keys()], [documents]);
+  const documentQueries = useQueries({
+    queries: documentIds.map((docId) => ({
+      queryKey: financeKeys.document(docId),
+      queryFn: () =>
+        apiGet<AccountDocument>(`/finance/account-documents/${encodeURIComponent(docId)}`),
+      enabled: detailOn,
+    })),
+  });
+  const taxes = new Map<string, AccountDocumentTax>();
+  documentIds.forEach((docId, i) => {
+    const tax = documentQueries[i]?.data?.tax;
+    if (tax) taxes.set(docId, tax);
+  });
 
   const selectedCompany =
     companies.find((c) => c.id === companyId) ??
@@ -177,6 +199,10 @@ export function AccountStatementPage() {
     return () => controller.abort();
   }, [lines, options]);
 
+  const taxOf = (docId: string, pick: (tax: AccountDocumentTax) => number) => {
+    const tax = taxes.get(docId);
+    return tax ? formatN2(pick(tax)) : "-";
+  };
   const busy = statement.isPending || (lines !== undefined && model === null);
   const a = account.data;
   const parts = nowParts(now);
@@ -610,6 +636,9 @@ export function AccountStatementPage() {
                                     <thead>
                                       <tr>
                                         <th scope="col" className="text-right">
+                                          {t("transactions.statement.taxDiscount")}
+                                        </th>
+                                        <th scope="col" className="text-right">
                                           {t("transactions.statement.taxExcl")}
                                         </th>
                                         <th scope="col" className="text-right">
@@ -619,16 +648,25 @@ export function AccountStatementPage() {
                                           {t("transactions.statement.taxWithholding")}
                                         </th>
                                         <th scope="col" className="text-right">
+                                          {t("transactions.statement.taxOther")}
+                                        </th>
+                                        <th scope="col" className="text-right">
                                           {t("transactions.statement.taxNet")}
                                         </th>
                                       </tr>
                                     </thead>
                                     <tbody>
                                       <tr>
+                                        <td className="text-right">
+                                          {taxOf(doc.id, (x) => x.discountAmount)}
+                                        </td>
                                         <td className="text-right">{formatN2(doc.netAmount)}</td>
                                         <td className="text-right">{formatN2(doc.vatAmount)}</td>
                                         <td className="text-right">
                                           {formatN2(doc.withholdingAmount)}
+                                        </td>
+                                        <td className="text-right">
+                                          {taxOf(doc.id, (x) => x.otherTaxesAmount)}
                                         </td>
                                         <td className="text-right">{formatN2(doc.totalAmount)}</td>
                                       </tr>

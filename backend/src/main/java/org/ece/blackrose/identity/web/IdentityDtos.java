@@ -14,6 +14,7 @@ import org.ece.blackrose.identity.domain.BranchScope;
 import org.ece.blackrose.identity.domain.Permission;
 import org.ece.blackrose.identity.domain.UserStatus;
 import org.ece.blackrose.organization.CompanyDtos.MeCompanyResponse;
+import org.ece.blackrose.tenant.domain.TenantType;
 
 public final class IdentityDtos {
 
@@ -65,17 +66,28 @@ public final class IdentityDtos {
       // Doluysa yalnız kimlik ve şifre uçları açıktır; ekran şifre değiştirme formunu açar (3.14).
       boolean mustChangePassword,
       // Kullanıcıya bağlı sürücü kaydı (P4b-B2a; sürücü "Hesabım" kabuğu için), yoksa boş.
-      UUID linkedDriverId) {}
+      UUID linkedDriverId,
+      // Kiracı türü (P9-B6): REAL kiracıda ön yüz demo ibarelerini gizler.
+      TenantType tenantType) {}
 
   public record InviteUserRequest(
       @NotBlank @Email String email,
       @NotBlank @Size(max = 200) String fullName,
-      @NotEmpty Set<UUID> roleIds) {}
+      @NotEmpty Set<UUID> roleIds,
+      // Kullanıcı kodu (büyük harfe çevrilir, tekil) ve cep telefonu; ikisi de isteğe bağlı.
+      @Pattern(regexp = "^[A-Za-z0-9._-]{0,30}$") String userCode,
+      @Size(max = 30) String mobilePhone) {}
 
+  /**
+   * {@code userCode}/{@code mobilePhone} boş (null) gelirse kayıtlı değer korunur; boş metin değeri
+   * siler.
+   */
   public record UpdateUserRequest(
       @NotBlank @Size(max = 200) String fullName,
       @NotEmpty Set<UUID> roleIds,
-      @NotNull Boolean enabled) {}
+      @NotNull Boolean enabled,
+      @Pattern(regexp = "^[A-Za-z0-9._-]{0,30}$") String userCode,
+      @Size(max = 30) String mobilePhone) {}
 
   public record RoleResponse(
       UUID id,
@@ -95,7 +107,9 @@ public final class IdentityDtos {
       Set<RoleResponse> roles,
       MailIssueResponse mailIssue,
       BranchScope branchScope,
-      boolean mustChangePassword) {}
+      boolean mustChangePassword,
+      String userCode,
+      String mobilePhone) {}
 
   /**
    * Yönetici kullanıcıya şifre tanımlar/sıfırlar (DA 3.14). Parola kuralı sunucuda {@code

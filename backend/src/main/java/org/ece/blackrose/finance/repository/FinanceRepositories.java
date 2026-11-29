@@ -648,6 +648,9 @@ public final class FinanceRepositories {
     UUID getCompanyId();
 
     UUID getBranchId();
+
+    /** P9-B7: eşleşme toplamı belge toplamına ulaştı. */
+    Boolean getPaid();
   }
 
   /** Taşınabilir hareket satırı (12.1 §4.7): bağlı çek ve açık plan engeliyle. */
@@ -1213,19 +1216,37 @@ public final class FinanceRepositories {
     /**
      * Cari fatura listesi (12.1 §3.9): alışta alış faturası ∪ Borç Ekle fatura türü belgeler,
      * satışta navlun ∪ depo faturası ∪ Alacak Ekle fatura türü belgeler. Navlun/depo faturasının
-     * ISSUED durumu OPEN olarak döner. Sınır denetimi için en çok {@code limit} satır.
+     * ISSUED durumu OPEN olarak döner. Sınır denetimi için en çok {@code limit} satır. {@code paid}
+     * (P9-B7): açık belgenin geçerli eşleşmeleri (POSTED settlement) + plana bağlı POSTED ödemeleri
+     * toplamı belgenin eşleşebilir tutarına ulaştı ("ödendi"). Eşleşebilir tutar açık kalem
+     * sorgusuyla aynı tabandır: cari belgede yansıyan tutar ya da net ödenecek (tevkifat sonrası).
      */
     @Query(
         value =
             """
-            select * from (
+            select u.*,
+                   (u."status" = 'OPEN' and u."settleAmount" > 0
+                    and coalesce((select sum(a.amount) from settlement_allocation a
+                                  join settlement s on s.id = a.settlement_id
+                                  where a.deleted = false and s.deleted = false
+                                    and s.status = 'POSTED'
+                                    and coalesce(a.purchase_invoice_id, a.freight_invoice_id,
+                                                 a.warehouse_invoice_id, a.opening_invoice_id,
+                                                 a.account_document_id) = u."id"), 0)
+                      + coalesce((select sum(s.amount) from settlement s
+                                  join payment_plan pp on pp.id = s.plan_id
+                                  where s.deleted = false and s.status = 'POSTED'
+                                    and pp.purchase_invoice_id = u."id"), 0)
+                      >= u."settleAmount") as "paid"
+            from (
               select 'PURCHASE_INVOICE' as "kind", p.id as "id", p.number as "number",
                      'ALIS_FATURASI' as "documentType", 'Alış Faturası' as "documentTypeName",
                      p.invoice_date as "invoiceDate", p.due_date as "dueDate",
                      p.net_amount as "netAmount", p.vat_amount as "vatAmount",
                      cast(0 as numeric) as "withholdingAmount", p.total_amount as "totalAmount",
                      p.currency as "currency", true as "reflected", p.status as "status",
-                     p.company_id as "companyId", p.branch_id as "branchId"
+                     p.company_id as "companyId", p.branch_id as "branchId",
+                     p.total_amount as "settleAmount"
               from purchase_invoice p
               where :purchase = true and p.account_id = :accountId and p.deleted = false
                 and (:allCompanies = true or p.company_id = :companyId)
@@ -1235,7 +1256,7 @@ public final class FinanceRepositories {
                      f.invoice_date, f.due_date, f.net_amount, f.vat_amount, f.withholding_amount,
                      f.total_amount, f.currency, true,
                      case f.status when 'ISSUED' then 'OPEN' else f.status end,
-                     f.company_id, f.branch_id
+                     f.company_id, f.branch_id, f.total_amount
               from freight_invoice f
               where :purchase = false and f.account_id = :accountId and f.deleted = false
                 and (:allCompanies = true or f.company_id = :companyId)
@@ -1245,7 +1266,7 @@ public final class FinanceRepositories {
                      w.invoice_date, w.due_date, w.net_amount, w.vat_amount, w.withholding_amount,
                      w.total_amount, w.currency, true,
                      case w.status when 'ISSUED' then 'OPEN' else w.status end,
-                     w.company_id, w.branch_id
+                     w.company_id, w.branch_id, w.total_amount
               from warehouse_invoice w
               where :purchase = false and w.account_id = :accountId and w.deleted = false
                 and (:allCompanies = true or w.company_id = :companyId)
@@ -1255,7 +1276,9 @@ public final class FinanceRepositories {
                      d.document_date, d.due_date, coalesce(x.net_excl_vat, d.amount),
                      coalesce(x.vat_amount, 0), coalesce(x.withholding_amount, 0),
                      coalesce(x.total_incl_vat, d.amount), d.currency, d.reflect_to_ledger,
-                     d.status, d.company_id, d.branch_id
+                     d.status, d.company_id, d.branch_id,
+                     case when d.reflect_to_ledger then d.ledger_amount
+                          else coalesce(x.net_payable, d.amount) end
               from account_document d
               join account_document_type ty on ty.side = d.side and ty.code = d.document_type
               left join account_document_tax x on x.document_id = d.id and x.deleted = false

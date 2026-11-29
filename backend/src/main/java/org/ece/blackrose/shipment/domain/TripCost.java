@@ -31,6 +31,8 @@ import org.hibernate.annotations.SQLRestriction;
 @SQLRestriction("deleted = false")
 public class TripCost extends AuditableEntity {
 
+  private static final BigDecimal HUNDRED = new BigDecimal("100");
+
   @Id private UUID id;
   private UUID shipmentId;
   private UUID legId;
@@ -46,6 +48,10 @@ public class TripCost extends AuditableEntity {
   private String description;
   private Instant postedAt;
   private BigDecimal vatAmount = BigDecimal.ZERO;
+
+  /** KDV oranı (yüzde, P9-B3); KDV tutarı verilip oran verilmezse tutardan türetilir. */
+  private BigDecimal vatRate = BigDecimal.ZERO;
+
   private BigDecimal withholdingAmount = BigDecimal.ZERO;
   private BigDecimal deductionAmount = BigDecimal.ZERO;
   private String documentNo;
@@ -113,6 +119,45 @@ public class TripCost extends AuditableEntity {
     status = TripCostStatus.POSTED;
   }
 
+  /**
+   * KDV'yi uygular (P9-B3, 1.20); yalnız OPEN satırda. Tutar boşsa nettan oranla hesaplanır (2
+   * hane), oran boşsa tutardan türetilir; ikisi de boşsa KDV yok. Net ({@code amount}) değişmez.
+   */
+  public void applyVat(BigDecimal rate, BigDecimal vat) {
+    if (status != TripCostStatus.OPEN) {
+      throw new IllegalStateException("Yalnız açık sefer giderinin KDV'si değişir: " + id);
+    }
+    if (rate != null && (rate.signum() < 0 || rate.compareTo(HUNDRED) > 0)) {
+      throw new IllegalArgumentException("KDV oranı 0–100 arasında olmalıdır.");
+    }
+    if (vat != null && vat.signum() < 0) {
+      throw new IllegalArgumentException("KDV tutarı negatif olamaz.");
+    }
+    BigDecimal resolvedRate = rate != null ? rate : rateOf(amount, orZero(vat));
+    this.vatAmount =
+        vat != null
+            ? vat
+            : amount.multiply(resolvedRate).divide(HUNDRED, 2, java.math.RoundingMode.HALF_UP);
+    this.vatRate = resolvedRate;
+  }
+
+  /** Brüt tutar: net + KDV. */
+  public BigDecimal gross() {
+    return amount.add(vatAmount);
+  }
+
+  /** KDV tutarının nete oranı (yüzde, 2 hane, en çok 100); net ya da KDV sıfırsa 0. */
+  private static BigDecimal rateOf(BigDecimal net, BigDecimal vat) {
+    if (net == null || net.signum() == 0 || vat.signum() == 0) {
+      return BigDecimal.ZERO;
+    }
+    return vat.multiply(HUNDRED).divide(net, 2, java.math.RoundingMode.HALF_UP).min(HUNDRED);
+  }
+
+  public BigDecimal getVatRate() {
+    return vatRate;
+  }
+
   /** Cariye yazılacak tutar: net + KDV − tevkifat − kesinti. */
   public BigDecimal payable() {
     return amount.add(vatAmount).subtract(withholdingAmount).subtract(deductionAmount);
@@ -137,6 +182,7 @@ public class TripCost extends AuditableEntity {
     this.currency = money.currency();
     this.tlAmount = tlAmount;
     this.vatAmount = orZero(vatAmount);
+    this.vatRate = rateOf(this.amount, this.vatAmount);
     this.withholdingAmount = orZero(withholdingAmount);
     this.deductionAmount = orZero(deductionAmount);
     this.documentNo = documentNo;

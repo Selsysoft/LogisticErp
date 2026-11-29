@@ -464,6 +464,8 @@ function UserDialog({
     fullName: z.string().min(1, t("common.required")),
     roleIds: z.array(z.string()).min(1, t("users.selectRole")),
     enabled: z.boolean(),
+    userCode: z.string().regex(/^[A-Za-z0-9._-]{0,30}$/, t("users.userCodeInvalid")),
+    mobilePhone: z.string().max(30, t("users.mobilePhoneInvalid")),
   });
   type FormValues = z.infer<typeof schema>;
 
@@ -479,6 +481,8 @@ function UserDialog({
       fullName: user?.fullName ?? "",
       roleIds: user?.roles.map((role) => role.id) ?? [],
       enabled: user ? user.status !== "DISABLED" : true,
+      userCode: user?.userCode ?? "",
+      mobilePhone: user?.mobilePhone ?? "",
     },
   });
 
@@ -489,11 +493,15 @@ function UserDialog({
             fullName: values.fullName,
             roleIds: values.roleIds,
             enabled: values.enabled,
+            userCode: values.userCode.trim(),
+            mobilePhone: values.mobilePhone.trim(),
           })
         : apiRequest("POST", "/identity/users", {
             email: values.email,
             fullName: values.fullName,
             roleIds: values.roleIds,
+            userCode: values.userCode.trim() || null,
+            mobilePhone: values.mobilePhone.trim() || null,
           }),
     onSuccess: () => onSaved(user ? null : t("users.invited")),
   });
@@ -531,6 +539,20 @@ function UserDialog({
                 error={!!errors.fullName}
                 helperText={errors.fullName?.message}
                 {...register("fullName")}
+              />
+              <TextField
+                label={t("users.userCode")}
+                helperText={errors.userCode?.message ?? t("users.userCodeHint")}
+                error={!!errors.userCode}
+                slotProps={{ htmlInput: { spellCheck: false, autoCapitalize: "characters" } }}
+                {...register("userCode")}
+              />
+              <TextField
+                label={t("users.mobilePhone")}
+                type="tel"
+                helperText={errors.mobilePhone?.message}
+                error={!!errors.mobilePhone}
+                {...register("mobilePhone")}
               />
               <Controller
                 name="roleIds"

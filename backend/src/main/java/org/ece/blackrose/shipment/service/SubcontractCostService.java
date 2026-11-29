@@ -270,7 +270,7 @@ public class SubcontractCostService {
     }
     costShares.reverseAllFor(SourceType.TRIP_COST, cost.getId(), clock.today());
     cost.markDeleted();
-    audit.record(AuditEvent.TRIP_COST_REVERSED, SOURCE + ":" + cost.getId(), "deleted-open");
+    audit.record(AuditEvent.SHIPMENT_COST_DELETED, SOURCE + ":" + cost.getId(), "taşeron");
   }
 
   // --- okuma

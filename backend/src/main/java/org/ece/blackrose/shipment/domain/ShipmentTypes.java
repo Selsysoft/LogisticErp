@@ -45,7 +45,9 @@ public final class ShipmentTypes {
     PER_DIEM,
     SUBCONTRACTOR,
     BORDER_FEE,
-    OTHER
+    OTHER,
+    /** Aracı komisyonu (P9-B3, 1.20). */
+    COMMISSION
   }
 
   /** Sefer giderinin cari durumu: OPEN yazılmadı, POSTED cariye yazıldı, REVERSED ters çevrildi. */
@@ -115,6 +117,15 @@ public final class ShipmentTypes {
     CARGO,
     LEG,
     STOP
+  }
+
+  /**
+   * Seferin navlun dışı ek alacağı (P9-B2): bekleme (saat × ücret) ya da durakta müşteriye yazılan
+   * masraf. Faturada ayrı kalemdir.
+   */
+  public enum ChargeKind {
+    WAITING,
+    STOP_CHARGE
   }
 
   /** Durak tipi (DA-1 1.17): yükleme (alım) ya da teslim. */

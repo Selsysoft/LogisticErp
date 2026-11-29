@@ -18,6 +18,8 @@ import org.ece.blackrose.finance.repository.FinanceRepositories.FundAccountRepos
 import org.ece.blackrose.finance.repository.FinanceRepositories.FundTransactionRepository;
 import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
+import org.ece.blackrose.identity.domain.AuditEvent;
+import org.ece.blackrose.identity.service.AuditService;
 import org.ece.blackrose.integration.domain.BankStatementLine;
 import org.ece.blackrose.integration.domain.EDocument;
 import org.ece.blackrose.integration.domain.Geofence;
@@ -119,6 +121,7 @@ public class IntegrationController {
   private final FundAccountRepository funds;
   private final FundTransactionRepository fundTransactions;
   private final BranchScopeService scope;
+  private final AuditService audit;
 
   public IntegrationController(
       EDocumentService edocuments,
@@ -136,8 +139,10 @@ public class IntegrationController {
       AccountRepository accounts,
       FundAccountRepository funds,
       FundTransactionRepository fundTransactions,
-      BranchScopeService scope) {
+      BranchScopeService scope,
+      AuditService audit) {
     this.scope = scope;
+    this.audit = audit;
     this.edocuments = edocuments;
     this.imports = imports;
     this.gps = gps;
@@ -476,7 +481,17 @@ public class IntegrationController {
   @Transactional
   public void deleteDistance(@PathVariable UUID id) {
     scope.requireAll("ROUTE_DISTANCE");
-    routes.deleteById(id);
+    // Silinmez, pasife alınır (P9-B1): kayıt kalır, mesafe aramasında görünmez.
+    routes
+        .findById(id)
+        .ifPresent(
+            route -> {
+              route.markDeleted();
+              audit.record(
+                  AuditEvent.ROUTE_DISTANCE_DEACTIVATED,
+                  "ROUTE_DISTANCE:" + id,
+                  route.getOrigin() + " -> " + route.getDestination());
+            });
   }
 
   // Seçenekler

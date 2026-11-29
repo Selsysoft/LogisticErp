@@ -375,6 +375,26 @@ export interface AccountInvoiceRow {
   status: "OPEN" | "CANCELLED";
   companyId: string;
   branchId: string;
+  /** P9-B7: açık belgenin eşleşmeleri toplamı kapattı ("ödendi"). */
+  paid?: boolean;
+}
+
+/** Şema `AccountFxConversionResponse` (P9-B7 cari döviz çevirme belgesi). */
+export interface AccountFxConversion {
+  id: string;
+  accountId: string;
+  companyId: string;
+  branchId: string;
+  date: string;
+  from: Money;
+  to: Money;
+  rate: string;
+  description: string | null;
+  status: "POSTED" | "REVERSED";
+  reversedOn: string | null;
+  reverseReason: string | null;
+  createdBy: string;
+  createdAt: string;
 }
 
 /** Şema `AccountRolloverResponse` (Cari Devir / sezon). */

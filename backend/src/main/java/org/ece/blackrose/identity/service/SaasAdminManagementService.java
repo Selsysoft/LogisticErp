@@ -60,7 +60,7 @@ public class SaasAdminManagementService {
     notify(
         admin,
         "SaaS yöneticisi hesabınız açıldı",
-        "Blackrose SaaS konsolu için yönetici hesabınız açıldı. Geçici şifreniz size ayrıca"
+        "ZTO Lojistik SaaS konsolu için yönetici hesabınız açıldı. Geçici şifreniz size ayrıca"
             + " iletilecektir; ilk girişte iki adımlı doğrulamayı kurmanız istenebilir.");
     return admin;
   }
@@ -74,7 +74,7 @@ public class SaasAdminManagementService {
     notify(
         admin,
         "SaaS yöneticisi şifreniz sıfırlandı",
-        "Blackrose SaaS konsolu şifreniz başka bir yönetici tarafından sıfırlandı. Yeni şifreniz"
+        "ZTO Lojistik SaaS konsolu şifreniz başka bir yönetici tarafından sıfırlandı. Yeni şifreniz"
             + " size ayrıca iletilecektir. Bu işlemden haberiniz yoksa hemen bildirin.");
   }
 
@@ -86,7 +86,7 @@ public class SaasAdminManagementService {
     notify(
         admin,
         "SaaS yöneticisi iki adımlı doğrulamanız sıfırlandı",
-        "Blackrose SaaS konsolu iki adımlı doğrulamanız başka bir yönetici tarafından sıfırlandı."
+        "ZTO Lojistik SaaS konsolu iki adımlı doğrulamanız başka bir yönetici tarafından sıfırlandı."
             + " Bir sonraki girişte yeniden kurmanız gerekir.");
   }
 

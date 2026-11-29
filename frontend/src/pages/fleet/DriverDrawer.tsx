@@ -35,6 +35,7 @@ import {
 } from "./DriverSections";
 import { AssignAssetDialog } from "./assets/AssignAssetDialog";
 import { DriverLedgerTab } from "./ledger/DriverLedgerTab";
+import { EntityChangeLogTab } from "./EntityChangeLogTab";
 import { DriverSummaryCards } from "./DriverSummaryCards";
 import { DRIVER_PARAM, DRIVER_TABS, DriverTab, useFleetDrawer } from "./fleetDrawerParams";
 
@@ -369,6 +370,7 @@ export function DriverCard({
             {shown === "avanslar" && <DriverAdvancesTab driver={data} />}
             {shown === "izinler" && <DriverLeavesTab driver={data} />}
             {shown === "ekstre" && <DriverStatementTab driver={data} />}
+            {shown === "gunluk" && <EntityChangeLogTab subject="driver" id={data.id} />}
           </Box>
           <RecordTrail
             createdByName={data.createdByName}

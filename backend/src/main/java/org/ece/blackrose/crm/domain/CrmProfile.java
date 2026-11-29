@@ -8,6 +8,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
@@ -27,6 +28,9 @@ public class CrmProfile extends AuditableEntity {
   @Column(name = "tag")
   private Set<String> tags = new HashSet<>();
 
+  /** P9-B4: işaretli sabit yüzde; eksi iskonto, artı zam, boş = çarpan yok. */
+  private BigDecimal priceAdjustmentPercent;
+
   protected CrmProfile() {}
 
   public CrmProfile(UUID accountId) {
@@ -36,6 +40,14 @@ public class CrmProfile extends AuditableEntity {
   public void update(String segment, Collection<String> tags) {
     this.segment = segment;
     this.tags = new HashSet<>(tags);
+  }
+
+  public void changePriceAdjustment(BigDecimal percent) {
+    this.priceAdjustmentPercent = percent == null || percent.signum() == 0 ? null : percent;
+  }
+
+  public BigDecimal getPriceAdjustmentPercent() {
+    return priceAdjustmentPercent;
   }
 
   public UUID getAccountId() {

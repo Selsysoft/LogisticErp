@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Call = { method: string; path: string; body?: unknown };
 const calls: Call[] = [];
+const duplicate = { on: false };
 
 vi.mock("../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof import("../../api/client")>();
@@ -26,6 +27,13 @@ vi.mock("../../api/client", async (importOriginal) => {
     apiRequest: async (method: string, path: string, body?: unknown) => {
       calls.push({ method, path, body });
       if (path.endsWith("/shipments")) {
+        if (duplicate.on && !(body as { confirmDuplicate?: boolean }).confirmDuplicate) {
+          throw new ApiError(409, {
+            code: "DUPLICATE_TRIP_OTHER_BRANCH",
+            message: "x",
+            details: ["branch=Ankara Şubesi"],
+          } as never);
+        }
         return { quoteId: "q1", shipments: [{ id: "s9", number: "SF-9", quoteLineId: "ln2" }] };
       }
       if (path.endsWith("/email")) {
@@ -40,6 +48,7 @@ vi.mock("../../api/client", async (importOriginal) => {
 });
 
 import "../../i18n";
+import { ApiError } from "../../api/client";
 import { useAuthStore } from "../../auth/authStore";
 import { parseRecipients, QuoteConvertAction, QuoteEmailAction } from "./QuoteActions";
 import { Quote } from "./types";
@@ -110,6 +119,7 @@ function login(permissions: string[]) {
 
 beforeEach(() => {
   calls.length = 0;
+  duplicate.on = false;
   login(["CRM_VIEW", "CRM_EDIT", "SHIPMENT_DISPATCH"]);
 });
 
@@ -145,6 +155,45 @@ describe("Tekliften sefer (DA-1 1.5)", { timeout: 30_000 }, () => {
     expect(post?.body).toMatchObject({ branchId: "b1", lineIds: ["ln2"] });
     const link = await screen.findByRole("link", { name: "SF-9" });
     expect(link.getAttribute("href")).toBe("/operations/shipments?sefer=s9&sekme=genel");
+  });
+
+  it("başka iş yerinde mükerrer sefer uyarısı onaylanınca confirmDuplicate ile yinelenir (P9-F3)", async () => {
+    duplicate.on = true;
+    renderWith(<QuoteConvertAction quote={quote("ACCEPTED")} />);
+    fireEvent.click(screen.getByRole("button", { name: "Sefere dönüştür" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: /İş yeri/ }));
+    fireEvent.click(await screen.findByRole("option", { name: "Merkez" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sefere dönüştür" }));
+
+    const warning = await screen.findByText(/Ankara Şubesi.*Yine de kaydetmek/);
+    expect(warning).toBeTruthy();
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+    expect(
+      (calls.find((c) => c.method === "POST")?.body as { confirmDuplicate: boolean })
+        .confirmDuplicate,
+    ).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Yine de kaydet" }));
+    expect(await screen.findByRole("link", { name: "SF-9" })).toBeTruthy();
+    const posts = calls.filter((c) => c.method === "POST");
+    expect(posts).toHaveLength(2);
+    expect(posts[1].body).toMatchObject({ branchId: "b1", confirmDuplicate: true });
+  });
+
+  it("mükerrer uyarısında vazgeçilirse ikinci istek gitmez", async () => {
+    duplicate.on = true;
+    renderWith(<QuoteConvertAction quote={quote("ACCEPTED")} />);
+    fireEvent.click(screen.getByRole("button", { name: "Sefere dönüştür" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: /İş yeri/ }));
+    fireEvent.click(await screen.findByRole("option", { name: "Merkez" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sefere dönüştür" }));
+    await screen.findByText(/Ankara Şubesi/);
+    const warningDialog = screen.getByRole("dialog", { name: "Mükerrer sefer uyarısı" });
+    fireEvent.click(within(warningDialog).getByRole("button", { name: "Vazgeç" }));
+    await waitFor(() => expect(screen.queryByText(/Ankara Şubesi/)).toBeNull());
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
   });
 
   it("hiç satır seçilmezse gönderilmez", async () => {

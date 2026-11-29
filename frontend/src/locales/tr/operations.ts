@@ -63,6 +63,19 @@ export default {
     vehicleHelp: "İsteğe bağlı. Plaka yazarak arayın; sürücü ve dorse araç eşlemesinden gelir.",
     noDefaults: "Bu araç için geçerli sürücü/dorse eşlemesi yok; Etaplar sekmesinden atayın.",
     assignNotice: "Sefer açılınca {{plate}} ilk etaba atanır.",
+    // P9-B5: başka iş yerinde aynı gün, müşteri ve güzergâhta sefer var.
+    duplicateWarning:
+      "Aynı gün, aynı müşteri ve güzergâhta başka iş yerinde sefer var: {{branches}}. Yine de kaydetmek istiyor musunuz?",
+    duplicateConfirm: "Yine de kaydet",
+    // P9-F1: durak satırları ve bekleme.
+    stopsGroup: "Duraklar ve bekleme",
+    stopsEmpty: "Durak eklemezseniz çıkış ve varış yukarıdaki alanlardan alınır.",
+    stopN: "{{n}}. durak",
+    stopName: "{{n}}. durak adı",
+    stopCity: "{{n}}. durak şehri",
+    stopCharge: "{{n}}. durak müşteri masrafı",
+    stopChargeDescription: "{{n}}. durak masraf açıklaması",
+    removeStop: "{{n}}. durağı sil",
   },
   lock: {
     restricted: "Yüklenen ya da yoldaki seferde yalnız alıcı, teslim tarihi, fiyat ve not değişir.",
@@ -337,6 +350,18 @@ export default {
     SUBCONTRACTOR: "Taşeron",
     BORDER_FEE: "Sınır geçişi",
     OTHER: "Diğer",
+    COMMISSION: "Aracı komisyonu",
+    EXPENSE: "Kayıtlı masraf",
+  },
+  // P9-B3 (1.20): sefer giderinde net + KDV, harcırahta etap sürücüsünün carisi, kâr kırılımı.
+  tripCostVat: {
+    vatRate: "KDV oranı (%)",
+    vatRateHelp: "Boş bırakılırsa KDV yok; tutar nettir, brüt = net + KDV.",
+    gross: "Brüt (net + KDV): {{amount}}",
+    leg: "Etap",
+    legOption: "{{sequence}}. {{origin}} → {{destination}}",
+    perDiemAccountHelp: "Harcırahta boş bırakılırsa etap sürücüsünün carisi seçilir.",
+    breakdown: "Gider kırılımı",
   },
   // P4-UI2b (1.17): sefer durakları ve rota özeti.
   stops: {
@@ -345,6 +370,26 @@ export default {
     edit: "Durağı düzenle",
     empty: "Durak yok; çıkış ve varış Genel sekmesinden yönetilir.",
     locked: "Durak ekleme, sıralama ve silme yalnız teklif ya da planlı seferde yapılır.",
+    limit: "Seferde en çok {{max}} durak olabilir.",
+    chargeInvalid: "Masraf tutarını sıfırdan büyük bir sayı olarak girin.",
+    chargeHelp: "Müşteriye yazılır; seferin para birimindedir, faturada ayrı kalem olur.",
+    chargeButton: "{{name}} masrafı",
+    chargeTitle: "Durak masrafı",
+    chargeColumn: "Müşteri masrafı",
+    waiting: {
+      title: "Bekleme ve sefer alacağı",
+      hours: "Bekleme (saat)",
+      rate: "Saat ücreti",
+      save: "Beklemeyi kaydet",
+      preview: "Bekleme tutarı: {{amount}}",
+      hoursOnly: "Bekleme: {{hours}} saat",
+      incomplete: "Saat ve saat ücretini birlikte girin; temizlemek için ikisini de boşaltın.",
+      locked: "Faturalanmış, kapanmış ya da iptal edilmiş seferde bekleme ve masraf değişmez.",
+      receivableTotal: "Sefer alacağı: {{receivable}}",
+      receivable:
+        "Bekleme {{waiting}} · Durak masrafları {{stops}} · Sefer alacağı (navlun + ek alacak) {{receivable}}",
+      rebillApart: "Ayrıca müşteriye yansıtılacak giderler: {{summary}}",
+    },
     routeLocked:
       "Durak olduğu için çıkış/varış duraklardan türetilir; Duraklar sekmesinden değiştirin.",
     summary:
@@ -382,6 +427,8 @@ export default {
       plannedAt: "Planlanan zaman",
       notes: "Not",
       cargo: "Bu durağın yükü",
+      chargeAmount: "Müşteriye yazılacak masraf",
+      chargeDescription: "Masraf açıklaması",
     },
   },
   // P4-UI2b (1.18): yükleme/teslim noktası kartı.
@@ -413,6 +460,16 @@ export default {
     },
   },
   // P4-UI2b (1.40): masrafın sahibi ve müşteriden tahsil edilecekler.
+  // P9-F2: fatura kesmeden önce önizleme.
+  invoicePreview: {
+    title: "Fatura önizlemesi",
+    show: "Önizle",
+    back: "Geri",
+    confirm: "Faturayı kes",
+    help: "Aşağıdaki kalemlerle fatura kesilecek; onaylamadan hiçbir kayıt yazılmaz.",
+    kindColumn: "Kalem",
+    kind: { FREIGHT: "Navlun", REBILL: "Yansıtılan gider", CHARGE: "Bekleme / durak masrafı" },
+  },
   rebill: {
     title: "Müşteriden tahsil edilecekler",
     owner: "Masrafın sahibi",

@@ -359,6 +359,8 @@ class ShipmentListFilterIT extends AbstractIntegrationTest {
     body.put("plannedDelivery", to.toString());
     body.put("currency", "TRY");
     body.put("manualNet", "1000");
+    // Aynı gün, müşteri ve güzergâhta başka iş yerindeki sefer bilinçli (P9-B5 uyarısı onaylı).
+    body.put("confirmDuplicate", true);
     return id(sendJson(t, token, post(LIST), body).andExpect(status().isCreated()));
   }
 

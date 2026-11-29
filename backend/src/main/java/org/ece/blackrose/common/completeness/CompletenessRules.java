@@ -153,6 +153,15 @@ public final class CompletenessRules {
                   + " and cr_tc.posted_at is not null"
                   + " and cr_tc.account_id = cr_sa.carrier_account_id"
                   + " and cr_tc.currency <> cr_sa.currency)))"),
+          rule(
+              "TRANSIT_OPEN",
+              SHIPMENT,
+              WARNING,
+              "Açık transit belgesi var",
+              // P10-B5: teslim/kapanışta kapatılmamış transit; teminat açık kalır, engellemez.
+              DELIVERED
+                  + " and exists (select 1 from transit_document cr_td where cr_td.shipment_id ="
+                  + " s.id and cr_td.deleted = false and cr_td.status = 'OPEN')"),
           // --- Araç
           rule(
               "VEHICLE_DOCUMENT_MISSING",

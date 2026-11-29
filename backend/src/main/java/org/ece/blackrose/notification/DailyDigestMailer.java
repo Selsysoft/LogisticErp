@@ -1,5 +1,6 @@
 package org.ece.blackrose.notification;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -9,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.ece.blackrose.common.scheduling.JobLock;
 import org.ece.blackrose.identity.domain.BranchScope;
 import org.ece.blackrose.identity.domain.Permission;
 import org.ece.blackrose.identity.domain.UserAccount;
@@ -41,8 +43,11 @@ import org.springframework.stereotype.Component;
 public class DailyDigestMailer {
 
   static final int SEND_HOUR = 7;
+  static final String JOB = "notification.daily-digest";
+  private static final Duration LEASE = Duration.ofMinutes(50);
   private static final Logger log = LoggerFactory.getLogger(DailyDigestMailer.class);
 
+  private final JobLock jobLock;
   private final TenantJobs tenantJobs;
   private final TenantClock clock;
   private final DigestRunRepository runs;
@@ -54,6 +59,7 @@ public class DailyDigestMailer {
   private final SecurityProperties properties;
 
   public DailyDigestMailer(
+      JobLock jobLock,
       TenantJobs tenantJobs,
       TenantClock clock,
       DigestRunRepository runs,
@@ -63,6 +69,7 @@ public class DailyDigestMailer {
       List<DigestSection> sections,
       AccountMailer mailer,
       SecurityProperties properties) {
+    this.jobLock = jobLock;
     this.tenantJobs = tenantJobs;
     this.clock = clock;
     this.runs = runs;
@@ -74,15 +81,22 @@ public class DailyDigestMailer {
     this.properties = properties;
   }
 
-  /** Firmalar farklı saat dilimlerinde olabildiği için saatlik bakılır. */
+  /**
+   * Firmalar farklı saat dilimlerinde olabildiği için saatlik bakılır. Tek örnekte koşar; günlük
+   * üstlenme ({@code digest_run}) ayrıca aynı günün ikinci gönderimini engeller.
+   */
   @Scheduled(cron = "0 5 * * * *")
   public void sendDue() {
-    tenantJobs.forEachActiveTenant(
-        () -> {
-          if (clock.localNow().getHour() >= SEND_HOUR) {
-            sendForCurrentTenant(clock.today());
-          }
-        });
+    jobLock.runExclusive(
+        JOB,
+        LEASE,
+        () ->
+            tenantJobs.forEachActiveTenant(
+                () -> {
+                  if (clock.localNow().getHour() >= SEND_HOUR) {
+                    sendForCurrentTenant(clock.today());
+                  }
+                }));
   }
 
   /** Geçerli firma için günün özetini gönderir; e-posta gönderilen kullanıcı sayısını döner. */

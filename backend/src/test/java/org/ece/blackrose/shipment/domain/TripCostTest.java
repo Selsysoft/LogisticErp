@@ -213,4 +213,58 @@ class TripCostTest {
     assertThatThrownBy(() -> open.adjustAmount(BigDecimal.ZERO, BigDecimal.ZERO))
         .isInstanceOf(IllegalArgumentException.class);
   }
+
+  // --- P9-B3 (1.20): net + KDV ayrı; brüt = net + KDV
+
+  @Test
+  void kdvOranindanTutarHesaplanirBrutNetArtiKdv() {
+    TripCost c = cost("1000");
+    c.applyVat(new BigDecimal("20"), null);
+    assertThat(c.getVatRate()).isEqualByComparingTo("20");
+    assertThat(c.getVatAmount()).isEqualByComparingTo("200");
+    assertThat(c.gross()).isEqualByComparingTo("1200");
+    assertThat(c.getMoney().amount()).isEqualByComparingTo("1000");
+    assertThat(c.getTlAmount()).isEqualByComparingTo("1000");
+    assertThat(c.payable()).isEqualByComparingTo("1200");
+  }
+
+  @Test
+  void kdvTutariVerilirseOranTutardanTuretilirIkisiBosSifir() {
+    TripCost c = cost("300");
+    c.applyVat(null, new BigDecimal("30"));
+    assertThat(c.getVatRate()).isEqualByComparingTo("10");
+    assertThat(c.getVatAmount()).isEqualByComparingTo("30");
+    TripCost both = cost("300");
+    both.applyVat(new BigDecimal("20"), new BigDecimal("59.99"));
+    assertThat(both.getVatRate()).isEqualByComparingTo("20");
+    assertThat(both.getVatAmount()).isEqualByComparingTo("59.99");
+    TripCost none = cost("300");
+    none.applyVat(null, null);
+    assertThat(none.getVatRate()).isEqualByComparingTo("0");
+    assertThat(none.gross()).isEqualByComparingTo("300");
+  }
+
+  @Test
+  void kdvYalnizAcikSatirdaVeGecerliDegerle() {
+    TripCost posted = cost("300");
+    posted.markPosted(Instant.now());
+    assertThatThrownBy(() -> posted.applyVat(BigDecimal.TEN, null))
+        .isInstanceOf(IllegalStateException.class);
+    TripCost open = cost("300");
+    assertThatThrownBy(() -> open.applyVat(new BigDecimal("101"), null))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> open.applyVat(new BigDecimal("-1"), null))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> open.applyVat(null, new BigDecimal("-1")))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void tasaronKdvTutarindanOranTuretilir() {
+    TripCost c = subcontract();
+    assertThat(c.getVatRate()).isEqualByComparingTo("20");
+    c.adjustAmount(new BigDecimal("500"), new BigDecimal("500"));
+    assertThat(c.getVatRate()).isEqualByComparingTo("20");
+    assertThat(c.gross()).isEqualByComparingTo("600");
+  }
 }

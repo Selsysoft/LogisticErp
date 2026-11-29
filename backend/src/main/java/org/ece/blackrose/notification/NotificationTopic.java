@@ -15,7 +15,11 @@ public enum NotificationTopic {
   PLAN_DECISION(Permission.FINANCE_PAYMENT_CREATE),
   EXPENSE_DECISION(Permission.DRIVER_APP),
   /** Yeni sürücü avans talebi (P4b-B2a): finansa iletecek filo yetkilisi, girilince hemen. */
-  DRIVER_ADVANCE(Permission.FLEET_EDIT);
+  DRIVER_ADVANCE(Permission.FLEET_EDIT),
+  /** Vadesi 7 gün içinde olan (ya da geçmiş) açık çek/senet; yalnız günlük özette (P9-B8). */
+  INSTRUMENT_DUE(Permission.FINANCE_VIEW),
+  /** Bitişi 3 gün içinde olan ya da geçmiş açık transit belgesi; yalnız günlük özette (P10-B5). */
+  TRANSIT_DEADLINE(Permission.CUSTOMS_VIEW);
 
   private final Permission permission;
 

@@ -21,7 +21,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { apiGet, apiRequest } from "../../api/client";
+import { ApiError, apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
 import { orNull } from "../crm/common";
 import { companyOfBranch, fundsOfCompany } from "../finance/branchOptions";
@@ -34,6 +34,13 @@ import {
   AssignmentSuggestionPanel,
   AssignmentSuggestionRequest,
 } from "./AssignmentSuggestionPanel";
+import {
+  buildStopRequests,
+  StopRow,
+  StopRowsEditor,
+  waitingIncomplete,
+  WaitingFields,
+} from "./NewShipmentStops";
 import { DrawerTab } from "./shipmentDrawerParams";
 import { Shipment } from "./types";
 
@@ -75,7 +82,15 @@ const REQUIRED = [
   "plannedPickup",
   "plannedDelivery",
 ];
-const AMOUNTS = ["weightKg", "quantity", "distanceKm", "manualNet", "waitingHours", "tollAmount"];
+const AMOUNTS = [
+  "weightKg",
+  "quantity",
+  "distanceKm",
+  "manualNet",
+  "waitingHours",
+  "waitingRate",
+  "tollAmount",
+];
 const INTEGERS = ["extraStops", "pallets"];
 const AMOUNT = /^\d+([.,]\d+)?$/;
 
@@ -96,7 +111,6 @@ const ADVANCED = [
   "currency",
   "tariffId",
   "taxRateId",
-  "waitingHours",
   "extraStops",
   "pallets",
   "tollAmount",
@@ -156,7 +170,7 @@ export function suggestionBody(
 }
 
 export function validate(values: Record<string, string>) {
-  const errors: Record<string, "required" | "amount"> = {};
+  const errors: Record<string, "required" | "amount" | "incomplete"> = {};
   for (const name of REQUIRED) {
     if (!values[name]?.trim()) {
       errors[name] = "required";
@@ -194,6 +208,7 @@ export function NewShipmentDialog({
   const currencies = useCurrencies();
   const canSeeFleet = useCan("FLEET_VIEW");
   const canDispatch = useCan("SHIPMENT_DISPATCH");
+  const canSeeMoney = useCan("FINANCIAL_VIEW");
   const [values, setValues] = useState<Record<string, string>>({
     plannedPickup: localDateTime(1),
     plannedDelivery: localDateTime(2),
@@ -205,6 +220,9 @@ export function NewShipmentDialog({
   const [vehicle, setVehicle] = useState<VehicleOption | null>(null);
   const [plateQuery, setPlateQuery] = useState("");
   const [team, setTeam] = useState<PickedTeam | null>(null);
+  const [stopRows, setStopRows] = useState<StopRow[]>([]);
+  const [waitingRate, setWaitingRate] = useState("");
+  const [stopProblem, setStopProblem] = useState<{ error: string; index: number } | null>(null);
   const vehicles = useVehicleSearch(plateQuery, canSeeFleet);
   const defaults = useQuery({
     queryKey: ["fleet", "current-assignment", vehicle?.id, values.plannedPickup?.slice(0, 10)],
@@ -224,9 +242,13 @@ export function NewShipmentDialog({
           );
 
   const create = useMutation({
-    mutationFn: async () => {
+    // P9-B5: başka iş yerindeki mükerrer sefer uyarısı onaylanınca istek confirmDuplicate ile yinelenir.
+    mutationFn: async (confirmDuplicate: boolean) => {
       const amount = (name: string) => orNull(normalizeAmount(values[name] ?? ""));
       const text = (name: string) => orNull(values[name]?.trim());
+      const built = buildStopRequests(stopRows, canSeeMoney, values.currency ?? "TRY");
+      const stops = "requests" in built ? built.requests : [];
+      const rate = canSeeMoney ? orNull(normalizeAmount(waitingRate)) : null;
       const created = await apiRequest<Shipment>("POST", "/shipment/shipments", {
         accountId: values.accountId,
         branchId: values.branchId,
@@ -240,7 +262,9 @@ export function NewShipmentDialog({
         plannedDelivery: toInstant(values.plannedDelivery),
         vehicleType: text("vehicleType"),
         distanceKm: amount("distanceKm"),
-        waitingHours: amount("waitingHours"),
+        // Saat ücreti girildiyse bekleme ayrı alacak kalemidir; fiyata (tarife saat ücreti) ayrıca
+        // gönderilmez, yoksa aynı bekleme iki kez alacağa girer.
+        waitingHours: rate !== null ? null : amount("waitingHours"),
         extraStops: text("extraStops"),
         pallets: text("pallets"),
         tollAmount: amount("tollAmount"),
@@ -251,6 +275,7 @@ export function NewShipmentDialog({
         manualNet: amount("manualNet"),
         currency: values.currency,
         notes: text("notes"),
+        stops,
         cargo: values.cargoDescription?.trim()
           ? [
               {
@@ -263,9 +288,22 @@ export function NewShipmentDialog({
               },
             ]
           : [],
+        confirmDuplicate,
       });
       const leg = created.legs[0];
       let assignFailed = false;
+      let waitingFailed = false;
+      if (rate !== null && amount("waitingHours") !== null) {
+        // Saat ücreti sefer açıldıktan sonra yazılır; olmazsa sefer yine açıktır (Duraklar sekmesi).
+        try {
+          await apiRequest("PUT", `/shipment/shipments/${created.id}/waiting`, {
+            hours: Number(amount("waitingHours")),
+            hourlyRate: Number(rate),
+          });
+        } catch {
+          waitingFailed = true;
+        }
+      }
       if (vehicle && leg) {
         // Atama başarısızsa sefer yine açıktır; kullanıcı çekmecenin Etaplar sekmesinde düzeltir.
         try {
@@ -279,11 +317,11 @@ export function NewShipmentDialog({
           assignFailed = true;
         }
       }
-      return { id: created.id, assignFailed };
+      return { id: created.id, assignFailed, waitingFailed };
     },
-    onSuccess: ({ id, assignFailed }) => {
+    onSuccess: ({ id, assignFailed, waitingFailed }) => {
       void client.invalidateQueries({ queryKey: ["shipment"] });
-      const tab: DrawerTab = assignFailed ? "etaplar" : "genel";
+      const tab: DrawerTab = assignFailed ? "etaplar" : waitingFailed ? "duraklar" : "genel";
       if (onCreated) {
         onCreated(id, tab);
       } else {
@@ -370,7 +408,12 @@ export function NewShipmentDialog({
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const found = validate(values);
+    const found = validate({ ...values, waitingRate });
+    const builtStops = buildStopRequests(stopRows, canSeeMoney, values.currency ?? "TRY");
+    setStopProblem("error" in builtStops ? builtStops : null);
+    if (canSeeMoney && waitingIncomplete(values.waitingHours ?? "", waitingRate)) {
+      found.waitingHours = "incomplete";
+    }
     setErrors(found);
     const first = Object.keys(found)[0];
     if (first) {
@@ -380,8 +423,16 @@ export function NewShipmentDialog({
       document.getElementById(`new-shipment-${first}`)?.focus();
       return;
     }
-    create.mutate();
+    if ("error" in builtStops) {
+      document.getElementById(`new-shipment-stop-${builtStops.index + 1}-name`)?.focus();
+      return;
+    }
+    create.mutate(false);
   };
+  const duplicate =
+    create.error instanceof ApiError && create.error.body.code === "DUPLICATE_TRIP_OTHER_BRANCH"
+      ? (create.error.body.details ?? []).map((detail) => detail.replace(/^branch=/, "")).join(", ")
+      : null;
   const showSuggestions = canSeeFleet && canDispatch;
   const suggestionRequest = suggestionBody(values, adr);
   const assignSuggestion = (item: AssignmentSuggestion) => {
@@ -423,7 +474,26 @@ export function NewShipmentDialog({
         <DialogContent>
           <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ pt: 1 }}>
             <Stack spacing={2} sx={{ flex: 1, minWidth: 0 }}>
-              {create.isError && <ErrorState error={create.error} />}
+              {create.isError && duplicate === null && <ErrorState error={create.error} />}
+              {duplicate !== null && (
+                <Alert
+                  severity="warning"
+                  role="alert"
+                  action={
+                    <Button
+                      type="button"
+                      color="inherit"
+                      size="small"
+                      disabled={create.isPending}
+                      onClick={() => create.mutate(true)}
+                    >
+                      {t("operations.newShipment.duplicateConfirm")}
+                    </Button>
+                  }
+                >
+                  {t("operations.newShipment.duplicateWarning", { branches: duplicate })}
+                </Alert>
+              )}
               <FieldGroup first title={t("operations.newShipment.groups.party")}>
                 {input("accountId", "select")}
                 {input("branchId", "select")}
@@ -437,6 +507,27 @@ export function NewShipmentDialog({
                   {input("plannedPickup", "datetime")}
                   {input("plannedDelivery", "datetime")}
                 </Stack>
+              </FieldGroup>
+              <FieldGroup title={t("operations.newShipment.stopsGroup")}>
+                <StopRowsEditor
+                  rows={stopRows}
+                  onChange={setStopRows}
+                  canSeeMoney={canSeeMoney}
+                  currency={values.currency ?? "TRY"}
+                  errorIndex={stopProblem?.index ?? null}
+                  error={stopProblem?.error ?? null}
+                />
+                <WaitingFields
+                  hours={values.waitingHours ?? ""}
+                  rate={waitingRate}
+                  onHours={(v) => set("waitingHours")({ target: { value: v } })}
+                  onRate={setWaitingRate}
+                  canSeeMoney={canSeeMoney}
+                  currency={values.currency ?? "TRY"}
+                  hoursError={errors.waitingHours === "amount"}
+                  rateError={errors.waitingRate === "amount"}
+                  incomplete={errors.waitingHours === "incomplete"}
+                />
               </FieldGroup>
               <FieldGroup title={t("operations.newShipment.groups.cargo")}>
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>

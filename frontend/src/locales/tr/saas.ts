@@ -1,6 +1,6 @@
 // "translation" ad alanı: saas.* anahtarları.
 export default {
-  title: "Blackrose SaaS Yönetimi",
+  title: "ZTO Lojistik SaaS Yönetimi",
   notice: "Bu konsoldaki işlemler bütün firmaları etkiler ve her erişim günlüğe yazılır.",
   yes: "Evet",
   no: "Hayır",

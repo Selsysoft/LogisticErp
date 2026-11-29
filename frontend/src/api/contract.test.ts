@@ -155,6 +155,9 @@ const LOCAL = new Set([
   "reports/ExtReportDef",
   "reports/ReportColumn",
   "reports/ReportDef",
+  // P9: ekranda hesaplanan önizleme ve yeni sefer formunun durak satırı.
+  "finance/ConversionPreview",
+  "operations/StopRow",
 ]);
 
 interface Property {

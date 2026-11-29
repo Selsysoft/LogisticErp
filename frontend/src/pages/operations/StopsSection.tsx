@@ -24,9 +24,17 @@ import { FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
-import { DataTable, SectionHeader, useCan, useConfirm } from "../finance/common";
+import {
+  DataTable,
+  formatAmount,
+  formatMoney,
+  SectionHeader,
+  useCan,
+  useConfirm,
+} from "../finance/common";
 import { Page } from "../finance/types";
 import { formatDateTime, toInstant, useShipmentOptions } from "./common";
+import { rebillSummaryText } from "./rebill";
 import { toLocalInput } from "./shipmentEdit";
 import {
   LocationPoint,
@@ -40,6 +48,26 @@ import {
 } from "./types";
 
 export const STOP_KINDS: StopKind[] = ["PICKUP", "DELIVERY"];
+
+/** Seferin en çok durak sayısı (P9-B2; sunucu 422 STOP_LIMIT_EXCEEDED). */
+export const MAX_STOPS = 3;
+
+/**
+ * Bekleme ve durak masrafı fatura kesilene kadar değişir (sunucu 422 CHARGE_NOT_EDITABLE): bekleme
+ * çoğu zaman teslimden sonra bilinir.
+ */
+export function chargeEditable(status: ShipmentStatus) {
+  return status !== "INVOICED" && status !== "CLOSED" && status !== "CANCELLED";
+}
+
+/** Tutar metni: boşsa null, "150,5" ya da "150.5" okunur; sıfır, eksi ya da geçersizse NaN. */
+export function positiveAmount(value: string): number | null {
+  const text = value.trim().replace(",", ".");
+  if (text === "") {
+    return null;
+  }
+  return /^\d+(\.\d+)?$/.test(text) && Number(text) > 0 ? Number(text) : Number.NaN;
+}
 
 /** Durak durum geçişleri (sunucu `ShipmentStopService` ile aynı; sunucu yine son sözü söyler). */
 export const STOP_TRANSITIONS: Record<StopStatus, StopStatus[]> = {
@@ -118,7 +146,9 @@ export type StopFormValues = Record<
   | "contactName"
   | "contactPhone"
   | "plannedAt"
-  | "notes",
+  | "notes"
+  | "chargeAmount"
+  | "chargeDescription",
   string
 >;
 
@@ -144,6 +174,10 @@ export function stopBody(
   ) {
     return { error: "operations.points.coordinatesIncomplete" };
   }
+  const chargeAmount = positiveAmount(values.chargeAmount);
+  if (Number.isNaN(chargeAmount)) {
+    return { error: "operations.stops.chargeInvalid" };
+  }
   return {
     kind: values.kind as StopKind,
     locationPointId,
@@ -159,6 +193,8 @@ export function stopBody(
     plannedAt: values.plannedAt ? toInstant(values.plannedAt) : null,
     notes: text(values.notes),
     cargoIds,
+    chargeAmount,
+    chargeDescription: chargeAmount === null ? null : text(values.chargeDescription),
   };
 }
 
@@ -194,6 +230,8 @@ function initialValues(stop: Stop | null, kind: StopKind): StopFormValues {
     contactPhone: stop?.contactPhone ?? "",
     plannedAt: stop?.plannedAt ? toLocalInput(stop.plannedAt) : "",
     notes: stop?.notes ?? "",
+    chargeAmount: stop?.charge ? String(Number(stop.charge.amount)) : "",
+    chargeDescription: stop?.chargeDescription ?? "",
   };
 }
 
@@ -257,6 +295,7 @@ function StopDialog({
 }) {
   const { t } = useTranslation();
   const options = useShipmentOptions();
+  const canSeeMoney = useCan("FINANCIAL_VIEW");
   const stops = shipment.stops ?? [];
   // Yeni durak: ilk durak alım, sonrakiler teslim varsayılır.
   const [values, setValues] = useState(() =>
@@ -374,6 +413,16 @@ function StopDialog({
               slotProps: { inputLabel: { shrink: true } },
             })}
             {field("notes", { multiline: true })}
+            {canSeeMoney && (
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                {field("chargeAmount", {
+                  fullWidth: true,
+                  helperText: t("operations.stops.chargeHelp"),
+                  slotProps: { htmlInput: { inputMode: "decimal" } },
+                })}
+                {field("chargeDescription", { fullWidth: true })}
+              </Stack>
+            )}
             {shipment.cargo.length > 0 && (
               <Box role="group" aria-label={t("operations.stops.field.cargo")}>
                 <Typography variant="subtitle2">{t("operations.stops.field.cargo")}</Typography>
@@ -410,6 +459,207 @@ function StopDialog({
   );
 }
 
+/** Durak masrafı penceresi (P9-B2): yapısal düzenleme kilitliyken de fatura kesilene kadar açık. */
+function ChargeDialog({
+  stop,
+  onClose,
+  onSaved,
+}: {
+  stop: Stop;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { t } = useTranslation();
+  const [amount, setAmount] = useState(stop.charge ? String(Number(stop.charge.amount)) : "");
+  const [description, setDescription] = useState(stop.chargeDescription ?? "");
+  const [problem, setProblem] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (body: { amount: number | null; description: string | null }) =>
+      apiRequest("PUT", `/shipment/stops/${stop.id}/charge`, body),
+    onSuccess: onSaved,
+  });
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const value = positiveAmount(amount);
+    if (Number.isNaN(value)) {
+      setProblem(t("operations.stops.chargeInvalid"));
+      return;
+    }
+    save.mutate({
+      amount: value,
+      description: value === null || description.trim() === "" ? null : description.trim(),
+    });
+  };
+  return (
+    <Dialog open fullWidth maxWidth="xs" onClose={onClose} aria-labelledby="durak-masraf-baslik">
+      <form noValidate onSubmit={submit}>
+        <DialogTitle id="durak-masraf-baslik">{t("operations.stops.chargeTitle")}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            {save.isError && <ErrorState error={save.error} />}
+            <TextField
+              id="durak-masraf-tutar"
+              size="small"
+              label={t("operations.stops.field.chargeAmount")}
+              value={amount}
+              error={problem !== null}
+              helperText={problem ?? t("operations.stops.chargeHelp")}
+              onChange={(event) => {
+                setProblem(null);
+                setAmount(event.target.value);
+              }}
+              slotProps={{ htmlInput: { inputMode: "decimal" } }}
+            />
+            <TextField
+              id="durak-masraf-aciklama"
+              size="small"
+              label={t("operations.stops.field.chargeDescription")}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button type="button" onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
+          <Button type="submit" variant="contained" disabled={save.isPending}>
+            {t("common.save")}
+          </Button>
+        </DialogActions>
+      </form>
+    </Dialog>
+  );
+}
+
+/**
+ * Bekleme (saat × saat ücreti) ve sefer alacağı özeti (P9-B2, R.15). Mali izni olmayan kullanıcı
+ * yalnız bekleme saatini görür.
+ */
+function WaitingPanel({ shipment, onSaved }: { shipment: Shipment; onSaved: () => void }) {
+  const { t } = useTranslation();
+  const canDispatch = useCan("SHIPMENT_DISPATCH");
+  const canSeeMoney = useCan("FINANCIAL_VIEW");
+  const [hours, setHours] = useState(
+    shipment.waitingHours != null ? String(shipment.waitingHours) : "",
+  );
+  const [rate, setRate] = useState(
+    shipment.waitingHourlyRate ? String(Number(shipment.waitingHourlyRate.amount)) : "",
+  );
+  const [problem, setProblem] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (body: { hours: number | null; hourlyRate: number | null }) =>
+      apiRequest("PUT", `/shipment/shipments/${shipment.id}/waiting`, body),
+    onSuccess: onSaved,
+  });
+  if (!canSeeMoney) {
+    return shipment.waitingHours != null ? (
+      <Typography variant="body2" sx={{ mt: 2 }} data-testid="bekleme-saati">
+        {t("operations.stops.waiting.hoursOnly", { hours: shipment.waitingHours })}
+      </Typography>
+    ) : null;
+  }
+  const editable = canDispatch && chargeEditable(shipment.status);
+  const hoursValue = positiveAmount(hours);
+  const rateValue = rate.trim() === "0" ? 0 : positiveAmount(rate);
+  const valid =
+    hoursValue !== null &&
+    rateValue !== null &&
+    !Number.isNaN(hoursValue) &&
+    !Number.isNaN(rateValue);
+  const preview = valid ? hoursValue * rateValue : null;
+  const currency = shipment.receivable?.currency ?? shipment.net?.currency ?? "";
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (
+      Number.isNaN(hoursValue) ||
+      Number.isNaN(rateValue) ||
+      (hoursValue === null) !== (rateValue === null)
+    ) {
+      setProblem(t("operations.stops.waiting.incomplete"));
+      return;
+    }
+    save.mutate({ hours: hoursValue, hourlyRate: rateValue });
+  };
+  return (
+    <Box component="section" aria-labelledby="bekleme-baslik" sx={{ mt: 3 }}>
+      <Typography id="bekleme-baslik" variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
+        {t("operations.stops.waiting.title")}
+      </Typography>
+      <Typography variant="body2" sx={{ mb: 1 }} data-testid="sefer-alacagi">
+        {t("operations.stops.waiting.receivable", {
+          waiting: formatMoney(shipment.waitingAmount),
+          stops: formatMoney(shipment.stopCharges),
+          receivable: formatMoney(shipment.receivable),
+        })}
+      </Typography>
+      {shipment.unbilledRebill && shipment.unbilledRebill.count > 0 && (
+        <Typography
+          variant="body2"
+          color="text.secondary"
+          sx={{ mb: 1 }}
+          data-testid="sefer-yansitma"
+        >
+          {t("operations.stops.waiting.rebillApart", {
+            summary: rebillSummaryText(t, shipment.unbilledRebill),
+          })}
+        </Typography>
+      )}
+      {!editable && canDispatch && (
+        <Typography variant="body2" color="text.secondary">
+          {t("operations.stops.waiting.locked")}
+        </Typography>
+      )}
+      {editable && (
+        <form noValidate onSubmit={submit}>
+          {save.isError && <ErrorState error={save.error} />}
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={2}
+            sx={{ alignItems: { sm: "flex-start" } }}
+          >
+            <TextField
+              id="bekleme-saat"
+              size="small"
+              label={t("operations.stops.waiting.hours")}
+              value={hours}
+              error={problem !== null}
+              helperText={problem ?? " "}
+              onChange={(event) => {
+                setProblem(null);
+                setHours(event.target.value);
+              }}
+              slotProps={{ htmlInput: { inputMode: "decimal" } }}
+            />
+            <TextField
+              id="bekleme-ucret"
+              size="small"
+              label={t("operations.stops.waiting.rate")}
+              value={rate}
+              helperText={currency || " "}
+              onChange={(event) => {
+                setProblem(null);
+                setRate(event.target.value);
+              }}
+              slotProps={{ htmlInput: { inputMode: "decimal" } }}
+            />
+            <Button type="submit" variant="outlined" disabled={save.isPending}>
+              {t("operations.stops.waiting.save")}
+            </Button>
+          </Stack>
+          <Typography variant="body2" color="text.secondary" data-testid="bekleme-onizleme">
+            {preview === null
+              ? " "
+              : t("operations.stops.waiting.preview", {
+                  amount: `${formatAmount(preview)} ${currency}`.trim(),
+                })}
+          </Typography>
+        </form>
+      )}
+    </Box>
+  );
+}
+
 /** Rota özeti: durak, tamamlanan, bekleyen (varılan dahil), teslim edilen / teslim durağı. */
 export function RouteSummaryLine({ summary }: { summary: RouteSummary | null | undefined }) {
   const { t } = useTranslation();
@@ -432,7 +682,9 @@ export function StopsSection({ shipment }: { shipment: Shipment }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canDispatch = useCan("SHIPMENT_DISPATCH");
+  const canSeeMoney = useCan("FINANCIAL_VIEW");
   const [editing, setEditing] = useState<Stop | "new" | null>(null);
+  const [charging, setCharging] = useState<Stop | null>(null);
   const confirm = useConfirm({
     title: t("operations.stops.deleteTitle"),
     confirm: t("common.delete"),
@@ -442,8 +694,11 @@ export function StopsSection({ shipment }: { shipment: Shipment }) {
   const lock = stopLockReason(shipment.status);
   const structural = canDispatch && lock === null;
   const statusAllowed = canDispatch && STATUS_SHIPMENT.includes(shipment.status);
+  const full = stops.length >= MAX_STOPS;
+  const chargeOpen = canDispatch && canSeeMoney && chargeEditable(shipment.status);
   const refresh = () => {
     setEditing(null);
+    setCharging(null);
     void client.invalidateQueries({ queryKey: ["shipment"] });
   };
   const reorder = useMutation({
@@ -467,12 +722,17 @@ export function StopsSection({ shipment }: { shipment: Shipment }) {
   return (
     <Box>
       <SectionHeader title={t("operations.stops.title")}>
-        {structural && (
+        {structural && !full && (
           <Button variant="outlined" onClick={() => setEditing("new")}>
             {t("operations.stops.add")}
           </Button>
         )}
       </SectionHeader>
+      {structural && full && (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          {t("operations.stops.limit", { max: MAX_STOPS })}
+        </Typography>
+      )}
       {canDispatch && lock && (
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
           {t(lock)}
@@ -530,6 +790,23 @@ export function StopsSection({ shipment }: { shipment: Shipment }) {
               id: "plannedAt",
               header: t("operations.stops.field.plannedAt"),
               render: (s) => (s.plannedAt ? formatDateTime(s.plannedAt) : "—"),
+            },
+            {
+              id: "charge",
+              header: t("operations.stops.chargeColumn"),
+              render: (s) =>
+                s.charge || s.chargeDescription ? (
+                  <>
+                    <Typography variant="body2">{formatMoney(s.charge)}</Typography>
+                    {s.chargeDescription && (
+                      <Typography variant="caption" color="text.secondary">
+                        {s.chargeDescription}
+                      </Typography>
+                    )}
+                  </>
+                ) : (
+                  "—"
+                ),
             },
             {
               id: "status",
@@ -596,6 +873,15 @@ export function StopsSection({ shipment }: { shipment: Shipment }) {
                         </Button>
                       </>
                     )}
+                    {chargeOpen && !structural && (
+                      <Button
+                        size="small"
+                        aria-label={t("operations.stops.chargeButton", { name: place(s) })}
+                        onClick={() => setCharging(s)}
+                      >
+                        {t("operations.stops.chargeColumn")}
+                      </Button>
+                    )}
                     {statusAllowed &&
                       STOP_TRANSITIONS[s.status].map((next) => (
                         <Button
@@ -614,6 +900,10 @@ export function StopsSection({ shipment }: { shipment: Shipment }) {
             },
           ]}
         />
+      )}
+      <WaitingPanel key={shipment.id} shipment={shipment} onSaved={refresh} />
+      {charging && (
+        <ChargeDialog stop={charging} onClose={() => setCharging(null)} onSaved={refresh} />
       )}
       {editing && (
         <StopDialog

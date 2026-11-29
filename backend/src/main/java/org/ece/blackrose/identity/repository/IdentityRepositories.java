@@ -33,6 +33,9 @@ public final class IdentityRepositories {
 
     Optional<UserAccount> findByEmail(String email);
 
+    /** Kullanıcı kodu büyük harfle saklanır (P9-B6). */
+    Optional<UserAccount> findByUserCode(String userCode);
+
     /** Kayıt izi adları (P6-B2): birçok e-posta tek sorguda. */
     List<UserAccount> findByEmailIn(Collection<String> emails);
 

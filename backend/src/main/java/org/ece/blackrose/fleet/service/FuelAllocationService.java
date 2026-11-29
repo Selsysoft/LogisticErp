@@ -167,6 +167,54 @@ public class FuelAllocationService {
     return result;
   }
 
+  /** Bir etabın depolardan aldığı yakıt: litre ve payın km'si (P9-B9). */
+  public record LegFuel(BigDecimal liters, BigDecimal km) {}
+
+  /**
+   * Verilen araçların {@code [from, to]} içinde kapanan depolarından etap başına yakıt payı (litre
+   * ve km). Raporlar yalnız kendi (kapsamlı) seferlerinin etap kimliğine bakar; sefer dışı pay
+   * hiçbir etaba yazılmaz. Araç başına iki sorgu, hiçbir sonuç saklanmaz.
+   */
+  @Transactional(readOnly = true)
+  public Map<UUID, LegFuel> legFuel(Collection<UUID> vehicleIds, LocalDate from, LocalDate to) {
+    if (vehicleIds.isEmpty()) {
+      return Map.of();
+    }
+    List<LegOdometer> legs = trips.odometerLegs(vehicleIds, lower(from), upper(to));
+    if (legs.isEmpty()) {
+      return Map.of();
+    }
+    Map<UUID, List<LegOdometer>> legsByVehicle =
+        legs.stream().collect(Collectors.groupingBy(LegOdometer::vehicleId));
+    Map<UUID, List<Fill>> fillsByVehicle =
+        fills(legsByVehicle.keySet(), from, to).stream()
+            .collect(Collectors.groupingBy(Fill::vehicleId));
+    List<Tank> all = new ArrayList<>();
+    legsByVehicle.forEach(
+        (vehicleId, own) ->
+            all.addAll(tanks(fillsByVehicle.getOrDefault(vehicleId, List.of()), own, from, to)));
+    return legTotals(all);
+  }
+
+  /** Depo paylarını etap başına toplar; sefer dışı pay atlanır. */
+  static Map<UUID, LegFuel> legTotals(List<Tank> tanks) {
+    Map<UUID, BigDecimal[]> sums = new HashMap<>();
+    for (Tank tank : tanks) {
+      for (Share share : tank.shares()) {
+        if (share.leg() != null) {
+          BigDecimal[] sum =
+              sums.computeIfAbsent(
+                  share.leg().legId(), id -> new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO});
+          sum[0] = sum[0].add(share.liters());
+          sum[1] = sum[1].add(share.km());
+        }
+      }
+    }
+    Map<UUID, LegFuel> result = new HashMap<>();
+    sums.forEach((legId, sum) -> result.put(legId, new LegFuel(sum[0], sum[1])));
+    return result;
+  }
+
   // --- saf hesap
 
   /**

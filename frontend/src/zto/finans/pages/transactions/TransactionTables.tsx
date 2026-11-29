@@ -13,6 +13,7 @@ import {
   formatDateTime,
   formatN2,
 } from "../../../components";
+import { BalanceChartCard } from "./BalanceChartCard";
 import {
   KIND_AMOUNT_CLASS,
   KIND_BADGE,
@@ -64,6 +65,10 @@ export type TransactionTablesProps = {
   onDelete: (row: AccountTransactionRow) => void;
   /** Sekme satırının sağındaki Cari Devir / Cari Taşıma düğmeleri. */
   tabActions: ReactNode;
+  /** P9-Z1: sezon kimliği → devir öncesi bakiye (Tüm Hareketler devir satırı); yoksa "…". */
+  preBalances?: ReadonlyMap<string, number>;
+  /** P9-Z1: taşıma satırı kimliği (gelen hareketin `sourceId`'si) → kaynak cari kodu. */
+  transferSources?: ReadonlyMap<string, string>;
 };
 
 const column = createColumnHelper<AccountTransactionRow>();
@@ -112,7 +117,13 @@ export function TransactionTables(props: TransactionTablesProps) {
           <span className="badge badge-dark ml-1">{t("transactions.table.transferred")}</span>
         )}
         {row.transferRole === "IN" && (
-          <span className="badge badge-info ml-1">{t("transactions.table.transferIn")}</span>
+          <span className="badge badge-info ml-1">
+            {props.transferSources?.get(row.sourceId)
+              ? t("transactions.table.transferInFrom", {
+                  code: props.transferSources.get(row.sourceId),
+                })
+              : t("transactions.table.transferIn")}
+          </span>
         )}
       </>
     );
@@ -143,17 +154,18 @@ export function TransactionTables(props: TransactionTablesProps) {
     </>
   );
 
-  const balanceCell = (row: AccountTransactionRow) => {
-    const value = balances.get(row.id) ?? 0;
+  const balanceText = (value: number, currency: string) => {
     const cls = value > 0 ? "text-success" : value < 0 ? "text-danger" : "text-secondary";
     const icon = value > 0 ? "+" : value < 0 ? "-" : "=";
     return (
       <span className={cls}>
         <span className="mr-1 font-weight-bold">{icon}</span>
-        {formatN2(Math.abs(value))} {currencySymbol(row.currency)}
+        {formatN2(Math.abs(value))} {currencySymbol(currency)}
       </span>
     );
   };
+  const balanceCell = (row: AccountTransactionRow) =>
+    balanceText(balances.get(row.id) ?? 0, row.currency);
 
   const actionsCell = (row: AccountTransactionRow) => (
     <span className="text-nowrap">
@@ -318,7 +330,34 @@ export function TransactionTables(props: TransactionTablesProps) {
       actionsCol,
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps -- hücre işleyicileri props'tan; sütun kümesi sekme ve bakiyeye bağlı
-  }, [tab, showInvoiceDate, balances, t, typeName, props.canVoidRows, props.canEditDocuments]);
+  }, [
+    tab,
+    showInvoiceDate,
+    balances,
+    t,
+    typeName,
+    props.canVoidRows,
+    props.canEditDocuments,
+    props.transferSources,
+  ]);
+
+  // Tüm Hareketler: devir satırı Bakiye sütununda devir öncesi bakiyeyi taşır (ZTO __atxSeasonMarkerRowAll).
+  const balanceIndex = tab === "ALL" ? columns.findIndex((col) => col.id === "balance") : -1;
+  const rowsCurrency = rows[0]?.currency ?? account.defaultCurrency ?? "TRY";
+  const seasonInfo = (season: AccountRollover) => (
+    <>
+      <i className="fas fa-calendar-check" aria-hidden="true" />{" "}
+      <Trans
+        t={t}
+        i18nKey="transactions.table.seasonMarker"
+        values={{ name: season.seasonName, date: isoToTr(season.rolloverDate) }}
+        components={{ b: <strong />, date: <span className="atx-season-date" /> }}
+      />
+      {season.active && (
+        <span className="badge badge-success ml-1">{t("transactions.rollover.active")}</span>
+      )}
+    </>
+  );
 
   const meta = TAB_META[tab];
   return (
@@ -403,27 +442,32 @@ export function TransactionTables(props: TransactionTablesProps) {
                   beforeIndex: m.beforeIndex,
                   key: m.key,
                   node:
-                    m.kind === "season" ? (
+                    m.kind === "season" && balanceIndex > 0 ? (
+                      <tr className="atx-season-row" data-atxmarker="1">
+                        <td colSpan={balanceIndex} className="atx-season-cell atx-season-cell-left">
+                          {seasonInfo(m.season)}{" "}
+                          <span className="atx-season-sub">
+                            {t("transactions.table.seasonPreBalance")}
+                          </span>
+                        </td>
+                        <td className="atx-season-cell atx-season-bal text-right font-weight-bold">
+                          {props.preBalances?.has(m.season.id) ? (
+                            balanceText(props.preBalances.get(m.season.id) ?? 0, rowsCurrency)
+                          ) : (
+                            <span className="text-muted">…</span>
+                          )}
+                        </td>
+                        {ctx.columnsCount - balanceIndex - 1 > 0 && (
+                          <td
+                            colSpan={ctx.columnsCount - balanceIndex - 1}
+                            className="atx-season-cell"
+                          />
+                        )}
+                      </tr>
+                    ) : m.kind === "season" ? (
                       <tr className="atx-season-row" data-atxmarker="1">
                         <td colSpan={ctx.columnsCount} className="atx-season-cell">
-                          <i className="fas fa-calendar-check" aria-hidden="true" />{" "}
-                          <Trans
-                            t={t}
-                            i18nKey="transactions.table.seasonMarker"
-                            values={{
-                              name: m.season.seasonName,
-                              date: isoToTr(m.season.rolloverDate),
-                            }}
-                            components={{
-                              b: <strong />,
-                              date: <span className="atx-season-date" />,
-                            }}
-                          />
-                          {m.season.active && (
-                            <span className="badge badge-success ml-1">
-                              {t("transactions.rollover.active")}
-                            </span>
-                          )}
+                          {seasonInfo(m.season)}
                         </td>
                       </tr>
                     ) : (
@@ -447,6 +491,7 @@ export function TransactionTables(props: TransactionTablesProps) {
               }
             />
           </div>
+          {tab === "ALL" && <BalanceChartCard rows={rows} balances={balances} />}
         </div>
       </div>
     </>

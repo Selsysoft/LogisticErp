@@ -1,6 +1,7 @@
 import { Box, Button, Chip, Link, Stack, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
@@ -19,6 +20,7 @@ import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import {
   DataTable,
   FormDialog,
+  formatAmount,
   formatDate,
   QueryState,
   SectionHeader,
@@ -40,6 +42,17 @@ function splitTags(value: string | undefined) {
 }
 
 const SEARCH_KEY = "ara";
+
+/** P9-B4: işaretli yüzde → "%5 iskonto" / "%10 zam" / "Yok". */
+function adjustmentLabel(percent: number | null, t: TFunction) {
+  if (percent == null || Number(percent) === 0) {
+    return t("crm.priceAdjustment.none");
+  }
+  const value = formatAmount(Math.abs(Number(percent)));
+  return Number(percent) < 0
+    ? t("crm.priceAdjustment.discount", { value })
+    : t("crm.priceAdjustment.surcharge", { value });
+}
 
 /**
  * CRM cari listesi süzgeci: tür, segment, etiket; arama her zaman sunucuda. ≤ 200 kayıtta süzgeç
@@ -201,7 +214,8 @@ export function CustomerDetailPage() {
   const { id = "" } = useParams();
   const client = useQueryClient();
   const canEdit = useCan("CRM_EDIT");
-  const [dialog, setDialog] = useState<"contact" | "activity" | null>(null);
+  const financial = useCan("FINANCIAL_VIEW");
+  const [dialog, setDialog] = useState<"contact" | "activity" | "price" | null>(null);
   const [editingContact, setEditingContact] = useState<Contact | null>(null);
   const refresh = () => client.invalidateQueries({ queryKey: ["crm"] });
 
@@ -239,6 +253,48 @@ export function CustomerDetailPage() {
           </Typography>
           <MissingStatusIcon missing={customer.data.missing} />
         </Stack>
+      )}
+      {customer.data && financial && (
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+          <Typography variant="body2" color="text.secondary">
+            {t("crm.priceAdjustment.title")}:
+          </Typography>
+          <Typography variant="body2" data-testid="price-adjustment">
+            {adjustmentLabel(customer.data.priceAdjustmentPercent ?? null, t)}
+          </Typography>
+          {canEdit && (
+            <Button size="small" onClick={() => setDialog("price")}>
+              {t("crm.priceAdjustment.edit")}
+            </Button>
+          )}
+        </Stack>
+      )}
+      {dialog === "price" && customer.data && (
+        <FormDialog
+          title={t("crm.priceAdjustment.edit")}
+          fields={[
+            {
+              name: "percent",
+              label: t("crm.priceAdjustment.percent"),
+              type: "signedAmount",
+              helperText: t("crm.priceAdjustment.percentHint"),
+              defaultValue:
+                customer.data.priceAdjustmentPercent == null
+                  ? ""
+                  : String(customer.data.priceAdjustmentPercent),
+            },
+          ]}
+          onClose={() => setDialog(null)}
+          onSubmit={(values) =>
+            apiRequest("PUT", `/crm/customers/${id}/price-adjustment`, {
+              percent: values.percent ? Number(values.percent) : null,
+            })
+          }
+          onSaved={() => {
+            setDialog(null);
+            void refresh();
+          }}
+        />
       )}
       <Box>
         <SectionHeader title={t("crm.sections.contacts")}>

@@ -29,6 +29,9 @@ public class Tenant extends AuditableEntity {
   @Enumerated(EnumType.STRING)
   private RoundingMode roundingMode;
 
+  @Enumerated(EnumType.STRING)
+  private TenantType tenantType = TenantType.TRIAL;
+
   private String provisioningPlanCode;
   private Integer provisioningTrialDays;
 
@@ -44,6 +47,14 @@ public class Tenant extends AuditableEntity {
     this.timeZone = timeZone;
     this.moneyScale = 2;
     this.roundingMode = RoundingMode.HALF_UP;
+  }
+
+  public void changeType(TenantType type) {
+    this.tenantType = type;
+  }
+
+  public TenantType getTenantType() {
+    return tenantType;
   }
 
   public void restartProvisioning() {

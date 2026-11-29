@@ -113,7 +113,9 @@ public class IdentityAdminController {
                       new MailIssueResponse(
                           issue.type().name(), issue.detail(), issue.occurredAt()),
                       user.branchScope(),
-                      user.mustChangePassword());
+                      user.mustChangePassword(),
+                      user.userCode(),
+                      user.mobilePhone());
             })
         .toList();
   }

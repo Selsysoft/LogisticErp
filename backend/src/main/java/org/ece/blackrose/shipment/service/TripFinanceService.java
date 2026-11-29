@@ -48,9 +48,13 @@ import org.ece.blackrose.organization.CompanyIdentityService;
 import org.ece.blackrose.organization.CompanyResolver;
 import org.ece.blackrose.organization.DocumentNumberService;
 import org.ece.blackrose.organization.DocumentType;
+import org.ece.blackrose.personnel.perdiem.PerDiemRepositories.PerDiemRepository;
+import org.ece.blackrose.personnel.perdiem.PerDiemTypes.PerDiemStatus;
+import org.ece.blackrose.personnel.service.PersonnelService;
 import org.ece.blackrose.shipment.domain.FreightInvoice;
 import org.ece.blackrose.shipment.domain.FreightInvoiceLine;
 import org.ece.blackrose.shipment.domain.Shipment;
+import org.ece.blackrose.shipment.domain.ShipmentLeg;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceStatus;
@@ -59,6 +63,7 @@ import org.ece.blackrose.shipment.domain.ShipmentTypes.TripCostStatus;
 import org.ece.blackrose.shipment.domain.TripCost;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.FreightInvoiceLineRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.FreightInvoiceRepository;
+import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentLegRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.SubcontractQueryRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.TripCostRepository;
@@ -67,7 +72,10 @@ import org.ece.blackrose.shipment.web.ShipmentDtos.ApprovedCost;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CancelWithCostsRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CancellationFee;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CloseShipmentRequest;
+import org.ece.blackrose.shipment.web.ShipmentDtos.FreightInvoicePreview;
+import org.ece.blackrose.shipment.web.ShipmentDtos.FreightInvoicePreviewLine;
 import org.ece.blackrose.shipment.web.ShipmentDtos.IssueInvoiceRequest;
+import org.ece.blackrose.shipment.web.ShipmentDtos.ProfitCostKindResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ProfitResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ReverseCostRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.SaveCostRequest;
@@ -118,6 +126,10 @@ public class TripFinanceService {
   private final SubcontractQueryRepository queries;
   private final CompletenessService completeness;
   private final BulkFreightInvoiceService bulk;
+  private final TripCharges tripCharges;
+  private final ShipmentLegRepository legs;
+  private final PersonnelService personnel;
+  private final PerDiemRepository perDiems;
 
   @SuppressWarnings("java:S107")
   public TripFinanceService(
@@ -144,8 +156,16 @@ public class TripFinanceService {
       CostShareService costShares,
       SubcontractQueryRepository queries,
       CompletenessService completeness,
-      BulkFreightInvoiceService bulk) {
+      BulkFreightInvoiceService bulk,
+      TripCharges tripCharges,
+      ShipmentLegRepository legs,
+      PersonnelService personnel,
+      PerDiemRepository perDiems) {
+    this.legs = legs;
+    this.personnel = personnel;
+    this.perDiems = perDiems;
     this.bulk = bulk;
+    this.tripCharges = tripCharges;
     this.costShares = costShares;
     this.queries = queries;
     this.completeness = completeness;
@@ -174,15 +194,7 @@ public class TripFinanceService {
   @Transactional
   public FreightInvoice issueInvoice(UUID shipmentId, IssueInvoiceRequest request) {
     Shipment shipment = shipmentService.lock(shipmentId);
-    if (shipment.getStatus() != ShipmentStatus.DELIVERED) {
-      throw new BusinessException(
-          HttpStatus.CONFLICT, "INVOICE_NOT_ALLOWED", "Yalnız teslim edilmiş sefer faturalanır.");
-    }
-    if (request.dueDate().isBefore(request.invoiceDate())) {
-      throw new BusinessException(
-          HttpStatus.BAD_REQUEST, "INVOICE_DATES_INVALID", "Vade, fatura tarihinden önce olamaz.");
-    }
-    List<RebillLine> extra = rebillLines(shipment, request);
+    List<RebillLine> extra = invoiceableLines(shipment, request);
     String currency = shipment.getCurrency();
     BigDecimal net = shipment.getNet().amount();
     BigDecimal vat = shipment.getVat().amount();
@@ -221,6 +233,21 @@ public class TripFinanceService {
                     new Money(total, currency),
                     conversion.tlAmount()));
     for (RebillLine line : extra) {
+      if (line.charge() != null) {
+        lines.save(
+            FreightInvoiceLine.chargeLine(
+                invoice.getId(),
+                shipment.getId(),
+                line.charge().kind(),
+                line.charge().stopId(),
+                line.description(),
+                new Money(line.price().net(), currency),
+                new Money(line.price().vat(), currency),
+                new Money(line.price().withholding(), currency),
+                new Money(line.price().total(), currency),
+                null));
+        continue;
+      }
       lines.save(
           new FreightInvoiceLine(
               invoice.getId(),
@@ -249,8 +276,107 @@ public class TripFinanceService {
     return invoice;
   }
 
+  /** Fatura ek kalemi: yansıtılan pay ya da (P9-B2) bekleme / durak masrafı ({@code charge}). */
   private record RebillLine(
-      CostShare share, UUID tripCostId, String description, PriceBreakdown price) {}
+      CostShare share,
+      UUID tripCostId,
+      String description,
+      PriceBreakdown price,
+      TripCharges.Charge charge) {}
+
+  /** Fatura kesme ve önizlemenin ortak denetimi ve ek kalemleri (yansıtma + bekleme/durak). */
+  private List<RebillLine> invoiceableLines(Shipment shipment, IssueInvoiceRequest request) {
+    if (shipment.getStatus() != ShipmentStatus.DELIVERED) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT, "INVOICE_NOT_ALLOWED", "Yalnız teslim edilmiş sefer faturalanır.");
+    }
+    if (request.dueDate().isBefore(request.invoiceDate())) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST, "INVOICE_DATES_INVALID", "Vade, fatura tarihinden önce olamaz.");
+    }
+    List<RebillLine> extra = new ArrayList<>(rebillLines(shipment, request));
+    extra.addAll(chargeLines(shipment, request));
+    return extra;
+  }
+
+  /**
+   * Fatura önizlemesi (P9-B5, 1.31): {@link #issueInvoice} ile aynı denetim ve kalemler; fatura,
+   * cari hareketi ya da durum değişikliği yazılmaz. Tutarlar seferin para birimindedir (kur çevrimi
+   * kesimde yapılır).
+   */
+  @Transactional(readOnly = true)
+  public FreightInvoicePreview previewInvoice(UUID shipmentId, IssueInvoiceRequest request) {
+    Shipment shipment = shipmentService.get(shipmentId);
+    List<RebillLine> extra = invoiceableLines(shipment, request);
+    String currency = shipment.getCurrency();
+    List<FreightInvoicePreviewLine> result = new ArrayList<>();
+    result.add(
+        new FreightInvoicePreviewLine(
+            "FREIGHT",
+            "Navlun " + shipment.getOrigin() + " - " + shipment.getDestination(),
+            null,
+            null,
+            shipment.getNet(),
+            shipment.getVat(),
+            shipment.getWithholding(),
+            shipment.getTotal()));
+    BigDecimal net = shipment.getNet().amount();
+    BigDecimal vat = shipment.getVat().amount();
+    BigDecimal withholding = shipment.getWithholding().amount();
+    BigDecimal total = shipment.getTotal().amount();
+    for (RebillLine line : extra) {
+      PriceBreakdown price = line.price();
+      result.add(
+          new FreightInvoicePreviewLine(
+              line.charge() != null ? "CHARGE" : "REBILL",
+              line.description(),
+              line.tripCostId(),
+              line.charge() != null ? line.charge().kind() : null,
+              new Money(price.net(), currency),
+              new Money(price.vat(), currency),
+              new Money(price.withholding(), currency),
+              new Money(price.total(), currency)));
+      net = net.add(price.net());
+      vat = vat.add(price.vat());
+      withholding = withholding.add(price.withholding());
+      total = total.add(price.total());
+    }
+    return new FreightInvoicePreview(
+        shipment.getId(),
+        currency,
+        result,
+        new Money(net, currency),
+        new Money(vat, currency),
+        new Money(withholding, currency),
+        new Money(total, currency));
+  }
+
+  /**
+   * Bekleme ve durak masrafı kalemleri (P9-B2): yansıtma kalemiyle aynı KDV kuralı; başlık
+   * toplamına girer, cariye fatura başına tek kayıt yazılır.
+   */
+  private List<RebillLine> chargeLines(Shipment shipment, IssueInvoiceRequest request) {
+    List<TripCharges.Charge> charges = tripCharges.of(shipment);
+    if (charges.isEmpty()) {
+      return List.of();
+    }
+    BigDecimal vatPercent = null;
+    if (request.rebillTaxRateId() == null) {
+      PriceBreakdown current = views.readBreakdown(shipment.getBreakdown());
+      vatPercent = current.vatPercent() == null ? BigDecimal.ZERO : current.vatPercent();
+    }
+    List<RebillLine> result = new ArrayList<>();
+    for (TripCharges.Charge charge : charges) {
+      result.add(
+          new RebillLine(
+              null,
+              null,
+              charge.description(),
+              rebillPrice(charge.amount(), false, shipment.getCurrency(), request, vatPercent),
+              charge));
+    }
+    return result;
+  }
 
   /**
    * Faturaya kalem olacak müşteri payları (1.40, P4b-B4). Kimlik pay ya da (eski istemci) sefer
@@ -304,8 +430,8 @@ public class TripFinanceService {
               share,
               target.tripCostId(),
               lineDescription(cost),
-              rebillPrice(
-                  share.getMoney().amount(), target.gross(), currency, request, vatPercent)));
+              rebillPrice(share.getMoney().amount(), target.gross(), currency, request, vatPercent),
+              null));
     }
     return result;
   }
@@ -479,13 +605,21 @@ public class TripFinanceService {
         .toList();
   }
 
+  /**
+   * İptal edilmemiş her sefere (faturalanmış ya da kapanmış olsa da; P9-B5, 1.31) gider eklenir;
+   * iptal edilen sefere 409 {@code SHIPMENT_NOT_EDITABLE}. Faturalanmış/kapanmış sefere müşteriye
+   * yansıtılacak gider 422 {@code SHIPMENT_ALREADY_INVOICED} (yansıtma kuralı). Kapanıştan sonra
+   * eklenen cariye bağlı gider açık kalır ve onay kutusundan onaylanır.
+   */
   @Transactional
   public TripCost addCost(UUID shipmentId, SaveCostRequest request) {
     Shipment shipment = shipmentService.lock(shipmentId);
-    if (shipment.getStatus() == ShipmentStatus.CLOSED
-        || shipment.getStatus() == ShipmentStatus.CANCELLED) {
+    if (shipment.getStatus() == ShipmentStatus.CANCELLED) {
       throw new BusinessException(
-          HttpStatus.CONFLICT, "SHIPMENT_NOT_EDITABLE", "Kapanmış sefere gider eklenemez.");
+          HttpStatus.CONFLICT, "SHIPMENT_NOT_EDITABLE", "İptal edilen sefere gider eklenemez.");
+    }
+    if (request.kind() == CostKind.PER_DIEM) {
+      request = perDiemCost(shipment, request);
     }
     boolean toAccount = request.accountId() != null;
     boolean linked = request.vehicleExpenseId() != null;
@@ -503,6 +637,69 @@ public class TripFinanceService {
           SourceType.TRIP_COST, cost.getId(), cost.getRebill(), cost.getRebillAccountId());
     }
     return cost;
+  }
+
+  /**
+   * Harcırah türlü gider (P9-B3). Seferin onaylı harcırahı (P8-B3, harcırah modülü) varsa 409: aynı
+   * harcırah kârlılıkta iki kez sayılmaz (GUNLUK D-25/3). Cari ve araç gideri boşsa etap
+   * sürücüsünün carisi seçilir: verilen etap, yoksa seferin tek etabı; sürücüsü ya da carisi yoksa
+   * 422.
+   */
+  private SaveCostRequest perDiemCost(Shipment shipment, SaveCostRequest request) {
+    SaveCostRequest resolved = perDiemTarget(shipment, request);
+    UUID account = resolved.accountId();
+    // Denetim sürücü (cari) bazında: çok etaplı seferde A'nın onaylı harcırahı B'nin giderini
+    // engellemez. Araç giderine bağlı harcırahın carisi yoktur; seferde onaylı harcırah varsa 409.
+    boolean approved =
+        perDiems.findByShipmentIdAndStatusNot(shipment.getId(), PerDiemStatus.REVERSED).stream()
+            .anyMatch(perDiem -> account == null || account.equals(perDiem.getAccountId()));
+    if (approved) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "PER_DIEM_ALREADY_APPROVED",
+          "Bu sürücünün harcırahı Harcırah ekranından onaylanmış; sefer gideri olarak ayrıca"
+              + " girilemez.");
+    }
+    return resolved;
+  }
+
+  private SaveCostRequest perDiemTarget(Shipment shipment, SaveCostRequest request) {
+    if (request.accountId() != null || request.vehicleExpenseId() != null) {
+      return request;
+    }
+    List<ShipmentLeg> shipmentLegs = legs.findByShipmentIdOrderBySequenceNo(shipment.getId());
+    ShipmentLeg leg;
+    if (request.legId() != null) {
+      leg =
+          shipmentLegs.stream()
+              .filter(candidate -> candidate.getId().equals(request.legId()))
+              .findFirst()
+              .orElseThrow(
+                  () ->
+                      new BusinessException(
+                          HttpStatus.NOT_FOUND, "LEG_NOT_FOUND", "Etap bu seferde bulunamadı."));
+    } else if (shipmentLegs.size() > 1) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "PER_DIEM_LEG_REQUIRED",
+          "Çok etaplı seferde harcırah için etap seçin ya da cariyi girin.");
+    } else {
+      leg = shipmentLegs.isEmpty() ? null : shipmentLegs.get(0);
+    }
+    if (leg == null || leg.getDriverId() == null) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "PER_DIEM_DRIVER_MISSING",
+          "Etabın sürücüsü yok; harcırah için cariyi seçin.");
+    }
+    UUID account = personnel.accountForDriver(leg.getDriverId());
+    if (account == null) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "PER_DIEM_DRIVER_ACCOUNT_MISSING",
+          "Etap sürücüsünün carisi yok; harcırah için cariyi seçin.");
+    }
+    return request.withAccount(account);
   }
 
   /** İstekte yoksa: araç giderine bağlıysa araç giderininki, değilse bize ait. */
@@ -636,6 +833,8 @@ public class TripFinanceService {
             conversion.tlAmount(),
             request.description());
     cost.dateOn(date);
+    // P9-B3: net + KDV ayrı; kâr net (tlAmount) üzerinden, cariye brüt (payable) yazılır.
+    cost.applyVat(request.vatRate(), request.vatAmount());
     // Giriş anındaki kur saklanır; kapanışta cariye aynı kurla yazılır (P5-B2).
     cost.fixRate(conversion.rate(), conversion.origin());
     return costs.save(cost);
@@ -665,6 +864,12 @@ public class TripFinanceService {
       costShares.reverseAllFor(SourceType.TRIP_COST, costId, clock.today());
     }
     cost.markDeleted();
+    audit.record(
+        AuditEvent.SHIPMENT_COST_DELETED,
+        "TRIP_COST:" + costId,
+        shipments.findById(cost.getShipmentId()).map(Shipment::getNumber).orElse("")
+            + " "
+            + costLabel(cost.getKind()));
   }
 
   /**
@@ -1124,6 +1329,7 @@ public class TripFinanceService {
       case SUBCONTRACTOR -> "taşeron";
       case BORDER_FEE -> "sınır geçiş ücreti";
       case OTHER -> "diğer gider";
+      case COMMISSION -> "aracı komisyonu";
     };
   }
 
@@ -1187,7 +1393,10 @@ public class TripFinanceService {
               basis.invoiced(),
               basis.cancelled(),
               basis.billedRevenueTl(),
-              basis.estimatedRevenueTl()));
+              basis.estimatedRevenueTl(),
+              basis.costBreakdown().stream()
+                  .map(share -> new ProfitCostKindResponse(share.kind(), share.costTl()))
+                  .toList()));
     }
     return rows;
   }

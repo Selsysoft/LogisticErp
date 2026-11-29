@@ -12,6 +12,7 @@ import org.ece.blackrose.identity.repository.AuditLogQuery;
 import org.ece.blackrose.identity.repository.AuditLogQuery.Criteria;
 import org.ece.blackrose.identity.repository.AuditLogQuery.FacetField;
 import org.ece.blackrose.identity.repository.AuditLogQuery.FacetRow;
+import org.ece.blackrose.organization.BranchScopeService;
 import org.ece.blackrose.tenant.TenantClock;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -23,7 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Denetim günlüğü listesi ve süzgeç adetleri (P4b-B1). Tarih aralığı kiracı saat diliminde gün
- * olarak verilir ({@code to} dahil). Sıralama beyaz listeden; varsayılan yeniden eskiye.
+ * olarak verilir ({@code to} dahil). Sıralama beyaz listeden; varsayılan yeniden eskiye. Kısıtlı
+ * (LIMITED) kullanıcı yalnız kendi iş yerlerine atanmış kullanıcıların kayıtlarını görür (P9-B5,
+ * 1.36); tüm iş yerlerini gören kullanıcıların ve oturumsuz işlerin kayıtları ona görünmez.
  */
 @Service
 public class AuditLogSearchService {
@@ -46,10 +49,12 @@ public class AuditLogSearchService {
 
   private final AuditLogQuery query;
   private final TenantClock clock;
+  private final BranchScopeService scope;
 
-  public AuditLogSearchService(AuditLogQuery query, TenantClock clock) {
+  public AuditLogSearchService(AuditLogQuery query, TenantClock clock, BranchScopeService scope) {
     this.query = query;
     this.clock = clock;
+    this.scope = scope;
   }
 
   @Transactional(readOnly = true)
@@ -99,7 +104,8 @@ public class AuditLogSearchService {
         filter.actor(),
         filter.from() == null ? null : clock.startOf(filter.from()),
         filter.to() == null ? null : clock.startOf(filter.to().plusDays(1)),
-        search);
+        search,
+        scope.allowedOrNull());
   }
 
   private static String orderBy(Sort sort) {

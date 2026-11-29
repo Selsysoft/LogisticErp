@@ -58,6 +58,8 @@ export interface UninvoicedShipment {
   vat: Money | null;
   withholding: Money | null;
   total: Money | null;
+  /** P9-B2: faturaya ayrı kalem girecek bekleme + durak masrafları (KDV hariç). */
+  charges?: Money | null;
 }
 
 /** Şema `UninvoicedRebillResponse`: müşteriden tahsil edilecek açık yansıtma payı. */
@@ -195,6 +197,8 @@ export function BulkInvoicePage() {
   const chosenRebills = rebills.filter((row) => pickedRebills.has(row.shareId));
   const chosenCount = chosenShipments.length + chosenRebills.length;
   const shipmentsTotal = chosenShipments.reduce((sum, row) => sum + amountOf(row.total), 0);
+  // Bekleme ve durak kalemleri (KDV hariç) faturada ayrı satırdır; seçili toplama girer.
+  const chargesTotal = chosenShipments.reduce((sum, row) => sum + amountOf(row.charges), 0);
   const rebillsTotal = chosenRebills.reduce((sum, row) => sum + amountOf(row.amount), 0);
   const withCurrency = (value: number) => `${formatAmount(value)} ${criteria.currency}`;
 
@@ -437,6 +441,9 @@ export function BulkInvoicePage() {
                   <TableCell data-column-id="net" align="right">
                     {t("bulkInvoice.col.net")}
                   </TableCell>
+                  <TableCell data-column-id="charges" align="right">
+                    {t("bulkInvoice.col.charges")}
+                  </TableCell>
                   <TableCell data-column-id="vat" align="right">
                     {t("bulkInvoice.col.vat")}
                   </TableCell>
@@ -450,7 +457,9 @@ export function BulkInvoicePage() {
           <TableBody>
             {visibleShipments.length === 0 && (
               <TableRow>
-                <TableCell colSpan={canFinancial ? 9 : 6}>{t("bulkInvoice.searchEmpty")}</TableCell>
+                <TableCell colSpan={canFinancial ? 10 : 6}>
+                  {t("bulkInvoice.searchEmpty")}
+                </TableCell>
               </TableRow>
             )}
             {visibleShipments.map((row) => {
@@ -487,6 +496,11 @@ export function BulkInvoicePage() {
                     <>
                       <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                         {row.net ? formatMoney(row.net) : "—"}
+                      </TableCell>
+                      <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                        {row.charges && Number(row.charges.amount) > 0
+                          ? formatMoney(row.charges)
+                          : "—"}
                       </TableCell>
                       <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                         {row.vat ? formatMoney(row.vat) : "—"}
@@ -736,6 +750,11 @@ export function BulkInvoicePage() {
                 <Typography variant="body2">
                   {t("bulkInvoice.shipmentsTotal")}: {withCurrency(shipmentsTotal)}
                 </Typography>
+                {chargesTotal > 0 && (
+                  <Typography variant="body2">
+                    {t("bulkInvoice.chargesTotal")}: {withCurrency(chargesTotal)}
+                  </Typography>
+                )}
                 <Typography variant="body2">
                   {t("bulkInvoice.rebillsTotal")}: {withCurrency(rebillsTotal)}
                 </Typography>
@@ -745,10 +764,10 @@ export function BulkInvoicePage() {
                   sx={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}
                 >
                   {t("bulkInvoice.selectedTotal", {
-                    amount: withCurrency(shipmentsTotal + rebillsTotal),
+                    amount: withCurrency(shipmentsTotal + chargesTotal + rebillsTotal),
                   })}
                 </Typography>
-                {chosenRebills.length > 0 && (
+                {(chosenRebills.length > 0 || chargesTotal > 0) && (
                   <Typography variant="caption" color="text.secondary">
                     {t("bulkInvoice.vatNote")}
                   </Typography>

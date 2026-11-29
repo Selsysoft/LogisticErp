@@ -31,10 +31,12 @@ import {
   useMultiCompany,
   type Column,
 } from "./common";
+import { CollectionResultDialog } from "./CollectionResultDialog";
 import { companyOfBranch, defaultBranchValue, fundsOfCompany } from "./branchOptions";
 import { withCompany } from "./companyQuery";
 import { useSettlementCheck } from "./fundApi";
 import { useListEmpty } from "./listEmpty";
+import { settlementCreatePath } from "./settlementApi";
 import {
   allocationWarningText,
   checkKey,
@@ -419,6 +421,9 @@ function SettlementDialog({
   const isPayment = kind === "payments";
   const isCheck = method === "CHECK";
   const type = isPayment ? "PAYMENT" : "COLLECTION";
+  // P9-F4: carili tahsilat kaydından sonra dağıtım sonucu (hangi faturaya ne kadar) gösterilir.
+  const createdRef = useRef<string | null>(null);
+  const [resultId, setResultId] = useState<string | null>(null);
   const confirm = useConfirm({
     title: t("finance.warning.confirmTitle"),
     confirm: t("finance.warning.confirmOk"),
@@ -561,67 +566,83 @@ function SettlementDialog({
   }
 
   const translate: Translate = (key, values) => t(key, values);
-  const post = (body: Record<string, unknown>) =>
-    apiRequest("POST", `/finance/${kind}`, body, { "Idempotency-Key": idempotencyKey });
+  const post = async (body: Record<string, unknown>) => {
+    const created = await apiRequest<{ id: string }>(
+      "POST",
+      settlementCreatePath(type, body.accountId as string | null),
+      body,
+      { "Idempotency-Key": idempotencyKey },
+    );
+    createdRef.current = type === "COLLECTION" && body.accountId ? (created?.id ?? null) : null;
+    return created;
+  };
 
   return (
     <>
-      <FormDialog
-        title={`${isPayment ? t("finance.action.newPayment") : t("finance.action.newCollection")} · ${t(`finance.method.${method}`)}`}
-        fields={fields}
-        onClose={onClose}
-        onValuesChange={onValuesChange}
-        notice={() => (checkBody ? <SettlementNotice check={check.data} /> : null)}
-        onSubmit={async (values) => {
-          const newInstrument =
-            isCheck && !values.instrumentId
-              ? {
-                  kind: values.instrumentKind,
-                  number: values.number,
-                  bankName: values.bankName || null,
-                  dueDate: values.dueDate || null,
-                }
-              : null;
-          const body = {
-            method,
-            accountId: values.accountId || null,
-            branchId: values.branchId,
-            fundAccountId: values.fundAccountId || null,
-            expenseItemId: values.expenseItemId || null,
-            instrumentId: values.instrumentId || null,
-            instrument: newInstrument,
-            money: { amount: values.amount, currency: values.currency },
-            date: values.date,
-            description: values.description || null,
-            exchangeRate: values.exchangeRate || null,
-          };
-          try {
-            return await post(body);
-          } catch (error) {
-            // 409 CONFIRMATION_REQUIRED: onay penceresi; "Tamam" → aynı Idempotency-Key ile
-            // confirmWarnings=true yeniden gönderim, "Vazgeç" → pencere açık kalır (K-12.2-3).
-            const warning = parseConfirmationDetails(error);
-            if (!isConfirmationRequired(error)) {
-              throw error;
+      {resultId && <CollectionResultDialog settlementId={resultId} onClose={onSaved} />}
+      {!resultId && (
+        <FormDialog
+          title={`${isPayment ? t("finance.action.newPayment") : t("finance.action.newCollection")} · ${t(`finance.method.${method}`)}`}
+          fields={fields}
+          onClose={onClose}
+          onValuesChange={onValuesChange}
+          notice={() => (checkBody ? <SettlementNotice check={check.data} /> : null)}
+          onSubmit={async (values) => {
+            const newInstrument =
+              isCheck && !values.instrumentId
+                ? {
+                    kind: values.instrumentKind,
+                    number: values.number,
+                    bankName: values.bankName || null,
+                    dueDate: values.dueDate || null,
+                  }
+                : null;
+            const body = {
+              method,
+              accountId: values.accountId || null,
+              branchId: values.branchId,
+              fundAccountId: values.fundAccountId || null,
+              expenseItemId: values.expenseItemId || null,
+              instrumentId: values.instrumentId || null,
+              instrument: newInstrument,
+              money: { amount: values.amount, currency: values.currency },
+              date: values.date,
+              description: values.description || null,
+              exchangeRate: values.exchangeRate || null,
+            };
+            try {
+              return await post(body);
+            } catch (error) {
+              // 409 CONFIRMATION_REQUIRED: onay penceresi; "Tamam" → aynı Idempotency-Key ile
+              // confirmWarnings=true yeniden gönderim, "Vazgeç" → pencere açık kalır (K-12.2-3).
+              const warning = parseConfirmationDetails(error);
+              if (!isConfirmationRequired(error)) {
+                throw error;
+              }
+              const ok = await confirm.ask(
+                <>
+                  <Alert
+                    severity="error"
+                    variant="outlined"
+                    role="note"
+                    sx={{ fontSize: 13, mb: 1 }}
+                  >
+                    {warning
+                      ? allocationWarningText(warning, companyName, money, translate)
+                      : (error as Error).message || t("finance.error.CONFIRMATION_REQUIRED")}
+                  </Alert>
+                  {t("finance.warning.confirmQuestion")}
+                </>,
+              );
+              if (!ok) {
+                throw new SubmitCancelled();
+              }
+              return post({ ...body, confirmWarnings: true });
             }
-            const ok = await confirm.ask(
-              <>
-                <Alert severity="error" variant="outlined" role="note" sx={{ fontSize: 13, mb: 1 }}>
-                  {warning
-                    ? allocationWarningText(warning, companyName, money, translate)
-                    : (error as Error).message || t("finance.error.CONFIRMATION_REQUIRED")}
-                </Alert>
-                {t("finance.warning.confirmQuestion")}
-              </>,
-            );
-            if (!ok) {
-              throw new SubmitCancelled();
-            }
-            return post({ ...body, confirmWarnings: true });
-          }
-        }}
-        onSaved={onSaved}
-      />
+          }}
+          onSaved={() => (createdRef.current ? setResultId(createdRef.current) : onSaved())}
+        />
+      )}
       {confirm.dialog}
     </>
   );

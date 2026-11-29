@@ -264,6 +264,14 @@ function GeneralTab({ shipment }: { shipment: Shipment }) {
       <NextSteps shipment={shipment} />
       <Typography variant="body2" sx={{ mb: 2 }}>
         {formatMoney(shipment.net)} · {t("crm.field.total")}: {formatMoney(shipment.total)}
+        {shipment.receivable && (
+          <span data-testid="sefer-alacagi-ozet">
+            {" · "}
+            {t("operations.stops.waiting.receivableTotal", {
+              receivable: formatMoney(shipment.receivable),
+            })}
+          </span>
+        )}
       </Typography>
       <Stack spacing={2}>
         {save.isError && <ErrorState error={save.error} />}

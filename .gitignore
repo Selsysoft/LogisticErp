@@ -43,3 +43,6 @@ build/
 .DS_Store
 ### TypeScript artımlı derleme çıktısı ###
 *.tsbuildinfo
+
+### graphify bilgi grafiği çıktısı ###
+graphify-out/

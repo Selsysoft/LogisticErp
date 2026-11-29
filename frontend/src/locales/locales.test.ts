@@ -142,7 +142,7 @@ describe("translation ad alanı (eski i18n.ts'ten bölünen)", () => {
   });
 
   it("örnek anahtarlar i18next üzerinden eski değerleri verir", () => {
-    expect(i18n.t("appName")).toBe("Blackrose Nakliye");
+    expect(i18n.t("appName")).toBe("ZTO Lojistik");
     expect(i18n.t("common.save")).toBe("Kaydet");
     expect(i18n.t("common.loading")).toBe("Yükleniyor…");
     expect(i18n.t("nav.finance")).toBe("Finans");

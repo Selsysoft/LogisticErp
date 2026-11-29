@@ -29,6 +29,9 @@ import org.ece.blackrose.identity.web.IdentityDtos.TokenResponse;
 import org.ece.blackrose.identity.web.IdentityDtos.TwoFactorSetupResponse;
 import org.ece.blackrose.organization.CompanyService;
 import org.ece.blackrose.tenant.TenantContext;
+import org.ece.blackrose.tenant.domain.Tenant;
+import org.ece.blackrose.tenant.domain.TenantType;
+import org.ece.blackrose.tenant.repository.TenantRepository;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
@@ -54,6 +57,7 @@ public class AuthService {
   private final AuditService audit;
   private final CompanyService companies;
   private final DriverRepository drivers;
+  private final TenantRepository tenants;
 
   public AuthService(
       UserAccountRepository users,
@@ -66,7 +70,9 @@ public class AuthService {
       @Qualifier("totpEncryptor") TextEncryptor totpEncryptor,
       AuditService audit,
       CompanyService companies,
-      DriverRepository drivers) {
+      DriverRepository drivers,
+      TenantRepository tenants) {
+    this.tenants = tenants;
     this.drivers = drivers;
     this.companies = companies;
     this.users = users;
@@ -146,7 +152,16 @@ public class AuthService {
         user.getDefaultBranchId(),
         companies.meCompanies(),
         user.isMustChangePassword(),
-        drivers.findByUserId(user.getId()).map(Driver::getId).orElse(null));
+        drivers.findByUserId(user.getId()).map(Driver::getId).orElse(null),
+        tenantType());
+  }
+
+  /** Kiracı türü (P9-B6); kayıt bulunamazsa en temkinli tür (TRIAL: ibareler görünür). */
+  private TenantType tenantType() {
+    return tenants
+        .findByCode(TenantContext.currentCode().orElseThrow())
+        .map(Tenant::getTenantType)
+        .orElse(TenantType.TRIAL);
   }
 
   /** E-postanın kayıtlı olup olmadığı yanıttan anlaşılmaz. */
@@ -207,7 +222,9 @@ public class AuthService {
     user.startTotpSetup(totpEncryptor.encrypt(secret));
     String label = URLEncoder.encode(user.getEmail(), StandardCharsets.UTF_8);
     return new TwoFactorSetupResponse(
-        secret, "otpauth://totp/Blackrose:%s?secret=%s&issuer=Blackrose".formatted(label, secret));
+        secret,
+        "otpauth://totp/ZTO%%20Lojistik:%s?secret=%s&issuer=ZTO%%20Lojistik"
+            .formatted(label, secret));
   }
 
   @Transactional

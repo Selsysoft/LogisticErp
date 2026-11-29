@@ -165,6 +165,10 @@ public class FileService {
     requirePermission(policy.editPermission());
     policy.requireAccess(file.getOwnerId());
     file.markDeleted();
+    audit.record(
+        AuditEvent.FILE_DELETED,
+        "FILE:" + id,
+        file.getOwnerType() + ":" + file.getOwnerId() + " " + file.getFileName());
   }
 
   /**

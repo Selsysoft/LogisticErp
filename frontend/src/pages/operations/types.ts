@@ -103,6 +103,29 @@ export interface ChangeLog {
   createdAt: string;
 }
 
+/** P9-B5: fatura önizleme kalemi; mali tutarlar `FINANCIAL_VIEW` yoksa null. */
+export interface FreightInvoicePreviewLine {
+  kind: "FREIGHT" | "REBILL" | "CHARGE";
+  description: string | null;
+  tripCostId?: string | null;
+  chargeKind?: "WAITING" | "STOP_CHARGE" | null;
+  net: Money | null;
+  vat: Money | null;
+  withholding: Money | null;
+  total: Money | null;
+}
+
+/** P9-B5: `POST /shipment/shipments/{id}/invoice/preview` yanıtı (hiçbir şey yazılmaz). */
+export interface FreightInvoicePreview {
+  shipmentId: string;
+  currency: string;
+  lines: FreightInvoicePreviewLine[];
+  net: Money | null;
+  vat: Money | null;
+  withholding: Money | null;
+  total: Money | null;
+}
+
 /** 12.7 (§2.2): etap nakliye türü. */
 export type TransportMode = "ROAD" | "SEA" | "RAIL" | "AIR";
 /** 12.7 (§2.2): sefer gideri durumu; taşeron gideri kaydedilince POSTED (Y6). */
@@ -205,6 +228,13 @@ export interface Shipment extends ShipmentSummary {
   routeSummary?: RouteSummary | null;
   /** P4-B2b (1.40): faturalanmamış müşteriye yansıtılacak giderler (kapanış uyarısı). */
   unbilledRebill?: RebillSummary | null;
+  /** P9-B2: bekleme saati (mali değil); ücret, tutar ve toplamlar `FINANCIAL_VIEW` yoksa boş. */
+  waitingHours?: number | null;
+  waitingHourlyRate?: Money | null;
+  waitingAmount?: Money | null;
+  stopCharges?: Money | null;
+  /** Sefer alacağı = navlun net + bekleme + durak masrafları. */
+  receivable?: Money | null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -236,6 +266,9 @@ export interface Stop {
   completedAt: string | null;
   notes: string | null;
   cargoIds: string[];
+  /** P9-B2: durakta müşteriye yazılacak masraf (maskeli olabilir) ve açıklaması. */
+  charge?: Money | null;
+  chargeDescription?: string | null;
 }
 
 /** Şema `StopRequest` (`POST /shipments/{id}/stops`, `PUT /stops/{id}`). */
@@ -254,6 +287,10 @@ export interface StopRequest {
   plannedAt: string | null;
   notes: string | null;
   cargoIds: string[];
+  /** P9-B2: boş tutar masrafı temizler; para birimi boşsa seferinki. */
+  chargeAmount?: number | null;
+  chargeCurrency?: string | null;
+  chargeDescription?: string | null;
 }
 
 /** Şema `RouteSummary`; `pendingStops` = PENDING + ARRIVED. */
@@ -344,6 +381,9 @@ export interface InvoiceLine {
   tripCostId: string | null;
   /** P6-B1: toplu faturada kalemin seferi. */
   shipmentId: string | null;
+  /** P9-B2: bekleme ya da durak masrafı kalemi ve seferi. */
+  chargeKind?: "WAITING" | "STOP_CHARGE" | null;
+  chargeShipmentId?: string | null;
   description: string;
   net: Money;
   vat: Money;
@@ -431,6 +471,9 @@ export interface TripCost {
   rebill?: RebillOwner | null;
   rebillAccountId?: string | null;
   rebillInvoiceId?: string | null;
+  /** P9-B3 (1.20): KDV oranı (yüzde) ve brüt (net + KDV); mali izin yoksa boş. */
+  vatRate?: string | null;
+  grossAmount?: string | null;
 }
 
 export interface LinkableExpense {
@@ -453,6 +496,17 @@ export interface Profit {
   invoiced: boolean;
   /** P4-B1a: iptal edilen seferin gideri ya da iptal bedeli var ("iptal zararı"). */
   cancellationLoss: boolean;
+  /** P9-B3: gider türü kırılımı (toplamı = `costTl`); mali izin yoksa boş. */
+  costBreakdown?: ProfitCostKind[] | null;
+}
+
+/**
+ * Şema `ProfitCostKindResponse` (P9-B3): gider türü payı. `kind` sefer gideri türü, `EXPENSE`
+ * (kayıtlı masraf) ya da `PER_DIEM` (onaylı harcırah dahil).
+ */
+export interface ProfitCostKind {
+  kind: string;
+  costTl: number;
 }
 
 export interface ShipmentOptions {

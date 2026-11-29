@@ -569,15 +569,20 @@ public class FinanceController {
         item -> item);
   }
 
+  /**
+   * {@code autoAllocate=true} (MUI tahsilat, P9-B7): eşleştirme verilmemişse tahsilat açık
+   * faturalara en eski vadeden dağıtılır.
+   */
   @PostMapping("/collections")
   @ResponseStatus(HttpStatus.CREATED)
   @PreAuthorize(POST)
   SettlementResponse createCollection(
       @Valid @RequestBody SettlementRequest request,
-      @RequestHeader(name = IDEMPOTENCY_HEADER, required = false) String idempotencyKey) {
+      @RequestHeader(name = IDEMPOTENCY_HEADER, required = false) String idempotencyKey,
+      @RequestParam(defaultValue = "false") boolean autoAllocate) {
     scope.requireNew(request.branchId());
     return mapper.toResponse(
-        settlements.createByUser(SettlementType.COLLECTION, request, idempotencyKey));
+        settlements.createByUser(SettlementType.COLLECTION, request, idempotencyKey, autoAllocate));
   }
 
   /**

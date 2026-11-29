@@ -391,7 +391,9 @@ public final class AccountDtos {
       boolean reflected,
       String status,
       UUID companyId,
-      UUID branchId) {}
+      UUID branchId,
+      /** P9-B7: açık belgenin eşleşmeleri toplamı kapattı ("ödendi"). */
+      boolean paid) {}
 
   // --- Sezon devri (12.1 §4.6)
 

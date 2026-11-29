@@ -139,6 +139,9 @@ public final class ShipmentRepositories {
 
     List<ShipmentStop> findByShipmentIdOrderBySequenceNo(UUID shipmentId);
 
+    /** Seferlerin durakları (P9-B2 ek alacak toplamları). */
+    List<ShipmentStop> findByShipmentIdInOrderBySequenceNo(Collection<UUID> shipmentIds);
+
     boolean existsByShipmentId(UUID shipmentId);
   }
 
@@ -368,6 +371,9 @@ public final class ShipmentRepositories {
     /** Seferlerin geçerli toplu fatura navlun kalemleri (P6-B1). */
     List<FreightInvoiceLine> findByShipmentIdIn(Collection<UUID> shipmentIds);
 
+    /** Seferlerin geçerli ek alacak kalemleri: bekleme ve durak masrafı (P9-B2). */
+    List<FreightInvoiceLine> findByChargeShipmentIdIn(Collection<UUID> shipmentIds);
+
     boolean existsByTripCostId(UUID tripCostId);
 
     /**
@@ -420,6 +426,13 @@ public final class ShipmentRepositories {
     boolean existsByShipmentIdAndKindAndStatus(
         UUID shipmentId,
         org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind kind,
+        org.ece.blackrose.shipment.domain.ShipmentTypes.TripCostStatus status);
+
+    /** Seferde verilen cariye, verilen türde, verilen durumda olmayan (silinmemiş) gider var mı. */
+    boolean existsByShipmentIdAndKindAndAccountIdAndStatusNot(
+        UUID shipmentId,
+        org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind kind,
+        UUID accountId,
         org.ece.blackrose.shipment.domain.ShipmentTypes.TripCostStatus status);
   }
 

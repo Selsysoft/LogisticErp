@@ -141,6 +141,8 @@ public enum AuditEvent {
   USER_ENABLED,
   /** SaaS konsolunda kiracıya özel sınırlar değişti (DA 3.15). */
   TENANT_LIMITS_CHANGED,
+  /** SaaS konsolunda kiracı türü (DEMO/TRIAL/REAL) değişti (P9-B6). */
+  TENANT_TYPE_CHANGED,
   /** İptal edilmiş sefere sonradan iptal bedeli faturası kesildi (P4b-B1, K-2). */
   CANCELLATION_FEE_ISSUED,
   /** Sürücü avans talebi reddedildi (P4b-B2a); ayrıntıda ret nedeni yok. */
@@ -194,5 +196,16 @@ public enum AuditEvent {
    * Personelin maaş tanımı (Ana ödeme / Ek ödeme) girildi ya da değişti (P8-B1); hedef {@code
    * PERSONNEL:<id>}, ayrıntıda tutarlar maskeli ("official: ***") ve geçerlilik tarihleri.
    */
-  SALARY_DEFINITION_CHANGED
+  SALARY_DEFINITION_CHANGED,
+  /** Seferin etabı silindi (P9-B1); hedef {@code <sefer no>}, ayrıntıda etap sırası ve taşıma. */
+  SHIPMENT_LEG_DELETED,
+  /**
+   * Sefer gideri silindi (P9-B1); hedef {@code TRIP_COST:<id>}, ayrıntıda tür ve sefer no, tutar
+   * yok.
+   */
+  SHIPMENT_COST_DELETED,
+  /** Sefere ya da başka kayda bağlı dosya/belge silindi (P9-B1); hedef {@code FILE:<id>}. */
+  FILE_DELETED,
+  /** Güzergâh/mesafe satırı pasife alındı (P9-B1, silinmez); hedef {@code ROUTE_DISTANCE:<id>}. */
+  ROUTE_DISTANCE_DEACTIVATED
 }

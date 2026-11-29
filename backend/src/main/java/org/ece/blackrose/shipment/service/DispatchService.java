@@ -227,13 +227,17 @@ public class DispatchService implements ResourceBusyProvider {
   @Transactional
   public void removeLeg(UUID legId) {
     ShipmentLeg leg = findLeg(legId);
-    lockEditable(leg.getShipmentId());
+    Shipment shipment = lockEditable(leg.getShipmentId());
     if (legs.findByShipmentIdOrderBySequenceNo(leg.getShipmentId()).size() <= 1) {
       throw new BusinessException(
           HttpStatus.CONFLICT, "LAST_LEG", "Seferin en az bir etabı olmalıdır.");
     }
-    removeCarrierCost(legId);
+    removeCarrierCost(legId, shipment.getNumber());
     leg.markDeleted();
+    audit.record(
+        AuditEvent.SHIPMENT_LEG_DELETED,
+        shipment.getNumber(),
+        "etap " + leg.getSequenceNo() + ": " + leg.getOrigin() + " -> " + leg.getDestination());
   }
 
   /**
@@ -431,7 +435,7 @@ public class DispatchService implements ResourceBusyProvider {
             SubjectType.VEHICLE, request.trailerId(), DocumentType.VEHICLE_ADR, from, to, warnings);
       }
     }
-    removeCarrierCost(leg.getId());
+    removeCarrierCost(leg);
     if (leg.getVehicleId() != null && !leg.getVehicleId().equals(request.vehicleId())) {
       odometer.clearLeg(leg);
     }
@@ -458,7 +462,7 @@ public class DispatchService implements ResourceBusyProvider {
       throw new BusinessException(
           HttpStatus.BAD_REQUEST, "CARRIER_INVALID", "Seçilen cari taşeron değil.");
     }
-    removeCarrierCost(leg.getId());
+    removeCarrierCost(leg);
     if (leg.getVehicleId() != null) {
       odometer.clearLeg(leg);
     }
@@ -574,7 +578,12 @@ public class DispatchService implements ResourceBusyProvider {
    * (POSTED) taşeron gideri varken etap yeniden atanamaz ve silinemez: önce ters kaydı yapılır
    * (12.7 §3.3.3, OK-12.7-6). Yazılmamış (OPEN) satırlar silinir.
    */
-  private void removeCarrierCost(UUID legId) {
+  private void removeCarrierCost(ShipmentLeg leg) {
+    String number = shipments.findById(leg.getShipmentId()).map(Shipment::getNumber).orElse("");
+    removeCarrierCost(leg.getId(), number);
+  }
+
+  private void removeCarrierCost(UUID legId, String shipmentNumber) {
     List<TripCost> existing =
         costs.findByLegIdAndKindOrderByCreatedAt(legId, CostKind.SUBCONTRACTOR);
     if (existing.stream().anyMatch(cost -> cost.isPosted() || cost.getPostedAt() != null)) {
@@ -587,6 +596,10 @@ public class DispatchService implements ResourceBusyProvider {
     for (TripCost cost : existing) {
       costShares.reverseAllFor(SourceType.TRIP_COST, cost.getId(), clock.today());
       cost.markDeleted();
+      audit.record(
+          AuditEvent.SHIPMENT_COST_DELETED,
+          "TRIP_COST:" + cost.getId(),
+          shipmentNumber + " taşeron (etap silindi)");
     }
     costs.flush();
   }

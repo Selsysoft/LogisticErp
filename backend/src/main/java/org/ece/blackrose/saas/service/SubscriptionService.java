@@ -23,6 +23,7 @@ import org.ece.blackrose.saas.web.SaasDtos.SavePlanRequest;
 import org.ece.blackrose.saas.web.SaasDtos.TenantLimitsRequest;
 import org.ece.blackrose.tenant.domain.Tenant;
 import org.ece.blackrose.tenant.domain.TenantStatus;
+import org.ece.blackrose.tenant.domain.TenantType;
 import org.ece.blackrose.tenant.repository.TenantRepository;
 import org.ece.blackrose.tenant.service.TenantMigrator;
 import org.springframework.http.HttpStatus;
@@ -178,6 +179,17 @@ public class SubscriptionService {
    * kabul edilir: mevcut kayıtlar kalır, yalnız yeni kayıt engellenir ({@link
    * PlanLimitService#require}).
    */
+  /** Kiracı türünü değiştirir (P9-B6); türün etkisi yalnız ön yüzdeki demo ibareleridir. */
+  @Transactional
+  public Tenant changeTenantType(UUID tenantId, TenantType type) {
+    Tenant tenant = tenant(tenantId);
+    TenantType previous = tenant.getTenantType();
+    tenant.changeType(type);
+    Tenant saved = tenants.save(tenant);
+    audit.record(AuditEvent.TENANT_TYPE_CHANGED, tenant.getCode(), previous + " -> " + type);
+    return saved;
+  }
+
   @Transactional
   public TenantLimit updateTenantLimits(UUID tenantId, TenantLimitsRequest request) {
     Tenant tenant = tenant(tenantId);

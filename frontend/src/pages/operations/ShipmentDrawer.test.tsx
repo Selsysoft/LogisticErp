@@ -58,8 +58,11 @@ const LEG_BASE = {
   actualKm: null,
 };
 
+let extra: Record<string, unknown> = {};
+
 function shipment() {
   return {
+    ...extra,
     id: "s1",
     number: "SF-1",
     accountId: "a1",
@@ -276,12 +279,26 @@ beforeEach(() => {
   calls.length = 0;
   status = "IN_TRANSIT";
   assignError = null;
+  extra = {};
   login(["SHIPMENT_VIEW", "SHIPMENT_DISPATCH", "FLEET_VIEW"]);
 });
 
 afterEach(cleanup);
 
 describe("Sefer çekmecesi (DA-1 1.15 + D-10)", { timeout: 30_000 }, () => {
+  it("toplam alacak (navlun + bekleme + durak masrafı) özet satırında; mali alan yoksa yok (P9-F1)", async () => {
+    extra = { receivable: money("1350") };
+    const { unmount } = renderDrawer("?sefer=s1");
+    expect((await screen.findByTestId("sefer-alacagi-ozet")).textContent).toMatch(
+      /Sefer alacağı: .*1\.350,00/,
+    );
+    unmount();
+    extra = { receivable: null };
+    renderDrawer("?sefer=s1");
+    await screen.findByRole("heading", { name: "Sefer SF-1" });
+    expect(screen.queryByTestId("sefer-alacagi-ozet")).toBeNull();
+  });
+
   it("sekme URL'den açılır, sekme değişimi URL'ye yazılır; yük sekmesinde tonaj toplamı", async () => {
     renderDrawer("?sefer=s1&sekme=yuk");
     const tab = await screen.findByRole("tab", { name: "Yük" });

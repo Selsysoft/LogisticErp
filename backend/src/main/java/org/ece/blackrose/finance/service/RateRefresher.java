@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.locks.ReentrantLock;
+import org.ece.blackrose.common.scheduling.JobLock;
 import org.ece.blackrose.finance.domain.ExchangeRate;
 import org.ece.blackrose.finance.repository.FinanceRepositories.ExchangeRateRepository;
 import org.ece.blackrose.finance.service.RateSource.FetchedRate;
@@ -25,12 +26,14 @@ import org.springframework.stereotype.Component;
 public class RateRefresher {
 
   static final Duration FAILURE_BACKOFF = Duration.ofMinutes(10);
+  static final String JOB = "finance.rate-refresh";
   private static final Logger log = LoggerFactory.getLogger(RateRefresher.class);
 
   private final RateSource source;
   private final ExchangeRateRepository rates;
   private final boolean enabled;
   private final Clock clock;
+  private final JobLock jobLock;
   private final ReentrantLock inFlight = new ReentrantLock();
   private volatile Instant retryAfter = Instant.MIN;
 
@@ -38,15 +41,31 @@ public class RateRefresher {
   public RateRefresher(
       RateSource source,
       ExchangeRateRepository rates,
-      @Value("${app.finance.tcmb.enabled}") boolean enabled) {
-    this(source, rates, enabled, Clock.systemUTC());
+      @Value("${app.finance.tcmb.enabled}") boolean enabled,
+      JobLock jobLock) {
+    this(source, rates, enabled, Clock.systemUTC(), jobLock);
+  }
+
+  /** Kilitsiz (testler ve elle çekim). */
+  public RateRefresher(RateSource source, ExchangeRateRepository rates, boolean enabled) {
+    this(source, rates, enabled, Clock.systemUTC(), JobLock.NONE);
   }
 
   RateRefresher(RateSource source, ExchangeRateRepository rates, boolean enabled, Clock clock) {
+    this(source, rates, enabled, clock, JobLock.NONE);
+  }
+
+  RateRefresher(
+      RateSource source,
+      ExchangeRateRepository rates,
+      boolean enabled,
+      Clock clock,
+      JobLock jobLock) {
     this.source = source;
     this.rates = rates;
     this.enabled = enabled;
     this.clock = clock;
+    this.jobLock = jobLock;
   }
 
   @Async
@@ -55,10 +74,12 @@ public class RateRefresher {
     refreshIfEnabled();
   }
 
-  /** TCMB kurları iş günü 15:30'da yayımlar. */
+  /** TCMB kurları iş günü 15:30'da yayımlar. Çok örnekli kurulumda tek örnek çeker. */
   @Scheduled(cron = "0 45 15,16,17 * * MON-FRI", zone = "Europe/Istanbul")
   public void refreshOnSchedule() {
-    refreshIfEnabled();
+    if (enabled) {
+      jobLock.runExclusive(JOB, Duration.ofMinutes(10), this::refresh);
+    }
   }
 
   private void refreshIfEnabled() {

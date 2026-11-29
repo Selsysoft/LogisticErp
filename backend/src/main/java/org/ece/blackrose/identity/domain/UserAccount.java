@@ -38,6 +38,8 @@ public class UserAccount extends AuditableEntity {
   @Id private UUID id;
   private String email;
   private String fullName;
+  private String userCode;
+  private String mobilePhone;
   private String passwordHash;
 
   @Enumerated(EnumType.STRING)
@@ -122,6 +124,20 @@ public class UserAccount extends AuditableEntity {
 
   public boolean isMustChangePassword() {
     return mustChangePassword;
+  }
+
+  /** Kod büyük harfle saklanır; boş değer kodu kaldırır. */
+  public void updateContact(String userCode, String mobilePhone) {
+    this.userCode = userCode;
+    this.mobilePhone = mobilePhone;
+  }
+
+  public String getUserCode() {
+    return userCode;
+  }
+
+  public String getMobilePhone() {
+    return mobilePhone;
   }
 
   public void updateProfile(String fullName, Collection<Role> roles) {

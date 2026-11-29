@@ -24,6 +24,7 @@ export default {
     TAX_OFFICE_MISSING: "Vergi dairesi yok",
     RECEIPT_MISSING: "Fiş ya da fatura belgesi yok",
     SUBCONTRACT_ADVANCE_OPEN: "Taşeron avansı açıkta",
+    TRANSIT_OPEN: "Açık transit belgesi var",
     PAYMENT_EVIDENCE_MISSING: "Ödeme dekontu yok",
     ASSET_CLOSURE_DOCUMENT_MISSING: "Zimmet kapanış belgesi yok",
   },

@@ -1,10 +1,12 @@
 package org.ece.blackrose.saas.service;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+import org.ece.blackrose.common.scheduling.JobLock;
 import org.ece.blackrose.identity.domain.AuditEvent;
 import org.ece.blackrose.identity.service.AccountMailer;
 import org.ece.blackrose.identity.service.AuditService;
@@ -59,6 +61,7 @@ public class BillingService {
   private final AuditService audit;
   private final JdbcTemplate jdbc;
   private final TransactionTemplate transaction;
+  private final JobLock jobLock;
 
   public BillingService(
       TenantRepository tenants,
@@ -71,7 +74,8 @@ public class BillingService {
       AccountMailer mailer,
       AuditService audit,
       JdbcTemplate jdbc,
-      TransactionTemplate transaction) {
+      TransactionTemplate transaction,
+      JobLock jobLock) {
     this.tenants = tenants;
     this.subscriptions = subscriptions;
     this.plans = plans;
@@ -83,11 +87,13 @@ public class BillingService {
     this.audit = audit;
     this.jdbc = jdbc;
     this.transaction = transaction;
+    this.jobLock = jobLock;
   }
 
+  /** Tek örnekte koşar; tahsilat denemesi iki örnekte aynı anda yapılmasın. */
   @Scheduled(cron = "0 30 3 * * *", zone = "Europe/Istanbul")
   void nightly() {
-    runAll();
+    jobLock.runExclusive("saas.billing-nightly", Duration.ofHours(2), this::runAll);
   }
 
   public RunResult runAll() {

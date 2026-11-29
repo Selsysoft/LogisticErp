@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import org.ece.blackrose.common.error.BusinessException;
@@ -100,11 +101,32 @@ public class UserService {
     if (guard.actorScope() != null && assigned.stream().anyMatch(Role::isOwner)) {
       throw ownerScopeAll();
     }
-    UserAccount user = users.save(new UserAccount(email, request.fullName(), assigned));
+    String code = normalizeCode(request.userCode());
+    requireCodeFree(code, null);
+    UserAccount user = new UserAccount(email, request.fullName(), assigned);
+    user.updateContact(code, blankToNull(request.mobilePhone()));
+    user = users.save(user);
     inheritActorScope(user);
     accountTokens.sendInvite(user);
     audit.record(AuditEvent.USER_INVITED, email, roleCodes(assigned));
     return user;
+  }
+
+  private static String normalizeCode(String code) {
+    String trimmed = blankToNull(code);
+    return trimmed == null ? null : trimmed.toUpperCase(Locale.ROOT);
+  }
+
+  private static String blankToNull(String value) {
+    return value == null || value.isBlank() ? null : value.strip();
+  }
+
+  private void requireCodeFree(String code, UUID selfId) {
+    if (code != null
+        && users.findByUserCode(code).filter(other -> !other.getId().equals(selfId)).isPresent()) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT, "USER_CODE_TAKEN", "Bu kullanıcı kodu başka bir kullanıcıda var.");
+    }
   }
 
   /** Tenant sağlama sırasında çağrılır: henüz oturum olmadığı için yetki kontrolü yoktur. */
@@ -148,6 +170,16 @@ public class UserService {
     ensureAnotherOwnerRemains(user, staysOwner);
 
     user.updateProfile(request.fullName(), assigned);
+    if (request.userCode() != null || request.mobilePhone() != null) {
+      String code =
+          request.userCode() == null ? user.getUserCode() : normalizeCode(request.userCode());
+      requireCodeFree(code, user.getId());
+      user.updateContact(
+          code,
+          request.mobilePhone() == null
+              ? user.getMobilePhone()
+              : blankToNull(request.mobilePhone()));
+    }
     if (request.enabled() && user.getStatus() == UserStatus.DISABLED) {
       planLimits.require(LimitedResource.USERS);
       user.enable();

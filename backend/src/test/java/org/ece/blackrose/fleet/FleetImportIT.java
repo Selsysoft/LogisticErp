@@ -573,10 +573,18 @@ class FleetImportIT extends AbstractIntegrationTest {
 
   private ResultActions upload(String t, String token, String path, byte[] content)
       throws Exception {
+    return upload(t, token, path, content, false);
+  }
+
+  private ResultActions upload(
+      String t, String token, String path, byte[] content, boolean updateExisting)
+      throws Exception {
     return send(
         t,
         token,
-        multipart(IMPORT + path).file(new MockMultipartFile("file", "filo.xlsx", XLSX, content)));
+        multipart(IMPORT + path)
+            .file(new MockMultipartFile("file", "filo.xlsx", XLSX, content))
+            .param("updateExisting", Boolean.toString(updateExisting)));
   }
 
   private long total(String t, String path) throws Exception {
@@ -644,6 +652,206 @@ class FleetImportIT extends AbstractIntegrationTest {
         .contains("S001")
         .contains("34XYZ01")
         .contains("34XYZ02");
+  }
+
+  private static final List<String> UPDATE_VEHICLE_HEADER =
+      List.of("Plaka*", "Tür*", "Sahiplik*", "İş yeri kodu", "Marka", "Model yılı", "Güncel km");
+  private static final List<String> UPDATE_DRIVER_HEADER =
+      List.of(
+          "Sürücü kodu*",
+          "Ad soyad*",
+          "İş yeri kodu*",
+          "Telefon",
+          "Ehliyet sınıfı",
+          "T.C. kimlik no",
+          "Belge türü",
+          "Belge no",
+          "Belge bitiş");
+
+  private String docType(Ctx c, String code, String name, boolean hasExpiry) throws Exception {
+    return created(
+        sendJson(
+            c.t(),
+            null,
+            post(FLEET + "/personnel-document-types"),
+            Map.of(
+                "code",
+                code,
+                "name",
+                name,
+                "hasExpiry",
+                hasExpiry,
+                "warningDays",
+                30,
+                "required",
+                false,
+                "driverOnly",
+                true)));
+  }
+
+  private String driver(Ctx c, String code, String name, String phone, String nationalId)
+      throws Exception {
+    Map<String, Object> body = new HashMap<>();
+    body.put("code", code);
+    body.put("fullName", name);
+    body.put("status", "ACTIVE");
+    body.put("branchId", c.branchId());
+    body.put("nationalId", nationalId);
+    if (phone != null) {
+      body.put("phone", phone);
+    }
+    return created(sendJson(c.t(), null, post(FLEET + "/drivers"), body));
+  }
+
+  @Test
+  void eslesenSatirGuncellenirEslesmeyenEklenirSurucuBelgesiYazilir() throws Exception {
+    Ctx c = ctx("upd");
+    vehicle(c, "34UPD01", "TRACTOR");
+    String tckn = tckn(200000001);
+    String driverId = driver(c, "S001", "Ali", "0532 000 00 01", tckn);
+    docType(c, "ZZTK1", "Deneme takograf", true);
+
+    List<List<Object>> vehicles =
+        List.of(
+            List.of("34UPD01", "TRACTOR", "OWNED", c.branchCode(), "Yeni Marka", 2022, 1500),
+            List.of("34UPD02", "TRUCK", "OWNED", c.branchCode(), "Ikinci", 2021, ""));
+    // S999 kodlu satır T.C. kimlik no ile S001 sürücüsüne eşleşir (kod değişmez, boş telefon
+    // korunur).
+    List<List<Object>> drivers =
+        List.of(
+            List.of(
+                "S999",
+                "Ali Veli",
+                c.branchCode(),
+                "",
+                "E",
+                tckn,
+                "Deneme takograf",
+                "TK-1",
+                TODAY.plusYears(1)),
+            List.of("S002", "Yeni Sürücü", c.branchCode(), "", "", tckn(200000002), "", "", ""));
+    byte[] file = workbook(UPDATE_VEHICLE_HEADER, vehicles, UPDATE_DRIVER_HEADER, drivers);
+
+    // Seçenek kapalıyken kayıtlı plaka ve kimlik no hata sayılır.
+    JsonNode strict = body(upload(c.t(), null, "/preview", file).andExpect(status().isOk()));
+    assertThat(strict.get("valid").asBoolean()).isFalse();
+
+    JsonNode preview = body(upload(c.t(), null, "/preview", file, true).andExpect(status().isOk()));
+    assertThat(preview.get("valid").asBoolean()).isTrue();
+    assertThat(preview.get("updated").asInt()).isEqualTo(2);
+    assertThat(preview.get("drivers").asInt()).isEqualTo(2);
+    assertThat(preview.get("vehicles").asInt()).isEqualTo(2);
+    List<String> actions = new ArrayList<>();
+    preview.get("rows").forEach(row -> actions.add(row.get("action").asText()));
+    assertThat(actions).containsExactly("UPDATE", "CREATE", "UPDATE", "CREATE");
+    assertThat(preview.get("rows").get(0).get("key").asText()).isEqualTo("S001");
+    assertThat(preview.get("rows").get(0).get("warning").asText()).contains("S001");
+
+    JsonNode applied = body(upload(c.t(), null, "", file, true).andExpect(status().isOk()));
+    assertThat(applied.get("applied").asBoolean()).isTrue();
+    assertThat(total(c.t(), "/vehicles")).isEqualTo(2);
+    assertThat(total(c.t(), "/drivers")).isEqualTo(2);
+    JsonNode updated = find(c.t(), "/vehicles", "plate", "34UPD01");
+    assertThat(updated.get("brand").asText()).isEqualTo("Yeni Marka");
+    assertThat(updated.get("modelYear").asInt()).isEqualTo(2022);
+    assertThat(updated.get("odometerKm").decimalValue()).isEqualByComparingTo("1500");
+    assertThat(find(c.t(), "/vehicles", "plate", "34UPD02").get("brand").asText())
+        .isEqualTo("Ikinci");
+    JsonNode driver = find(c.t(), "/drivers", "code", "S001");
+    assertThat(driver.get("id").asText()).isEqualTo(driverId);
+    assertThat(driver.get("fullName").asText()).isEqualTo("Ali Veli");
+    assertThat(driver.get("phone").asText()).isEqualTo("0532 000 00 01");
+    assertThat(find(c.t(), "/drivers", "code", "S002").get("fullName").asText())
+        .isEqualTo("Yeni Sürücü");
+    String docsPath = FLEET + "/drivers/" + driverId + "/personnel-documents";
+    JsonNode docs = body(send(c.t(), null, get(docsPath)));
+    assertThat(docs).hasSize(1);
+    assertThat(docs.get(0).get("number").asText()).isEqualTo("TK-1");
+    assertThat(docs.get(0).get("expiresOn").asText()).isEqualTo(TODAY.plusYears(1).toString());
+
+    // Aynı dosya yeniden yüklenince çoğalma olmaz: belge tekrar yazılmaz, kayıt sayısı aynı kalır.
+    upload(c.t(), null, "", file, true).andExpect(status().isOk());
+    assertThat(total(c.t(), "/vehicles")).isEqualTo(2);
+    assertThat(total(c.t(), "/drivers")).isEqualTo(2);
+    assertThat(body(send(c.t(), null, get(docsPath)))).hasSize(1);
+  }
+
+  @Test
+  void guncellemedeTurVeKimlikCakismasiSatirHatasiOlur() throws Exception {
+    Ctx c = ctx("updx");
+    vehicle(c, "34UPX01", "TRACTOR");
+    driver(c, "S001", "Ali", null, tckn(200000011));
+    driver(c, "S002", "Veli", null, tckn(200000012));
+    byte[] file =
+        workbook(
+            UPDATE_VEHICLE_HEADER,
+            List.of(List.of("34UPX01", "TRUCK", "OWNED", c.branchCode(), "", "", "")),
+            UPDATE_DRIVER_HEADER,
+            // Kod S001'in, kimlik no S002'nin: çelişki.
+            List.of(List.of("S001", "Ali", c.branchCode(), "", "", tckn(200000012), "", "", "")));
+    JsonNode preview = body(upload(c.t(), null, "/preview", file, true).andExpect(status().isOk()));
+    assertThat(preview.get("valid").asBoolean()).isFalse();
+    assertThat(errors(preview).get(0)).contains("farklı sürücülere");
+    assertThat(errors(preview).get(1)).contains("türü değiştirilemez");
+    expect(upload(c.t(), null, "", file, true), 400, "FLEET_IMPORT_INVALID");
+  }
+
+  @Test
+  void sinirliKullaniciGuncellemedeKapsamDisiKaydaDokunamaz() throws Exception {
+    Ctx c = ctx("updl");
+    String other =
+        created(
+            sendJson(
+                c.t(),
+                null,
+                post("/api/v1/organization/branches"),
+                Map.of("code", "IY-B" + System.nanoTime() % 100000, "name", "Diğer")));
+    Map<String, Object> body = new HashMap<>();
+    body.put("plate", "34UPL01");
+    body.put("kind", "TRACTOR");
+    body.put("ownership", "OWNED");
+    body.put("status", "ACTIVE");
+    body.put("branchId", other);
+    created(sendJson(c.t(), null, post(FLEET + "/vehicles"), body));
+    String token = limitedUser(c);
+    byte[] file =
+        workbook(
+            UPDATE_VEHICLE_HEADER,
+            List.of(List.of("34UPL01", "TRACTOR", "OWNED", c.branchCode(), "Hack", "", "")),
+            UPDATE_DRIVER_HEADER,
+            List.of());
+    JsonNode preview =
+        body(upload(c.t(), token, "/preview", file, true).andExpect(status().isOk()));
+    assertThat(preview.get("valid").asBoolean()).isFalse();
+    assertThat(errors(preview).get(0)).contains("kapsamınız dışında");
+  }
+
+  @Test
+  void surucuBelgeSutunlariDenetlenir() throws Exception {
+    Ctx c = ctx("pdoc");
+    docType(c, "ZZADLI", "Deneme adli", false);
+    docType(c, "ZZTAKO", "Deneme tako", true);
+    List<List<Object>> drivers =
+        List.of(
+            List.of("D1", "A", c.branchCode(), "", "", "", "Yok Tür", "", ""),
+            List.of("D2", "B", c.branchCode(), "", "", "", "", "N-1", ""),
+            List.of("D3", "C", c.branchCode(), "", "", "", "ZZTAKO", "N-2", ""),
+            List.of("D4", "D", c.branchCode(), "", "", "", "ZZADLI", "N-3", TODAY.plusYears(1)),
+            List.of("D5", "E", c.branchCode(), "", "", "", "deneme adli", "N-4", ""));
+    JsonNode preview =
+        body(
+            upload(
+                    c.t(),
+                    null,
+                    "/preview",
+                    workbook(UPDATE_VEHICLE_HEADER, List.of(), UPDATE_DRIVER_HEADER, drivers))
+                .andExpect(status().isOk()));
+    List<String> errors = errors(preview);
+    assertThat(errors.get(0)).contains("Belge türü bulunamadı");
+    assertThat(errors.get(1)).contains("Belge türü boş");
+    assertThat(errors.get(2)).contains("bitiş tarihi girilmelidir");
+    assertThat(errors.get(3)).contains("süresiz");
+    assertThat(errors.get(4)).isEmpty();
   }
 
   private String vehicle(Ctx c, String plate, String kind) throws Exception {

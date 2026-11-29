@@ -7,6 +7,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.lowagie.text.pdf.PdfReader;
+import com.lowagie.text.pdf.parser.PdfTextExtractor;
 import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -71,6 +73,14 @@ class ShipmentReportIT extends SettlementTestSupport {
                 "date", TODAY.toString()))
         .andExpect(status().isCreated());
     deliverAndInvoice(w, s1, END);
+    // P9-B9: s1 etabı 10000 → 10500 km; iki tam dolum arası 150 L → 0,3 L/km.
+    jdbc.update(
+        "update \"%s\".shipment_leg set start_odometer = 10000, end_odometer = 10500"
+                .formatted(w.schema())
+            + " where shipment_id = ?",
+        UUID.fromString(s1));
+    fuelFill(w, v1, TODAY.minusDays(8), "10000", "50");
+    fuelFill(w, v1, TODAY.minusDays(1), "10500", "150");
 
     JsonNode second = shipment(w, w.b1(), customer, "4000", START.plus(1, ChronoUnit.DAYS));
     String s2 = second.get("id").asText();
@@ -194,6 +204,148 @@ class ShipmentReportIT extends SettlementTestSupport {
     assertThat(labels).containsExactlyInAnyOrder("34SR01", "34SR02", "Atanmamış");
     assertThat(row(vehicle, "label", "34SR01").get("marginTl").decimalValue())
         .isEqualByComparingTo("7500");
+  }
+
+  @Test
+  void profitTonnageBreaksDownByTonnageClassAndPickupDeliveryPointsWithFuelPerKm()
+      throws Exception {
+    Seed s = seed();
+    for (String group : List.of("TONNAGE_CLASS", "PICKUP_POINT", "DELIVERY_POINT")) {
+      JsonNode report = report(s, null, "/profit-tonnage", Map.of("group", group));
+      // Kırılım toplamları sefer tabanıyla (CUSTOMER) eşit.
+      assertThat(report.get("revenueTl").decimalValue()).as(group).isEqualByComparingTo("14500");
+      assertThat(report.get("costTl").decimalValue()).as(group).isEqualByComparingTo("2500");
+      assertThat(report.get("tonnage").decimalValue()).as(group).isEqualByComparingTo("15");
+      BigDecimal rowRevenue = BigDecimal.ZERO;
+      long rowShipments = 0;
+      for (JsonNode row : report.get("rows")) {
+        rowRevenue = rowRevenue.add(row.get("revenueTl").decimalValue());
+        rowShipments += row.get("shipments").asLong();
+      }
+      assertThat(rowRevenue).as(group).isEqualByComparingTo("14500");
+      assertThat(rowShipments).as(group).isEqualTo(3);
+      // Yakıt: yalnız s1 etabının payı; km başına litre.
+      assertThat(report.get("fuelLiters").decimalValue()).as(group).isEqualByComparingTo("150");
+      assertThat(report.get("fuelKm").decimalValue()).as(group).isEqualByComparingTo("500");
+      assertThat(report.get("fuelLitersPerKm").decimalValue())
+          .as(group)
+          .isEqualByComparingTo("0.3");
+    }
+    JsonNode points = report(s, null, "/profit-tonnage", Map.of("group", "PICKUP_POINT"));
+    assertThat(row(points, "label", "İstanbul").get("shipments").asLong()).isEqualTo(3);
+    JsonNode classes = report(s, null, "/profit-tonnage", Map.of("group", "TONNAGE_CLASS"));
+    assertThat(classes.get("rows").size()).isPositive();
+    JsonNode vehicle = report(s, null, "/profit-tonnage", Map.of("group", "VEHICLE"));
+    assertThat(row(vehicle, "label", "34SR01").get("fuelLitersPerKm").decimalValue())
+        .isEqualByComparingTo("0.3");
+    assertThat(row(vehicle, "label", "34SR02").get("fuelLitersPerKm").isNull()).isTrue();
+    // Mali izni olmayan: tutarlar yok, yakıt litresi (mali değil) kalır.
+    String ops = roleUser(s.w(), List.of("REPORT_VIEW", "SHIPMENT_VIEW", "BRANCH_VIEW"), null);
+    JsonNode masked = report(s, ops, "/profit-tonnage", Map.of("group", "PICKUP_POINT"));
+    assertThat(masked.get("revenueTl").isNull()).isTrue();
+    assertThat(masked.get("rows").get(0).get("revenueTl").isNull()).isTrue();
+    assertThat(masked.get("fuelLitersPerKm").decimalValue()).isEqualByComparingTo("0.3");
+    // Dışa aktarım yeni kırılımla da çalışır.
+    byte[] xlsx =
+        export(s, null, "PROFIT_TONNAGE", "xlsx", Map.of("tonnageGroup", "DELIVERY_POINT"));
+    assertThat(new String(xlsx, 0, 2, StandardCharsets.ISO_8859_1)).isEqualTo("PK");
+  }
+
+  @Test
+  void customerStatementPdfListsTripsWithInvoicedFlagAndTotals() throws Exception {
+    Seed s = seed();
+    JsonNode statement = statement(s, null, Map.of("accountId", s.customer()));
+    // Teklif ve iptal hariç: s1 (faturalı), s2 (faturalı), s4 (faturasız, planlanmış).
+    assertThat(statement.get("rows")).hasSize(3);
+    assertThat(statement.get("customer").asText()).isNotBlank();
+    assertThat(statement.get("invoicedCount").asLong()).isEqualTo(2);
+    assertThat(statement.get("uninvoicedCount").asLong()).isEqualTo(1);
+    assertThat(
+            statement
+                .get("invoicedTl")
+                .decimalValue()
+                .add(statement.get("uninvoicedTl").decimalValue()))
+        .isEqualByComparingTo(statement.get("totalTl").decimalValue());
+    assertThat(statement.get("invoicedTl").decimalValue()).isEqualByComparingTo("14000");
+    JsonNode first = row(statement, "shipmentId", s.s1());
+    assertThat(first.get("invoiced").asBoolean()).isTrue();
+    assertThat(first.get("plates").asText()).isEqualTo("34SR01");
+    assertThat(first.get("route").asText()).isEqualTo("İstanbul → Ankara");
+    assertThat(first.get("amountTl").decimalValue()).isEqualByComparingTo("10000");
+    assertThat(row(statement, "shipmentId", s.s4()).get("invoiced").asBoolean()).isFalse();
+
+    var response =
+        send(
+                s.w().t(),
+                null,
+                get(BASE + "/customer-statement/pdf")
+                    .param("accountId", s.customer().toString())
+                    .param("from", FROM.toString())
+                    .param("to", TO.toString()))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse();
+    assertThat(response.getContentType()).startsWith("application/pdf");
+    assertThat(response.getHeader("Content-Disposition")).contains("icmal");
+    byte[] pdf = response.getContentAsByteArray();
+    assertThat(new String(pdf, 0, 4, StandardCharsets.ISO_8859_1)).isEqualTo("%PDF");
+    String text = pdfText(pdf);
+    assertThat(text).contains("İcmal").contains("Faturalı").contains("Faturasız");
+    for (JsonNode row : statement.get("rows")) {
+      assertThat(text).contains(row.get("number").asText());
+    }
+    assertThat(text).contains("14.500,00");
+    // Tutar tabanı etiketli: KDV hariç net TL; faturasız satır tahminidir.
+    assertThat(text.replaceAll("[\\s\\u00a0]+", " "))
+        .contains("Net (KDV hariç, TL)")
+        .contains("Faturasız (tahmini)");
+    assertThat(text).contains("KDV hariç");
+
+    // Mali izni olmayan: JSON'da tutar yok, PDF'te tutar ve toplam yok.
+    String ops = roleUser(s.w(), List.of("REPORT_VIEW", "SHIPMENT_VIEW", "BRANCH_VIEW"), null);
+    JsonNode masked = statement(s, ops, Map.of("accountId", s.customer()));
+    assertThat(masked.get("rows")).hasSize(3);
+    assertThat(masked.get("rows").get(0).get("amountTl").isNull()).isTrue();
+    assertThat(masked.get("totalTl").isNull()).isTrue();
+    byte[] maskedPdf =
+        send(
+                s.w().t(),
+                ops,
+                get(BASE + "/customer-statement/pdf")
+                    .param("accountId", s.customer().toString())
+                    .param("from", FROM.toString())
+                    .param("to", TO.toString()))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+    String maskedText = pdfText(maskedPdf);
+    assertThat(maskedText).contains(statement.get("rows").get(0).get("number").asText());
+    assertThat(maskedText).doesNotContain("14.500,00").doesNotContain("10.000,00");
+
+    // Yetki ve doğrulama.
+    String driver = userWithRole(s.w(), "drvst", "DRIVER");
+    send(
+            s.w().t(),
+            driver,
+            get(BASE + "/customer-statement/pdf").param("accountId", s.customer().toString()))
+        .andExpect(status().isForbidden());
+    send(s.w().t(), null, get(BASE + "/customer-statement")).andExpect(status().isBadRequest());
+    send(
+            s.w().t(),
+            null,
+            get(BASE + "/customer-statement")
+                .param("accountId", s.customer().toString())
+                .param("from", TO.toString())
+                .param("to", FROM.toString()))
+        .andExpect(status().isBadRequest());
+    // Başka şirketin iş yerine sınırlı kullanıcı yalnız kendi iş yerinin seferlerini görür.
+    String limited =
+        roleUser(
+            s.w(), List.of("REPORT_VIEW", "SHIPMENT_VIEW", "BRANCH_VIEW"), s.w().b1().toString());
+    JsonNode scoped = statement(s, limited, Map.of("accountId", s.customer()));
+    assertThat(scoped.get("rows")).hasSize(1);
+    assertThat(scoped.get("rows").get(0).get("number").asText()).isNotBlank();
   }
 
   @Test
@@ -372,7 +524,8 @@ class ShipmentReportIT extends SettlementTestSupport {
         new XSSFWorkbook(new ByteArrayInputStream(export(s, null, "TRIPS", "xlsx", Map.of())))) {
       Sheet sheet = book.getSheetAt(0);
       assertThat(sheet.getRow(3).getCell(0).getStringCellValue()).isEqualTo("Sefer no");
-      assertThat(sheet.getRow(3).getLastCellNum()).isEqualTo((short) 13);
+      // 13 sütun + R.15 bekleme/müşteri masrafı (P9-B2) sonda: saat, ücret, tutar, durak, para.
+      assertThat(sheet.getRow(3).getLastCellNum()).isEqualTo((short) 18);
       int last = sheet.getLastRowNum();
       assertThat(sheet.getRow(last).getCell(10).getNumericCellValue()).isEqualTo(14500d);
     }
@@ -392,7 +545,8 @@ class ShipmentReportIT extends SettlementTestSupport {
         .isTrue();
     try (XSSFWorkbook book =
         new XSSFWorkbook(new ByteArrayInputStream(export(s, ops, "TRIPS", "xlsx", Map.of())))) {
-      assertThat(book.getSheetAt(0).getRow(3).getLastCellNum()).isEqualTo((short) 10);
+      // 10 sütun + bekleme saati (mali değil).
+      assertThat(book.getSheetAt(0).getRow(3).getLastCellNum()).isEqualTo((short) 11);
     }
     // Operasyon rolünün müşteri/teklif/filo/gümrük izni yoksa o raporlar 403.
     send(s.w().t(), ops, get(BASE + "/customer-profitability")).andExpect(status().isForbidden());
@@ -527,6 +681,45 @@ class ShipmentReportIT extends SettlementTestSupport {
     }
     params.forEach((k, v) -> request.param(k, v.toString()));
     return body(send(s.w().t(), token, request).andExpect(status().isOk()));
+  }
+
+  private JsonNode statement(Seed s, String token, Map<String, Object> params) throws Exception {
+    var request = get(BASE + "/customer-statement");
+    if (!params.containsKey("from")) {
+      request.param("from", FROM.toString()).param("to", TO.toString());
+    }
+    params.forEach((k, v) -> request.param(k, v.toString()));
+    return body(send(s.w().t(), token, request).andExpect(status().isOk()));
+  }
+
+  private static String pdfText(byte[] pdf) throws Exception {
+    try (PdfReader reader = new PdfReader(pdf)) {
+      StringBuilder text = new StringBuilder();
+      PdfTextExtractor extractor = new PdfTextExtractor(reader);
+      for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+        text.append(extractor.getTextFromPage(page)).append('\n');
+      }
+      return text.toString();
+    }
+  }
+
+  private void fuelFill(World w, String vehicle, LocalDate date, String km, String liters) {
+    String schema = w.schema();
+    jdbc.update(
+        ("insert into \"%s\".vehicle_expense (id, vehicle_id, kind, expense_date, odometer_km,"
+                + " amount, currency, tl_amount, branch_id, company_id, paid_by, liters,"
+                + " partial_fill, created_by, created_at, updated_by, updated_at, deleted)"
+                + " values (?, ?, 'FUEL', ?, ?, 1000, 'TRY', 1000, ?,"
+                + " (select company_id from \"%s\".branch where id = ?), 'UTTS', ?, false,"
+                + " 'test', now(), 'test', now(), false)")
+            .formatted(schema, schema),
+        UUID.randomUUID(),
+        UUID.fromString(vehicle),
+        date,
+        new BigDecimal(km),
+        UUID.fromString(w.a1()),
+        UUID.fromString(w.a1()),
+        new BigDecimal(liters));
   }
 
   private byte[] export(

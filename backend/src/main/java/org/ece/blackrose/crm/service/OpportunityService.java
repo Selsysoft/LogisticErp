@@ -47,6 +47,9 @@ public class OpportunityService {
   private final CustomerService customers;
   private final CrmMapper mapper;
 
+  /** Boş izin kümesinde IN () yerine eşleşmeyen yer tutucu. */
+  private static final UUID NO_BRANCH = new UUID(0L, 0L);
+
   public OpportunityService(
       OpportunityRepository opportunities,
       CrmActivityRepository activities,
@@ -58,14 +61,22 @@ public class OpportunityService {
     this.mapper = mapper;
   }
 
+  /**
+   * Kısıtlı kullanıcı yalnız ortak (şubesiz) ve kendi iş yerlerinin carilerinin fırsatlarını görür.
+   */
   @Transactional(readOnly = true)
   public Page<Opportunity> list(OpportunityStage stage, Pageable pageable) {
-    return opportunities.search(stage, pageable);
+    Set<UUID> allowed = customers.allowedBranchesOrNull();
+    return opportunities.searchScoped(
+        stage,
+        allowed == null,
+        allowed == null || allowed.isEmpty() ? List.of(NO_BRANCH) : allowed,
+        pageable);
   }
 
   @Transactional
   public Opportunity create(SaveOpportunityRequest request) {
-    customers.find(request.accountId());
+    customers.findInScope(request.accountId());
     Opportunity opportunity =
         opportunities.save(
             new Opportunity(
@@ -118,12 +129,15 @@ public class OpportunityService {
 
   @Transactional(readOnly = true)
   public List<CrmActivity> history(UUID opportunityId) {
+    Opportunity opportunity =
+        opportunities.findById(opportunityId).orElseThrow(OpportunityService::notFound);
+    requireInScope(opportunity);
     return activities.findByOpportunityIdOrderByCreatedAt(opportunityId);
   }
 
   @Transactional
   public CrmActivity addActivity(SaveActivityRequest request) {
-    customers.find(request.accountId());
+    customers.findInScope(request.accountId());
     if (request.type() == ActivityType.STAGE_CHANGE) {
       throw new BusinessException(
           HttpStatus.BAD_REQUEST, "ACTIVITY_TYPE_INVALID", "Bu aktivite türü elle eklenemez.");
@@ -146,12 +160,17 @@ public class OpportunityService {
                 () ->
                     new BusinessException(
                         HttpStatus.NOT_FOUND, "ACTIVITY_NOT_FOUND", "Aktivite bulunamadı."));
+    if (!customers.inScope(activity.getAccountId())) {
+      throw new BusinessException(
+          HttpStatus.NOT_FOUND, "ACTIVITY_NOT_FOUND", "Aktivite bulunamadı.");
+    }
     activity.complete();
     return activity;
   }
 
   @Transactional(readOnly = true)
   public Page<CrmActivity> activitiesOf(UUID accountId, Pageable pageable) {
+    customers.findInScope(accountId);
     return activities.findByAccountId(accountId, pageable);
   }
 
@@ -208,11 +227,21 @@ public class OpportunityService {
   }
 
   private Opportunity lock(UUID id) {
-    return opportunities
-        .findForUpdate(id)
-        .orElseThrow(
-            () ->
-                new BusinessException(
-                    HttpStatus.NOT_FOUND, "OPPORTUNITY_NOT_FOUND", "Fırsat bulunamadı."));
+    Opportunity opportunity =
+        opportunities.findForUpdate(id).orElseThrow(OpportunityService::notFound);
+    requireInScope(opportunity);
+    return opportunity;
+  }
+
+  /** Başka iş yerinin carisinin fırsatı kısıtlı kullanıcıya yok sayılır (404, varlık sızmaz). */
+  private void requireInScope(Opportunity opportunity) {
+    if (!customers.inScope(opportunity.getAccountId())) {
+      throw notFound();
+    }
+  }
+
+  private static BusinessException notFound() {
+    return new BusinessException(
+        HttpStatus.NOT_FOUND, "OPPORTUNITY_NOT_FOUND", "Fırsat bulunamadı.");
   }
 }

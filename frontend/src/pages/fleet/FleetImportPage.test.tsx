@@ -17,7 +17,7 @@ vi.mock("../../api/client", async (importOriginal) => {
     },
     apiUpload: async (path: string, form: FormData) => {
       calls.push({ method: "UPLOAD", path, file: (form.get("file") as File).name });
-      if (path === "/fleet/import/preview") return previewResult;
+      if (path.startsWith("/fleet/import/preview")) return previewResult;
       return { ...(previewResult as object), applied: true };
     },
   };
@@ -36,12 +36,14 @@ const VALID: FleetImportResult = {
   documents: 3,
   odometerReadings: 1,
   assignments: 1,
+  updated: 0,
   rows: [
     {
       sheet: "DRIVER",
       line: 2,
       key: "D1",
       name: "Ali Veli",
+      action: "CREATE",
       status: "READY",
       error: null,
       warning: null,
@@ -51,6 +53,7 @@ const VALID: FleetImportResult = {
       line: 2,
       key: "34AB123",
       name: "Volvo",
+      action: "CREATE",
       status: "READY",
       error: null,
       warning: null,
@@ -60,6 +63,7 @@ const VALID: FleetImportResult = {
       line: 3,
       key: "34DR001",
       name: null,
+      action: "CREATE",
       status: "READY",
       error: null,
       warning: null,
@@ -76,6 +80,7 @@ const INVALID: FleetImportResult = {
       line: 2,
       key: "34AB123",
       name: "Volvo",
+      action: "CREATE",
       status: "ERROR",
       error: "Tür geçersiz: UÇAK.",
       warning: null,
@@ -181,6 +186,7 @@ describe("Filo toplu içe aktarma (DA-2 2.6)", { timeout: 30_000 }, () => {
           line: 2,
           key: "34NEW01",
           name: null,
+          action: "CREATE",
           status: "READY",
           error: null,
           warning: "S001 sürücüsü şu an 34XYZ01 aracında; kayıtta o eşleme kapanır.",
@@ -196,5 +202,25 @@ describe("Filo toplu içe aktarma (DA-2 2.6)", { timeout: 30_000 }, () => {
     expect(screen.getByText("Hazır, uyarılı")).toBeTruthy();
     expect(screen.getByText(/1 satırda uyarı var/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Kaydet" }).hasAttribute("disabled")).toBe(false);
+  });
+
+  it("eşleşirse güncelle açıkken istekler updateExisting taşır ve güncelleme sayısı görünür", async () => {
+    previewResult = {
+      ...VALID,
+      updated: 2,
+      rows: [{ ...VALID.rows[0], action: "UPDATE" }],
+    };
+    renderPage();
+    pick();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Eşleşirse güncelle/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Önizle" }));
+    expect(await screen.findByText(/2 kayıt güncellenecek/)).toBeTruthy();
+    expect(screen.getByText("Güncelle")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Kaydet" }));
+    expect(await screen.findByText("İçe aktarma tamamlandı.")).toBeTruthy();
+    expect(calls.map((c) => c.path)).toEqual([
+      "/fleet/import/preview?updateExisting=true",
+      "/fleet/import?updateExisting=true",
+    ]);
   });
 });

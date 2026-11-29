@@ -12,6 +12,13 @@ export function PriceBreakdownTable({ price }: { price: PriceBreakdown }) {
   const amount = (value: number | null) =>
     value == null ? "" : `${formatAmount(value)} ${price.currency}`;
   const financial = price.net != null;
+  // P9-B4: müşteri çarpanı uygulandıysa "tarife × çarpan = öneri" ayrı satırda.
+  const adjusted =
+    financial &&
+    price.priceMultiplier != null &&
+    price.tariffPrice != null &&
+    price.suggestedPrice != null &&
+    Number(price.priceMultiplier) !== 1;
 
   return (
     <Stack spacing={1}>
@@ -19,6 +26,13 @@ export function PriceBreakdownTable({ price }: { price: PriceBreakdown }) {
         {t("crm.field.source")}: {t(`crm.source.${price.source}`)}
         {price.tariffCode ? ` · ${price.tariffCode}` : ""}
       </Typography>
+      {adjusted && (
+        <Typography variant="body2" data-testid="price-suggestion">
+          {t("crm.priceAdjustment.tariffPrice")}: {amount(price.tariffPrice ?? null)} ·{" "}
+          {t("crm.priceAdjustment.multiplier")}: ×{formatAmount(price.priceMultiplier ?? 1)} ·{" "}
+          {t("crm.priceAdjustment.suggestedPrice")}: {amount(price.suggestedPrice ?? null)}
+        </Typography>
+      )}
       <DataTable
         rows={price.components}
         rowKey={(row) => row.code}

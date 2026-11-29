@@ -61,6 +61,7 @@ function shipment(id: string, number: string, total: string, masked: boolean) {
     vat: masked ? null : money("0"),
     withholding: masked ? null : money("0"),
     total: masked ? null : money(total),
+    charges: masked ? null : money(id === "s1" ? "2150" : "0"),
   };
 }
 
@@ -225,15 +226,18 @@ describe("Toplu fatura (P6-F1)", { timeout: 30_000 }, () => {
     expect(query?.path).toContain("currency=TRY");
     expect(selectedTotal()).toContain("0,00");
 
+    // Sefer toplamı + bekleme/durak kalemleri (S-1: 1000 + 2150): kesilen fatura bunları içerir.
     fireEvent.click(box);
-    expect(selectedTotal()).toContain("1.000,00");
-    fireEvent.click(screen.getByRole("checkbox", { name: "S-1 · Geçiş kalemini seç" }));
-    expect(selectedTotal()).toContain("1.150,00");
-    fireEvent.click(screen.getByRole("checkbox", { name: "Tümünü seç" }));
     expect(selectedTotal()).toContain("3.150,00");
+    expect(screen.getByText("Bekleme + durak (KDV hariç): 2.150,00 TRY")).toBeTruthy();
+    expect(screen.getByText(/bekleme ve durak kalemlerinin KDV'si/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "S-1 · Geçiş kalemini seç" }));
+    expect(selectedTotal()).toContain("3.300,00");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Tümünü seç" }));
+    expect(selectedTotal()).toContain("5.300,00");
     fireEvent.click(screen.getByRole("checkbox", { name: "Tümünü seç" }));
     expect(selectedTotal()).toContain("150,00");
-    expect(selectedTotal()).not.toContain("3.150,00");
+    expect(selectedTotal()).not.toContain("5.300,00");
 
     // Arama satırları süzer (seçimi bozmaz).
     fireEvent.change(screen.getByLabelText("Seferlerde ara"), { target: { value: "S-2" } });
@@ -338,8 +342,20 @@ describe("Toplu fatura (P6-F1)", { timeout: 30_000 }, () => {
     fireEvent.click(await screen.findByRole("checkbox", { name: "S-1 seferini seç" }));
     expect(screen.queryByRole("columnheader", { name: "Toplam" })).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "Tutar" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Bekleme + durak" })).toBeNull();
     expect(screen.queryByTestId("toplu-secili-toplam")).toBeNull();
     expect(screen.getByText(/Tutarları görme izniniz yok/)).toBeTruthy();
     expect(screen.getAllByText("1 kalem seçili").length).toBeGreaterThan(0);
+  });
+});
+
+describe("bekleme ve durak masrafı (P9-B2)", () => {
+  it("aday seferde faturaya ayrı kalem girecek ek alacak gösterilir", async () => {
+    masked = false;
+    renderPage(["SHIPMENT_INVOICE", "FINANCIAL_VIEW"]);
+    await pickCustomer("Acme Lojistik");
+    await screen.findByRole("checkbox", { name: "S-1 seferini seç" });
+    expect(screen.getByRole("columnheader", { name: "Bekleme + durak" })).toBeTruthy();
+    expect(screen.getByText("2.150,00 TRY")).toBeTruthy();
   });
 });

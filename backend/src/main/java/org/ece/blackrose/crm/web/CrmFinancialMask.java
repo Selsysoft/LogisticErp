@@ -119,6 +119,9 @@ final class CrmFinancialMask {
         null,
         null,
         null,
+        null,
+        null,
+        null,
         null);
   }
 }

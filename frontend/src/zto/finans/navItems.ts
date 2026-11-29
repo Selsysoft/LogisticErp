@@ -443,7 +443,7 @@ export const ZTO_NAV_SECTIONS: readonly ZtoNavSection[] = [
         kind: "page",
         source: FILE_LINE("AccountCredits", "Index", 278),
         step: "12.5",
-        implemented: false,
+        implemented: true,
       },
     ],
   },
@@ -720,6 +720,7 @@ export const ZTO_SLUGS = {
   cashFlow: "nakit-akis",
   currencies: "tanimlar/para-birimleri",
   paymentApproval: "odeme-onay",
+  customerReceivables: "musteri-alacaklari",
 } as const;
 
 /** Ödeme Onay panosunun durum sekmesi (ZTO `?statusFilter=`); verilmezse ZTO varsayılanı "pending". */
@@ -730,6 +731,11 @@ export type PaymentApprovalTab =
 export function paymentApprovalPath(statusFilter?: PaymentApprovalTab): string {
   const base = `${ZTO_FINANS_BASE}/${ZTO_SLUGS.paymentApproval}`;
   return statusFilter ? `${base}?statusFilter=${statusFilter}` : base;
+}
+
+/** Müşteri Alacak Hesapları (ZTO AccountCredits/Index; P9-Z1). */
+export function customerReceivablesPath(): string {
+  return `${ZTO_FINANS_BASE}/${ZTO_SLUGS.customerReceivables}`;
 }
 
 /** Uygulama kabuğu dışındaki yazdırma sayfaları (ZTO `Layout = null`, yeni sekme). */

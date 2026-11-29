@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.ece.blackrose.common.changelog.EntityChangeLogDtos.EntityChangeLogResponse;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.web.PageResponse;
 import org.ece.blackrose.crm.domain.Contact;
@@ -41,6 +42,7 @@ import org.ece.blackrose.crm.web.CrmDtos.SaveContactRequest;
 import org.ece.blackrose.crm.web.CrmDtos.SaveContractRequest;
 import org.ece.blackrose.crm.web.CrmDtos.SaveCustomerRequest;
 import org.ece.blackrose.crm.web.CrmDtos.SaveOpportunityRequest;
+import org.ece.blackrose.crm.web.CrmDtos.SavePriceAdjustmentRequest;
 import org.ece.blackrose.crm.web.CrmDtos.SaveQuoteRequest;
 import org.ece.blackrose.crm.web.CrmDtos.SaveTariffLineRequest;
 import org.ece.blackrose.crm.web.CrmDtos.SaveTariffRequest;
@@ -147,9 +149,25 @@ public class CrmController {
     return customers.update(id, request);
   }
 
+  /** P9-B4: müşteri fiyat çarpanı (iskonto eksi, zam artı); mali izin gerekir. */
+  @PutMapping("/customers/{id}/price-adjustment")
+  @PreAuthorize(EDIT_FINANCIAL)
+  CustomerResponse changePriceAdjustment(
+      @PathVariable UUID id, @Valid @RequestBody SavePriceAdjustmentRequest request) {
+    return customers.changePriceAdjustment(id, request.percent());
+  }
+
+  /** Müşteri kartının alan düzeyi değişiklik günlüğü (P9-B4); mali değerler mali izne bağlı. */
+  @GetMapping("/customers/{id}/change-log")
+  @PreAuthorize(VIEW)
+  List<EntityChangeLogResponse> customerChangeLog(@PathVariable UUID id) {
+    return customers.changeLogOf(id);
+  }
+
   @GetMapping("/customers/{id}/contacts")
   @PreAuthorize(VIEW)
   List<ContactResponse> listContacts(@PathVariable UUID id) {
+    customers.findInScope(id);
     return contacts.findByAccountIdOrderByFullName(id).stream().map(mapper::toResponse).toList();
   }
 
@@ -158,7 +176,7 @@ public class CrmController {
   @PreAuthorize(EDIT)
   ContactResponse createContact(
       @PathVariable UUID id, @Valid @RequestBody SaveContactRequest request) {
-    customers.find(id);
+    customers.findInScope(id);
     requireEmailForNotice(request);
     return mapper.toResponse(
         contacts.save(
@@ -198,9 +216,11 @@ public class CrmController {
     }
   }
 
+  /** Kişi; başka iş yerinin carisinin kişisi kısıtlı kullanıcıya 404 (P9-B5). */
   private Contact contact(UUID id) {
     return contacts
         .findById(id)
+        .filter(found -> customers.inScope(found.getAccountId()))
         .orElseThrow(
             () ->
                 new BusinessException(
@@ -311,6 +331,13 @@ public class CrmController {
   TariffResponse updateTariff(
       @PathVariable UUID id, @Valid @RequestBody SaveTariffRequest request) {
     return CrmFinancialMask.tariff(mapper.toResponse(tariffs.update(id, request)));
+  }
+
+  /** Tarifenin alan düzeyi değişiklik günlüğü (P9-B1); ücret değerleri mali izne bağlı. */
+  @GetMapping("/tariffs/{id}/change-log")
+  @PreAuthorize(VIEW)
+  List<EntityChangeLogResponse> tariffChangeLog(@PathVariable UUID id) {
+    return tariffs.changeLogOf(id);
   }
 
   @GetMapping("/tariffs/{id}/lines")

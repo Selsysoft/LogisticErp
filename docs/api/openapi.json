@@ -469,6 +469,119 @@
         },
         "type" : "object"
       },
+      "AccountFxConversionRequest" : {
+        "properties" : {
+          "amount" : {
+            "example" : "1000.00",
+            "format" : "decimal",
+            "type" : "string"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "fromCurrency" : {
+            "pattern" : "^[A-Za-z]{3}$",
+            "type" : "string"
+          },
+          "rate" : {
+            "example" : "34.000000",
+            "format" : "decimal",
+            "type" : "string"
+          },
+          "tlRate" : {
+            "example" : "36.000000",
+            "format" : "decimal",
+            "type" : "string"
+          },
+          "toCurrency" : {
+            "pattern" : "^[A-Za-z]{3}$",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "branchId", "date", "fromCurrency", "rate", "toCurrency" ],
+        "type" : "object"
+      },
+      "AccountFxConversionResponse" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "from" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "rate" : {
+            "example" : "34.000000",
+            "format" : "decimal",
+            "type" : "string"
+          },
+          "reverseReason" : {
+            "type" : "string"
+          },
+          "reversedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "POSTED", "REVERSED" ],
+            "type" : "string"
+          },
+          "to" : {
+            "$ref" : "#/components/schemas/Money"
+          }
+        },
+        "type" : "object"
+      },
+      "AccountFxConversionReverseRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "AccountGroupResponse" : {
         "properties" : {
           "accountType" : {
@@ -589,6 +702,9 @@
           },
           "number" : {
             "type" : "string"
+          },
+          "paid" : {
+            "type" : "boolean"
           },
           "reflected" : {
             "type" : "boolean"
@@ -3701,6 +3817,16 @@
         "required" : [ "status" ],
         "type" : "object"
       },
+      "ChangeTenantTypeRequest" : {
+        "properties" : {
+          "tenantType" : {
+            "enum" : [ "DEMO", "TRIAL", "REAL" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "tenantType" ],
+        "type" : "object"
+      },
       "CheckBookCreatedResponse" : {
         "properties" : {
           "book" : {
@@ -4354,6 +4480,9 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "confirmDuplicate" : {
+            "type" : "boolean"
+          },
           "lineIds" : {
             "items" : {
               "format" : "uuid",
@@ -4417,12 +4546,16 @@
           "documentType" : {
             "type" : "string"
           },
+          "grossAmount" : {
+            "format" : "decimal",
+            "type" : "string"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER" ],
+            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION" ],
             "type" : "string"
           },
           "legId" : {
@@ -4460,6 +4593,10 @@
             "type" : "number"
           },
           "vatAmount" : {
+            "format" : "decimal",
+            "type" : "string"
+          },
+          "vatRate" : {
             "format" : "decimal",
             "type" : "string"
           },
@@ -4698,7 +4835,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER" ],
+            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION" ],
             "type" : "string"
           },
           "money" : {
@@ -5136,6 +5273,9 @@
               "$ref" : "#/components/schemas/CargoRequest"
             },
             "type" : "array"
+          },
+          "confirmDuplicate" : {
+            "type" : "boolean"
           },
           "consigneeAddress" : {
             "maxLength" : 500,
@@ -5685,6 +5825,45 @@
         },
         "type" : "object"
       },
+      "CustomerReceivableRowResponse" : {
+        "properties" : {
+          "accountCode" : {
+            "type" : "string"
+          },
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "accountName" : {
+            "type" : "string"
+          },
+          "collectionTotal" : {
+            "type" : "number"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "firstDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "lastDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "netAmount" : {
+            "type" : "number"
+          },
+          "receivableTotal" : {
+            "type" : "number"
+          },
+          "recordCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "CustomerResponse" : {
         "properties" : {
           "code" : {
@@ -5702,6 +5881,9 @@
           },
           "name" : {
             "type" : "string"
+          },
+          "priceAdjustmentPercent" : {
+            "type" : "number"
           },
           "segment" : {
             "type" : "string"
@@ -5721,6 +5903,81 @@
           },
           "type" : {
             "enum" : [ "CUSTOMER", "CARRIER", "SUPPLIER", "EMPLOYEE", "BANK", "LEAD", "INTERCOMPANY" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "CustomerStatement" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "customer" : {
+            "type" : "string"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "invoicedCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "invoicedTl" : {
+            "type" : "number"
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CustomerStatementRow"
+            },
+            "type" : "array"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "totalTl" : {
+            "type" : "number"
+          },
+          "uninvoicedCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "uninvoicedTl" : {
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "CustomerStatementRow" : {
+        "properties" : {
+          "amountTl" : {
+            "type" : "number"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "invoiced" : {
+            "type" : "boolean"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "plates" : {
+            "type" : "string"
+          },
+          "route" : {
+            "type" : "string"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
             "type" : "string"
           }
         },
@@ -7287,6 +7544,34 @@
         "required" : [ "countedQuantity" ],
         "type" : "object"
       },
+      "EntityChangeLogResponse" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "type" : "string"
+          },
+          "field" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "newValue" : {
+            "type" : "string"
+          },
+          "oldValue" : {
+            "type" : "string"
+          },
+          "valueHidden" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
       "EventResponse" : {
         "properties" : {
           "createdAt" : {
@@ -8189,6 +8474,10 @@
             },
             "type" : "array"
           },
+          "updated" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "valid" : {
             "type" : "boolean"
           },
@@ -8201,6 +8490,10 @@
       },
       "FleetImportRow" : {
         "properties" : {
+          "action" : {
+            "enum" : [ "CREATE", "UPDATE" ],
+            "type" : "string"
+          },
           "error" : {
             "type" : "string"
           },
@@ -8528,6 +8821,68 @@
           "weekStart" : {
             "format" : "date",
             "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "FreightInvoicePreview" : {
+        "properties" : {
+          "currency" : {
+            "type" : "string"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FreightInvoicePreviewLine"
+            },
+            "type" : "array"
+          },
+          "net" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "vat" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "withholding" : {
+            "$ref" : "#/components/schemas/Money"
+          }
+        },
+        "type" : "object"
+      },
+      "FreightInvoicePreviewLine" : {
+        "properties" : {
+          "chargeKind" : {
+            "enum" : [ "WAITING", "STOP_CHARGE" ],
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "FREIGHT", "REBILL", "CHARGE" ],
+            "type" : "string"
+          },
+          "net" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "tripCostId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "vat" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "withholding" : {
+            "$ref" : "#/components/schemas/Money"
           }
         },
         "type" : "object"
@@ -11543,6 +11898,11 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "mobilePhone" : {
+            "maxLength" : 30,
+            "minLength" : 0,
+            "type" : "string"
+          },
           "roleIds" : {
             "items" : {
               "format" : "uuid",
@@ -11551,6 +11911,10 @@
             "minItems" : 1,
             "type" : "array",
             "uniqueItems" : true
+          },
+          "userCode" : {
+            "pattern" : "^[A-Za-z0-9._-]{0,30}$",
+            "type" : "string"
           }
         },
         "required" : [ "email", "fullName", "roleIds" ],
@@ -11558,6 +11922,14 @@
       },
       "InvoiceLineResponse" : {
         "properties" : {
+          "chargeKind" : {
+            "enum" : [ "WAITING", "STOP_CHARGE" ],
+            "type" : "string"
+          },
+          "chargeShipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "description" : {
             "type" : "string"
           },
@@ -12910,6 +13282,10 @@
           "tenant" : {
             "type" : "string"
           },
+          "tenantType" : {
+            "enum" : [ "DEMO", "TRIAL", "REAL" ],
+            "type" : "string"
+          },
           "twoFactorEnabled" : {
             "type" : "boolean"
           }
@@ -13129,7 +13505,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER" ],
+            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION" ],
             "type" : "string"
           },
           "money" : {
@@ -15132,11 +15508,11 @@
         },
         "type" : "object"
       },
-      "PageResponseVehicleResponse" : {
+      "PageResponseVehicleListResponse" : {
         "properties" : {
           "content" : {
             "items" : {
-              "$ref" : "#/components/schemas/VehicleResponse"
+              "$ref" : "#/components/schemas/VehicleListResponse"
             },
             "type" : "array"
           },
@@ -16272,7 +16648,7 @@
             "type" : "boolean"
           },
           "topic" : {
-            "enum" : [ "FLEET_REMINDERS", "DRIVER_EXPENSE_APPROVAL", "PAYMENT_APPROVAL", "PAYMENT_DUE", "PLAN_DECISION", "EXPENSE_DECISION", "DRIVER_ADVANCE" ],
+            "enum" : [ "FLEET_REMINDERS", "DRIVER_EXPENSE_APPROVAL", "PAYMENT_APPROVAL", "PAYMENT_DUE", "PLAN_DECISION", "EXPENSE_DECISION", "DRIVER_ADVANCE", "INSTRUMENT_DUE", "TRANSIT_DEADLINE" ],
             "type" : "string"
           }
         },
@@ -16314,9 +16690,15 @@
           "net" : {
             "type" : "number"
           },
+          "priceMultiplier" : {
+            "type" : "number"
+          },
           "source" : {
             "enum" : [ "EXPLICIT", "CONTRACT", "CUSTOMER", "GENERAL", "MANUAL" ],
             "type" : "string"
+          },
+          "suggestedPrice" : {
+            "type" : "number"
           },
           "tariffCode" : {
             "type" : "string"
@@ -16328,6 +16710,9 @@
           "tariffLineId" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "tariffPrice" : {
+            "type" : "number"
           },
           "total" : {
             "type" : "number"
@@ -16493,6 +16878,17 @@
         "required" : [ "bankName", "category", "currency" ],
         "type" : "object"
       },
+      "ProfitCostKindResponse" : {
+        "properties" : {
+          "costTl" : {
+            "type" : "number"
+          },
+          "kind" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ProfitReport" : {
         "properties" : {
           "billedRevenueTl" : {
@@ -16539,6 +16935,12 @@
           },
           "cancellationLoss" : {
             "type" : "boolean"
+          },
+          "costBreakdown" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProfitCostKindResponse"
+            },
+            "type" : "array"
           },
           "costTl" : {
             "type" : "number"
@@ -16620,6 +17022,15 @@
           "costTl" : {
             "type" : "number"
           },
+          "fuelKm" : {
+            "type" : "number"
+          },
+          "fuelLiters" : {
+            "type" : "number"
+          },
+          "fuelLitersPerKm" : {
+            "type" : "number"
+          },
           "marginPercent" : {
             "type" : "number"
           },
@@ -16644,6 +17055,15 @@
       "ProfitTonnageRow" : {
         "properties" : {
           "costTl" : {
+            "type" : "number"
+          },
+          "fuelKm" : {
+            "type" : "number"
+          },
+          "fuelLiters" : {
+            "type" : "number"
+          },
+          "fuelLitersPerKm" : {
             "type" : "number"
           },
           "key" : {
@@ -17584,7 +18004,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER" ],
+            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION" ],
             "type" : "string"
           },
           "money" : {
@@ -18959,7 +19379,7 @@
             "type" : "number"
           },
           "kind" : {
-            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER" ],
+            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION" ],
             "type" : "string"
           },
           "legId" : {
@@ -18976,6 +19396,14 @@
           "rebillAccountId" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "vatAmount" : {
+            "type" : "number"
+          },
+          "vatRate" : {
+            "maximum" : 100,
+            "minimum" : 0,
+            "type" : "number"
           },
           "vehicleExpenseId" : {
             "format" : "uuid",
@@ -19895,6 +20323,16 @@
           }
         },
         "required" : [ "deliveredAt", "recipientName" ],
+        "type" : "object"
+      },
+      "SavePriceAdjustmentRequest" : {
+        "properties" : {
+          "percent" : {
+            "maximum" : 1000,
+            "minimum" : -100,
+            "type" : "number"
+          }
+        },
         "type" : "object"
       },
       "SaveQuoteRequest" : {
@@ -21936,6 +22374,9 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "receivable" : {
+            "$ref" : "#/components/schemas/Money"
+          },
           "routeSummary" : {
             "$ref" : "#/components/schemas/RouteSummary"
           },
@@ -21951,6 +22392,9 @@
           "status" : {
             "enum" : [ "QUOTED", "PLANNED", "LOADED", "IN_TRANSIT", "DELIVERED", "INVOICED", "CLOSED", "CANCELLED" ],
             "type" : "string"
+          },
+          "stopCharges" : {
+            "$ref" : "#/components/schemas/Money"
           },
           "stops" : {
             "items" : {
@@ -21985,6 +22429,15 @@
           },
           "vehicleType" : {
             "type" : "string"
+          },
+          "waitingAmount" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "waitingHourlyRate" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "waitingHours" : {
+            "type" : "number"
           },
           "withholding" : {
             "$ref" : "#/components/schemas/Money"
@@ -22073,6 +22526,17 @@
           },
           "vehicleType" : {
             "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ShipmentWaitingRequest" : {
+        "properties" : {
+          "hourlyRate" : {
+            "type" : "number"
+          },
+          "hours" : {
+            "type" : "number"
           }
         },
         "type" : "object"
@@ -22326,6 +22790,23 @@
         },
         "type" : "object"
       },
+      "StopChargeRequest" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "currency" : {
+            "pattern" : "^[A-Z]{3}$",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "StopRequest" : {
         "properties" : {
           "accountId" : {
@@ -22343,6 +22824,18 @@
               "type" : "string"
             },
             "type" : "array"
+          },
+          "chargeAmount" : {
+            "type" : "number"
+          },
+          "chargeCurrency" : {
+            "pattern" : "^[A-Z]{3}$",
+            "type" : "string"
+          },
+          "chargeDescription" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
           },
           "city" : {
             "maxLength" : 100,
@@ -22422,6 +22915,12 @@
               "type" : "string"
             },
             "type" : "array"
+          },
+          "charge" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "chargeDescription" : {
+            "type" : "string"
           },
           "city" : {
             "type" : "string"
@@ -23183,6 +23682,10 @@
             "enum" : [ "TRIAL_ENDED", "PAYMENT", "MANUAL" ],
             "type" : "string"
           },
+          "tenantType" : {
+            "enum" : [ "DEMO", "TRIAL", "REAL" ],
+            "type" : "string"
+          },
           "trialEndsOn" : {
             "format" : "date",
             "type" : "string"
@@ -23210,6 +23713,19 @@
             "type" : "string"
           },
           "timeZone" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TenantTypeResponse" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "tenantType" : {
+            "enum" : [ "DEMO", "TRIAL", "REAL" ],
             "type" : "string"
           }
         },
@@ -24150,6 +24666,9 @@
           "costTl" : {
             "type" : "number"
           },
+          "currency" : {
+            "type" : "string"
+          },
           "customer" : {
             "type" : "string"
           },
@@ -24180,6 +24699,9 @@
             "enum" : [ "QUOTED", "PLANNED", "LOADED", "IN_TRANSIT", "DELIVERED", "INVOICED", "CLOSED", "CANCELLED" ],
             "type" : "string"
           },
+          "stopCharges" : {
+            "type" : "number"
+          },
           "tonnage" : {
             "type" : "number"
           },
@@ -24188,6 +24710,15 @@
           },
           "vehicle" : {
             "type" : "string"
+          },
+          "waitingAmount" : {
+            "type" : "number"
+          },
+          "waitingHourlyRate" : {
+            "type" : "number"
+          },
+          "waitingHours" : {
+            "type" : "number"
           }
         },
         "type" : "object"
@@ -24512,6 +25043,9 @@
           "branchName" : {
             "type" : "string"
           },
+          "charges" : {
+            "$ref" : "#/components/schemas/Money"
+          },
           "destination" : {
             "type" : "string"
           },
@@ -24791,6 +25325,11 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "mobilePhone" : {
+            "maxLength" : 30,
+            "minLength" : 0,
+            "type" : "string"
+          },
           "roleIds" : {
             "items" : {
               "format" : "uuid",
@@ -24799,6 +25338,10 @@
             "minItems" : 1,
             "type" : "array",
             "uniqueItems" : true
+          },
+          "userCode" : {
+            "pattern" : "^[A-Za-z0-9._-]{0,30}$",
+            "type" : "string"
           }
         },
         "required" : [ "enabled", "fullName", "roleIds" ],
@@ -24857,6 +25400,9 @@
           "mailIssue" : {
             "$ref" : "#/components/schemas/MailIssueResponse"
           },
+          "mobilePhone" : {
+            "type" : "string"
+          },
           "mustChangePassword" : {
             "type" : "boolean"
           },
@@ -24873,6 +25419,9 @@
           },
           "twoFactorEnabled" : {
             "type" : "boolean"
+          },
+          "userCode" : {
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -25258,6 +25807,132 @@
           },
           "vehicleId" : {
             "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "VehicleListResponse" : {
+        "properties" : {
+          "bodyType" : {
+            "enum" : [ "TARPAULIN", "BOX", "REFRIGERATED", "FLATBED", "LOWBED", "TANKER", "TIPPER", "CONTAINER", "OTHER" ],
+            "type" : "string"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "brand" : {
+            "type" : "string"
+          },
+          "capacityM3" : {
+            "type" : "number"
+          },
+          "capacityPallet" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "capacityTon" : {
+            "type" : "number"
+          },
+          "carrierAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "chassisNo" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "type" : "string"
+          },
+          "createdByName" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "engineNo" : {
+            "type" : "string"
+          },
+          "fuelType" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "TRACTOR", "TRUCK", "VAN", "TRAILER" ],
+            "type" : "string"
+          },
+          "marketDriverName" : {
+            "type" : "string"
+          },
+          "missing" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CompletenessMissingItem"
+            },
+            "type" : "array"
+          },
+          "model" : {
+            "type" : "string"
+          },
+          "modelYear" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "odometerKm" : {
+            "type" : "number"
+          },
+          "operation" : {
+            "$ref" : "#/components/schemas/VehicleOperationResponse"
+          },
+          "ownership" : {
+            "enum" : [ "OWNED", "LEASED", "SUBCONTRACTED" ],
+            "type" : "string"
+          },
+          "pairing" : {
+            "$ref" : "#/components/schemas/VehiclePairing"
+          },
+          "plate" : {
+            "type" : "string"
+          },
+          "refrigerated" : {
+            "type" : "boolean"
+          },
+          "registrationDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "registrationSerial" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVE", "MAINTENANCE", "OUT_OF_SERVICE" ],
+            "type" : "string"
+          },
+          "tankCapacityLiters" : {
+            "type" : "number"
+          },
+          "trackingDeviceSerial" : {
+            "type" : "string"
+          },
+          "trackingProviderId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "type" : "string"
+          },
+          "updatedByName" : {
             "type" : "string"
           }
         },
@@ -26374,7 +27049,7 @@
         "tags" : [ "admin-saas-admins-controller" ]
       },
       "post" : {
-        "operationId" : "create_16",
+        "operationId" : "create_17",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -26471,7 +27146,7 @@
         "tags" : [ "admin-saas-controller" ]
       },
       "post" : {
-        "operationId" : "create_15",
+        "operationId" : "create_16",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -26759,6 +27434,43 @@
         "responses" : {
           "204" : {
             "description" : "No Content"
+          }
+        },
+        "tags" : [ "admin-saas-controller" ]
+      }
+    },
+    "/api/v1/admin/tenants/{id}/type" : {
+      "put" : {
+        "operationId" : "changeTenantType",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeTenantTypeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TenantTypeResponse"
+                }
+              }
+            },
+            "description" : "OK"
           }
         },
         "tags" : [ "admin-saas-controller" ]
@@ -27554,6 +28266,36 @@
         "tags" : [ "crm-controller" ]
       }
     },
+    "/api/v1/crm/customers/{id}/change-log" : {
+      "get" : {
+        "operationId" : "customerChangeLog",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/EntityChangeLogResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "crm-controller" ]
+      }
+    },
     "/api/v1/crm/customers/{id}/contacts" : {
       "get" : {
         "operationId" : "listContacts",
@@ -27614,6 +28356,43 @@
               }
             },
             "description" : "Created"
+          }
+        },
+        "tags" : [ "crm-controller" ]
+      }
+    },
+    "/api/v1/crm/customers/{id}/price-adjustment" : {
+      "put" : {
+        "operationId" : "changePriceAdjustment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SavePriceAdjustmentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerResponse"
+                }
+              }
+            },
+            "description" : "OK"
           }
         },
         "tags" : [ "crm-controller" ]
@@ -28560,6 +29339,36 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/TariffResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "crm-controller" ]
+      }
+    },
+    "/api/v1/crm/tariffs/{id}/change-log" : {
+      "get" : {
+        "operationId" : "tariffChangeLog",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/EntityChangeLogResponse"
+                  },
+                  "type" : "array"
                 }
               }
             },
@@ -29574,7 +30383,7 @@
           "name" : "kind",
           "required" : true,
           "schema" : {
-            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER" ],
+            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION" ],
             "type" : "string"
           }
         }, {
@@ -30353,7 +31162,7 @@
         "tags" : [ "account-transfer-controller" ]
       },
       "post" : {
-        "operationId" : "create_14",
+        "operationId" : "create_15",
         "parameters" : [ {
           "in" : "header",
           "name" : "Idempotency-Key",
@@ -30391,7 +31200,7 @@
     },
     "/api/v1/finance/account-transfers/{id}" : {
       "get" : {
-        "operationId" : "get_14",
+        "operationId" : "get_15",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -30418,7 +31227,7 @@
     },
     "/api/v1/finance/account-transfers/{id}/reverse" : {
       "post" : {
-        "operationId" : "reverse_7",
+        "operationId" : "reverse_8",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -31170,6 +31979,52 @@
         "tags" : [ "account-ledger-controller" ]
       }
     },
+    "/api/v1/finance/accounts/{id}/fx-conversions" : {
+      "post" : {
+        "operationId" : "create_14",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AccountFxConversionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountFxConversionResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "account-fx-conversion-controller" ]
+      }
+    },
     "/api/v1/finance/accounts/{id}/history" : {
       "get" : {
         "operationId" : "history_1",
@@ -31853,7 +32708,7 @@
     },
     "/api/v1/finance/approvals/{sourceType}/{id}" : {
       "get" : {
-        "operationId" : "get_13",
+        "operationId" : "get_14",
         "parameters" : [ {
           "in" : "path",
           "name" : "sourceType",
@@ -32636,6 +33491,14 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "in" : "query",
+          "name" : "autoAllocate",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
         } ],
         "requestBody" : {
           "content" : {
@@ -32681,6 +33544,47 @@
           }
         },
         "tags" : [ "finance-controller" ]
+      }
+    },
+    "/api/v1/finance/customer-receivables" : {
+      "get" : {
+        "operationId" : "summary_4",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "companyId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchIds",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/CustomerReceivableRowResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "customer-receivable-controller" ]
       }
     },
     "/api/v1/finance/dashboard" : {
@@ -34345,7 +35249,7 @@
     },
     "/api/v1/finance/funds/transfers/{id}" : {
       "get" : {
-        "operationId" : "get_12",
+        "operationId" : "get_13",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -34448,7 +35352,7 @@
     },
     "/api/v1/finance/funds/transfers/{id}/reverse" : {
       "post" : {
-        "operationId" : "reverse_6",
+        "operationId" : "reverse_7",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -34763,6 +35667,70 @@
           }
         },
         "tags" : [ "finance-controller" ]
+      }
+    },
+    "/api/v1/finance/fx-conversions/{id}" : {
+      "get" : {
+        "operationId" : "get_12",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountFxConversionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "account-fx-conversion-controller" ]
+      }
+    },
+    "/api/v1/finance/fx-conversions/{id}/reverse" : {
+      "post" : {
+        "operationId" : "reverse_6",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AccountFxConversionReverseRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountFxConversionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "account-fx-conversion-controller" ]
       }
     },
     "/api/v1/finance/fx-differences" : {
@@ -38957,6 +39925,36 @@
         "tags" : [ "fleet-controller" ]
       }
     },
+    "/api/v1/fleet/drivers/{id}/change-log" : {
+      "get" : {
+        "operationId" : "driverChangeLog",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/EntityChangeLogResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-controller" ]
+      }
+    },
     "/api/v1/fleet/drivers/{id}/leave-requests" : {
       "get" : {
         "operationId" : "driverRequests",
@@ -39687,6 +40685,15 @@
     "/api/v1/fleet/import" : {
       "post" : {
         "operationId" : "apply_1",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "updateExisting",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        } ],
         "requestBody" : {
           "content" : {
             "multipart/form-data" : {
@@ -39721,6 +40728,15 @@
     "/api/v1/fleet/import/preview" : {
       "post" : {
         "operationId" : "preview_1",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "updateExisting",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        } ],
         "requestBody" : {
           "content" : {
             "multipart/form-data" : {
@@ -41496,7 +42512,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/PageResponseVehicleResponse"
+                  "$ref" : "#/components/schemas/PageResponseVehicleListResponse"
                 }
               }
             },
@@ -41585,6 +42601,36 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/VehicleResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-controller" ]
+      }
+    },
+    "/api/v1/fleet/vehicles/{id}/change-log" : {
+      "get" : {
+        "operationId" : "vehicleChangeLog",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/EntityChangeLogResponse"
+                  },
+                  "type" : "array"
                 }
               }
             },
@@ -45950,6 +46996,125 @@
         "tags" : [ "shipment-report-controller" ]
       }
     },
+    "/api/v1/reports/customer-statement" : {
+      "get" : {
+        "operationId" : "customerStatement",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "accountId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "companyId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerStatement"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shipment-report-controller" ]
+      }
+    },
+    "/api/v1/reports/customer-statement/pdf" : {
+      "get" : {
+        "operationId" : "customerStatementPdf",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "accountId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "companyId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shipment-report-controller" ]
+      }
+    },
     "/api/v1/reports/dashboard" : {
       "get" : {
         "operationId" : "dashboard",
@@ -47020,7 +48185,7 @@
           "name" : "group",
           "required" : true,
           "schema" : {
-            "enum" : [ "CUSTOMER", "ROUTE", "MONTH", "VEHICLE", "DRIVER" ],
+            "enum" : [ "CUSTOMER", "ROUTE", "MONTH", "VEHICLE", "DRIVER", "TONNAGE_CLASS", "PICKUP_POINT", "DELIVERY_POINT" ],
             "type" : "string"
           }
         }, {
@@ -47378,7 +48543,7 @@
           "name" : "tonnageGroup",
           "required" : false,
           "schema" : {
-            "enum" : [ "CUSTOMER", "ROUTE", "MONTH", "VEHICLE", "DRIVER" ],
+            "enum" : [ "CUSTOMER", "ROUTE", "MONTH", "VEHICLE", "DRIVER", "TONNAGE_CLASS", "PICKUP_POINT", "DELIVERY_POINT" ],
             "type" : "string"
           }
         }, {
@@ -47943,7 +49108,7 @@
           "required" : false,
           "schema" : {
             "items" : {
-              "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER" ],
+              "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION" ],
               "type" : "string"
             },
             "type" : "array"
@@ -48073,7 +49238,7 @@
           "required" : false,
           "schema" : {
             "items" : {
-              "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER" ],
+              "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION" ],
               "type" : "string"
             },
             "type" : "array"
@@ -50503,6 +51668,43 @@
         "tags" : [ "shipment-controller" ]
       }
     },
+    "/api/v1/shipment/shipments/{id}/invoice/preview" : {
+      "post" : {
+        "operationId" : "previewInvoice",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/IssueInvoiceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FreightInvoicePreview"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shipment-controller" ]
+      }
+    },
     "/api/v1/shipment/shipments/{id}/invoices" : {
       "get" : {
         "operationId" : "invoices",
@@ -51115,6 +52317,43 @@
         "tags" : [ "shipment-tracking-controller" ]
       }
     },
+    "/api/v1/shipment/shipments/{id}/waiting" : {
+      "put" : {
+        "operationId" : "changeWaiting",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ShipmentWaitingRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShipmentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trip-charge-controller" ]
+      }
+    },
     "/api/v1/shipment/stops/{id}" : {
       "delete" : {
         "operationId" : "deleteStop",
@@ -51168,6 +52407,43 @@
           }
         },
         "tags" : [ "shipment-controller" ]
+      }
+    },
+    "/api/v1/shipment/stops/{id}/charge" : {
+      "put" : {
+        "operationId" : "changeStopCharge",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StopChargeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StopResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trip-charge-controller" ]
       }
     },
     "/api/v1/shipment/stops/{id}/status" : {

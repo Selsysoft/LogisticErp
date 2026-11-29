@@ -32,6 +32,8 @@ export interface Me {
   mustChangePassword?: boolean;
   /** P4b-B2a: kullanıcının bağlı olduğu sürücü kaydı; yoksa null (eski önbellekte hiç yok). */
   linkedDriverId?: string | null;
+  /** P9-B6: kiracı türü; REAL kiracıda demo ibareleri gösterilmez (eski önbellekte yok). */
+  tenantType?: "DEMO" | "TRIAL" | "REAL";
 }
 
 export interface LoginInput {

@@ -77,6 +77,7 @@ public class FreightInvoiceController {
                         null,
                         null,
                         null,
+                        null,
                         null))
             .toList(),
         result.rebills().stream()

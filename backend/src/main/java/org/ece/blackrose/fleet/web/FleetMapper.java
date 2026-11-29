@@ -20,6 +20,7 @@ import org.ece.blackrose.fleet.web.FleetDtos.OdometerReadingResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.PersonnelDocumentTypeResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.TrackingProviderResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleExpenseResponse;
+import org.ece.blackrose.fleet.web.FleetDtos.VehicleListResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleOperationResponse;
 import org.ece.blackrose.fleet.web.FleetDtos.VehiclePairing;
 import org.ece.blackrose.fleet.web.FleetDtos.VehicleResponse;
@@ -51,14 +52,17 @@ public interface FleetMapper {
       qualifiedByName = AuditNames.QUALIFIER)
   VehicleResponse toResponse(Vehicle vehicle, VehicleOperationResponse operation);
 
-  /** Liste satırı: eksiklerle (P5-B5); kayıt izi adı çözülmez (N+1 olmasın). */
+  /**
+   * Liste satırı: eksiklerle (P5-B5); kayıt izi adı çözülmez (N+1 olmasın); piyasa şoförü telefonu
+   * yok (D-14).
+   */
   @Mapping(target = "missing", source = "missing")
   @Mapping(target = "operation", source = "operation")
   @Mapping(target = "pairing", source = "pairing")
   @Mapping(target = "status", source = "vehicle.status")
   @Mapping(target = "createdByName", ignore = true)
   @Mapping(target = "updatedByName", ignore = true)
-  VehicleResponse toResponse(
+  VehicleListResponse toListResponse(
       Vehicle vehicle,
       List<MissingItem> missing,
       VehicleOperationResponse operation,

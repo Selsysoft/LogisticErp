@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.money.MoneyRounding;
 import org.ece.blackrose.crm.domain.Contract;
+import org.ece.blackrose.crm.domain.CrmProfile;
 import org.ece.blackrose.crm.domain.CrmTypes.ContractStatus;
 import org.ece.blackrose.crm.domain.CrmTypes.PriceUnit;
 import org.ece.blackrose.crm.domain.CrmTypes.TariffLineKind;
@@ -20,6 +21,7 @@ import org.ece.blackrose.crm.domain.Tariff;
 import org.ece.blackrose.crm.domain.TariffLine;
 import org.ece.blackrose.crm.domain.TaxRate;
 import org.ece.blackrose.crm.repository.CrmRepositories.ContractRepository;
+import org.ece.blackrose.crm.repository.CrmRepositories.CrmProfileRepository;
 import org.ece.blackrose.crm.repository.CrmRepositories.TariffLineRepository;
 import org.ece.blackrose.crm.repository.CrmRepositories.TariffRepository;
 import org.ece.blackrose.crm.repository.CrmRepositories.TaxRateRepository;
@@ -36,6 +38,10 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Deterministik fiyat motoru. Tarife önceliği: açık seçim, aktif sözleşme, müşteriye özel, genel.
  * Satır önceliği: güzergâh, sonra mesafe; araç tipi tutan satır genel satırdan önce gelir.
+ *
+ * <p>P9-B4 müşteri fiyat çarpanı: sözleşme yoksa müşteri kartındaki işaretli yüzde tarife fiyatına
+ * (geçiş ücreti hariç bileşenler) uygulanır: öneri = tarife × (1 + yüzde/100), fark ayrı bileşen
+ * ({@code CUSTOMER_ADJUSTMENT}). Öncelik: elle fiyat &gt; sözleşme &gt; tarife × çarpan.
  */
 @Service
 public class PricingService {
@@ -45,12 +51,16 @@ public class PricingService {
 
   private record Resolved(Tariff tariff, TariffSource source, Contract contract) {}
 
+  /** Tarife fiyatı, uygulanan müşteri çarpanı ve öneri fiyatı (P9-B4); elle fiyatta yok. */
+  private record Suggestion(BigDecimal tariffPrice, BigDecimal multiplier, BigDecimal suggested) {}
+
   private final TariffRepository tariffs;
   private final TariffLineRepository lines;
   private final TaxRateRepository taxRates;
   private final ContractRepository contracts;
   private final TenantRepository tenants;
   private final CompanyResolver companies;
+  private final CrmProfileRepository profiles;
 
   public PricingService(
       TariffRepository tariffs,
@@ -58,7 +68,9 @@ public class PricingService {
       TaxRateRepository taxRates,
       ContractRepository contracts,
       TenantRepository tenants,
-      CompanyResolver companies) {
+      CompanyResolver companies,
+      CrmProfileRepository profiles) {
+    this.profiles = profiles;
     this.companies = companies;
     this.tariffs = tariffs;
     this.lines = lines;
@@ -105,13 +117,27 @@ public class PricingService {
       addPercent(components, "ADR", base, tariff.getAdrPercent(), rounding);
     }
     addPercent(components, "INSURANCE", base, tariff.getInsurancePercent(), rounding);
+    BigDecimal tariffPrice = sum(components);
+    BigDecimal multiplier = contract == null ? multiplier(request.accountId()) : BigDecimal.ONE;
+    BigDecimal suggested = rounding.apply(tariffPrice.multiply(multiplier));
+    if (suggested.compareTo(tariffPrice) != 0) {
+      components.add(
+          new PriceComponent(
+              "CUSTOMER_ADJUSTMENT",
+              "%"
+                  + multiplier
+                      .subtract(BigDecimal.ONE)
+                      .movePointRight(2)
+                      .stripTrailingZeros()
+                      .toPlainString(),
+              suggested.subtract(tariffPrice)));
+    }
     if (request.tollAmount() != null && request.tollAmount().signum() > 0) {
       components.add(
           new PriceComponent("TOLL", "PASS_THROUGH", rounding.apply(request.tollAmount())));
     }
 
-    BigDecimal net =
-        components.stream().map(PriceComponent::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+    BigDecimal net = sum(components);
     UUID taxRateId = request.taxRateId() != null ? request.taxRateId() : tariff.getTaxRateId();
     return withTax(
         resolved.source(),
@@ -123,7 +149,24 @@ public class PricingService {
         components,
         net,
         taxRateId,
-        rounding);
+        rounding,
+        new Suggestion(tariffPrice, multiplier, suggested));
+  }
+
+  /** Müşteri kartındaki işaretli yüzdeden çarpan; kart ya da yüzde yoksa 1. */
+  private BigDecimal multiplier(UUID accountId) {
+    if (accountId == null) {
+      return BigDecimal.ONE;
+    }
+    return profiles
+        .findById(accountId)
+        .map(CrmProfile::getPriceAdjustmentPercent)
+        .map(percent -> BigDecimal.ONE.add(percent.movePointLeft(2)))
+        .orElse(BigDecimal.ONE);
+  }
+
+  private static BigDecimal sum(List<PriceComponent> components) {
+    return components.stream().map(PriceComponent::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
   }
 
   /** Tarife dışı, elle verilmiş net tutara yalnız vergi hesabı uygular. */
@@ -141,7 +184,8 @@ public class PricingService {
         List.of(new PriceComponent("MANUAL", "MANUAL", net)),
         net,
         taxRateId,
-        rounding);
+        rounding,
+        null);
   }
 
   /**
@@ -167,7 +211,10 @@ public class PricingService {
         vatPercent,
         vat,
         BigDecimal.ZERO,
-        net.add(vat));
+        net.add(vat),
+        null,
+        null,
+        null);
   }
 
   private PriceBreakdown withTax(
@@ -180,7 +227,8 @@ public class PricingService {
       List<PriceComponent> components,
       BigDecimal net,
       UUID taxRateId,
-      MoneyRounding rounding) {
+      MoneyRounding rounding,
+      Suggestion suggestion) {
     BigDecimal vatPercent = BigDecimal.ZERO;
     BigDecimal vat = BigDecimal.ZERO;
     BigDecimal withholding = BigDecimal.ZERO;
@@ -214,7 +262,10 @@ public class PricingService {
         vatPercent,
         vat,
         withholding,
-        net.add(vat).subtract(withholding));
+        net.add(vat).subtract(withholding),
+        suggestion == null ? null : suggestion.tariffPrice(),
+        suggestion == null ? null : suggestion.multiplier(),
+        suggestion == null ? null : suggestion.suggested());
   }
 
   private Resolved resolveTariff(PriceRequest request) {

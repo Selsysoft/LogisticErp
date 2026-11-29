@@ -45,13 +45,19 @@ public class FleetImportController {
 
   @PostMapping(value = "/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @PreAuthorize(EDIT)
-  Result preview(@RequestParam MultipartFile file) throws IOException {
-    return imports.preview(file.getOriginalFilename(), file.getBytes());
+  Result preview(
+      @RequestParam MultipartFile file,
+      @RequestParam(defaultValue = "false") boolean updateExisting)
+      throws IOException {
+    return imports.preview(file.getOriginalFilename(), file.getBytes(), updateExisting);
   }
 
   @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @PreAuthorize(EDIT)
-  Result apply(@RequestParam MultipartFile file) throws IOException {
-    return imports.apply(file.getOriginalFilename(), file.getBytes());
+  Result apply(
+      @RequestParam MultipartFile file,
+      @RequestParam(defaultValue = "false") boolean updateExisting)
+      throws IOException {
+    return imports.apply(file.getOriginalFilename(), file.getBytes(), updateExisting);
   }
 }

@@ -111,6 +111,7 @@ public class SettlementService {
   private final InstrumentRepository instrumentRecords;
   private final CheckLeafRepository leaves;
   private final ApplicationEventPublisher events;
+  private final OldestDueAllocator autoAllocator;
 
   @PersistenceContext private EntityManager entityManager;
 
@@ -138,8 +139,10 @@ public class SettlementService {
       TenantClock clock,
       InstrumentRepository instrumentRecords,
       CheckLeafRepository leaves,
-      ApplicationEventPublisher events) {
+      ApplicationEventPublisher events,
+      OldestDueAllocator autoAllocator) {
     this.events = events;
+    this.autoAllocator = autoAllocator;
     this.instrumentRecords = instrumentRecords;
     this.leaves = leaves;
     this.allocations = allocations;
@@ -177,14 +180,29 @@ public class SettlementService {
   @Transactional
   public Settlement createByUser(
       SettlementType type, SettlementRequest request, String idempotencyKey) {
+    return createByUser(type, request, idempotencyKey, false);
+  }
+
+  /**
+   * {@code autoAllocate}: eşleştirmesiz carili istekte tutar açık kalemlere en eski vadeden
+   * dağıtılır (P9-B7, {@link OldestDueAllocator}); cari kilidinden sonra hesaplanır, böylece
+   * eşzamanlı tahsilatlar aynı kalanı iki kez eşleştirmez.
+   */
+  @Transactional
+  public Settlement createByUser(
+      SettlementType type,
+      SettlementRequest submitted,
+      String idempotencyKey,
+      boolean autoAllocate) {
     rejectIntercompanyKey(idempotencyKey);
-    serialize(request.accountId(), idempotencyKey);
+    serialize(submitted.accountId(), idempotencyKey);
     if (idempotencyKey != null) {
       Optional<Settlement> existing = settlements.findByIdempotencyKey(idempotencyKey);
       if (existing.isPresent()) {
         return userReplay(existing.get(), type);
       }
     }
+    SettlementRequest request = autoAllocate ? autoAllocator.fill(type, submitted) : submitted;
     Gate gate = gate(type, request);
     List<PaymentWarning> advisories = warnings.advisories(type, request, gate.companyId());
     Settlement settlement = insert(type, request, gate.companyId(), idempotencyKey, null, null);

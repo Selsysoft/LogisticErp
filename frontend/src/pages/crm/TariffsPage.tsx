@@ -1,4 +1,4 @@
-import { Button, Link, Stack } from "@mui/material";
+import { Box, Button, Link, Stack, Tab, Tabs } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -33,6 +33,7 @@ import {
 } from "./common";
 import { Tariff, TariffLine } from "./types";
 import { useListEmpty } from "../operations/listTools";
+import { EntityChangeLogTab } from "../fleet/EntityChangeLogTab";
 
 const SEARCH_KEY = "ara";
 
@@ -297,6 +298,8 @@ export function TariffDetailPage() {
   const tariffs = useTariffs();
   const tariff = tariffs.data?.find((item) => item.id === id);
   const [adding, setAdding] = useState(false);
+  // P9-F2: "Günlük" sekmesi (alan düzeyi değişiklik günlüğü).
+  const [tab, setTab] = useState<"lines" | "gunluk">("lines");
 
   const lines = useQuery({
     queryKey: ["crm", "tariff-lines", id],
@@ -311,15 +314,36 @@ export function TariffDetailPage() {
   return (
     <>
       <SectionHeader title={tariff ? `${tariff.code} · ${tariff.name}` : ""}>
-        {canEdit && (
+        {canEdit && tab === "lines" && (
           <Button variant="contained" onClick={() => setAdding(true)}>
             {t("crm.action.newLine")}
           </Button>
         )}
       </SectionHeader>
+      <Tabs
+        value={tab}
+        onChange={(_, next: "lines" | "gunluk") => setTab(next)}
+        aria-label={t("crm.lists.tariffs.detailTabsLabel")}
+        sx={{ mb: 2, borderBottom: 1, borderColor: "divider" }}
+      >
+        {(["lines", "gunluk"] as const).map((key) => (
+          <Tab
+            key={key}
+            value={key}
+            id={`tarife-tab-${key}`}
+            aria-controls={`tarife-panel-${key}`}
+            label={t(`crm.lists.tariffs.detailTab.${key}`)}
+          />
+        ))}
+      </Tabs>
+      {tab === "gunluk" && (
+        <Box role="tabpanel" id="tarife-panel-gunluk" aria-labelledby="tarife-tab-gunluk">
+          <EntityChangeLogTab subject="tariff" id={id} />
+        </Box>
+      )}
       {remove.isError && <ErrorState error={remove.error} />}
-      <QueryState isPending={lines.isPending} error={lines.error} />
-      {lines.data && (
+      {tab === "lines" && <QueryState isPending={lines.isPending} error={lines.error} />}
+      {tab === "lines" && lines.data && (
         <DataTable
           rows={lines.data}
           rowKey={(row) => row.id}

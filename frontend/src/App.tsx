@@ -480,6 +480,10 @@ const ZtoCurrenciesPage = lazyPage(
   () => import("./zto/finans/pages/definitions/CurrenciesPage"),
   "CurrenciesPage",
 );
+const ZtoCustomerReceivablesPage = lazyPage(
+  () => import("./zto/finans/pages/customerReceivables/CustomerReceivablesPage"),
+  "CustomerReceivablesPage",
+);
 // Bileşen vitrini yalnız geliştirme ortamında; üretim paketine girmez.
 const ZtoShowcasePage = import.meta.env.DEV
   ? lazyPage(() => import("./zto/finans/pages/ShowcasePage"), "ShowcasePage")
@@ -730,6 +734,7 @@ export function App() {
                 element={<ZtoDailySettlementReportPage key="PAYMENT" type="PAYMENT" />}
               />
               <Route path="tahsilatlar" element={<ZtoCollectionsPage />} />
+              <Route path="musteri-alacaklari" element={<ZtoCustomerReceivablesPage />} />
               <Route
                 path="tahsilatlar/gunluk-rapor"
                 element={<ZtoDailySettlementReportPage key="COLLECTION" type="COLLECTION" />}

@@ -19,6 +19,7 @@ import org.ece.blackrose.saas.domain.SaasTypes.SuspendReason;
 import org.ece.blackrose.saas.service.DependencyHealth.Dependency;
 import org.ece.blackrose.saas.service.PresenceTracker.Presence;
 import org.ece.blackrose.tenant.domain.TenantStatus;
+import org.ece.blackrose.tenant.domain.TenantType;
 
 public final class SaasDtos {
 
@@ -89,6 +90,13 @@ public final class SaasDtos {
 
   public record ChangePlanRequest(@NotNull UUID planId) {}
 
+  /** Kiracı türü değişikliği (P9-B6); REAL seçilince ön yüzde demo ibareleri gizlenir. */
+  @Schema(name = "ChangeTenantTypeRequest")
+  public record ChangeTenantTypeRequest(@NotNull TenantType tenantType) {}
+
+  @Schema(name = "TenantTypeResponse")
+  public record TenantTypeResponse(UUID id, TenantType tenantType) {}
+
   public record ExtendTrialRequest(@NotNull LocalDate until) {}
 
   public record CloseTenantRequest(@NotBlank String confirmCode) {}
@@ -120,6 +128,7 @@ public final class SaasDtos {
       String code,
       String name,
       TenantStatus status,
+      TenantType tenantType,
       UUID planId,
       String planName,
       SubscriptionStatus subscriptionStatus,

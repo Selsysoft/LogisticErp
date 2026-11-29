@@ -161,12 +161,27 @@ export default {
     reversed: "İptal edildi",
     transferred: "Taşındı",
     transferIn: "Taşıma",
+    /** P9-Z1: taşınan (gelen) satırda kaynak cari kodu. */
+    transferInFrom: "Taşıma: {{code}}",
     detail: "Detay",
     edit: "Düzenle",
     delete: "Sil",
     seasonMarker: "<b>Devir / Sezon:</b> {{name}} <date>({{date}} itibarıyla)</date>",
     openingMarker:
       "<b>Cari Açılışı</b> — Bu <b>{{group}}</b> hesap grubundaki “{{name}}” carisi <b>{{date}}</b> tarihinde oluşturuldu.",
+    /** P9-Z1: Tüm Hareketler devir satırının Bakiye sütunu (ZTO transactions.js:1056). */
+    seasonPreBalance: "— devir öncesi bakiye:",
+    /** P9-Z1: ZTO Transactions.cshtml:1179-1199 "Son 30 Hareket - Bakiye Grafiği". */
+    balanceChart: {
+      title: "Son 30 Hareket - Bakiye Grafiği",
+      debtor: "Borçlu Durumda",
+      creditor: "Alacaklı Durumda",
+      pointHint: "Nokta: işlem türü",
+      aria: "Son 30 hareket bakiye grafiği",
+      type: "Tür",
+      amount: "Tutar",
+      balance: "Bakiye",
+    },
   },
   document: {
     debtTitle: "Yeni Borç Ekle",
@@ -516,9 +531,12 @@ export default {
     footerCreated: "Bu ekstre {{date}} tarihinde oluşturulmuştur.",
     footerSystem: "{{company}} - Cari Hesap Yönetim Sistemi",
     taxDetail: "Fatura Detayları",
+    /** P9-Z1: ZTO _CurrencyStatementPartial.cshtml:249-262 "İsk. Tutarı", "Diğer Vergiler". */
+    taxDiscount: "İsk. Tutarı",
     taxExcl: "KDV Hariç",
     taxVat: "KDV",
     taxWithholding: "Stopaj",
+    taxOther: "Diğer Vergiler",
     taxNet: "Net",
     empty: "Seçilen aralıkta hareket yok.",
     unknownWorkplace: "İş Yeri Belirtilmedi",

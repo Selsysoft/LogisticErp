@@ -688,6 +688,8 @@ class BulkFreightInvoiceIT extends SettlementTestSupport {
     body.put("manualNet", "1000");
     body.put("currency", "TRY");
     body.put("cargo", List.of(Map.of("description", "Kumaş", "weightKg", "500")));
+    // Aynı gün/müşteri/güzergâhta başka iş yerindeki sefer bilinçli (P9-B5 uyarısı onaylı).
+    body.put("confirmDuplicate", true);
     JsonNode shipment =
         body(
             sendJson(w.t(), null, post(SHIPMENT + "/shipments"), body)

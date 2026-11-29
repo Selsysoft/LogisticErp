@@ -160,6 +160,7 @@ describe("ZTO finans menü kaydı", () => {
       "cashFlow",
       "shipmentTransportExpenses",
       "generalExpenses",
+      "customerReceivables",
       "expenseTypes",
       "expenseItems",
       "currencies",
@@ -197,6 +198,7 @@ describe("ZTO finans menü kaydı", () => {
       cashFlow: "nakit-akis",
       currencies: "tanimlar/para-birimleri",
       paymentApproval: "odeme-onay",
+      customerReceivables: "musteri-alacaklari",
     });
     // P6-Z1: Ödeme Onay panosu sayfa bağlantısı; durum sekmesi ZTO'daki gibi ?statusFilter.
     const approval = items.find((i) => i.id === "paymentApproval")!;

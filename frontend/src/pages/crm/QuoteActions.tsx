@@ -1,9 +1,19 @@
-import { Alert, Box, Button, Link, Stack } from "@mui/material";
+import {
+  Alert,
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Link,
+  Stack,
+} from "@mui/material";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
-import { apiGet, apiRequest } from "../../api/client";
+import { ApiError, apiGet, apiRequest } from "../../api/client";
 import { branchOptions } from "../finance/branchOptions";
 import {
   DataTable,
@@ -11,6 +21,7 @@ import {
   FormDialog,
   QueryState,
   SectionHeader,
+  SubmitCancelled,
   useBranchOptions,
   useCan,
 } from "../finance/common";
@@ -163,6 +174,9 @@ export function QuoteConvertAction({ quote }: { quote: Quote }) {
   const [open, setOpen] = useState(false);
   const [created, setCreated] = useState<QuoteConversion | null>(null);
   const response = useRef<QuoteConversion | null>(null);
+  // P9-B5: başka iş yerinde aynı sefer tanımı varsa 409 gelir; onaylanınca confirmDuplicate ile yinelenir.
+  const [duplicate, setDuplicate] = useState<{ payload: object; branches: string } | null>(null);
+  const [retrying, setRetrying] = useState(false);
   if (!canDispatch || quote.status !== "ACCEPTED") {
     return null;
   }
@@ -246,17 +260,29 @@ export function QuoteConvertAction({ quote }: { quote: Quote }) {
             if (lineIds.length === 0) {
               throw new Error(t("crm.quoteConvert.linesRequired"));
             }
-            response.current = await apiRequest<QuoteConversion>(
-              "POST",
-              `/crm/quotes/${quote.id}/shipments`,
-              {
-                branchId: values.branchId,
-                plannedPickup: toInstant(values.plannedPickup),
-                plannedDelivery: toInstant(values.plannedDelivery),
-                // Tüm satırlar seçiliyse liste gönderilmez (sunucu tüm satırları alır).
-                lineIds: lineIds.length === quote.lines.length ? null : lineIds,
-              },
-            );
+            const payload = {
+              branchId: values.branchId,
+              plannedPickup: toInstant(values.plannedPickup),
+              plannedDelivery: toInstant(values.plannedDelivery),
+              // Tüm satırlar seçiliyse liste gönderilmez (sunucu tüm satırları alır).
+              lineIds: lineIds.length === quote.lines.length ? null : lineIds,
+            };
+            try {
+              response.current = await apiRequest<QuoteConversion>(
+                "POST",
+                `/crm/quotes/${quote.id}/shipments`,
+                { ...payload, confirmDuplicate: false },
+              );
+            } catch (error) {
+              if (error instanceof ApiError && error.body.code === "DUPLICATE_TRIP_OTHER_BRANCH") {
+                const branches = (error.body.details ?? [])
+                  .map((detail) => detail.replace(/^branch=/, ""))
+                  .join(", ");
+                setDuplicate({ payload, branches });
+                throw new SubmitCancelled();
+              }
+              throw error;
+            }
           }}
           onSaved={() => {
             setOpen(false);
@@ -264,6 +290,48 @@ export function QuoteConvertAction({ quote }: { quote: Quote }) {
             void client.invalidateQueries({ queryKey: ["shipment"] });
           }}
         />
+      )}
+      {duplicate && (
+        <Dialog open fullWidth maxWidth="xs" aria-labelledby="quote-duplicate-title">
+          <DialogTitle id="quote-duplicate-title">
+            {t("crm.quoteConvert.duplicateTitle")}
+          </DialogTitle>
+          <DialogContent>
+            <Alert severity="warning" role="alert">
+              {t("operations.newShipment.duplicateWarning", { branches: duplicate.branches })}
+            </Alert>
+          </DialogContent>
+          <DialogActions>
+            <Button type="button" disabled={retrying} onClick={() => setDuplicate(null)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              type="button"
+              variant="contained"
+              loading={retrying}
+              onClick={async () => {
+                setRetrying(true);
+                try {
+                  response.current = await apiRequest<QuoteConversion>(
+                    "POST",
+                    `/crm/quotes/${quote.id}/shipments`,
+                    { ...duplicate.payload, confirmDuplicate: true },
+                  );
+                  setDuplicate(null);
+                  setOpen(false);
+                  setCreated(response.current);
+                  void client.invalidateQueries({ queryKey: ["shipment"] });
+                } catch {
+                  setDuplicate(null);
+                } finally {
+                  setRetrying(false);
+                }
+              }}
+            >
+              {t("operations.newShipment.duplicateConfirm")}
+            </Button>
+          </DialogActions>
+        </Dialog>
       )}
     </>
   );

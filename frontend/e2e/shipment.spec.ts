@@ -53,7 +53,9 @@ test("sefer araç ve sürücüye atanır, yüklemeden faturaya kadar ekrandan y�
 
   await page.getByRole("button", { name: "Fatura kes" }).click();
   const invoice = page.getByRole("dialog");
-  await invoice.getByRole("button", { name: "Kaydet" }).click();
+  // P9-F2: fatura önce sunucu önizlemesiyle gösterilir, sonra kesilir.
+  await invoice.getByRole("button", { name: "Önizle" }).click();
+  await invoice.getByRole("button", { name: "Faturayı kes" }).click();
   await expect(invoice).toBeHidden();
   await expect(page.getByText("Faturalandı", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("cell", { name: /^NF-/ }).first()).toBeVisible();

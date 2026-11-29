@@ -18,6 +18,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
 import org.ece.blackrose.common.audit.AuditableEntity;
+import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.StopKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.StopStatus;
 import org.hibernate.annotations.SQLRestriction;
@@ -71,6 +72,12 @@ public class ShipmentStop extends AuditableEntity {
   private Instant completedAt;
   private String notes;
 
+  /** Durakta müşteriye yazılacak masraf (P9-B2); seferin para biriminde, faturada ayrı kalem. */
+  private BigDecimal chargeAmount;
+
+  private String chargeCurrency;
+  private String chargeDescription;
+
   @ElementCollection(fetch = FetchType.EAGER)
   @CollectionTable(name = "shipment_stop_cargo", joinColumns = @JoinColumn(name = "stop_id"))
   @Column(name = "cargo_id")
@@ -104,6 +111,22 @@ public class ShipmentStop extends AuditableEntity {
     if (cargo != null) {
       this.cargoIds.addAll(cargo);
     }
+  }
+
+  /** Durak masrafı; tutar boşsa masraf (para birimi ve açıklama dahil) temizlenir. */
+  public void changeCharge(Money charge, String description) {
+    this.chargeAmount = charge == null ? null : charge.amount();
+    this.chargeCurrency = charge == null ? null : charge.currency();
+    this.chargeDescription = charge == null ? null : description;
+  }
+
+  /** Durak masrafı; yoksa boş. */
+  public Money getCharge() {
+    return chargeAmount == null ? null : new Money(chargeAmount, chargeCurrency);
+  }
+
+  public String getChargeDescription() {
+    return chargeDescription;
   }
 
   public void moveTo(int sequenceNo) {

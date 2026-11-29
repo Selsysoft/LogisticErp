@@ -16,6 +16,7 @@ export const VEHICLE_TABS = [
   "cihaz",
   "yakit",
   "dokum",
+  "gunluk",
 ] as const;
 export type VehicleTab = (typeof VEHICLE_TABS)[number];
 
@@ -32,6 +33,7 @@ export const DRIVER_TABS = [
   "avanslar",
   "izinler",
   "ekstre",
+  "gunluk",
 ] as const;
 export type DriverTab = (typeof DRIVER_TABS)[number];
 

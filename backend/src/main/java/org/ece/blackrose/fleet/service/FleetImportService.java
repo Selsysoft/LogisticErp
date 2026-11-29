@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.apache.poi.ss.usermodel.Cell;
@@ -42,10 +43,13 @@ import org.ece.blackrose.fleet.domain.FleetTypes.Ownership;
 import org.ece.blackrose.fleet.domain.FleetTypes.SubjectType;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleKind;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleStatus;
+import org.ece.blackrose.fleet.domain.PersonnelDocumentType;
 import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.domain.VehicleOdometerReading;
 import org.ece.blackrose.fleet.repository.FleetRepositories.ComplianceDocumentRepository;
+import org.ece.blackrose.fleet.repository.FleetRepositories.DriverDocumentRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
+import org.ece.blackrose.fleet.repository.FleetRepositories.PersonnelDocumentTypeRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.TractorTrailerAssignmentRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleDriverAssignmentRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleOdometerReadingRepository;
@@ -53,7 +57,9 @@ import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
 import org.ece.blackrose.fleet.web.FleetDtos.AssignDriverRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.AssignTrailerRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.CreateDriverRequest;
+import org.ece.blackrose.fleet.web.FleetDtos.SaveDriverDocumentRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.SaveVehicleRequest;
+import org.ece.blackrose.fleet.web.FleetDtos.UpdateDriverRequest;
 import org.ece.blackrose.identity.domain.AuditEvent;
 import org.ece.blackrose.identity.security.PersonalDataProtector;
 import org.ece.blackrose.identity.service.AuditService;
@@ -71,12 +77,15 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Dosya iki sayfalıdır: "Araçlar" ve "Sürücüler" (biri boş olabilir); ilk satır başlıktır, sütun
  * sırası serbesttir. Seçenekler kodla (TRACTOR) ya da Türkçe adıyla (Çekici) yazılabilir. Önce
- * önizlenir; kayıt ya hep ya hiçtir ve yalnız yeni kayıt açar (kayıtlı plaka ya da sürücü kodu
- * satır hatasıdır). Araç satırındaki sürücü kodu ve dorse plakası içe aktarma günü başlayan
- * geçerlilik tarihli eşleme olur; güncel km "IMPORT" kaynaklı km kaydı olarak yazılır. İş yeri
- * kapsamı satır bazında denetlenir; sınırlı kullanıcı iş yerisiz araç açamaz, kapsamı dışındaki
- * sürücü ve dorseyi göremez. T.C. kimlik no sürücü kartındaki kuralla (algoritma, tekillik,
- * şifreli/hash/maskeli) saklanır.
+ * önizlenir; kayıt ya hep ya hiçtir. Varsayılan olarak yalnız yeni kayıt açar (kayıtlı plaka ya da
+ * sürücü kodu satır hatasıdır); "eşleşirse güncelle" (P9-B6) açıkken plakası ya da T.C. kimlik no /
+ * sürücü kodu eşleşen satır mevcut kaydı günceller (boş hücre mevcut değeri korur), eşleşmeyen
+ * eklenir. Sürücü sayfasındaki belge türü / no / bitiş sütunları kullanıcı tanımlı personel belgesi
+ * açar. Araç satırındaki sürücü kodu ve dorse plakası içe aktarma günü başlayan geçerlilik tarihli
+ * eşleme olur; güncel km "IMPORT" kaynaklı km kaydı olarak yazılır. İş yeri kapsamı satır bazında
+ * denetlenir; sınırlı kullanıcı iş yerisiz araç açamaz, kapsamı dışındaki sürücü ve dorseyi
+ * göremez. T.C. kimlik no sürücü kartındaki kuralla (algoritma, tekillik, şifreli/hash/maskeli)
+ * saklanır.
  */
 @Service
 public class FleetImportService {
@@ -104,6 +113,12 @@ public class FleetImportService {
     ERROR
   }
 
+  /** Satırın kayıttaki karşılığı: yeni kayıt ya da eşleşen mevcut kaydın güncellenmesi. */
+  public enum RowAction {
+    CREATE,
+    UPDATE
+  }
+
   /**
    * Önizleme satırı: araçta anahtar plaka, sürücüde kod. Hatalar ve uyarılar boşlukla birleşir;
    * uyarı satırı engellemez (ör. kayıtlı sürücünün/dorsenin mevcut eşlemesi kapanacak).
@@ -114,6 +129,7 @@ public class FleetImportService {
       int line,
       String key,
       String name,
+      RowAction action,
       RowStatus status,
       String error,
       String warning) {}
@@ -127,6 +143,7 @@ public class FleetImportService {
       int documents,
       int odometerReadings,
       int assignments,
+      int updated,
       List<ImportRow> rows) {}
 
   // --- Sütunlar (şablon ve okuma aynı tanımdan)
@@ -184,7 +201,10 @@ public class FleetImportService {
           new Column("Adres", ""),
           new Column("Ehliyet bitiş", "gg.aa.yyyy"),
           new Column("SRC bitiş", "gg.aa.yyyy"),
-          new Column("Psikoteknik bitiş", "gg.aa.yyyy"));
+          new Column("Psikoteknik bitiş", "gg.aa.yyyy"),
+          new Column("Belge türü", "Personel belge türünün kodu ya da adı (Ayarlar)"),
+          new Column("Belge no", ""),
+          new Column("Belge bitiş", "gg.aa.yyyy; süresiz tipte boş"));
 
   private static final Map<String, DocumentType> VEHICLE_DOCUMENTS =
       orderedMap(
@@ -255,10 +275,20 @@ public class FleetImportService {
       BigDecimal km,
       Map<DocumentType, LocalDate> documents,
       String driverCode,
-      String trailerPlate) {}
+      String trailerPlate,
+      UUID existingId) {}
 
+  /** Satırdaki kullanıcı tanımlı personel belgesi (tür + no + bitiş). */
+  private record PersonnelDoc(UUID typeId, String number, LocalDate expiresOn) {}
+
+  /** {@code existingId} doluysa satır mevcut sürücüyü {@code update} ile günceller. */
   private record DriverLine(
-      ImportRow row, CreateDriverRequest request, Map<DocumentType, LocalDate> documents) {}
+      ImportRow row,
+      CreateDriverRequest request,
+      UpdateDriverRequest update,
+      UUID existingId,
+      Map<DocumentType, LocalDate> documents,
+      PersonnelDoc personnelDoc) {}
 
   private record Checked(List<DriverLine> drivers, List<VehicleLine> vehicles) {
     boolean valid() {
@@ -282,6 +312,9 @@ public class FleetImportService {
   private final TenantClock clock;
   private final VehicleDriverAssignmentRepository driverAssignments;
   private final TractorTrailerAssignmentRepository trailerAssignments;
+  private final PersonnelDocumentTypeRepository personnelTypes;
+  private final PersonnelDocumentTypeService personnelDocuments;
+  private final DriverDocumentRepository driverDocuments;
 
   @SuppressWarnings("java:S107")
   public FleetImportService(
@@ -299,7 +332,13 @@ public class FleetImportService {
       AuditService audit,
       TenantClock clock,
       VehicleDriverAssignmentRepository driverAssignments,
-      TractorTrailerAssignmentRepository trailerAssignments) {
+      TractorTrailerAssignmentRepository trailerAssignments,
+      PersonnelDocumentTypeRepository personnelTypes,
+      PersonnelDocumentTypeService personnelDocuments,
+      DriverDocumentRepository driverDocuments) {
+    this.personnelTypes = personnelTypes;
+    this.personnelDocuments = personnelDocuments;
+    this.driverDocuments = driverDocuments;
     this.driverAssignments = driverAssignments;
     this.trailerAssignments = trailerAssignments;
     this.vehicles = vehicles;
@@ -353,13 +392,13 @@ public class FleetImportService {
   }
 
   @Transactional(readOnly = true)
-  public Result preview(String fileName, byte[] content) {
-    return result(check(read(fileName, content)), false);
+  public Result preview(String fileName, byte[] content, boolean updateExisting) {
+    return result(check(read(fileName, content), updateExisting), false);
   }
 
   @Transactional
-  public Result apply(String fileName, byte[] content) {
-    Checked checked = check(read(fileName, content));
+  public Result apply(String fileName, byte[] content, boolean updateExisting) {
+    Checked checked = check(read(fileName, content), updateExisting);
     if (!checked.valid()) {
       throw new BusinessException(
           HttpStatus.BAD_REQUEST,
@@ -369,9 +408,18 @@ public class FleetImportService {
     LocalDate today = clock.today();
     Map<String, UUID> driverIds = new HashMap<>();
     for (DriverLine line : checked.drivers()) {
-      Driver driver = atRow(line.row(), () -> registry.createDriver(line.request()));
+      Driver driver =
+          atRow(
+              line.row(),
+              () ->
+                  line.existingId() == null
+                      ? registry.createDriver(line.request())
+                      : registry.updateDriver(line.existingId(), line.update()));
       driverIds.put(driver.getCode(), driver.getId());
-      saveDocuments(SubjectType.DRIVER, driver.getId(), line.documents());
+      driverIds.put(line.request().code(), driver.getId());
+      saveDocuments(
+          SubjectType.DRIVER, driver.getId(), line.documents(), line.existingId() != null);
+      savePersonnelDoc(line, driver.getId());
     }
     Map<String, UUID> vehicleIds = new HashMap<>();
     for (VehicleLine line : checked.vehicles()) {
@@ -379,13 +427,17 @@ public class FleetImportService {
           atRow(
               line.row(),
               () -> {
-                Vehicle created = registry.createVehicle(line.request());
+                Vehicle saved =
+                    line.existingId() == null
+                        ? registry.createVehicle(line.request())
+                        : registry.updateVehicle(line.existingId(), line.request());
                 // Plan sınırı sayımı (JDBC) sonraki satırda bu aracı görsün.
                 vehicles.flush();
-                return created;
+                return saved;
               });
       vehicleIds.put(vehicle.getPlate(), vehicle.getId());
-      saveDocuments(SubjectType.VEHICLE, vehicle.getId(), line.documents());
+      saveDocuments(
+          SubjectType.VEHICLE, vehicle.getId(), line.documents(), line.existingId() != null);
       if (line.km() != null) {
         readings.save(
             new VehicleOdometerReading(
@@ -427,7 +479,9 @@ public class FleetImportService {
             + result.documents()
             + " belge, "
             + result.assignments()
-            + " eşleme");
+            + " eşleme, "
+            + result.updated()
+            + " güncelleme");
     return result;
   }
 
@@ -578,7 +632,15 @@ public class FleetImportService {
 
   // --- Denetim
 
-  private Checked check(Map<ImportSheet, SheetRows> sheets) {
+  private Checked check(Map<ImportSheet, SheetRows> sheets, boolean updateExisting) {
+    Map<String, PersonnelDocumentType> docTypes = new HashMap<>();
+    personnelTypes
+        .findByActiveTrueOrderByNameAsc()
+        .forEach(
+            type -> {
+              docTypes.put(columnKey(type.getCode()), type);
+              docTypes.putIfAbsent(columnKey(type.getName()), type);
+            });
     Map<String, Branch> branchesByCode = new HashMap<>();
     branches.findAll().forEach(b -> branchesByCode.put(b.getCode().toUpperCase(Locale.ROOT), b));
     Set<UUID> allowed = scope.allowedOrNull();
@@ -588,7 +650,9 @@ public class FleetImportService {
     Set<String> nationalIds = new HashSet<>();
     SheetRows driverSheet = sheets.get(ImportSheet.DRIVER);
     for (Cells c : driverSheet == null ? List.<Cells>of() : driverSheet.rows()) {
-      driverLines.add(driverLine(c, branchesByCode, allowed, driverCodes, nationalIds));
+      driverLines.add(
+          driverLine(
+              c, branchesByCode, allowed, driverCodes, nationalIds, updateExisting, docTypes));
     }
 
     List<Cells> vehicleCells = new ArrayList<>();
@@ -597,7 +661,7 @@ public class FleetImportService {
     SheetRows vehicleSheet = sheets.get(ImportSheet.VEHICLE);
     for (Cells c : vehicleSheet == null ? List.<Cells>of() : vehicleSheet.rows()) {
       vehicleCells.add(c);
-      vehicleLines.add(vehicleLine(c, branchesByCode, allowed, filePlates));
+      vehicleLines.add(vehicleLine(c, branchesByCode, allowed, filePlates, updateExisting));
     }
     // Sürücü ve dorse başvuruları tüm satırlar okunduktan sonra (dorse dosyada sonra gelebilir).
     Set<String> usedDrivers = new HashSet<>();
@@ -620,7 +684,8 @@ public class FleetImportService {
               line.km(),
               line.documents(),
               line.driverCode(),
-              line.trailerPlate()));
+              line.trailerPlate(),
+              line.existingId()));
     }
     return new Checked(driverLines, resolved);
   }
@@ -630,13 +695,16 @@ public class FleetImportService {
       Map<String, Branch> branchesByCode,
       Set<UUID> allowed,
       Set<String> driverCodes,
-      Set<String> nationalIds) {
+      Set<String> nationalIds,
+      boolean updateExisting,
+      Map<String, PersonnelDocumentType> docTypes) {
     String code = c.text("SURUCU_KODU", "Sürücü kodu", 50, true);
     if (code != null) {
       if (!driverCodes.add(code)) {
         c.error("Sürücü kodu dosyada iki kez var: " + code + ".");
-      } else if (drivers.findByCode(code).isPresent()
-          || accounts.findByCode(DRIVER_ACCOUNT_PREFIX + code).isPresent()) {
+      } else if (!updateExisting
+          && (drivers.findByCode(code).isPresent()
+              || accounts.findByCode(DRIVER_ACCOUNT_PREFIX + code).isPresent())) {
         c.error("Sürücü kodu zaten kayıtlı: " + code + ".");
       }
     }
@@ -644,7 +712,7 @@ public class FleetImportService {
     UUID branchId = branch(c, branchesByCode, allowed, true);
     String phone = c.text("TELEFON", "Telefon", 30, false);
     String licenseClass = c.text("EHLIYET_SINIFI", "Ehliyet sınıfı", 20, false);
-    DriverStatus status = c.choice("DURUM", "Durum", DRIVER_STATUSES, DriverStatus.ACTIVE);
+    DriverStatus statusCell = c.choice("DURUM", "Durum", DRIVER_STATUSES, null);
     LocalDate hireDate = c.date("ISE_GIRIS", "İşe giriş");
     String nationality = c.text("UYRUK", "Uyruk", 10, false);
     if (nationality != null) {
@@ -654,58 +722,140 @@ public class FleetImportService {
       }
     }
     String nationalId = c.text("TC_KIMLIK_NO", "T.C. kimlik no", 20, false);
+    Driver byHash = null;
     if (nationalId != null) {
       nationalId = WHITESPACE.matcher(nationalId).replaceAll("");
       if (!TaxNumbers.isValidTckn(nationalId)) {
         c.error("T.C. kimlik numarası geçersiz.");
       } else {
         String hash = protector.hash(nationalId);
+        byHash = drivers.findByNationalIdHash(hash).orElse(null);
         if (!nationalIds.add(hash)) {
           c.error("Bu T.C. kimlik numarası dosyada iki kez var.");
-        } else if (drivers.findByNationalIdHash(hash).isPresent()) {
+        } else if (byHash != null && !updateExisting) {
           c.error("Bu T.C. kimlik numarası başka bir sürücüde kayıtlı.");
         }
       }
     }
     String address = c.text("ADRES", "Adres", 500, false);
     Map<DocumentType, LocalDate> docs = c.documents(DRIVER_DOCUMENTS);
+    PersonnelDoc personnelDoc = personnelDoc(c, docTypes);
+    Driver match = updateExisting ? matchDriver(c, code, byHash, allowed) : null;
+    UpdateDriverRequest update = null;
+    if (match != null) {
+      c.update();
+      update =
+          new UpdateDriverRequest(
+              fullName,
+              phone != null ? phone : match.getPhone(),
+              licenseClass != null ? licenseClass : match.getLicenseClass(),
+              statusCell != null ? statusCell : match.getStatus(),
+              branchId,
+              hireDate != null ? hireDate : match.getHireDate(),
+              nationality != null ? nationality : match.getNationality(),
+              nationalId,
+              address);
+    }
     CreateDriverRequest request =
         new CreateDriverRequest(
             code,
             fullName,
             phone,
             licenseClass,
-            status,
+            statusCell == null ? DriverStatus.ACTIVE : statusCell,
             branchId,
             hireDate,
             nationality,
             nationalId,
             address);
-    return new DriverLine(c.row(ImportSheet.DRIVER, code, fullName), request, docs);
+    return new DriverLine(
+        c.row(ImportSheet.DRIVER, match != null ? match.getCode() : code, fullName),
+        request,
+        update,
+        match == null ? null : match.getId(),
+        docs,
+        personnelDoc);
+  }
+
+  /**
+   * "Eşleşirse güncelle": önce T.C. kimlik no, yoksa sürücü kodu. İkisi farklı sürücüye çıkarsa ya
+   * da sürücü kapsam dışındaysa satır hatalıdır; hiçbiri eşleşmezse satır yeni kayıttır.
+   */
+  private Driver matchDriver(Cells c, String code, Driver byHash, Set<UUID> allowed) {
+    Driver byCode = code == null ? null : drivers.findByCode(code).orElse(null);
+    if (byHash != null && byCode != null && !byHash.getId().equals(byCode.getId())) {
+      c.error("Sürücü kodu ve T.C. kimlik no farklı sürücülere ait.");
+      return null;
+    }
+    Driver match = byHash != null ? byHash : byCode;
+    if (match == null) {
+      if (code != null && accounts.findByCode(DRIVER_ACCOUNT_PREFIX + code).isPresent()) {
+        c.error("Sürücü cari kodu zaten kayıtlı: " + code + ".");
+      }
+      return null;
+    }
+    if (!visible(match.getBranchId(), allowed)) {
+      c.error("Eşleşen sürücü iş yeri kapsamınız dışında: " + match.getCode() + ".");
+      return null;
+    }
+    if (code != null && !match.getCode().equals(code)) {
+      c.warning("T.C. kimlik no " + match.getCode() + " sürücüsüyle eşleşti; kod değişmez.");
+    }
+    return match;
+  }
+
+  /**
+   * Belge türü / no / bitiş sütunları: tür yoksa diğer ikisi boş olmalı; tür kuralları kayıttakiyle
+   * aynı.
+   */
+  private PersonnelDoc personnelDoc(Cells c, Map<String, PersonnelDocumentType> docTypes) {
+    String typeText = c.text("BELGE_TURU", "Belge türü", 100, false);
+    String number = c.text("BELGE_NO", "Belge no", 100, false);
+    LocalDate expiresOn = c.date("BELGE_BITIS", "Belge bitiş");
+    if (typeText == null) {
+      if (number != null || expiresOn != null) {
+        c.error("Belge türü boş; belge no ve bitiş için tür yazılmalı.");
+      }
+      return null;
+    }
+    PersonnelDocumentType type = docTypes.get(columnKey(typeText));
+    if (type == null) {
+      c.error("Belge türü bulunamadı ya da pasif: " + typeText + ".");
+      return null;
+    }
+    if (type.isHasExpiry() && expiresOn == null) {
+      c.error(type.getName() + " için belge bitiş tarihi girilmelidir.");
+    } else if (!type.isHasExpiry() && expiresOn != null) {
+      c.error(type.getName() + " süresiz bir belgedir; belge bitiş tarihi girilmez.");
+    }
+    return new PersonnelDoc(type.getId(), number, expiresOn);
   }
 
   private VehicleLine vehicleLine(
       Cells c,
       Map<String, Branch> branchesByCode,
       Set<UUID> allowed,
-      Map<String, VehicleKind> filePlates) {
+      Map<String, VehicleKind> filePlates,
+      boolean updateExisting) {
     String rawPlate = c.text("PLAKA", "Plaka", 20, true);
     String plate = rawPlate == null ? null : plate(rawPlate);
     VehicleKind kind = c.required(c.choice("TUR", "Tür", KINDS, null), "TUR", "Tür");
+    Vehicle match = null;
     if (plate != null) {
       if (filePlates.containsKey(plate)) {
         c.error("Plaka dosyada iki kez var: " + plate + ".");
       } else {
         filePlates.put(plate, kind);
-        if (vehicles.findByPlate(plate).isPresent()) {
-          c.error("Plaka zaten kayıtlı: " + plate + ".");
+        Vehicle found = vehicles.findByPlate(plate).orElse(null);
+        if (found != null) {
+          match = matchVehicle(c, found, kind, updateExisting, allowed);
         }
       }
     }
     Ownership ownership =
         c.required(c.choice("SAHIPLIK", "Sahiplik", OWNERSHIPS, null), "SAHIPLIK", "Sahiplik");
-    VehicleStatus status = c.choice("DURUM", "Durum", VEHICLE_STATUSES, VehicleStatus.ACTIVE);
-    UUID branchId = branch(c, branchesByCode, allowed, allowed != null);
+    VehicleStatus statusCell = c.choice("DURUM", "Durum", VEHICLE_STATUSES, null);
+    UUID branchCell = branch(c, branchesByCode, allowed, allowed != null && match == null);
     String brand = c.text("MARKA", "Marka", 100, false);
     String model = c.text("MODEL", "Model", 100, false);
     Integer modelYear = c.integer("MODEL_YILI", "Model yılı", 1950, clock.today().getYear() + 1);
@@ -718,49 +868,88 @@ public class FleetImportService {
     String registrationSerial = c.text("RUHSAT_SERI_NO", "Ruhsat seri no", 30, false);
     LocalDate registrationDate = c.date("RUHSAT_TARIHI", "Ruhsat tarihi");
     BodyType bodyType = c.choice("KASA_TIPI", "Kasa tipi", BODY_TYPES, null);
-    Boolean refrigerated = c.choice("SOGUTMALI", "Soğutmalı", BOOLEANS, false);
+    Boolean refrigeratedCell = c.choice("SOGUTMALI", "Soğutmalı", BOOLEANS, null);
     BigDecimal km = c.decimal("GUNCEL_KM", "Güncel km", 1);
     if (km != null && km.compareTo(MAX_KM) > 0) {
       c.error("Güncel km çok büyük.");
+    }
+    if (km != null
+        && match != null
+        && match.getOdometerKm() != null
+        && km.compareTo(match.getOdometerKm()) <= 0) {
+      c.warning("Güncel km kayıtlı sayaçtan büyük değil; km güncellenmedi.");
+      km = null;
     }
     Map<DocumentType, LocalDate> docs = c.documents(VEHICLE_DOCUMENTS);
     String driverCode = c.text("SURUCU_KODU", "Sürücü kodu", 50, false);
     String trailer = c.text("DORSE_PLAKA", "Dorse plaka", 20, false);
     String description = c.text("ACIKLAMA", "Açıklama", 1000, false);
+    // Güncellemede boş hücre mevcut değeri korur; dosyada olmayan alanlar (takip, taşeron, depo)
+    // da.
     SaveVehicleRequest request =
         new SaveVehicleRequest(
             plate,
             kind,
-            brand,
-            model,
-            modelYear,
-            capacityTon,
-            capacityM3,
-            capacityPallet,
-            fuel,
+            pick(brand, match, Vehicle::getBrand),
+            pick(model, match, Vehicle::getModel),
+            pick(modelYear, match, Vehicle::getModelYear),
+            pick(capacityTon, match, Vehicle::getCapacityTon),
+            pick(capacityM3, match, Vehicle::getCapacityM3),
+            pick(capacityPallet, match, Vehicle::getCapacityPallet),
+            pick(fuel, match, Vehicle::getFuelType),
             ownership,
-            status,
-            branchId,
-            null,
-            null,
-            chassis,
-            engine,
-            registrationSerial,
-            registrationDate,
-            bodyType,
-            refrigerated,
-            description,
-            null,
-            null,
-            null,
-            null);
+            statusCell != null
+                ? statusCell
+                : match != null ? match.getStatus() : VehicleStatus.ACTIVE,
+            pick(branchCell, match, Vehicle::getBranchId),
+            pick(null, match, Vehicle::getTrackingProviderId),
+            pick(null, match, Vehicle::getTrackingDeviceSerial),
+            pick(chassis, match, Vehicle::getChassisNo),
+            pick(engine, match, Vehicle::getEngineNo),
+            pick(registrationSerial, match, Vehicle::getRegistrationSerial),
+            pick(registrationDate, match, Vehicle::getRegistrationDate),
+            pick(bodyType, match, Vehicle::getBodyType),
+            refrigeratedCell != null ? refrigeratedCell : match != null && match.isRefrigerated(),
+            pick(description, match, Vehicle::getDescription),
+            pick(null, match, Vehicle::getCarrierAccountId),
+            pick(null, match, Vehicle::getMarketDriverName),
+            pick(null, match, Vehicle::getMarketDriverPhone),
+            pick(null, match, Vehicle::getTankCapacityLiters));
     return new VehicleLine(
         c.row(ImportSheet.VEHICLE, plate, brand),
         request,
         km,
         docs,
         driverCode,
-        trailer == null ? null : plate(trailer));
+        trailer == null ? null : plate(trailer),
+        match == null ? null : match.getId());
+  }
+
+  /** Hücre doluysa hücre, değilse (güncellemede) mevcut kaydın değeri. */
+  private static <T> T pick(T cell, Vehicle existing, Function<Vehicle, T> getter) {
+    return cell != null || existing == null ? cell : getter.apply(existing);
+  }
+
+  /**
+   * Plakası kayıtlı araç: "eşleşirse güncelle" kapalıysa hata; açıkken kapsam ve tür denetlenir,
+   * uygunsa satır güncelleme olur.
+   */
+  private Vehicle matchVehicle(
+      Cells c, Vehicle found, VehicleKind kind, boolean updateExisting, Set<UUID> allowed) {
+    if (!updateExisting) {
+      c.error("Plaka zaten kayıtlı: " + found.getPlate() + ".");
+      return null;
+    }
+    if (!visible(found.getBranchId(), allowed)) {
+      c.error("Plaka iş yeri kapsamınız dışında: " + found.getPlate() + ".");
+      return null;
+    }
+    if (kind != null && kind != found.getKind()) {
+      c.error("Kayıtlı aracın türü değiştirilemez: " + found.getPlate() + ".");
+      return null;
+    }
+    c.update();
+    return found;
   }
 
   private void checkDriverReference(
@@ -888,11 +1077,48 @@ public class FleetImportService {
 
   // --- Kayıt yardımcıları
 
-  private void saveDocuments(SubjectType type, UUID subjectId, Map<DocumentType, LocalDate> docs) {
+  /**
+   * Belge bitişleri: yenilenen belge yeni kayıttır. Güncellemede kayıtlı aynı tür + aynı bitişli
+   * belge tekrar yazılmaz.
+   */
+  private void saveDocuments(
+      SubjectType type, UUID subjectId, Map<DocumentType, LocalDate> docs, boolean existing) {
+    List<ComplianceDocument> current =
+        existing ? registry.listDocuments(type, subjectId) : List.of();
     docs.forEach(
-        (docType, expiresOn) ->
-            documents.save(
-                new ComplianceDocument(type, subjectId, docType, null, null, expiresOn)));
+        (docType, expiresOn) -> {
+          boolean same =
+              current.stream()
+                  .anyMatch(d -> d.getDocType() == docType && expiresOn.equals(d.getExpiresOn()));
+          if (!same) {
+            documents.save(new ComplianceDocument(type, subjectId, docType, null, null, expiresOn));
+          }
+        });
+  }
+
+  /** Satırdaki kullanıcı tanımlı belge; kayıtlı aynı tür + no + bitiş tekrar yazılmaz. */
+  private void savePersonnelDoc(DriverLine line, UUID driverId) {
+    PersonnelDoc doc = line.personnelDoc();
+    if (doc == null) {
+      return;
+    }
+    boolean same =
+        line.existingId() != null
+            && driverDocuments.findByDriverIdOrderByCreatedAtDesc(driverId).stream()
+                .anyMatch(
+                    d ->
+                        d.getDocumentTypeId().equals(doc.typeId())
+                            && java.util.Objects.equals(d.getNumber(), doc.number())
+                            && java.util.Objects.equals(d.getExpiresOn(), doc.expiresOn()));
+    if (!same) {
+      atRow(
+          line.row(),
+          () ->
+              personnelDocuments.addDocument(
+                  driverId,
+                  new SaveDriverDocumentRequest(
+                      doc.typeId(), doc.number(), null, doc.expiresOn(), NOTE)));
+    }
   }
 
   /** Kayıt sırasında çıkan iş kuralı hatası hangi satırda olduğunu söyler; işlem geri alınır. */
@@ -919,10 +1145,15 @@ public class FleetImportService {
         checked.drivers().stream().mapToInt(d -> d.documents().size()).sum()
             + checked.vehicles().stream().mapToInt(v -> v.documents().size()).sum();
     int km = (int) checked.vehicles().stream().filter(v -> v.km() != null).count();
+    docs += (int) checked.drivers().stream().filter(d -> d.personnelDoc() != null).count();
     int links =
         (int)
             (checked.vehicles().stream().filter(v -> v.driverCode() != null).count()
                 + checked.vehicles().stream().filter(v -> v.trailerPlate() != null).count());
+    int updated =
+        (int)
+            (checked.drivers().stream().filter(d -> d.existingId() != null).count()
+                + checked.vehicles().stream().filter(v -> v.existingId() != null).count());
     return new Result(
         applied,
         checked.valid(),
@@ -931,6 +1162,7 @@ public class FleetImportService {
         docs,
         km,
         links,
+        updated,
         rows);
   }
 
@@ -988,6 +1220,7 @@ public class FleetImportService {
     private final Map<String, Object> values;
     private final List<String> errors = new ArrayList<>();
     private final List<String> warnings = new ArrayList<>();
+    private RowAction action = RowAction.CREATE;
 
     Cells(int line, Map<String, Object> values) {
       this.line = line;
@@ -1002,12 +1235,17 @@ public class FleetImportService {
       warnings.add(message);
     }
 
+    void update() {
+      action = RowAction.UPDATE;
+    }
+
     ImportRow row(ImportSheet sheet, String key, String name) {
       return new ImportRow(
           sheet,
           line,
           key,
           name,
+          action,
           errors.isEmpty() ? RowStatus.READY : RowStatus.ERROR,
           errors.isEmpty() ? null : String.join(" ", errors),
           warnings.isEmpty() ? null : String.join(" ", warnings));

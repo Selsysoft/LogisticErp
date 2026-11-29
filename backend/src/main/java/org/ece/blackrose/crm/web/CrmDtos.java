@@ -1,7 +1,9 @@
 package org.ece.blackrose.crm.web;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -53,7 +55,19 @@ public final class CrmDtos {
       String segment,
       Set<String> tags,
       // P5-B5: etkin kurallara göre eksikler (vergi no, vergi dairesi, adres).
-      List<MissingItem> missing) {}
+      List<MissingItem> missing,
+      // P9-B4: işaretli fiyat çarpanı yüzdesi (eksi iskonto, artı zam); FINANCIAL_VIEW yoksa boş.
+      BigDecimal priceAdjustmentPercent) {}
+
+  /**
+   * P9-B4: müşteri fiyat çarpanı. {@code percent} eksi = iskonto, artı = zam; boş ya da sıfır =
+   * çarpan yok. Tarife fiyatına uygulanır; elle fiyat ve sözleşme fiyatı etkilenmez.
+   */
+  public record SavePriceAdjustmentRequest(
+      @DecimalMin(value = "-100", inclusive = false)
+          @DecimalMax(value = "1000", inclusive = false)
+          @Digits(integer = 3, fraction = 2)
+          BigDecimal percent) {}
 
   public record SaveContactRequest(
       @NotBlank @Size(max = 200) String fullName,
@@ -207,7 +221,12 @@ public final class CrmDtos {
       BigDecimal vatPercent,
       BigDecimal vat,
       BigDecimal withholding,
-      BigDecimal total) {}
+      BigDecimal total,
+      // P9-B4: tarife fiyatı (geçiş ücreti hariç), uygulanan müşteri çarpanı ve öneri fiyatı
+      // (tarife × çarpan). Sözleşmede çarpan 1; elle fiyatta üçü de boş.
+      BigDecimal tariffPrice,
+      BigDecimal priceMultiplier,
+      BigDecimal suggestedPrice) {}
 
   public record SaveQuoteRequest(
       @NotNull UUID accountId,
@@ -271,7 +290,9 @@ public final class CrmDtos {
       @NotNull UUID branchId,
       @NotNull Instant plannedPickup,
       @NotNull Instant plannedDelivery,
-      @Size(max = 50) List<@NotNull UUID> lineIds) {}
+      @Size(max = 50) List<@NotNull UUID> lineIds,
+      /** P9-B5: başka iş yerindeki mükerrer sefer uyarısı (409) onaylandı. */
+      Boolean confirmDuplicate) {}
 
   public record ConvertedShipment(UUID id, String number, UUID quoteLineId) {}
 

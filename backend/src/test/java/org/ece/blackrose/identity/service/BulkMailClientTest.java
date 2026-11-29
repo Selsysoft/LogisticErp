@@ -98,7 +98,7 @@ class BulkMailClientTest {
     assertThat(client.isTestKey()).isTrue();
     assertThat(client.from()).isEqualTo("Firma Lojistik <onboarding@sandbox.qrestos.com>");
     assertThat(BulkMailClient.sandboxFrom("noreply@firma.example"))
-        .isEqualTo("Blackrose <onboarding@sandbox.qrestos.com>");
+        .isEqualTo("ZTO Lojistik <onboarding@sandbox.qrestos.com>");
   }
 
   @Test

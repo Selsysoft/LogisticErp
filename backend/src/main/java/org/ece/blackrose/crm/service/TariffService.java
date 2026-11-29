@@ -2,6 +2,10 @@ package org.ece.blackrose.crm.service;
 
 import java.util.List;
 import java.util.UUID;
+import org.ece.blackrose.common.changelog.ChangeSubject;
+import org.ece.blackrose.common.changelog.EntityChangeLogDtos.EntityChangeLogResponse;
+import org.ece.blackrose.common.changelog.EntityChangeLogService;
+import org.ece.blackrose.common.changelog.FieldSnapshot;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.crm.domain.CrmTypes.TariffLineKind;
 import org.ece.blackrose.crm.domain.Tariff;
@@ -24,9 +28,14 @@ public class TariffService {
   private final TariffRepository tariffs;
   private final TariffLineRepository lines;
   private final TaxRateRepository taxRates;
+  private final EntityChangeLogService changeLog;
 
   public TariffService(
-      TariffRepository tariffs, TariffLineRepository lines, TaxRateRepository taxRates) {
+      TariffRepository tariffs,
+      TariffLineRepository lines,
+      TaxRateRepository taxRates,
+      EntityChangeLogService changeLog) {
+    this.changeLog = changeLog;
     this.tariffs = tariffs;
     this.lines = lines;
     this.taxRates = taxRates;
@@ -51,8 +60,39 @@ public class TariffService {
   public Tariff update(UUID id, SaveTariffRequest request) {
     ensureDates(request);
     Tariff tariff = find(id);
+    FieldSnapshot before = snapshot(tariff);
     tariff.update(request);
+    changeLog.record(ChangeSubject.TARIFF, id, before, snapshot(tariff));
     return tariff;
+  }
+
+  /** Tarife kartının izlenen alanları (P9-B1); ücret/yüzde alanları mali alandır. */
+  private static FieldSnapshot snapshot(Tariff t) {
+    return FieldSnapshot.create()
+        .put("name", t.getName())
+        .put("accountId", t.getAccountId())
+        .put("validFrom", t.getValidFrom())
+        .put("validTo", t.getValidTo())
+        .put("active", t.isActive())
+        .financial("fuelSurchargePercent", t.getFuelSurchargePercent())
+        .financial("waitingHourlyFee", t.getWaitingHourlyFee())
+        .financial("extraStopFee", t.getExtraStopFee())
+        .financial("adrPercent", t.getAdrPercent())
+        .financial("insurancePercent", t.getInsurancePercent())
+        .put("taxRateId", t.getTaxRateId());
+  }
+
+  private static String lineLabel(TariffLine line) {
+    String route =
+        line.getOrigin() == null ? "" : " " + line.getOrigin() + " -> " + line.getDestination();
+    return line.getKind() + route + " " + line.getUnit();
+  }
+
+  /** Tarifenin alan günlüğü (P9-B1); ücret değerleri mali izni olmayana gösterilmez. */
+  @Transactional(readOnly = true)
+  public List<EntityChangeLogResponse> changeLogOf(UUID tariffId) {
+    find(tariffId);
+    return changeLog.list(ChangeSubject.TARIFF, tariffId);
   }
 
   @Transactional(readOnly = true)
@@ -72,21 +112,31 @@ public class TariffService {
           "ROUTE_REQUIRED",
           "Güzergâh satırında çıkış ve varış zorunludur.");
     }
-    return lines.save(
-        new TariffLine(
-            tariffId,
-            request.kind(),
-            blankToNull(request.origin()),
-            blankToNull(request.destination()),
-            blankToNull(request.vehicleType()),
-            request.unit(),
-            request.unitPrice(),
-            request.minAmount()));
+    TariffLine line =
+        lines.save(
+            new TariffLine(
+                tariffId,
+                request.kind(),
+                blankToNull(request.origin()),
+                blankToNull(request.destination()),
+                blankToNull(request.vehicleType()),
+                request.unit(),
+                request.unitPrice(),
+                request.minAmount()));
+    changeLog.record(ChangeSubject.TARIFF, tariffId, "line", null, lineLabel(line));
+    return line;
   }
 
   @Transactional
   public void deleteLine(UUID lineId) {
-    lines.findById(lineId).ifPresent(TariffLine::markDeleted);
+    lines
+        .findById(lineId)
+        .ifPresent(
+            line -> {
+              line.markDeleted();
+              changeLog.record(
+                  ChangeSubject.TARIFF, line.getTariffId(), "line", lineLabel(line), null);
+            });
   }
 
   @Transactional(readOnly = true)

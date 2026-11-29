@@ -110,5 +110,36 @@ class ProfitBasisTest {
             List.of());
     assertThat(unknown.revenueTl()).isNull();
     assertThat(unknown.marginTl()).isNull();
+    assertThat(unknown.costBreakdown()).isEmpty();
+  }
+
+  // --- P9-B3 (1.20): gider türü kırılımı; kırılım toplamı = gider (taban değişmez)
+
+  @Test
+  void kirilimYuvarlanirFarkEnBuyugeToplamGidereEsit() {
+    java.util.Map<String, BigDecimal> raw = new java.util.LinkedHashMap<>();
+    raw.put("FUEL", d("100.3333"));
+    raw.put("COMMISSION", d("50.3333"));
+    raw.put("EXPENSE", d("0.3334"));
+    List<ProfitBasis.CostKindShare> shares = ProfitBasis.breakdown(raw, d("151.00"));
+    assertThat(shares)
+        .extracting(ProfitBasis.CostKindShare::kind)
+        .containsExactly("FUEL", "COMMISSION", "EXPENSE");
+    assertThat(shares.get(0).costTl()).isEqualByComparingTo("100.34");
+    assertThat(shares.get(1).costTl()).isEqualByComparingTo("50.33");
+    assertThat(shares.get(2).costTl()).isEqualByComparingTo("0.33");
+    assertThat(
+            shares.stream()
+                .map(ProfitBasis.CostKindShare::costTl)
+                .reduce(BigDecimal.ZERO, BigDecimal::add))
+        .isEqualByComparingTo("151.00");
+  }
+
+  @Test
+  void kirilimSifirKalemleriAtlarBosGiderBosListe() {
+    java.util.Map<String, BigDecimal> raw = new java.util.LinkedHashMap<>();
+    raw.put("TOLL", d("0"));
+    assertThat(ProfitBasis.breakdown(raw, d("0.00"))).isEmpty();
+    assertThat(ProfitBasis.breakdown(java.util.Map.of(), d("0.00"))).isEmpty();
   }
 }

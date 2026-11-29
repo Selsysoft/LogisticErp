@@ -98,6 +98,7 @@ public class SaasConsoleService {
         tenant.getCode(),
         tenant.getName(),
         tenant.getStatus(),
+        tenant.getTenantType(),
         plan == null ? null : plan.getId(),
         plan == null ? null : plan.getName(),
         subscription == null ? null : subscription.getStatus(),

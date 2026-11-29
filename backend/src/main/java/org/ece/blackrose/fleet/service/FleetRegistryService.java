@@ -7,6 +7,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.ece.blackrose.common.TaxNumbers;
+import org.ece.blackrose.common.changelog.ChangeSubject;
+import org.ece.blackrose.common.changelog.EntityChangeLogDtos.EntityChangeLogResponse;
+import org.ece.blackrose.common.changelog.EntityChangeLogService;
+import org.ece.blackrose.common.changelog.FieldSnapshot;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.finance.domain.Account;
 import org.ece.blackrose.finance.domain.FinanceTypes.AccountType;
@@ -69,6 +73,7 @@ public class FleetRegistryService {
   private final PersonalDataProtector protector;
   private final AuditService audit;
   private final CompanyResolver companies;
+  private final EntityChangeLogService changeLog;
 
   @SuppressWarnings("java:S107")
   public FleetRegistryService(
@@ -83,7 +88,9 @@ public class FleetRegistryService {
       TrackingProviderRepository trackingProviders,
       PersonalDataProtector protector,
       AuditService audit,
-      CompanyResolver companies) {
+      CompanyResolver companies,
+      EntityChangeLogService changeLog) {
+    this.changeLog = changeLog;
     this.companies = companies;
     this.scope = scope;
     this.trackingProviders = trackingProviders;
@@ -140,8 +147,10 @@ public class FleetRegistryService {
                   HttpStatus.CONFLICT, "PLATE_TAKEN", "Bu plaka zaten kayıtlı.");
             });
     Vehicle.Details details = details(request, id, vehicle.getTrackingProviderId());
+    FieldSnapshot before = vehicleSnapshot(vehicle);
     vehicle.update(plate, request);
     vehicle.updateDetails(details);
+    changeLog.record(ChangeSubject.VEHICLE, id, before, vehicleSnapshot(vehicle));
     return vehicle;
   }
 
@@ -308,6 +317,7 @@ public class FleetRegistryService {
     scope.requireVisible(driver.getBranchId());
     scope.requireForUpdate(request.branchId(), driver.getBranchId());
     requireSameEmployeeCompany(driver, request.branchId());
+    FieldSnapshot before = driverSnapshot(driver);
     driver.update(
         request.fullName(),
         request.phone(),
@@ -323,7 +333,66 @@ public class FleetRegistryService {
     if (request.address() != null) {
       driver.changeAddress(protector.encrypt(blankToNull(request.address())));
     }
+    changeLog.record(ChangeSubject.DRIVER, id, before, driverSnapshot(driver));
     return driver;
+  }
+
+  /** Araç kartının izlenen alanları (P9-B1); şoför adı/telefonu kişisel veri sayılır. */
+  private static FieldSnapshot vehicleSnapshot(Vehicle v) {
+    return FieldSnapshot.create()
+        .put("plate", v.getPlate())
+        .put("kind", v.getKind())
+        .put("brand", v.getBrand())
+        .put("model", v.getModel())
+        .put("modelYear", v.getModelYear())
+        .put("capacityTon", v.getCapacityTon())
+        .put("capacityM3", v.getCapacityM3())
+        .put("capacityPallet", v.getCapacityPallet())
+        .put("fuelType", v.getFuelType())
+        .put("ownership", v.getOwnership())
+        .put("status", v.getStatus())
+        .put("branchId", v.getBranchId())
+        .put("tankCapacityLiters", v.getTankCapacityLiters())
+        .put("trackingProviderId", v.getTrackingProviderId())
+        .put("trackingDeviceSerial", v.getTrackingDeviceSerial())
+        .put("chassisNo", v.getChassisNo())
+        .put("engineNo", v.getEngineNo())
+        .put("registrationSerial", v.getRegistrationSerial())
+        .put("registrationDate", v.getRegistrationDate())
+        .put("bodyType", v.getBodyType())
+        .put("refrigerated", v.isRefrigerated())
+        .put("description", v.getDescription())
+        .put("carrierAccountId", v.getCarrierAccountId())
+        .personal("marketDriverName", v.getMarketDriverName())
+        .personal("marketDriverPhone", v.getMarketDriverPhone());
+  }
+
+  /** Sürücü kartının izlenen alanları (P9-B1); T.C. no, telefon, adres kişisel veridir. */
+  private FieldSnapshot driverSnapshot(Driver d) {
+    return FieldSnapshot.create()
+        .put("fullName", d.getFullName())
+        .personal("phone", d.getPhone())
+        .put("licenseClass", d.getLicenseClass())
+        .put("status", d.getStatus())
+        .put("branchId", d.getBranchId())
+        .put("hireDate", d.getHireDate())
+        .put("nationality", d.getNationality())
+        .personal("nationalId", d.getNationalIdHash())
+        .personal("address", protector.decrypt(d.getAddressEnc()));
+  }
+
+  /** Aracın alan günlüğü (P9-B1); araç iş yeri kapsamda olmalı. */
+  @Transactional(readOnly = true)
+  public List<EntityChangeLogResponse> vehicleChangeLog(UUID id) {
+    getVehicle(id);
+    return changeLog.list(ChangeSubject.VEHICLE, id);
+  }
+
+  /** Sürücünün alan günlüğü (P9-B1); sürücü iş yeri kapsamda olmalı. */
+  @Transactional(readOnly = true)
+  public List<EntityChangeLogResponse> driverChangeLog(UUID id) {
+    getDriver(id);
+    return changeLog.list(ChangeSubject.DRIVER, id);
   }
 
   /**

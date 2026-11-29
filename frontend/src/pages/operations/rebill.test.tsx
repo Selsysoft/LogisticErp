@@ -18,6 +18,33 @@ vi.mock("../../api/client", async (importOriginal) => {
     },
     apiRequest: async (method: string, path: string, body?: unknown) => {
       calls.push({ method, path, body });
+      if (path.endsWith("/invoice/preview")) {
+        return {
+          shipmentId: "s1",
+          currency: "TRY",
+          lines: [
+            {
+              kind: "FREIGHT",
+              description: "Navlun",
+              net: { amount: "1000", currency: "TRY" },
+              vat: { amount: "200", currency: "TRY" },
+              total: { amount: "1200", currency: "TRY" },
+            },
+            {
+              kind: "REBILL",
+              description: "Köprü geçişi",
+              tripCostId: "r1",
+              net: { amount: "50", currency: "TRY" },
+              vat: { amount: "10", currency: "TRY" },
+              total: { amount: "60", currency: "TRY" },
+            },
+          ],
+          net: { amount: "1050", currency: "TRY" },
+          vat: { amount: "210", currency: "TRY" },
+          withholding: { amount: "0", currency: "TRY" },
+          total: { amount: "1260", currency: "TRY" },
+        };
+      }
       return {};
     },
   };
@@ -203,9 +230,18 @@ describe("faturaya kalem ekleme gövdesi (P4-UI2b, 1.40)", { timeout: 30_000 }, 
     expect((boxes[2] as HTMLInputElement).disabled).toBe(true);
     expect(within(group).getByText(t("operations.rebill.notInvoiceable"))).toBeTruthy();
     fireEvent.click(boxes[1]);
-    fireEvent.click(screen.getByRole("button", { name: "Kaydet" }));
+    fireEvent.click(screen.getByRole("button", { name: "Önizle" }));
+    // P9-F2: önizleme kalemleri ve toplam görünür; henüz fatura kesilmemiştir.
+    const preview = await screen.findByTestId("fatura-onizleme");
+    expect(within(preview).getByText("Köprü geçişi")).toBeTruthy();
+    expect(screen.getByTestId("onizleme-toplam").textContent).toContain("1.260,00 TRY");
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(calls.filter((c) => c.method === "POST").map((c) => c.path)).toEqual([
+      "/shipment/shipments/s1/invoice/preview",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Faturayı kes" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    const post = calls.find((c) => c.method === "POST")!;
+    const post = calls.find((c) => c.method === "POST" && c.path.endsWith("/s1/invoice"))!;
     expect(post.path).toBe("/shipment/shipments/s1/invoice");
     expect(post.body).toMatchObject({ rebillCostIds: ["r1"], rebillTaxRateId: null });
     expect(calls.some((c) => c.path.startsWith("/shipment/rebill-costs?shipmentId=s1"))).toBe(true);

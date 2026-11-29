@@ -319,6 +319,12 @@ describe("12.2a sayfa CSS iskeletleri ve modal kapsamı (12.2a §5.4)", () => {
       "./treasury-modal.css",
       // P6-Z1 Ödeme Onay panosu.
       "./scoped/payment-approval.css",
+      // P9-Z1 Müşteri Alacakları.
+      "./scoped/account-credits.css",
+    ]);
+    expect(read("pages/scoped/account-credits.css")).toMatch(/Kaynak: ZtoFabrika\//);
+    expect(scopesForFile("F:/p/frontend/src/zto/styles/pages/scoped/account-credits.css")).toEqual([
+      ".zto-finans.zto-page-account-credits",
     ]);
     expect(read("pages/scoped/payment-approval.css")).toMatch(/Kaynak: ZtoFabrika\//);
     expect(scopesForFile("F:/p/frontend/src/zto/styles/pages/scoped/payment-approval.css")).toEqual(

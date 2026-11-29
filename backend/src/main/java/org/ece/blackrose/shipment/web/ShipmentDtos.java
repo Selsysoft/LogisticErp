@@ -29,6 +29,7 @@ import org.ece.blackrose.finance.web.FinanceDtos.AllocationRequest;
 import org.ece.blackrose.finance.web.FinanceDtos.NewInstrument;
 import org.ece.blackrose.fleet.web.FleetDtos.AvailabilityResponse;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ChangeEntity;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.ChargeKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentType;
@@ -175,7 +176,12 @@ public final class ShipmentDtos {
       @Size(min = 3, max = 3) String currency,
       @Size(max = 1000) String notes,
       List<@Valid CargoRequest> cargo,
-      @Size(max = 50) List<@Valid StopRequest> stops) {
+      @Size(max = 50) List<@Valid StopRequest> stops,
+      /**
+       * P9-B5: aynı gün, aynı müşteri ve güzergâhta başka iş yerinde sefer varsa 409 {@code
+       * DUPLICATE_TRIP_OTHER_BRANCH}; {@code true} ile tekrarlanan istek geçer.
+       */
+      Boolean confirmDuplicate) {
 
     /** Duraklardan türetilen güzergâhla aynı istek (P4-B2a). */
     public CreateShipmentRequest withRoute(String origin, String destination) {
@@ -204,7 +210,8 @@ public final class ShipmentDtos {
           currency,
           notes,
           cargo,
-          stops);
+          stops,
+          confirmDuplicate);
     }
   }
 
@@ -212,7 +219,10 @@ public final class ShipmentDtos {
    * Sefer durağı (DA-1 1.17, P4-B2a). {@code locationPointId} verilirse yer, cari ve irtibat
    * bilgisi nokta kartından kopyalanır (istekte dolu alan kartın önüne geçer); verilmezse {@code
    * name} zorunludur (400 {@code STOP_PLACE_REQUIRED}). Koordinat birlikte verilir. {@code
-   * cargoIds} yalnız bu seferin yük kalemleri (422 {@code CARGO_NOT_IN_SHIPMENT}).
+   * cargoIds} yalnız bu seferin yük kalemleri (422 {@code CARGO_NOT_IN_SHIPMENT}). P9-B2: {@code
+   * chargeAmount} durakta müşteriye yazılacak masraftır (seferin para biriminde; para birimi boşsa
+   * seferinki, farklıysa 422 {@code STOP_CHARGE_CURRENCY_MISMATCH}); boş tutar masrafı temizler.
+   * Seferde en çok üç durak olur (422 {@code STOP_LIMIT_EXCEEDED}).
    */
   public record StopRequest(
       @NotNull StopKind kind,
@@ -229,7 +239,27 @@ public final class ShipmentDtos {
       @Size(max = 50) String contactPhone,
       Instant plannedAt,
       @Size(max = 1000) String notes,
-      List<UUID> cargoIds) {}
+      List<UUID> cargoIds,
+      @Positive @Digits(integer = 15, fraction = 4) BigDecimal chargeAmount,
+      @Pattern(regexp = "^[A-Z]{3}$") String chargeCurrency,
+      @Size(max = 500) String chargeDescription) {}
+
+  /** Durak masrafı (P9-B2); tutar boşsa masraf temizlenir. Fatura kesilene kadar değişir. */
+  @Schema(name = "StopChargeRequest")
+  public record StopChargeRequest(
+      @Positive @Digits(integer = 15, fraction = 4) BigDecimal amount,
+      @Pattern(regexp = "^[A-Z]{3}$") String currency,
+      @Size(max = 500) String description) {}
+
+  /**
+   * Bekleme (P9-B2): saat × saat ücreti (seferin para biriminde) müşteriye yazılır. İkisi birlikte
+   * verilir (400 {@code WAITING_INCOMPLETE}); ikisi de boşsa bekleme temizlenir. Fatura kesilene
+   * kadar değişir (422 {@code CHARGE_NOT_EDITABLE}).
+   */
+  @Schema(name = "ShipmentWaitingRequest")
+  public record WaitingRequest(
+      @Positive @Digits(integer = 7, fraction = 2) BigDecimal hours,
+      @PositiveOrZero @Digits(integer = 15, fraction = 4) BigDecimal hourlyRate) {}
 
   public record StopResponse(
       UUID id,
@@ -251,7 +281,10 @@ public final class ShipmentDtos {
       Instant arrivedAt,
       Instant completedAt,
       String notes,
-      List<UUID> cargoIds) {}
+      List<UUID> cargoIds,
+      /** Durakta müşteriye yazılacak masraf (P9-B2); {@code FINANCIAL_VIEW} yoksa boş. */
+      Money charge,
+      String chargeDescription) {}
 
   /** Durakların yeni sırası: seferin tüm etkin durakları, her biri bir kez. */
   public record ReorderStopsRequest(
@@ -401,6 +434,16 @@ public final class ShipmentDtos {
       RouteSummary routeSummary,
       /** Faturalanmamış müşteriye yansıtılacak giderler (1.40): kapanışta uyarı. */
       RebillSummary unbilledRebill,
+      /** Bekleme saati (P9-B2); mali değil, her zaman görünür. */
+      BigDecimal waitingHours,
+      /**
+       * Saat ücreti, bekleme tutarı, durak masrafları toplamı: {@code FINANCIAL_VIEW} yoksa boş.
+       */
+      Money waitingHourlyRate,
+      Money waitingAmount,
+      Money stopCharges,
+      /** Sefer alacağı (P9-B2) = navlun net + bekleme + durak masrafları (KDV hariç). */
+      Money receivable,
       /** Kayıt izi (P6-B2): kullanıcı adı çözülmüş. */
       String createdBy,
       String createdByName,
@@ -559,6 +602,35 @@ public final class ShipmentDtos {
       UUID rebillTaxRateId) {}
 
   /**
+   * Fatura önizlemesi (P9-B5, 1.31): kesilecek faturanın kalemleri ve toplamı, seferin para
+   * biriminde; hiçbir şey yazılmaz. Mali tutarlar {@code FINANCIAL_VIEW}'siz {@code null}.
+   */
+  @Schema(name = "FreightInvoicePreview")
+  public record FreightInvoicePreview(
+      UUID shipmentId,
+      String currency,
+      List<FreightInvoicePreviewLine> lines,
+      Money net,
+      Money vat,
+      Money withholding,
+      Money total) {}
+
+  /**
+   * Önizleme kalemi: {@code FREIGHT} navlun, {@code REBILL} müşteriye yansıtılan gider ({@code
+   * tripCostId}), {@code CHARGE} bekleme ya da durak masrafı ({@code chargeKind}).
+   */
+  @Schema(name = "FreightInvoicePreviewLine")
+  public record FreightInvoicePreviewLine(
+      @Schema(allowableValues = {"FREIGHT", "REBILL", "CHARGE"}) String kind,
+      String description,
+      UUID tripCostId,
+      ChargeKind chargeKind,
+      Money net,
+      Money vat,
+      Money withholding,
+      Money total) {}
+
+  /**
    * Fatura kalemi: müşteriye yansıtılan sefer gideri (P4-B2b, {@code tripCostId}) ya da toplu
    * faturada seferin navlunu (P6-B1, {@code shipmentId}).
    */
@@ -570,7 +642,10 @@ public final class ShipmentDtos {
       Money vat,
       Money withholding,
       Money total,
-      UUID shipmentId) {}
+      UUID shipmentId,
+      /** P9-B2: seferin ek alacağı kalemi (bekleme ya da durak masrafı) ve seferi. */
+      ChargeKind chargeKind,
+      UUID chargeShipmentId) {}
 
   /**
    * Toplu (çok seferli) navlun faturası (P6-B1). Seferler aynı müşterinin, şirketin ve para
@@ -607,7 +682,9 @@ public final class ShipmentDtos {
       Money net,
       Money vat,
       Money withholding,
-      Money total) {}
+      Money total,
+      /** P9-B2: faturaya ayrı kalem olarak girecek bekleme + durak masrafları (KDV hariç). */
+      Money charges) {}
 
   /** Toplu faturaya aday açık müşteri payı (yansıtılacak gider); tutar maskeli olabilir. */
   @Schema(name = "UninvoicedRebillResponse")
@@ -643,7 +720,11 @@ public final class ShipmentDtos {
       InvoiceStatus status,
       InvoiceKind kind) {}
 
-  /** Cari seçilirse kapanışta borç yazılır; araç gideri seçilirse yalnız kârlılıkta sayılır. */
+  /**
+   * Cari seçilirse kapanışta borç yazılır; araç gideri seçilirse yalnız kârlılıkta sayılır. {@code
+   * money} NET tutardır; KDV oranı ya da tutarı ayrı verilir (P9-B3, brüt = net + KDV). Harcırah
+   * türünde cari boşsa etap sürücüsünün carisi seçilir.
+   */
   public record SaveCostRequest(
       @NotNull CostKind kind,
       UUID legId,
@@ -656,7 +737,56 @@ public final class ShipmentDtos {
       /** Masrafın sahibi (1.40); boş = bize ait (araç giderinde araç giderininki). */
       RebillOwner rebill,
       /** Yansıtılacak müşteri; boşsa seferin müşterisi. */
-      UUID rebillAccountId) {}
+      UUID rebillAccountId,
+      /** KDV oranı (yüzde); boşsa KDV tutarından türetilir. */
+      @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2) BigDecimal vatRate,
+      /** KDV tutarı (gider parasında); boşsa nettan oranla hesaplanır. */
+      @PositiveOrZero @Digits(integer = 15, fraction = 2) BigDecimal vatAmount) {
+
+    /** KDV'siz gider (araç gideri bağlama, sürücü masrafı, gümrük, içe aktarma yolları). */
+    public SaveCostRequest(
+        CostKind kind,
+        UUID legId,
+        UUID accountId,
+        UUID vehicleExpenseId,
+        Money money,
+        BigDecimal exchangeRate,
+        LocalDate date,
+        String description,
+        RebillOwner rebill,
+        UUID rebillAccountId) {
+      this(
+          kind,
+          legId,
+          accountId,
+          vehicleExpenseId,
+          money,
+          exchangeRate,
+          date,
+          description,
+          rebill,
+          rebillAccountId,
+          null,
+          null);
+    }
+
+    /** Cari verilmiş kopya (harcırahta etap sürücüsünün carisi). */
+    public SaveCostRequest withAccount(UUID account) {
+      return new SaveCostRequest(
+          kind,
+          legId,
+          account,
+          vehicleExpenseId,
+          money,
+          exchangeRate,
+          date,
+          description,
+          rebill,
+          rebillAccountId,
+          vatRate,
+          vatAmount);
+    }
+  }
 
   /** Sefer giderinin sahibini değiştirir (faturaya eklenmemiş giderde). */
   public record SaveRebillRequest(@NotNull RebillOwner rebill, UUID rebillAccountId) {}
@@ -687,7 +817,12 @@ public final class ShipmentDtos {
       RebillOwner rebill,
       UUID rebillAccountId,
       /** Gider bir faturanın geçerli kalemindeyse o fatura. */
-      UUID rebillInvoiceId) {}
+      UUID rebillInvoiceId,
+      /** P9-B3: KDV oranı (yüzde); {@code money} net, brüt = net + KDV. */
+      @JsonFormat(shape = JsonFormat.Shape.STRING) @Schema(type = "string", format = "decimal")
+          BigDecimal vatRate,
+      @JsonFormat(shape = JsonFormat.Shape.STRING) @Schema(type = "string", format = "decimal")
+          BigDecimal grossAmount) {}
 
   /** Para birimi başına tutar. */
   public record RebillAmount(
@@ -813,7 +948,16 @@ public final class ShipmentDtos {
       /** P8-B5: kesilmiş fatura (ve toplu fatura kalemi) net TL; gelir = faturalı + tahmini. */
       BigDecimal billedRevenueTl,
       /** P8-B5: faturası kesilmemiş seferin tahmini geliri; fatura kesilince 0, kur yoksa boş. */
-      BigDecimal estimatedRevenueTl) {}
+      BigDecimal estimatedRevenueTl,
+      /** P9-B3: gider türü kırılımı (toplamı = {@code costTl}); mali izin yoksa boş. */
+      List<ProfitCostKindResponse> costBreakdown) {}
+
+  /**
+   * Kâr kartında gider türü payı (P9-B3): sefer gideri türü ({@code CostKind} adı), {@code EXPENSE}
+   * (sefer bağlamlı kayıtlı masraf) ya da {@code PER_DIEM} (onaylı harcırah dahil).
+   */
+  @Schema(name = "ProfitCostKindResponse")
+  public record ProfitCostKindResponse(String kind, BigDecimal costTl) {}
 
   /**
    * Kısmi bedelle iptal (P4-B1a, D-15). Seferin cariye bağlı her açık gideri ya onaylanır ({@code

@@ -1,12 +1,15 @@
 package org.ece.blackrose.shipment.domain;
 
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.util.UUID;
 import org.ece.blackrose.common.audit.AuditableEntity;
 import org.ece.blackrose.common.money.Money;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.ChargeKind;
 import org.hibernate.annotations.SQLRestriction;
 
 /**
@@ -38,6 +41,15 @@ public class FreightInvoiceLine extends AuditableEntity {
 
   /** Toplu faturada kalemin TL neti (sefer kârlılığı); tek seferli faturada başlıktadır (boş). */
   private BigDecimal netTl;
+
+  /** Seferin ek alacağı kalemi (P9-B2, V80): bekleme ya da durak masrafı; diğer kalemlerde boş. */
+  @Enumerated(EnumType.STRING)
+  private ChargeKind chargeKind;
+
+  private UUID chargeShipmentId;
+
+  /** Durak masrafı kaleminin durağı. */
+  private UUID stopId;
 
   protected FreightInvoiceLine() {}
 
@@ -77,6 +89,42 @@ public class FreightInvoiceLine extends AuditableEntity {
     line.shipmentId = shipmentId;
     line.netTl = netTl;
     return line;
+  }
+
+  /**
+   * Seferin ek alacağı kalemi (P9-B2): bekleme ya da durak masrafı. {@code netTl} toplu faturada
+   * dolu (sefer kârlılığı), tek seferli faturada boştur (başlıkta).
+   */
+  public static FreightInvoiceLine chargeLine(
+      UUID invoiceId,
+      UUID shipmentId,
+      ChargeKind kind,
+      UUID stopId,
+      String description,
+      Money net,
+      Money vat,
+      Money withholding,
+      Money total,
+      BigDecimal netTl) {
+    FreightInvoiceLine line =
+        new FreightInvoiceLine(invoiceId, null, null, description, net, vat, withholding, total);
+    line.chargeKind = kind;
+    line.chargeShipmentId = shipmentId;
+    line.stopId = stopId;
+    line.netTl = netTl;
+    return line;
+  }
+
+  public ChargeKind getChargeKind() {
+    return chargeKind;
+  }
+
+  public UUID getChargeShipmentId() {
+    return chargeShipmentId;
+  }
+
+  public UUID getStopId() {
+    return stopId;
   }
 
   /** Toplu faturada yansıtılan gider kalemi; TL neti sefer kârlılığında sayılır (P6-B1). */

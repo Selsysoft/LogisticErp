@@ -38,7 +38,13 @@ public final class ShipmentReportDtos {
     ROUTE,
     MONTH,
     VEHICLE,
-    DRIVER
+    DRIVER,
+    /** P9-B9: sefer tonajına göre sınıf (0-5, 5-10, 10-20, 20+ ton). */
+    TONNAGE_CLASS,
+    /** P9-B9: yükleme noktası (seferin çıkış yeri). */
+    PICKUP_POINT,
+    /** P9-B9: teslim noktası (seferin varış yeri). */
+    DELIVERY_POINT
   }
 
   /** R.81 kırılım ekseni: şirket, şube (ZTO Şube) ya da iş yeri. */
@@ -83,7 +89,15 @@ public final class ShipmentReportDtos {
       BigDecimal tonnage,
       BigDecimal revenueTl,
       BigDecimal costTl,
-      BigDecimal marginTl) {}
+      BigDecimal marginTl,
+      /** R.15 (P9-B2): bekleme saati (mali değil). */
+      BigDecimal waitingHours,
+      /** Saat ücreti, bekleme tutarı, durak masrafları: {@code FINANCIAL_VIEW} yoksa boş. */
+      BigDecimal waitingHourlyRate,
+      BigDecimal waitingAmount,
+      BigDecimal stopCharges,
+      /** Bekleme ve durak masrafının para birimi (seferinki). */
+      String currency) {}
 
   @Schema(name = "TripDumpReport")
   public record TripDumpReport(
@@ -105,7 +119,11 @@ public final class ShipmentReportDtos {
       BigDecimal costTl,
       BigDecimal marginTl,
       BigDecimal marginPercent,
-      BigDecimal revenuePerTonTl) {}
+      BigDecimal revenuePerTonTl,
+      /** P9-B9: kırılımın etaplarına düşen yakıt (litre; mali değil), payın km'si ve L/km. */
+      BigDecimal fuelLiters,
+      BigDecimal fuelKm,
+      BigDecimal fuelLitersPerKm) {}
 
   @Schema(name = "ProfitTonnageReport")
   public record ProfitTonnageReport(
@@ -114,7 +132,39 @@ public final class ShipmentReportDtos {
       BigDecimal revenueTl,
       BigDecimal costTl,
       BigDecimal marginTl,
-      BigDecimal marginPercent) {}
+      BigDecimal marginPercent,
+      BigDecimal fuelLiters,
+      BigDecimal fuelKm,
+      BigDecimal fuelLitersPerKm) {}
+
+  // --- P9-B9 müşteri sefer icmali ---
+
+  /**
+   * İcmal satırı: tutar faturalıda faturalı gelir, faturasızda tahmini gelir (TL); maskede null.
+   */
+  @Schema(name = "CustomerStatementRow")
+  public record CustomerStatementRow(
+      UUID shipmentId,
+      String number,
+      LocalDate date,
+      String route,
+      String plates,
+      BigDecimal amountTl,
+      boolean invoiced) {}
+
+  @Schema(name = "CustomerStatement")
+  public record CustomerStatement(
+      UUID companyId,
+      UUID accountId,
+      String customer,
+      LocalDate from,
+      LocalDate to,
+      List<CustomerStatementRow> rows,
+      long invoicedCount,
+      long uninvoicedCount,
+      BigDecimal invoicedTl,
+      BigDecimal uninvoicedTl,
+      BigDecimal totalTl) {}
 
   // --- R.14 zamanında yükleme / teslim ---
 

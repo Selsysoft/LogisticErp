@@ -48,6 +48,8 @@ export function useDriverTabAccess() {
     avanslar: canFleetEdit || canApprove || canPay,
     izinler: canFleetView,
     ekstre: canFinance && canEmployees,
+    // P9-F2: günlük ucu FLEET_VIEW ister.
+    gunluk: canFleetView,
   } as Record<string, boolean>;
 }
 

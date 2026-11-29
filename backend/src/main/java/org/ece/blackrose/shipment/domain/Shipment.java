@@ -40,6 +40,11 @@ public class Shipment extends AuditableEntity {
   private Instant plannedDelivery;
   private String vehicleType;
   private BigDecimal distanceKm;
+
+  /** Bekleme saati ve saat ücreti (P9-B2, seferin para biriminde); tutar okunurken hesaplanır. */
+  private BigDecimal waitingHours;
+
+  private BigDecimal waitingHourlyRate;
   private UUID quoteLineId;
   private UUID quoteId;
   private String currency;
@@ -175,6 +180,21 @@ public class Shipment extends AuditableEntity {
   /** Mesafe girilmediyse güzergâh tablosundan gelen değer yazılır. */
   public void fillDistance(BigDecimal km) {
     distanceKm = km;
+  }
+
+  /** Bekleme (P9-B2): saat ve saat ücreti birlikte verilir ya da ikisi de boş (temizler). */
+  public void changeWaiting(BigDecimal hours, BigDecimal hourlyRate) {
+    this.waitingHours = hours;
+    this.waitingHourlyRate = hourlyRate;
+  }
+
+  public BigDecimal getWaitingHours() {
+    return waitingHours;
+  }
+
+  /** Seferin para biriminde saat ücreti; bekleme yoksa boş. */
+  public BigDecimal getWaitingHourlyRate() {
+    return waitingHourlyRate;
   }
 
   public void moveTo(ShipmentStatus status) {

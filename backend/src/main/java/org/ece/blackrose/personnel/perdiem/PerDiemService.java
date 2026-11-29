@@ -54,8 +54,11 @@ import org.ece.blackrose.personnel.service.PaymentFxPair;
 import org.ece.blackrose.personnel.service.PersonnelService;
 import org.ece.blackrose.shipment.domain.Shipment;
 import org.ece.blackrose.shipment.domain.ShipmentLeg;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.TripCostStatus;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentLegRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
+import org.ece.blackrose.shipment.repository.ShipmentRepositories.TripCostRepository;
 import org.ece.blackrose.shipment.service.ShipmentTransitions;
 import org.ece.blackrose.tenant.TenantClock;
 import org.springframework.context.event.EventListener;
@@ -104,6 +107,7 @@ public class PerDiemService {
   private final TenantClock clock;
   private final PaymentFxPair fxPair;
   private final AdvanceOffsets advanceOffsets;
+  private final TripCostRepository tripCosts;
 
   @SuppressWarnings("java:S107")
   public PerDiemService(
@@ -123,7 +127,9 @@ public class PerDiemService {
       FundAccountRepository fundAccounts,
       TenantClock clock,
       PaymentFxPair fxPair,
-      AdvanceOffsets advanceOffsets) {
+      AdvanceOffsets advanceOffsets,
+      TripCostRepository tripCosts) {
+    this.tripCosts = tripCosts;
     this.fxPair = fxPair;
     this.advanceOffsets = advanceOffsets;
     this.perDiems = perDiems;
@@ -214,6 +220,15 @@ public class PerDiemService {
     Driver driver = suggestion.driver();
     LocalDate date = request.date() == null ? clock.today() : request.date();
     UUID accountId = personnel.accountForDriver(driver.getId());
+    // Aynı sürücünün carisine sefer gideri olarak girilmiş harcırah varsa ikinci alacak yazılmaz.
+    if (tripCosts.existsByShipmentIdAndKindAndAccountIdAndStatusNot(
+        shipmentId, CostKind.PER_DIEM, accountId, TripCostStatus.REVERSED)) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "PER_DIEM_COST_EXISTS",
+          "Bu sürücünün harcırahı sefer gideri olarak girilmiş; önce gideri kaldırın ya da ters"
+              + " kayıtla iptal edin.");
+    }
     PerDiem perDiem =
         new PerDiem(
             shipmentId,

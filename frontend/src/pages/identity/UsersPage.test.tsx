@@ -257,4 +257,51 @@ describe("Kullanıcılar (DA 3.14)", { timeout: 30_000 }, () => {
     const row = (await screen.findByText("surucu@acme.test")).closest("tr")!;
     expect(within(row).getByText("İlk girişte değiştirecek")).toBeTruthy();
   });
+  it("düzenlemede kullanıcı kodu ve cep telefonu mevcut değerle gelir, PUT gövdesine yazılır", async () => {
+    rows[1] = { ...rows[1], userCode: "SRC01", mobilePhone: "0532 000 00 00" };
+    renderPage();
+    const row = (await screen.findByText("surucu@acme.test")).closest("tr")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Düzenle" }));
+    const dialog = await screen.findByRole("dialog");
+    const code = within(dialog).getByLabelText("Kullanıcı kodu") as HTMLInputElement;
+    expect(code.value).toBe("SRC01");
+    fireEvent.change(code, { target: { value: "SRC02" } });
+    fireEvent.change(within(dialog).getByLabelText("Cep telefonu"), { target: { value: "" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith("PUT", "/identity/users/u1", {
+        fullName: "Ad u1",
+        roleIds: ["r2"],
+        enabled: true,
+        userCode: "SRC02",
+        mobilePhone: "",
+      }),
+    );
+  });
+
+  it("davette boş kod ve telefon null gider; geçersiz kod isteği engeller", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Kullanıcı davet et" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("E-posta"), {
+      target: { value: "y@acme.test" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Ad soyad"), { target: { value: "Yeni Kişi" } });
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Finans" }));
+    fireEvent.change(within(dialog).getByLabelText("Kullanıcı kodu"), { target: { value: "a b" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    expect(await within(dialog).findByText(/Harf, rakam/)).toBeTruthy();
+    expect(request).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByLabelText("Kullanıcı kodu"), { target: { value: "" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith("POST", "/identity/users", {
+        email: "y@acme.test",
+        fullName: "Yeni Kişi",
+        roleIds: ["r1"],
+        userCode: null,
+        mobilePhone: null,
+      }),
+    );
+  });
 });

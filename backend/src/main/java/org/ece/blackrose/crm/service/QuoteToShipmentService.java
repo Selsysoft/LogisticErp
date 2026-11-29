@@ -138,7 +138,8 @@ public class QuoteToShipmentService {
         quote.getCurrency(),
         "Teklif %s-v%d".formatted(quote.getNumber(), quote.getVersion()),
         List.of(cargo(quote, line)),
-        null);
+        null,
+        request.confirmDuplicate());
   }
 
   private static CargoRequest cargo(Quote quote, QuoteLine line) {

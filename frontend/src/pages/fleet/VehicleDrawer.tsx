@@ -17,6 +17,7 @@ import { VehiclePolicySection } from "./policy/VehiclePolicySection";
 import { useVehicle } from "./vehicleApi";
 import { VehicleStatusChip } from "./vehicleForm";
 import { VehicleLedgerTab } from "./ledger/VehicleLedgerTab";
+import { EntityChangeLogTab } from "./EntityChangeLogTab";
 import { VehicleMaintenanceLines } from "./maintenance/VehicleMaintenanceLines";
 import { VehicleOperationBar } from "./vehicleOperation";
 import {
@@ -131,6 +132,7 @@ export function VehicleCard({
             {tab === "cihaz" && <DeviceTab vehicle={data} />}
             {tab === "yakit" && <FuelTab vehicleId={data.id} />}
             {tab === "dokum" && <VehicleLedgerTab vehicleId={data.id} />}
+            {tab === "gunluk" && <EntityChangeLogTab subject="vehicle" id={data.id} />}
           </Box>
           {assigningAsset && (
             <AssignAssetDialog

@@ -11,6 +11,8 @@ export interface Customer {
   taxNumber: string | null;
   segment: string | null;
   tags: string[];
+  /** P9-B4: işaretli fiyat çarpanı yüzdesi (eksi iskonto, artı zam); `FINANCIAL_VIEW` yoksa boş. */
+  priceAdjustmentPercent?: number | null;
 }
 
 export interface Contact {
@@ -106,6 +108,13 @@ export interface PriceBreakdown {
   vat: number | null;
   withholding: number | null;
   total: number | null;
+  /**
+   * P9-B4: tarife fiyatı (geçiş ücreti hariç), müşteri çarpanı ve öneri fiyatı (tarife × çarpan).
+   * Sözleşmede çarpan 1; elle fiyatta, eski kayıtta ve `FINANCIAL_VIEW` yoksa boş.
+   */
+  tariffPrice?: number | null;
+  priceMultiplier?: number | null;
+  suggestedPrice?: number | null;
 }
 
 export interface QuoteLine {

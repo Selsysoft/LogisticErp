@@ -49,6 +49,8 @@ import { displayGaps, missingByAccount } from "./settlementWarnings";
 import { OpeningBalanceDialog } from "./OpeningBalanceDialog";
 import { withCompany } from "./companyQuery";
 import { OpeningInvoiceDialog } from "./OpeningInvoiceDialog";
+import { convertibleCurrencies, isFxConversionLine, reverseFxConversion } from "./fxConversionApi";
+import { FxConversionDialog } from "./FxConversionDialog";
 import { Account, CurrencyAmount, Page, Statement, StatementLine } from "./types";
 
 const ACCOUNT_TYPES = ["CUSTOMER", "CARRIER", "SUPPLIER", "EMPLOYEE", "BANK"];
@@ -332,6 +334,9 @@ export function AccountDetailPage() {
   const [adding, setAdding] = useState(false);
   const [reversing, setReversing] = useState<StatementLine | null>(null);
   const [cancelling, setCancelling] = useState<StatementLine | null>(null);
+  // P9-B7: döviz çevirme (değer = istek anahtarı; çift gönderim tek belge) ve çevirme iptali.
+  const [converting, setConverting] = useState<string | null>(null);
+  const [reversingFx, setReversingFx] = useState<StatementLine | null>(null);
   const paging = usePaging(50);
 
   const account = useQuery({
@@ -381,6 +386,11 @@ export function AccountDetailPage() {
                 }
               />
             ))}
+            {canPost && convertibleCurrencies(account.data.balances).length > 0 && (
+              <Button variant="outlined" onClick={() => setConverting(crypto.randomUUID())}>
+                {t("finance.fxConversion.open")}
+              </Button>
+            )}
             {canPost && (
               <Button variant="contained" onClick={() => setAdding(true)}>
                 {t("finance.action.manualTx")}
@@ -484,6 +494,11 @@ export function AccountDetailPage() {
                     <Button size="small" color="error" onClick={() => setCancelling(line)}>
                       {t("finance.action.cancel")}
                     </Button>
+                  ) : isFxConversionLine(line) ? (
+                    // Döviz çevirme iki bacağıyla belgeden iptal edilir (P9-B7).
+                    <Button size="small" color="error" onClick={() => setReversingFx(line)}>
+                      {t("finance.action.cancel")}
+                    </Button>
                   ) : null),
               },
             ]}
@@ -547,6 +562,49 @@ export function AccountDetailPage() {
           }
           onSaved={() => {
             setCancelling(null);
+            void client.invalidateQueries({ queryKey: ["finance"] });
+          }}
+        />
+      )}
+      {converting && account.data && (
+        <FxConversionDialog
+          accountId={account.data.id}
+          balances={account.data.balances}
+          idempotencyKey={converting}
+          branchOptions={optionsFor()}
+          defaultBranchId={defaultBranchId}
+          currencies={(currencies.data ?? []).map((c) => c.code)}
+          onClose={() => setConverting(null)}
+          onSaved={() => {
+            setConverting(null);
+            void client.invalidateQueries({ queryKey: ["finance"] });
+          }}
+        />
+      )}
+      {reversingFx && (
+        <FormDialog
+          title={`${t("finance.fxConversion.reverse")} · ${formatAmount(reversingFx.amount)} ${reversingFx.currency}`}
+          fields={[
+            {
+              name: "date",
+              label: t("finance.field.date"),
+              type: "date",
+              required: true,
+              defaultValue: today(),
+              helperText: t("finance.fxConversion.reverseHint"),
+            },
+            { name: "description", label: t("finance.field.description") },
+          ]}
+          submitLabel={t("finance.action.cancel")}
+          onClose={() => setReversingFx(null)}
+          onSubmit={(values) =>
+            reverseFxConversion(reversingFx.sourceId, {
+              date: values.date,
+              reason: values.description || null,
+            })
+          }
+          onSaved={() => {
+            setReversingFx(null);
             void client.invalidateQueries({ queryKey: ["finance"] });
           }}
         />

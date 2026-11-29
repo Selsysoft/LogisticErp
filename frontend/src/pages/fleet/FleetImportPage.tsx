@@ -32,11 +32,13 @@ export function FleetImportPage() {
   const [file, setFile] = useState<File | null>(null);
   const [result, setResult] = useState<FleetImportResult | null>(null);
   const [onlyErrors, setOnlyErrors] = useState(false);
+  const [updateExisting, setUpdateExisting] = useState(false);
 
   const send = (path: string) => {
     const form = new FormData();
     form.append("file", file!);
-    return apiUpload<FleetImportResult>(`/fleet/import${path}`, form);
+    const query = updateExisting ? "?updateExisting=true" : "";
+    return apiUpload<FleetImportResult>(`/fleet/import${path}${query}`, form);
   };
   const template = useMutation({
     mutationFn: () => apiDownload("/fleet/import/template", TEMPLATE_NAME),
@@ -104,6 +106,20 @@ export function FleetImportPage() {
               {t(`${K}.apply`)}
             </Button>
           </Stack>
+          <FormControlLabel
+            control={
+              <Switch
+                checked={updateExisting}
+                onChange={(event) => {
+                  setUpdateExisting(event.target.checked);
+                  setResult(null);
+                  preview.reset();
+                  apply.reset();
+                }}
+              />
+            }
+            label={t(`${K}.updateExisting`)}
+          />
           <Typography variant="body2" color="text.secondary">
             {file ? t(`${K}.fileLabel`, { name: file.name }) : t(`${K}.noFile`)}
           </Typography>
@@ -123,6 +139,7 @@ export function FleetImportPage() {
           </div>
           {result && (
             <Typography variant="body2">
+              {result.updated > 0 && t(`${K}.updatedCount`, { count: result.updated }) + " "}
               {t(`${K}.summary`, {
                 vehicles: result.vehicles,
                 drivers: result.drivers,
@@ -157,6 +174,11 @@ export function FleetImportPage() {
                 render: (row) => t(`${K}.sheet.${row.sheet}`),
               },
               { id: "line", header: t(`${K}.column.line`), align: "right", render: (r) => r.line },
+              {
+                id: "action",
+                header: t(`${K}.column.action`),
+                render: (row) => t(`${K}.action.${row.action ?? "CREATE"}`),
+              },
               { id: "key", header: t(`${K}.column.key`), render: (row) => row.key ?? "" },
               { id: "name", header: t(`${K}.column.name`), render: (row) => row.name ?? "" },
               {

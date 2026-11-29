@@ -87,3 +87,8 @@
  * wwwroot/css/zt/paymentapproval/index.css; kapsam .zto-finans.zto-page-payment-approval.
  */
 @import "./scoped/payment-approval.css";
+/*
+ * P9-Z1 Müşteri Alacakları (DA 11.31): Views/AccountCredits/Index.cshtml gövde içi <style>;
+ * kapsam .zto-finans.zto-page-account-credits.
+ */
+@import "./scoped/account-credits.css";

@@ -6,5 +6,5 @@ export default {
   limitReached: "{{resource}} sınırına ulaşıldı: {{used}} / {{limit}}. Yeni kayıt açılamaz.",
   trialUntil: "Son gün: {{date}}",
   nextBilling: "Sonraki fatura",
-  contact: "Plan değişikliği ve ödeme için Blackrose destek ekibiyle görüşün.",
+  contact: "Plan değişikliği ve ödeme için ZTO Lojistik destek ekibiyle görüşün.",
 };

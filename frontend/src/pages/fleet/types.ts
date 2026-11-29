@@ -267,3 +267,14 @@ export interface VehicleOperation {
   expectedAt?: string | null;
   expectedPlace?: string | null;
 }
+
+/** P9-B1: kart alan günlüğü satırı; `valueHidden` ise değerler boştur (kişisel ya da mali alan). */
+export interface EntityChangeLog {
+  id: string;
+  field: string;
+  oldValue: string | null;
+  newValue: string | null;
+  valueHidden: boolean;
+  createdBy: string | null;
+  createdAt: string;
+}

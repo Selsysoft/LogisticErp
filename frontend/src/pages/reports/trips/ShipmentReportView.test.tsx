@@ -23,6 +23,11 @@ vi.mock("../../../api/client", async (importOriginal) => ({
             revenueTl: 1000,
             costTl: 600,
             marginTl: 400,
+            waitingHours: 5,
+            waitingHourlyRate: 400,
+            waitingAmount: 2000,
+            stopCharges: 150,
+            currency: "TRY",
           },
           {
             shipmentId: "s2",
@@ -104,6 +109,11 @@ describe("Sefer rapor sekmesi", () => {
     expect(totals.getByText("Toplam (2)")).toBeTruthy();
     expect(totals.getByText("15,00")).toBeTruthy();
     expect(totals.getByText("1.500,00")).toBeTruthy();
+    // R.15 (P9-B2): bekleme saati, ücreti, tutarı ve durak masrafı.
+    expect(screen.getByRole("columnheader", { name: "Bekleme (saat)" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Saat ücreti" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Durak masrafı" })).toBeTruthy();
+    expect(screen.getByText("2.000,00")).toBeTruthy();
   });
 
   it("FINANCIAL_VIEW yoksa mali sütunlar yok", async () => {
@@ -112,6 +122,8 @@ describe("Sefer rapor sekmesi", () => {
     expect(await screen.findByText("SF-1", {}, { timeout: 4000 })).toBeTruthy();
     expect(screen.queryByRole("columnheader", { name: "Gelir (TL)" })).toBeNull();
     expect(screen.getByRole("columnheader", { name: "Tonaj" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Bekleme (saat)" })).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: "Saat ücreti" })).toBeNull();
   });
 
   it("durum süzgeci sorguya girer, arama satırı süzer", async () => {

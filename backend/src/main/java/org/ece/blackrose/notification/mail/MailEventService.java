@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.ece.blackrose.common.scheduling.JobLock;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -32,10 +33,12 @@ public class MailEventService {
 
   private final MailEventRepository events;
   private final MeterRegistry metrics;
+  private final JobLock jobLock;
 
-  public MailEventService(MailEventRepository events, MeterRegistry metrics) {
+  public MailEventService(MailEventRepository events, MeterRegistry metrics, JobLock jobLock) {
     this.events = events;
     this.metrics = metrics;
+    this.jobLock = jobLock;
   }
 
   /**
@@ -110,10 +113,13 @@ public class MailEventService {
     return events.findByOccurredAtAfterOrderByOccurredAtDesc(since, PageRequest.of(0, limit));
   }
 
+  /** Tek örnekte koşar; silme deponun kendi işleminde (kilit işlem dışında alınır). */
   @Scheduled(fixedDelayString = "PT6H", initialDelayString = "PT1H")
-  @Transactional
   public void deleteOld() {
-    events.deleteOlderThan(Instant.now().minus(RETENTION));
+    jobLock.runExclusive(
+        "mail-event.cleanup",
+        Duration.ofMinutes(30),
+        () -> events.deleteOlderThan(Instant.now().minus(RETENTION)));
   }
 
   static String normalize(String email) {

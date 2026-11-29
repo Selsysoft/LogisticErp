@@ -210,7 +210,7 @@ public class BulkMailClient {
 
   /** "Ad <adres>" biçiminde ad korunur; ad yoksa uygulama adı kullanılır. */
   static String sandboxFrom(String mailFrom) {
-    String name = "Blackrose";
+    String name = "ZTO Lojistik";
     if (mailFrom != null) {
       int open = mailFrom.indexOf('<');
       if (open > 0) {

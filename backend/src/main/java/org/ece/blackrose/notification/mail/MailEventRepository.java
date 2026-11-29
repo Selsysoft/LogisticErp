@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface MailEventRepository extends JpaRepository<MailEvent, String> {
 
@@ -29,6 +30,7 @@ public interface MailEventRepository extends JpaRepository<MailEvent, String> {
   int resolveWithoutTenant(String recipient, Instant before);
 
   @Modifying
+  @Transactional
   @Query("delete from MailEvent e where e.occurredAt < :before")
   int deleteOlderThan(Instant before);
 }
