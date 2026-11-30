@@ -1,6 +1,7 @@
 package org.ece.blackrose.fleet.asset;
 
 import jakarta.persistence.LockModeType;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -87,6 +88,20 @@ public final class AssetRepositories {
           term == null ? "" : term,
           pageable);
     }
+
+    /** Hatırlatma: etkin, stoğu olan, bitişi {@code until} içinde ya da geçmiş kartlar. */
+    @Query(
+        """
+        select a from FleetAsset a
+        where a.status = org.ece.blackrose.fleet.asset.AssetTypes.AssetStatus.ACTIVE
+          and a.quantity > 0 and a.endDate is not null and a.endDate <= :until
+          and (:allBranches = true or a.branchId in :branchIds)
+        order by a.endDate, a.name, a.id
+        """)
+    List<FleetAsset> dueBy(
+        @Param("until") LocalDate until,
+        @Param("allBranches") boolean allBranches,
+        @Param("branchIds") Collection<UUID> branchIds);
 
     /** Süzgeç seçenekleri: kapsamdaki kartların kategorileri. */
     @Query(

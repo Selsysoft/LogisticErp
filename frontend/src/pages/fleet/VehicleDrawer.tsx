@@ -20,6 +20,7 @@ import { VehicleLedgerTab } from "./ledger/VehicleLedgerTab";
 import { EntityChangeLogTab } from "./EntityChangeLogTab";
 import { VehicleMaintenanceLines } from "./maintenance/VehicleMaintenanceLines";
 import { VehicleOperationBar } from "./vehicleOperation";
+import { isOwnVehicle, VehicleScoreBar } from "./score/VehicleScoreBar";
 import {
   AssignmentsTab,
   DeviceTab,
@@ -84,6 +85,7 @@ export function VehicleCard({
       {data && (
         <>
           <VehicleOperationBar vehicle={data} />
+          {isOwnVehicle(data) && <VehicleScoreBar vehicle={data} canEdit={canEdit} />}
           {canEdit && (
             <Box sx={{ mb: 1 }}>
               <Button size="small" variant="outlined" onClick={() => setAssigningAsset(true)}>

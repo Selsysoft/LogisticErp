@@ -5,6 +5,7 @@ import { Link as RouterLink } from "react-router-dom";
 import { apiGet } from "../api/client";
 import { hasPermission, useAuthStore } from "../auth/authStore";
 import { MODULE_ITEMS } from "../components/AppShell";
+import { DashboardCharts } from "./reports/DashboardCharts";
 import { DashboardWidgets } from "./reports/DashboardWidgets";
 import { SubscriptionNotice } from "./saas/SubscriptionPage";
 import { PageHeader } from "../components/PageHeader";
@@ -86,6 +87,7 @@ export function HomePage() {
           </SectionBox>
         )}
         <DashboardWidgets />
+        <DashboardCharts />
         <SectionBox title={t("home.moduleList")}>
           <Box
             sx={{

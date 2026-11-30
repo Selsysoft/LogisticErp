@@ -1,37 +1,18 @@
-import {
-  Button,
-  MenuItem,
-  Stack,
-  TableBody,
-  TableCell,
-  TableFooter,
-  TableHead,
-  TableRow,
-  TextField,
-} from "@mui/material";
+import { Button, MenuItem, Stack, TextField } from "@mui/material";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiDownload, apiGet } from "../../../api/client";
 import { hasPermission, useAuthStore } from "../../../auth/authStore";
-import { useActiveCompanyId } from "../../../auth/companyStore";
 import { DateField } from "../../../components/DateField";
 import { EmptyState } from "../../../components/EmptyState";
 import { ErrorState } from "../../../components/ErrorState";
 import { PageHeader } from "../../../components/PageHeader";
 import { SectionBox } from "../../../components/SectionBox";
-import { TableSurface } from "../../../components/TableSurface";
-import { branchLabel } from "../../finance/branchOptions";
-import {
-  formatAmount,
-  QueryState,
-  today,
-  useBranches,
-  useCan,
-  useMultiCompany,
-} from "../../finance/common";
+import { ReportFilterBar, useReportFilters } from "../../../components/filters/ReportFilterBar";
+import { GridColumn, GridTable } from "../../../components/grid/GridTable";
+import { formatAmount, QueryState, useCan } from "../../finance/common";
 import { reportQuery } from "../common";
-import { defaultPeriod, PeriodFilter } from "../components";
 import { ExtColumn, ExtFilter, ExtReportDef } from "./extTypes";
 
 type Row = Record<string, unknown>;
@@ -77,6 +58,25 @@ function rowsOf<T>(data: unknown, rowsPath: string): T[] {
   return Array.isArray(list) ? (list as T[]) : [];
 }
 
+/** Rapor tanımındaki süzgecin URL anahtarı (dönem ve kapsam ortak çubukta). */
+function paramOf(filter: ExtFilter): string | null {
+  switch (filter.type) {
+    case "date":
+    case "select":
+      return filter.param;
+    case "vehicle":
+      return "vehicleId";
+    case "station":
+      return "stationId";
+    case "weeks":
+      return "weeks";
+    case "dateBasis":
+      return "basis";
+    default:
+      return null;
+  }
+}
+
 /**
  * Araç, yakıt, bakım ve finans (ek) rapor sekmesi: rapor seçici, ortak süzgeç çubuğu, tablo, toplam
  * satırı ve sunucu dışa aktarımı (Excel/CSV). Mali sütunlar FINANCIAL_VIEW yoksa hiç çizilmez.
@@ -91,16 +91,11 @@ export function ExtReportView({ tab, defs }: { tab: string; defs: ExtReportDef[]
       (def.reportView === false || hasPermission(me, "REPORT_VIEW")) &&
       def.permissions.every((p) => hasPermission(me, p)),
   );
-  const [reportId, setReportId] = useState(allowed[0]?.id ?? "");
-  const def = allowed.find((item) => item.id === reportId) ?? allowed[0];
-  const [from, setFrom] = useState(() => defaultPeriod().from);
-  const [to, setTo] = useState(() => defaultPeriod().to);
-  const [branchId, setBranchId] = useState("");
-  const [values, setValues] = useState<Record<string, string>>({});
+  // P11-F1 (R.2): rapor seçimi, dönem, kapsam ve rapora özel süzgeçler URL'de; arama sayfada.
+  const filters = useReportFilters();
+  const { from, to, branchId } = filters;
+  const def = allowed.find((item) => item.id === filters.get("report")) ?? allowed[0];
   const [search, setSearch] = useState("");
-  const branches = useBranches();
-  const multiCompany = useMultiCompany();
-  const companyId = useActiveCompanyId();
   const needsVehicle = !!def?.filters.some((f) => f.type === "vehicle");
   const needsStation = !!def?.filters.some((f) => f.type === "station");
   const vehicles = useQuery({
@@ -117,62 +112,57 @@ export function ExtReportView({ tab, defs }: { tab: string; defs: ExtReportDef[]
     enabled: needsStation,
   });
 
-  const key = (param: string) => `${def?.id}:${param}`;
-  const read = (filter: ExtFilter & { param?: string }) => {
-    if (filter.type === "weeks") {
-      return values[key("weeks")] ?? "8";
+  const read = (filter: ExtFilter): string => {
+    switch (filter.type) {
+      case "weeks":
+        return filters.get("weeks", "8");
+      case "date":
+        return filters.get(filter.param, filters.today);
+      case "select": {
+        const value = filters.get(filter.param, filter.defaultValue ?? "");
+        return value === "" || filter.options.includes(value) ? value : (filter.defaultValue ?? "");
+      }
+      case "dateBasis":
+        return filter.options.includes(filters.basis) ? filters.basis : filter.options[0];
+      case "vehicle":
+        return filters.get("vehicleId");
+      case "station":
+        return filters.get("stationId");
+      default:
+        return "";
     }
-    if (filter.type === "date") {
-      return values[key(filter.param)] ?? today();
-    }
-    if (filter.type === "select") {
-      return values[key(filter.param)] ?? filter.defaultValue ?? "";
-    }
-    if (filter.type === "vehicle") {
-      return values[key("vehicleId")] ?? "";
-    }
-    if (filter.type === "station") {
-      return values[key("stationId")] ?? "";
-    }
-    return "";
   };
-  const write = (param: string, value: string) =>
-    setValues((previous) => ({ ...previous, [key(param)]: value }));
+  const write = (param: string, value: string) => filters.set({ [param]: value || null });
 
-  const filters = def?.filters ?? [];
-  const hasPeriod = filters.some((f) => f.type === "period");
-  const hasBranch = filters.some((f) => f.type === "branch" || (f.type === "period" && f.branch));
+  const defFilters = def?.filters ?? [];
+  const hasPeriod = defFilters.some((f) => f.type === "period");
+  const hasBranch = defFilters.some(
+    (f) => f.type === "branch" || (f.type === "period" && f.branch),
+  );
+  const basisFilter = defFilters.find((f) => f.type === "dateBasis");
   const params = useMemo(() => {
     const result: Record<string, string> = {};
-    filters.forEach((filter) => {
+    defFilters.forEach((filter) => {
       if (filter.type === "period") {
         result.from = from;
         result.to = to;
       } else if (filter.type === "branch") {
         result.branchId = branchId;
-      } else if (filter.type === "weeks") {
-        result.weeks = values[`${def?.id}:weeks`] ?? "8";
-      } else if (filter.type === "date") {
-        result[filter.param] = values[`${def?.id}:${filter.param}`] ?? today();
-      } else if (filter.type === "select") {
-        result[filter.param] = values[`${def?.id}:${filter.param}`] ?? filter.defaultValue ?? "";
-      } else if (filter.type === "vehicle") {
-        result.vehicleId = values[`${def?.id}:vehicleId`] ?? "";
-      } else if (filter.type === "station") {
-        result.stationId = values[`${def?.id}:stationId`] ?? "";
+      } else {
+        result[paramOf(filter)!] = read(filter);
       }
     });
-    if (hasBranch && hasPeriod) {
+    if (hasBranch) {
       result.branchId = branchId;
     }
     return result;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [def, from, to, branchId, values]);
+  }, [def, from, to, branchId, filters.get]);
 
-  const vehicleMissing = filters.some(
+  const vehicleMissing = defFilters.some(
     (f) => f.type === "vehicle" && f.required && !params.vehicleId,
   );
-  const dateMissing = filters.some((f) => f.type === "date" && !params[f.param]);
+  const dateMissing = defFilters.some((f) => f.type === "date" && !params[f.param]);
   const ready = !!def && !vehicleMissing && !dateMissing && (!hasPeriod || (!!from && !!to));
   const report = useQuery({
     queryKey: ["reports", "ext", def?.id, params],
@@ -181,9 +171,9 @@ export function ExtReportView({ tab, defs }: { tab: string; defs: ExtReportDef[]
     placeholderData: keepPreviousData,
   });
   const download = useMutation({
-    mutationFn: (format: "xlsx" | "csv") =>
+    mutationFn: (format: "xlsx" | "csv" | "pdf") =>
       apiDownload(
-        `${def!.exportPath}${reportQuery({ ...def!.exportParams, format, ...params })}`,
+        `${def!.exportPath!}${reportQuery({ ...def!.exportParams, format, ...params })}`,
         `rapor.${format}`,
       ),
   });
@@ -201,7 +191,11 @@ export function ExtReportView({ tab, defs }: { tab: string; defs: ExtReportDef[]
     );
   }
 
-  const columns = def.columns.filter((column) => canFinancial || !column.financial);
+  const columns = def.columns.filter(
+    (column) =>
+      (canFinancial || !column.financial) &&
+      (!column.permission || hasPermission(me, column.permission)),
+  );
   const enumLabel = (prefix: string, value: string) =>
     t(`reportsExt.fleetExt.enum.${prefix}.${value}`, { defaultValue: value });
   const needle = search.trim().toLocaleLowerCase("tr");
@@ -220,54 +214,47 @@ export function ExtReportView({ tab, defs }: { tab: string; defs: ExtReportDef[]
   const mixedCurrency =
     !!def.currencyField &&
     new Set(rows.map((row) => String(pick(row, def.currencyField!) ?? ""))).size > 1;
-  const totals = columns.map((column) => {
-    if (!column.total && !column.totalAlways) {
-      return null;
-    }
-    if (mixedCurrency && !column.totalAlways) {
-      return null;
-    }
-    return rows.reduce((sum, row) => sum + Number(pick(row, column.field) ?? 0), 0);
-  });
   const exportDisabled = download.isPending || allRows.length === 0;
-  const visibleBranches = (branches.data ?? []).filter(
-    (branch) => !companyId || branch.companyId === companyId,
-  );
+  const serverExport = !!def.exportPath;
+  const gridColumns: GridColumn<Row>[] = columns.map((column) => ({
+    id: column.id,
+    header: t(`reportsExt.fleetExt.col.${column.id}`),
+    align: isNumeric(column) ? "right" : "left",
+    text: (row) => extCellText(column, pick(row, column.field), enumLabel),
+    exportValue: isNumeric(column)
+      ? (row) => {
+          const value = pick(row, column.field);
+          return value === null || value === undefined ? null : Number(value);
+        }
+      : undefined,
+    total:
+      (column.total && !mixedCurrency) || column.totalAlways
+        ? (visibleRows) => {
+            const sum = visibleRows.reduce(
+              (acc, row) => acc + Number(pick(row, column.field) ?? 0),
+              0,
+            );
+            return column.kind === "int" ? String(sum) : formatAmount(sum);
+          }
+        : undefined,
+  }));
+  /** Rapor değişince önceki raporun özel süzgeçleri URL'den silinir. */
+  const switchReport = (id: string) => {
+    const patch: Record<string, string | null> = { report: id };
+    defFilters.forEach((filter) => {
+      const param = paramOf(filter);
+      if (param) patch[param] = null;
+    });
+    filters.set(patch);
+    setSearch("");
+  };
 
-  const renderFilter = (filter: ExtFilter, index: number) => {
+  const renderFilter = (filter: ExtFilter) => {
     switch (filter.type) {
       case "period":
-        return (
-          <PeriodFilter
-            key={`period-${index}`}
-            from={from}
-            to={to}
-            branchId={branchId}
-            onFrom={setFrom}
-            onTo={setTo}
-            onBranch={filter.branch ? setBranchId : undefined}
-          />
-        );
       case "branch":
-        return (
-          <TextField
-            key="branch"
-            size="small"
-            select
-            label={t("reports.field.branch")}
-            value={branchId}
-            onChange={(event) => setBranchId(event.target.value)}
-            sx={{ minWidth: 160 }}
-            slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
-          >
-            <MenuItem value="">{t("reports.field.allBranches")}</MenuItem>
-            {visibleBranches.map((branch) => (
-              <MenuItem key={branch.id} value={branch.id}>
-                {branchLabel(branch, multiCompany)}
-              </MenuItem>
-            ))}
-          </TextField>
-        );
+      case "dateBasis":
+        return null;
       case "date":
         return (
           <DateField
@@ -372,22 +359,33 @@ export function ExtReportView({ tab, defs }: { tab: string; defs: ExtReportDef[]
         subtitle={t(`reportsExt.${tab}.subtitle`)}
         module={t("nav.reports")}
         actions={
-          <Stack direction="row" spacing={1}>
-            <Button
-              variant="outlined"
-              disabled={exportDisabled}
-              onClick={() => download.mutate("xlsx")}
-            >
-              {t("reports.action.excel")}
-            </Button>
-            <Button
-              variant="outlined"
-              disabled={exportDisabled}
-              onClick={() => download.mutate("csv")}
-            >
-              {t("reportsExt.csv")}
-            </Button>
-          </Stack>
+          serverExport ? (
+            <Stack direction="row" spacing={1}>
+              <Button
+                variant="outlined"
+                disabled={exportDisabled}
+                onClick={() => download.mutate("xlsx")}
+              >
+                {t("reports.action.excel")}
+              </Button>
+              <Button
+                variant="outlined"
+                disabled={exportDisabled}
+                onClick={() => download.mutate("csv")}
+              >
+                {t("reportsExt.csv")}
+              </Button>
+              {def.exportPdf && (
+                <Button
+                  variant="outlined"
+                  disabled={exportDisabled}
+                  onClick={() => download.mutate("pdf")}
+                >
+                  {t("reports.action.pdf")}
+                </Button>
+              )}
+            </Stack>
+          ) : undefined
         }
       />
       <Stack spacing={2}>
@@ -399,10 +397,7 @@ export function ExtReportView({ tab, defs }: { tab: string; defs: ExtReportDef[]
                 select
                 label={t("reportsExt.field.report")}
                 value={def.id}
-                onChange={(event) => {
-                  setReportId(event.target.value);
-                  setSearch("");
-                }}
+                onChange={(event) => switchReport(event.target.value)}
                 sx={{ minWidth: 220 }}
               >
                 {allowed.map((item) => (
@@ -412,7 +407,15 @@ export function ExtReportView({ tab, defs }: { tab: string; defs: ExtReportDef[]
                 ))}
               </TextField>
             )}
-            {filters.map(renderFilter)}
+            {(hasPeriod || hasBranch || basisFilter) && (
+              <ReportFilterBar
+                filters={filters}
+                period={hasPeriod}
+                scope={hasBranch ? "branch" : "none"}
+                dateBases={basisFilter?.type === "dateBasis" ? basisFilter.options : undefined}
+              />
+            )}
+            {defFilters.map(renderFilter)}
             <TextField
               size="small"
               type="search"
@@ -440,51 +443,15 @@ export function ExtReportView({ tab, defs }: { tab: string; defs: ExtReportDef[]
             {rows.length === 0 ? (
               <EmptyState title={t("reportsExt.noRows")} description={t("reportsExt.noRowsHint")} />
             ) : (
-              <TableSurface labelledBy={titleId} size="small" stickyHeader maxHeight={560}>
-                <TableHead>
-                  <TableRow>
-                    {columns.map((column) => (
-                      <TableCell
-                        key={column.id}
-                        data-column-id={column.id}
-                        align={isNumeric(column) ? "right" : "left"}
-                      >
-                        {t(`reportsExt.fleetExt.col.${column.id}`)}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {rows.map((row, rowIndex) => (
-                    <TableRow key={`${String(row.id ?? row.vehicleId ?? "")}-${rowIndex}`}>
-                      {columns.map((column) => (
-                        <TableCell key={column.id} align={isNumeric(column) ? "right" : "left"}>
-                          {extCellText(column, pick(row, column.field), enumLabel)}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))}
-                </TableBody>
-                <TableFooter>
-                  <TableRow data-testid="report-totals">
-                    {columns.map((column, index) => (
-                      <TableCell
-                        key={column.id}
-                        align={isNumeric(column) ? "right" : "left"}
-                        sx={{ fontWeight: 700 }}
-                      >
-                        {index === 0
-                          ? t("reportsExt.total", { count: rows.length })
-                          : totals[index] === null
-                            ? ""
-                            : column.kind === "int"
-                              ? String(totals[index])
-                              : formatAmount(totals[index] as number)}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                </TableFooter>
-              </TableSurface>
+              <GridTable
+                labelledBy={titleId}
+                columns={gridColumns}
+                rows={rows}
+                rowKey={(row, rowIndex) => `${String(row.id ?? row.vehicleId ?? "")}-${rowIndex}`}
+                storageKey={`reports:${tab}:${def.id}`}
+                totalsLabel={(count) => t("reportsExt.total", { count })}
+                exportTitle={t(`reportsExt.fleetExt.report.${def.id}`)}
+              />
             )}
           </SectionBox>
         )}

@@ -24,7 +24,9 @@ import {
   SectionHeader,
   useCan,
 } from "../finance/common";
+import { DocumentMatrix } from "./DocumentMatrix";
 import { RequiredDocumentsSection } from "./RequiredDocumentsSection";
+import { ScoreWeightsSection } from "./score/ScoreWeightsSection";
 import { FleetSettings, Reminder } from "./types";
 import { DOCS_MISSING, useDocumentIssues, useDriverOptions } from "./vehicleApi";
 
@@ -98,6 +100,7 @@ export function FleetDashboardPage() {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canEdit = useCan("FLEET_EDIT");
+  const canReport = useCan("REPORT_VIEW");
   const [editing, setEditing] = useState(false);
 
   const reminders = useQuery({
@@ -193,6 +196,8 @@ export function FleetDashboardPage() {
           onSaved={() => void refresh()}
         />
       )}
+      {canReport && <DocumentMatrix />}
+      <ScoreWeightsSection canEdit={canEdit} />
       {editing && settings.data && (
         <FormDialog
           title={t("fleet.sections.settings")}

@@ -323,7 +323,7 @@ describe("Sürücü listesi (DA-2 2.4, 2.9, 2.10)", { timeout: 30_000 }, () => {
       ).toBeTruthy(),
     );
 
-    // Durum, eşlenmiş araç ve sürüş günü kolonları; puan kolonu yok (K-7).
+    // Durum, eşlenmiş araç ve sürüş günü kolonları; P10-B6 ile puan kolonu (K-7'nin yerine).
     const first = rows()[0];
     expect(within(first).getByText("Yolda")).toBeTruthy();
     expect(within(first).getByRole("link", { name: "34ABC01" }).getAttribute("href")).toBe(
@@ -331,7 +331,10 @@ describe("Sürücü listesi (DA-2 2.4, 2.9, 2.10)", { timeout: 30_000 }, () => {
     );
     expect(table.querySelector("th[data-column-id='drivingDays']")).not.toBeNull();
     expect(within(first).getByText("12")).toBeTruthy();
-    expect(table.textContent).not.toMatch(/Puan/);
+    expect(table.querySelector("th[data-column-id='score']")?.textContent).toBe("Puan");
+    expect(
+      within(first).getByRole("button", { name: /performans puanı dökümü$/ }).textContent,
+    ).toBe("—");
   });
 
   it("ay seçimi sürüş gününü o ay için ister; ay adreste", async () => {

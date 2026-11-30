@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.ece.blackrose.fleet.asset.FleetAssetService;
+import org.ece.blackrose.fleet.asset.FleetAssetService.AssetReminder;
 import org.ece.blackrose.fleet.domain.FleetSettings;
 import org.ece.blackrose.fleet.domain.FleetTypes.DocumentType;
 import org.ece.blackrose.fleet.incident.FleetIncidentService;
@@ -42,11 +44,14 @@ public class FleetDigestSection implements DigestSection {
   private final FleetSettingsRepository settings;
   private final FleetInsightService insights;
   private final FleetIncidentService incidents;
+  private final FleetAssetService assets;
 
   public FleetDigestSection(
       FleetSettingsRepository settings,
       FleetInsightService insights,
-      FleetIncidentService incidents) {
+      FleetIncidentService incidents,
+      FleetAssetService assets) {
+    this.assets = assets;
     this.settings = settings;
     this.insights = insights;
     this.incidents = incidents;
@@ -67,14 +72,23 @@ public class FleetDigestSection implements DigestSection {
             today, null, filter.allBranches() ? null : Set.copyOf(filter.branchIds()));
     // P7-B4: indirimli ödeme günü 3 gün içinde olan ödenmemiş cezalar aynı bölüme düşer.
     List<DiscountReminder> fines = incidents.discountReminders(today, filter);
-    if (reminders.isEmpty() && fines.isEmpty()) {
+    // P11-B2: yangın tüpü, takograf kartı gibi tarihli demirbaş kalemleri aynı bölüme düşer.
+    List<AssetReminder> dated =
+        assets.reminders(
+            today,
+            settings.findById(FleetSettings.SINGLETON_ID).orElseThrow().getReminderDays(),
+            filter);
+    if (reminders.isEmpty() && fines.isEmpty() && dated.isEmpty()) {
       return Optional.empty();
     }
+    String datedTitle = "%d demirbaş kaleminin tarihi yaklaşıyor".formatted(dated.size());
     long overdue = reminders.stream().filter(ReminderResponse::overdue).count();
     String fineTitle = "%d cezanın indirimli ödeme günü yaklaşıyor".formatted(fines.size());
     String title;
-    if (reminders.isEmpty()) {
-      title = "Filo hatırlatması: " + fineTitle;
+    if (reminders.isEmpty() && fines.isEmpty()) {
+      title = "Filo hatırlatması: " + datedTitle;
+    } else if (reminders.isEmpty()) {
+      title = "Filo hatırlatması: " + fineTitle + (dated.isEmpty() ? "" : " · " + datedTitle);
     } else {
       title =
           overdue > 0
@@ -83,6 +97,9 @@ public class FleetDigestSection implements DigestSection {
               : "Filo hatırlatması: %d kayıt yaklaşıyor".formatted(reminders.size());
       if (!fines.isEmpty()) {
         title += " · " + fineTitle;
+      }
+      if (!dated.isEmpty()) {
+        title += " · " + datedTitle;
       }
     }
     List<String> lines = new ArrayList<>();
@@ -102,6 +119,14 @@ public class FleetDigestSection implements DigestSection {
                     + ", indirimli ödeme son günü "
                     + DATE.format(fine.deadline())
                     + (fine.driverName() == null ? "" : " (" + fine.driverName() + ")")));
+    dated.forEach(
+        item ->
+            lines.add(
+                item.name()
+                    + (item.serialNo() == null ? "" : " (" + item.serialNo() + ")")
+                    + " — demirbaş, bitiş "
+                    + DATE.format(item.endDate())
+                    + (item.overdue() ? " (SÜRESİ GEÇTİ)" : "")));
     return Optional.of(new Content(title, lines, "/fleet"));
   }
 

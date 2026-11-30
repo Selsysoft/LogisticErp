@@ -41,7 +41,12 @@ public enum LedgerEntryType {
   /** Arıza/duruş (P7-B5); duruş bilgisi, tutar yok. */
   BREAKDOWN(false),
   /** Demirbaş zimmeti (P7-B7); zimmet tarihinde bilgi satırı, durum güncel kapanış, tutar yok. */
-  ASSET_ASSIGNMENT(false);
+  ASSET_ASSIGNMENT(false),
+  /**
+   * Kayıp/hurda kesintisi (P11-B2): kapanış tarihinde tutarlı satır; gider değil, sürücüden geri
+   * kazanımdır (TL tutar yalnız TL kesintide).
+   */
+  ASSET_LOSS(false);
 
   /** {@code type=EXPENSE} süzgeç değeri: tüm gider türleri. */
   public static final String EXPENSE_FILTER = "EXPENSE";

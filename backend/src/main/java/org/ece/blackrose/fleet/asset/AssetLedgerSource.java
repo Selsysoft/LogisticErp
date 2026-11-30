@@ -2,9 +2,12 @@ package org.ece.blackrose.fleet.asset;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import org.ece.blackrose.fleet.asset.AssetTypes.AssignmentStatus;
@@ -33,23 +36,86 @@ class AssetLedgerSource implements LedgerEntrySource {
       order by x.assigned_on
       """;
 
+  private static final String LOSS_SQL =
+      """
+      select x.id, x.closed_on, x.vehicle_id, v.plate, x.driver_id, d.full_name,
+             a.name, x.quantity, coalesce(a.serial_no, a.code), x.deduction_amount,
+             x.deduction_currency, x.charge_driver, x.status
+      from fleet_asset_assignment x
+        join fleet_asset a on a.id = x.asset_id
+        left join vehicle v on v.id = x.vehicle_id
+        left join driver d on d.id = x.driver_id
+      where x.deleted = false and %s and x.deduction_amount is not null
+        and x.closed_on between :from and :to
+      order by x.closed_on
+      """;
+
   private static final DateTimeFormatter DATE_TR = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+
+  private static final Locale TR = Locale.forLanguageTag("tr");
 
   @PersistenceContext private EntityManager em;
 
   @Override
   public Set<LedgerEntryType> types() {
-    return Set.of(LedgerEntryType.ASSET_ASSIGNMENT);
+    return Set.of(LedgerEntryType.ASSET_ASSIGNMENT, LedgerEntryType.ASSET_LOSS);
   }
 
   @Override
   public List<LedgerEntry> vehicleEntries(UUID vehicleId, LocalDate from, LocalDate to) {
-    return query("x.vehicle_id = :id", vehicleId, from, to);
+    return all("x.vehicle_id = :id", vehicleId, from, to);
   }
 
   @Override
   public List<LedgerEntry> driverEntries(UUID driverId, LocalDate from, LocalDate to) {
-    return query("x.driver_id = :id", driverId, from, to);
+    return all("x.driver_id = :id", driverId, from, to);
+  }
+
+  private List<LedgerEntry> all(String condition, UUID id, LocalDate from, LocalDate to) {
+    List<LedgerEntry> rows = new ArrayList<>(query(condition, id, from, to));
+    rows.addAll(losses(condition, id, from, to));
+    return rows;
+  }
+
+  /** Kayıp/hurda kesintisi satırları (kapanış tarihinde). */
+  @SuppressWarnings("unchecked")
+  private List<LedgerEntry> losses(String condition, UUID id, LocalDate from, LocalDate to) {
+    List<Object[]> rows =
+        em.createNativeQuery(LOSS_SQL.formatted(condition))
+            .setParameter("id", id)
+            .setParameter("from", from)
+            .setParameter("to", to)
+            .getResultList();
+    return rows.stream().map(AssetLedgerSource::lossEntry).toList();
+  }
+
+  static LedgerEntry lossEntry(Object[] r) {
+    AssignmentStatus status = AssignmentStatus.valueOf(r[12].toString());
+    BigDecimal amount = new BigDecimal(r[9].toString());
+    String currency = r[10].toString().trim();
+    boolean charged = Boolean.parseBoolean(r[11].toString());
+    StringBuilder text = new StringBuilder("Zimmet ").append(status.label().toLowerCase(TR));
+    text.append(" kesintisi: ").append(r[6]);
+    if (((Number) r[7]).intValue() > 1) {
+      text.append(" × ").append(r[7]);
+    }
+    text.append(" · ").append(amount.toPlainString()).append(' ').append(currency);
+    text.append(charged ? " · sürücü carisine borç yazıldı" : " · cariye yazılmadı");
+    return new LedgerEntry(
+        date(r[1]),
+        LedgerEntryType.ASSET_LOSS,
+        uuid(r[0]),
+        r[8] == null ? null : r[8].toString(),
+        text.toString(),
+        null,
+        uuid(r[2]),
+        r[3] == null ? null : r[3].toString(),
+        uuid(r[4]),
+        r[5] == null ? null : r[5].toString(),
+        null,
+        null,
+        "TRY".equals(currency) ? amount : null,
+        status.name());
   }
 
   @SuppressWarnings("unchecked")

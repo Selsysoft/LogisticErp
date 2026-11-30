@@ -17,6 +17,7 @@ import org.ece.blackrose.fleet.web.FleetReportDtos.MaintenancePlanReportResponse
 import org.ece.blackrose.fleet.web.FleetReportDtos.VehicleProfitabilityReportResponse;
 import org.ece.blackrose.fleet.web.FleetReportDtos.VehicleTripsReportResponse;
 import org.ece.blackrose.fleet.web.LedgerDtos.VehicleLedgerResponse;
+import org.ece.blackrose.reporting.service.ExportBranding;
 import org.ece.blackrose.reporting.service.FleetReportTables;
 import org.ece.blackrose.reporting.service.TableDownload;
 import org.ece.blackrose.reporting.service.TableExporter.Table;
@@ -44,10 +45,13 @@ public class FleetReportController {
 
   private final FleetReportService reports;
   private final TenantClock clock;
+  private final ExportBranding branding;
 
-  public FleetReportController(FleetReportService reports, TenantClock clock) {
+  public FleetReportController(
+      FleetReportService reports, TenantClock clock, ExportBranding branding) {
     this.reports = reports;
     this.clock = clock;
+    this.branding = branding;
   }
 
   @GetMapping("/vehicle-profitability")
@@ -174,7 +178,12 @@ public class FleetReportController {
         };
     TableDownload.requireWithinLimit(table.rows().size());
     return TableDownload.respond(
-        table, format, "filo-" + report.name().toLowerCase(Locale.ROOT).replace('_', '-'));
+        branding.brand(
+            table,
+            companyId,
+            ExportBranding.summary("Başlangıç", filter.from(), "Bitiş", filter.to())),
+        format,
+        "filo-" + report.name().toLowerCase(Locale.ROOT).replace('_', '-'));
   }
 
   private static UUID requireVehicle(UUID vehicleId) {

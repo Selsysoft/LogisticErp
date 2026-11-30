@@ -82,11 +82,13 @@ public interface FleetMapper {
   @Mapping(target = "createdByName", ignore = true)
   @Mapping(target = "updatedByName", ignore = true)
   @Mapping(target = "fuelLitersPer100Km", source = "fuelLitersPer100Km")
+  @Mapping(target = "score", source = "score")
   DriverResponse toResponse(
       Driver driver,
       List<String> missingDocumentTypes,
       DriverStats stats,
-      BigDecimal fuelLitersPer100Km);
+      BigDecimal fuelLitersPer100Km,
+      BigDecimal score);
 
   /** Tek kayıt: kayıt izi adları çözülür (P6-B2). */
   @Mapping(target = "hasAddress", expression = "java(driver.getAddressEnc() != null)")
@@ -108,11 +110,13 @@ public interface FleetMapper {
       source = "driver.updatedBy",
       qualifiedByName = AuditNames.QUALIFIER)
   @Mapping(target = "fuelLitersPer100Km", source = "fuelLitersPer100Km")
+  @Mapping(target = "score", source = "score")
   DriverResponse toDetailResponse(
       Driver driver,
       List<String> missingDocumentTypes,
       DriverStats stats,
-      BigDecimal fuelLitersPer100Km);
+      BigDecimal fuelLitersPer100Km,
+      BigDecimal score);
 
   PersonnelDocumentTypeResponse toResponse(PersonnelDocumentType type);
 

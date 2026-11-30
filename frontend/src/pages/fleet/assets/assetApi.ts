@@ -44,6 +44,10 @@ export interface AssetAssignment {
   assignedOn: string;
   closedOn: string | null;
   closureNote: string | null;
+  /** Kayıp/hurda kesintisi; mali izin yoksa null. */
+  deduction?: Money | null;
+  /** Kesinti sürücü carisine borç yazıldı mı. */
+  chargeDriver?: boolean;
   notes: string | null;
   status: "ACTIVE" | "RETURNED" | "LOST" | "SCRAPPED";
   missing?: MissingItem[];

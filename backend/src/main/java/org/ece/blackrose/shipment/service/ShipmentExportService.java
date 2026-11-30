@@ -1,7 +1,12 @@
 package org.ece.blackrose.shipment.service;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import org.ece.blackrose.common.security.FinancialMask;
+import org.ece.blackrose.reporting.service.ExportBranding;
 import org.ece.blackrose.reporting.service.TableDownload;
 import org.ece.blackrose.reporting.service.TableExporter.Table;
 import org.ece.blackrose.shipment.domain.Shipment;
@@ -24,10 +29,13 @@ public class ShipmentExportService {
 
   private final ShipmentListService list;
   private final ShipmentViews views;
+  private final ExportBranding branding;
 
-  public ShipmentExportService(ShipmentListService list, ShipmentViews views) {
+  public ShipmentExportService(
+      ShipmentListService list, ShipmentViews views, ExportBranding branding) {
     this.list = list;
     this.views = views;
+    this.branding = branding;
   }
 
   @Transactional(readOnly = true)
@@ -38,7 +46,11 @@ public class ShipmentExportService {
     for (int page = 1; page < first.getTotalPages(); page++) {
       all.addAll(views.summaries(list.list(filter, PageRequest.of(page, BATCH)).getContent()));
     }
+    boolean money = FinancialMask.visible();
     List<List<Object>> rows = new ArrayList<>();
+    Set<String> currencies = new HashSet<>();
+    BigDecimal net = BigDecimal.ZERO;
+    BigDecimal total = BigDecimal.ZERO;
     for (ShipmentSummary s : all) {
       List<Object> row = new ArrayList<>();
       row.add(s.number());
@@ -48,33 +60,48 @@ public class ShipmentExportService {
       row.add(s.destination());
       row.add(s.plannedPickup() == null ? null : s.plannedPickup().toString());
       row.add(s.plannedDelivery() == null ? null : s.plannedDelivery().toString());
-      row.add(s.net() == null ? null : s.net().amount());
-      row.add(s.net() == null ? null : s.net().currency());
-      row.add(s.total() == null ? null : s.total().amount());
+      if (money) {
+        row.add(s.net() == null ? null : s.net().amount());
+        row.add(s.net() == null ? null : s.net().currency());
+        row.add(s.total() == null ? null : s.total().amount());
+        if (s.net() != null) {
+          currencies.add(s.net().currency());
+          net = net.add(s.net().amount());
+        }
+        if (s.total() != null) {
+          total = total.add(s.total().amount());
+        }
+      }
       row.add(String.join(", ", s.vehiclePlates()));
       row.add(String.join(", ", s.trailerPlates()));
       row.add(String.join(", ", s.driverNames()));
       row.add(s.tonnage());
       rows.add(row);
     }
-    return new Table(
-        "Sefer listesi",
-        "Süzgeçli tüm satırlar",
-        List.of(
-            "No",
-            "Cari",
+    List<String> headers =
+        new ArrayList<>(
+            List.of("No", "Cari", "Durum", "Çıkış", "Varış", "Planlı yükleme", "Planlı teslim"));
+    if (money) {
+      headers.addAll(List.of("Net tutar", "Para birimi", "Toplam"));
+    }
+    headers.addAll(List.of("Araçlar", "Dorseler", "Sürücüler", "Tonaj"));
+    Table table = new Table("Sefer listesi", "Süzgeçli tüm satırlar", headers, rows);
+    if (money && currencies.size() == 1) {
+      List<Object> totals = new ArrayList<>(List.of("Toplam", "", "", "", "", "", ""));
+      totals.addAll(List.of(net, currencies.iterator().next(), total));
+      table = table.withTotals(totals);
+    }
+    return branding.brand(
+        table,
+        null,
+        ExportBranding.summary(
+            "Arama",
+            filter.search(),
             "Durum",
-            "Çıkış",
-            "Varış",
-            "Planlı yükleme",
-            "Planlı teslim",
-            "Net tutar",
-            "Para birimi",
-            "Toplam",
-            "Araçlar",
-            "Dorseler",
-            "Sürücüler",
-            "Tonaj"),
-        rows);
+            filter.status(),
+            "Başlangıç",
+            filter.from(),
+            "Bitiş",
+            filter.to()));
   }
 }

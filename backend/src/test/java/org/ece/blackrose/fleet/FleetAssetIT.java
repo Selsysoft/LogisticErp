@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -15,7 +16,11 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
 import org.ece.blackrose.finance.SettlementTestSupport;
+import org.ece.blackrose.notification.DailyDigestMailer;
+import org.ece.blackrose.tenant.TenantContext;
+import org.ece.blackrose.tenant.repository.TenantRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockMultipartFile;
 
 /**
@@ -28,6 +33,9 @@ class FleetAssetIT extends SettlementTestSupport {
 
   private static final String ASSETS = "/api/v1/fleet/assets";
   private static final String ASSIGNMENTS = "/api/v1/fleet/asset-assignments";
+
+  @Autowired DailyDigestMailer digest;
+  @Autowired TenantRepository tenants;
 
   @Test
   void adetliKalemZimmetKayipVeIadeStoguDogruTasir() throws Exception {
@@ -371,7 +379,192 @@ class FleetAssetIT extends SettlementTestSupport {
     assertThat(list(w, limited, ASSIGNMENTS).size()).isEqualTo(1);
   }
 
+  @Test
+  void kayipKesintisiDokumdeGorunurIsaretlenirseSurucuCarisineTekKezBorc() throws Exception {
+    World w = world("ast5");
+    String vehicle = vehicle(w, "34AS05");
+    String driver = driver(w, "AS5", w.a1());
+    String asset =
+        id(sendJson(w.t(), null, post(ASSETS), asset(w, "Telsiz", "Ekipman", "TS-5", 1)));
+
+    // Kesinti yalnız kayıp/hurdada; sürücüye yazma kesinti ve sürücü ister.
+    String first =
+        id(
+            sendJson(
+                w.t(), null, post(ASSETS + "/" + asset + "/assignments"), give(vehicle, null, 1)));
+    expect(
+        closeWith(w, first, "RETURNED", Map.of("deduction", money("100"))),
+        422,
+        "ASSET_DEDUCTION_OUTCOME_INVALID");
+    expect(
+        closeWith(w, first, "LOST", Map.of("chargeDriver", true)),
+        422,
+        "ASSET_CHARGE_NEEDS_DEDUCTION");
+    expect(
+        closeWith(w, first, "LOST", Map.of("deduction", money("0"))),
+        400,
+        "ASSET_DEDUCTION_INVALID");
+    expect(
+        closeWith(w, first, "LOST", Map.of("deduction", money("250"), "chargeDriver", true)),
+        422,
+        "ASSET_CHARGE_DRIVER_REQUIRED");
+    assertThat(lossPostings(w, null)).isZero();
+
+    // Cariye yazmadan kesinti: döküm satırı var, cari hareketi yok.
+    JsonNode plain =
+        body(
+            closeWith(w, first, "LOST", Map.of("deduction", money("250.555")))
+                .andExpect(status().isOk()));
+    assertThat(plain.get("deduction").get("amount").asText()).isEqualTo("250.56");
+    assertThat(plain.get("chargeDriver").asBoolean()).isFalse();
+    JsonNode loss =
+        ofType(ledger(w, "/api/v1/fleet/vehicles/" + vehicle + "/ledger"), "ASSET_LOSS");
+    assertThat(loss.get("id").asText()).isEqualTo(first);
+    assertThat(loss.get("description").asText()).contains("kayıp kesintisi", "cariye yazılmadı");
+    assertThat(loss.get("expense").asBoolean()).isFalse();
+    assertThat(lossPostings(w, null)).isZero();
+
+    // İşaretlenirse sürücü carisine tek BORÇ; ikinci kapanış 409 ve ikinci yazım yok.
+    String tent = id(sendJson(w.t(), null, post(ASSETS), asset(w, "Çadır", "Ekipman", null, 3)));
+    String second =
+        id(
+            sendJson(
+                w.t(), null, post(ASSETS + "/" + tent + "/assignments"), give(vehicle, driver, 2)));
+    JsonNode charged =
+        body(
+            closeWith(
+                    w, second, "SCRAPPED", Map.of("deduction", money("400"), "chargeDriver", true))
+                .andExpect(status().isOk()));
+    assertThat(charged.get("chargeDriver").asBoolean()).isTrue();
+    expect(
+        closeWith(w, second, "SCRAPPED", Map.of("deduction", money("400"), "chargeDriver", true)),
+        409,
+        "ASSET_ASSIGNMENT_CLOSED");
+    assertThat(lossPostings(w, second)).isEqualTo(1);
+    assertThat(lossPostings(w, null)).isEqualTo(1);
+    JsonNode driverLoss =
+        ofType(ledger(w, "/api/v1/fleet/drivers/" + driver + "/ledger"), "ASSET_LOSS");
+    assertThat(driverLoss.get("description").asText()).contains("sürücü carisine borç yazıldı");
+    assertThat(driverLoss.get("amountTl").decimalValue()).isEqualByComparingTo("400");
+    assertThat(audits(w, "ASSET_WRITTEN_OFF", "ASSET_ASSIGNMENT:" + second)).isEqualTo(1);
+
+    // Demirbaş A şirketinde, sürücü B şirketinde: kesinti başka şirket adına yazılmaz (MX5).
+    String foreign = driver(w, "AS5B", w.b1());
+    String radio = id(sendJson(w.t(), null, post(ASSETS), asset(w, "Kamera", "Ekipman", null, 1)));
+    String third =
+        id(
+            sendJson(
+                w.t(),
+                null,
+                post(ASSETS + "/" + radio + "/assignments"),
+                give(vehicle, foreign, 1)));
+    expect(
+        closeWith(w, third, "LOST", Map.of("deduction", money("50"), "chargeDriver", true)),
+        422,
+        "DRIVER_COMPANY_MISMATCH");
+    assertThat(lossPostings(w, null)).isEqualTo(1);
+  }
+
+  @Test
+  void zimmetTutanagiPdfUretilirYetkiVeKapsamUygulanir() throws Exception {
+    World w = world("ast6");
+    String vehicle = vehicle(w, "34AS06");
+    String driver = driver(w, "AS6", w.a1());
+    String asset =
+        id(sendJson(w.t(), null, post(ASSETS), asset(w, "Yangın tüpü", "Ekipman", null, 2)));
+    String assignment =
+        id(
+            sendJson(
+                w.t(),
+                null,
+                post(ASSETS + "/" + asset + "/assignments"),
+                give(vehicle, driver, 1)));
+
+    byte[] open =
+        send(w.t(), null, get(ASSIGNMENTS + "/" + assignment + "/pdf"))
+            .andExpect(status().isOk())
+            .andExpect(content().contentType("application/pdf"))
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+    assertThat(new String(open, 0, 5, StandardCharsets.ISO_8859_1)).isEqualTo("%PDF-");
+
+    closeWith(w, assignment, "LOST", Map.of("deduction", money("90"), "chargeDriver", true))
+        .andExpect(status().isOk());
+    byte[] closed =
+        send(w.t(), null, get(ASSIGNMENTS + "/" + assignment + "/pdf"))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+    assertThat(new String(closed, 0, 5, StandardCharsets.ISO_8859_1)).isEqualTo("%PDF-");
+
+    expect(
+        send(w.t(), null, get(ASSIGNMENTS + "/" + UUID.randomUUID() + "/pdf")),
+        404,
+        "ASSET_ASSIGNMENT_NOT_FOUND");
+    String warehouse = userWithRole(w, "depo", "WAREHOUSE");
+    send(w.t(), warehouse, get(ASSIGNMENTS + "/" + assignment + "/pdf"))
+        .andExpect(status().isForbidden());
+    String limited = limitedUser(w, "filo", "FLEET_MANAGER", List.of(w.a2()));
+    expect(
+        send(w.t(), limited, get(ASSIGNMENTS + "/" + assignment + "/pdf")),
+        403,
+        "BRANCH_OUT_OF_SCOPE");
+  }
+
+  @Test
+  void tarihliKalemGunlukHatirlatmayaGirer() throws Exception {
+    World w = world("ast7");
+    Map<String, Object> soon = asset(w, "Yangın tüpü", "Ekipman", null, 4);
+    soon.put("endDate", TODAY.plusDays(5).toString());
+    sendJson(w.t(), null, post(ASSETS), soon).andExpect(status().isCreated());
+    Map<String, Object> late = asset(w, "Takograf kartı", "Ekipman", "TK-7", 1);
+    late.put("endDate", TODAY.minusDays(2).toString());
+    sendJson(w.t(), null, post(ASSETS), late).andExpect(status().isCreated());
+    Map<String, Object> far = asset(w, "Uzak tarihli", "Ekipman", null, 1);
+    far.put("endDate", TODAY.plusDays(200).toString());
+    sendJson(w.t(), null, post(ASSETS), far).andExpect(status().isCreated());
+
+    TenantContext.set(w.t(), tenants.findByCode(w.t()).orElseThrow().getSchemaName());
+    try {
+      assertThat(digest.sendForCurrentTenant(TODAY)).isPositive();
+    } finally {
+      TenantContext.clear();
+    }
+    List<Notice> mine =
+        SENT_NOTICES.stream().filter(n -> n.email().equals(ownerEmail(w.t()))).toList();
+    assertThat(mine).isNotEmpty();
+    Notice mail = mine.get(mine.size() - 1);
+    assertThat(mail.subject()).contains("2 demirbaş kaleminin tarihi yaklaşıyor");
+    assertThat(mail.text())
+        .contains("Yangın tüpü — demirbaş, bitiş", "Takograf kartı (TK-7)", "SÜRESİ GEÇTİ")
+        .doesNotContain("Uzak tarihli");
+  }
+
   // --- yardımcılar
+
+  private static Map<String, Object> money(String amount) {
+    return Map.of("amount", amount, "currency", "TRY");
+  }
+
+  private long lossPostings(World w, String assignment) {
+    return assignment == null
+        ? count(w, "select count(*) from %s.account_transaction where source_type = 'ASSET_LOSS'")
+        : count(
+            w,
+            "select count(*) from %s.account_transaction where source_type = 'ASSET_LOSS'"
+                + " and direction = 'DEBIT' and source_id = ?::uuid",
+            assignment);
+  }
+
+  private org.springframework.test.web.servlet.ResultActions closeWith(
+      World w, String assignment, String outcome, Map<String, Object> extra) throws Exception {
+    Map<String, Object> body = new HashMap<>(extra);
+    body.put("outcome", outcome);
+    body.put("date", TODAY.toString());
+    return sendJson(w.t(), null, post(ASSIGNMENTS + "/" + assignment + "/close"), body);
+  }
 
   private static Map<String, Object> asset(
       World w, String name, String category, String serialNo, int quantity) {

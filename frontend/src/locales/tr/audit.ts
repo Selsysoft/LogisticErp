@@ -184,6 +184,7 @@ export default {
     FILE_DELETED: "Dosya silindi",
     TENANT_TYPE_CHANGED: "Kiracı türü değiştirildi",
     ROUTE_DISTANCE_DEACTIVATED: "Güzergâh mesafesi pasife alındı",
+    PERSONNEL_EMPLOYMENT_SAVED: "İstihdam dönemi kaydedildi",
     LOCATION_POINT_DELETED: "Yükleme/teslim noktası silindi",
     SHIPMENT_RESOURCE_SWAPPED: "Seferde araç/dorse/sürücü değişti",
     TRIP_COST_DISCARDED: "Açık sefer gideri iptal edildi",

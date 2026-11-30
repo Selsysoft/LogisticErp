@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.fleet.domain.FleetTypes.OperationStatus;
+import org.ece.blackrose.reporting.service.ExportBranding;
 import org.ece.blackrose.reporting.service.ShipmentReportService;
 import org.ece.blackrose.reporting.service.ShipmentReportService.ReportFilter;
 import org.ece.blackrose.reporting.service.TableDownload;
@@ -80,10 +81,13 @@ public class ShipmentReportController {
 
   private final ShipmentReportService reports;
   private final TenantClock clock;
+  private final ExportBranding branding;
 
-  public ShipmentReportController(ShipmentReportService reports, TenantClock clock) {
+  public ShipmentReportController(
+      ShipmentReportService reports, TenantClock clock, ExportBranding branding) {
     this.reports = reports;
     this.clock = clock;
+    this.branding = branding;
   }
 
   @GetMapping("/trips")
@@ -237,11 +241,15 @@ public class ShipmentReportController {
       throw new BusinessException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Bu rapor için yetkiniz yok.");
     }
     return TableDownload.respond(
-        reports.exportTable(
-            report,
-            filter(from, to, companyId, branchId, accountId, vehicleId, status),
-            tonnageGroup,
-            orgGroup),
+        branding.brand(
+            reports.exportTable(
+                report,
+                filter(from, to, companyId, branchId, accountId, vehicleId, status),
+                tonnageGroup,
+                orgGroup),
+            companyId,
+            ExportBranding.summary(
+                "Başlangıç", from, "Bitiş", to, "Durum", status, "Grup", tonnageGroup)),
         format,
         "rapor-" + report.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-'));
   }

@@ -1,4 +1,5 @@
 import { Button, Chip, Stack } from "@mui/material";
+import { apiDownload } from "../../../api/client";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
@@ -157,16 +158,31 @@ export function AssignmentsListPage() {
                 {
                   id: "actions",
                   header: "",
-                  render: (r) =>
-                    canEdit && r.status === "ACTIVE" ? (
+                  render: (r) => (
+                    <>
                       <Button
                         size="small"
-                        aria-label={t(`${S}.closeFor`, { name: r.assetName })}
-                        onClick={() => setClosing(r)}
+                        aria-label={t(`${S}.sheetFor`, { name: r.assetName })}
+                        onClick={() =>
+                          void apiDownload(
+                            `/fleet/asset-assignments/${r.id}/pdf`,
+                            "zimmet-tutanagi.pdf",
+                          )
+                        }
                       >
-                        {t(`${S}.close`)}
+                        {t(`${S}.sheet`)}
                       </Button>
-                    ) : null,
+                      {canEdit && r.status === "ACTIVE" && (
+                        <Button
+                          size="small"
+                          aria-label={t(`${S}.closeFor`, { name: r.assetName })}
+                          onClick={() => setClosing(r)}
+                        >
+                          {t(`${S}.close`)}
+                        </Button>
+                      )}
+                    </>
+                  ),
                 },
               ]}
             />

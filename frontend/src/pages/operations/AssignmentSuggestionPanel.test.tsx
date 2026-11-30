@@ -13,6 +13,28 @@ vi.mock("../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof import("../../api/client")>();
   return {
     ...original,
+    apiGet: async (path: string) => {
+      requests.push({ method: "GET", path, body: null });
+      return {
+        subjectType: "DRIVER",
+        subjectId: "d1",
+        name: "Sürücü 1",
+        score: 80,
+        periodFrom: "2026-05-30",
+        periodTo: "2026-11-30",
+        components: [
+          {
+            component: "ON_TIME",
+            label: "x",
+            rawValue: "%90",
+            subScore: 90,
+            weight: 30,
+            effectiveWeight: 100,
+            noData: false,
+          },
+        ],
+      };
+    },
     apiRequest: async (method: string, path: string, body?: unknown) => {
       requests.push({ method, path, body });
       if (failing) throw new Error("Öneri alınamadı");
@@ -141,5 +163,32 @@ describe("Takım öneri paneli (P6-F4)", { timeout: 30_000 }, () => {
   it("orderSuggestions uygunları öne alır", () => {
     const ordered = orderSuggestions([team(1, { eligible: false }), team(2)]);
     expect(ordered.map((s) => s.vehicle?.id)).toEqual(["v2", "v1"]);
+  });
+
+  it("sürücü ve araç 'Ad (puan)' gösterilir; puana tıklanınca döküm açılır", async () => {
+    answer = [team(1, { score: 87.5, vehicleScore: 72 })];
+    renderPanel(REQUEST);
+    const open = await screen.findByRole("button", { name: /Sürücü 1 performans puanı dökümü/ });
+    expect(open.textContent).toBe("87,50");
+    expect(open.closest("li")?.textContent).toContain("Sürücü: Sürücü 1 (87,50)");
+    expect(
+      (await screen.findByRole("button", { name: /34AB01 performans puanı dökümü/ })).textContent,
+    ).toBe("72,00");
+    fireEvent.click(open);
+    expect(await screen.findByText(/Zamanında teslim/)).toBeTruthy();
+  });
+
+  it("uygun olmayan takım nedeniyle gri kartta gösterilir; puansız tire", async () => {
+    answer = [
+      team(2, {
+        eligible: false,
+        reasons: [{ subject: "VEHICLE", code: "BUSY", message: "Araç seferde" }],
+      }),
+    ];
+    renderPanel(REQUEST);
+    expect(await screen.findByText(/Araç seferde/)).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /performans puanı dökümü/ })[0].textContent).toBe(
+      "—",
+    );
   });
 });

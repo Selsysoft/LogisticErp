@@ -38,6 +38,7 @@ export const LEDGER_ENTRY_TYPES = [
   "TYRE_MOUNT",
   "BREAKDOWN",
   "ASSET_ASSIGNMENT",
+  "ASSET_LOSS",
 ] as const;
 
 /** `type` süzgecinin tüm gider türlerini kapsayan değeri. */

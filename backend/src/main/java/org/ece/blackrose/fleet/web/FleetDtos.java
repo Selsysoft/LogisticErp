@@ -113,6 +113,9 @@ public final class FleetDtos {
       String marketDriverName,
       String marketDriverPhone,
       BigDecimal tankCapacityLiters,
+      // P10-B6: elle fiziki durum değerlendirmesi (1–5) ve tarihi.
+      Integer conditionRating,
+      LocalDate conditionRatedOn,
       // P6-B10: türetilmiş operasyon durumu; dorsede boş.
       VehicleOperationResponse operation,
       // P5-B5: liste satırında etkin kurallara göre eksikler; tek kayıt yanıtlarında boş.
@@ -261,7 +264,9 @@ public final class FleetDtos {
       Instant updatedAt,
       // P7-B2: son 12 ayda yalnız seferlerine düşen yakıt payından L/100 km (sefersiz sürücüde
       // boş).
-      BigDecimal fuelLitersPer100Km) {}
+      BigDecimal fuelLitersPer100Km,
+      // P10-B6: son hesaplanan performans puanı (0–100; hesaplanmamış ya da verisizse boş).
+      BigDecimal score) {}
 
   /** Düz kişisel veri; yalnız FLEET_EDIT ile ve denetim olayıyla okunur. */
   public record DriverPersonalDataResponse(UUID driverId, String nationalId, String address) {}

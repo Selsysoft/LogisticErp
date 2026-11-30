@@ -22,6 +22,7 @@ import {
   QueryState,
   useCan,
 } from "../../finance/common";
+import { LedgerExportButtons } from "./LedgerExportButtons";
 import type {
   FuelAllocation,
   FuelTrip,
@@ -53,6 +54,7 @@ const TYPES = [
   "TYRE_MOUNT",
   "BREAKDOWN",
   "ASSET_ASSIGNMENT",
+  "ASSET_LOSS",
 ] as const;
 const PAGE_SIZE = 20;
 
@@ -304,6 +306,18 @@ export function VehicleLedgerTab({ vehicleId }: { vehicleId: string }) {
           value={to}
           min={from || undefined}
           onChange={(iso) => reset(() => setTo(iso))}
+        />
+        <LedgerExportButtons
+          path="/reports/fleet/export"
+          params={{
+            report: "VEHICLE_LEDGER",
+            vehicleId,
+            type: effectiveType || undefined,
+            from: from || undefined,
+            to: to || undefined,
+          }}
+          fileBase="arac-dokumu"
+          labelPrefix={P}
         />
       </Stack>
 

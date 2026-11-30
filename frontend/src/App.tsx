@@ -99,6 +99,14 @@ const FinanceExtReportPage = lazyPage(
   () => import("./pages/reports/FinanceExtReportPage"),
   "FinanceExtReportPage",
 );
+const ManagementReportsPage = lazyPage(
+  () => import("./pages/reports/management/ManagementReportsPage"),
+  "ManagementReportsPage",
+);
+const PersonnelReportPage = lazyPage(
+  () => import("./pages/reports/PersonnelReportPage"),
+  "PersonnelReportPage",
+);
 const CrmImportPage = lazyPage(() => import("./pages/crm/CrmImportPage"), "CrmImportPage");
 const CompletenessReportPage = lazyPage(
   () => import("./pages/reports/CompletenessReportPage"),
@@ -1134,6 +1142,8 @@ export function App() {
               <Route path="fuel" element={<FuelReportPage />} />
               <Route path="maintenance" element={<MaintenanceReportPage />} />
               <Route path="finance-ext" element={<FinanceExtReportPage />} />
+              <Route path="personnel" element={<PersonnelReportPage />} />
+              <Route path="management" element={<ManagementReportsPage />} />
             </Route>
             {MODULE_ITEMS.filter(
               (item) =>

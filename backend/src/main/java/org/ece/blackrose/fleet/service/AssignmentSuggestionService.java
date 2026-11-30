@@ -16,6 +16,7 @@ import java.util.stream.Collectors;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.fleet.domain.DriverLeaveTypes.LeaveStatus;
 import org.ece.blackrose.fleet.domain.FleetTypes.Availability;
+import org.ece.blackrose.fleet.domain.FleetTypes.BodyType;
 import org.ece.blackrose.fleet.domain.FleetTypes.DocumentType;
 import org.ece.blackrose.fleet.domain.FleetTypes.SubjectType;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleKind;
@@ -26,6 +27,8 @@ import org.ece.blackrose.fleet.repository.DriverLeaveRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.TractorTrailerAssignmentRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleDriverAssignmentRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
+import org.ece.blackrose.fleet.score.PerformanceScoreService;
+import org.ece.blackrose.fleet.score.ScoreTypes.ScoreSubject;
 import org.ece.blackrose.fleet.web.AssignmentSuggestionDtos.DriverRef;
 import org.ece.blackrose.fleet.web.AssignmentSuggestionDtos.Reason;
 import org.ece.blackrose.fleet.web.AssignmentSuggestionDtos.SuggestionRequest;
@@ -45,8 +48,10 @@ import org.springframework.transaction.annotation.Transactional;
  * sayısından bağımsızdır.
  *
  * <p>Sıra: önce aracın sabit sürücüsüyle (V42 eşlemesi) hazır takım, sonra sabit sürücüsüz araç
- * (boştaki uygun sürücüyle), en altta uygun olmayanlar; her grup plakaya göre. {@code score} P10'a
- * ayrılmıştır.
+ * (boştaki uygun sürücüyle), en altta uygun olmayanlar; her grup içinde sürücünün son hesaplanan
+ * performans puanına göre (yüksekten, puansız en sonda), eşitlikte plakaya göre (P10-B6). Boştaki
+ * sürücüler de puan sırasıyla dağıtılır. Araç tipi, kasa tipi ve soğutma uyuşmazlığı nedeniyle
+ * takım uygun değildir.
  */
 @Service
 public class AssignmentSuggestionService {
@@ -62,6 +67,7 @@ public class AssignmentSuggestionService {
   private final TractorTrailerAssignmentRepository trailerAssignments;
   private final DriverLeaveRepository leaves;
   private final VehicleOperationStatusService operations;
+  private final PerformanceScoreService scores;
 
   public AssignmentSuggestionService(
       FleetInsightService insights,
@@ -69,7 +75,9 @@ public class AssignmentSuggestionService {
       VehicleDriverAssignmentRepository driverAssignments,
       TractorTrailerAssignmentRepository trailerAssignments,
       DriverLeaveRepository leaves,
-      VehicleOperationStatusService operations) {
+      VehicleOperationStatusService operations,
+      PerformanceScoreService scores) {
+    this.scores = scores;
     this.operations = operations;
     this.insights = insights;
     this.vehicles = vehicles;
@@ -82,6 +90,10 @@ public class AssignmentSuggestionService {
   private record Status(String name, boolean blocked, List<Reason> reasons) {}
 
   private record Ranked(int group, SuggestionResponse response) {}
+
+  /** Yüksek puan önce, puansız en sonda. */
+  private static final Comparator<BigDecimal> SCORE_DESC =
+      Comparator.nullsLast(Comparator.<BigDecimal>reverseOrder());
 
   @Transactional(readOnly = true)
   public List<SuggestionResponse> suggest(SuggestionRequest request) {
@@ -103,6 +115,9 @@ public class AssignmentSuggestionService {
     Map<UUID, VehicleOperationResponse> operation = operations.resolve(vehicleById.values());
     Map<UUID, Status> vehicleStatus = vehicleStatuses(request, vehicleRows, vehicleById);
     Map<UUID, Status> driverStatus = driverStatuses(request, driverRows);
+    Map<UUID, BigDecimal> driverScore = scores.storedScores(ScoreSubject.DRIVER, ids(driverRows));
+    Map<UUID, BigDecimal> vehicleScore =
+        scores.storedScores(ScoreSubject.VEHICLE, vehicleById.keySet());
 
     Map<UUID, UUID> fixedDriver = new HashMap<>();
     for (VehicleDriverAssignment a : driverAssignments.overlappingAny(from, to)) {
@@ -118,37 +133,62 @@ public class AssignmentSuggestionService {
         ids(driverRows).stream()
             .filter(id -> !mappedDrivers.contains(id))
             .filter(id -> !driverStatus.get(id).blocked())
-            .sorted(Comparator.comparing((UUID id) -> driverStatus.get(id).name()))
+            .sorted(
+                Comparator.comparing((UUID id) -> driverScore.get(id), SCORE_DESC)
+                    .thenComparing(id -> driverStatus.get(id).name()))
             .toList();
-    int nextSpare = 0;
 
-    List<Ranked> ranked = new ArrayList<>();
     List<Vehicle> motorized =
         vehicleById.values().stream()
             .filter(v -> v.getKind() != VehicleKind.TRAILER)
             .sorted(Comparator.comparing(Vehicle::getPlate))
             .toList();
+    // Önce araç tarafı engeli (araç, dorse, yük uyumu) hesaplanır; boştaki sürücüler puan sırasıyla
+    // önce engelsiz araçlara verilir, engelli araçlar yalnız artan sürücüyü alır.
+    Map<UUID, List<Reason>> vehicleReasons = new HashMap<>();
+    Map<UUID, Boolean> vehicleBlocked = new HashMap<>();
     for (Vehicle vehicle : motorized) {
       Status vs = vehicleStatus.get(vehicle.getId());
       List<Reason> reasons = new ArrayList<>(vs.reasons());
       boolean blocked = vs.blocked();
-
       UUID trailerId = fixedTrailer.get(vehicle.getId());
       Status ts = trailerId == null ? null : vehicleStatus.get(trailerId);
-      VehicleRef trailerRef = null;
       if (ts != null) {
-        trailerRef = new VehicleRef(trailerId, ts.name());
         reasons.addAll(ts.reasons());
         blocked |= ts.blocked();
       }
+      blocked |= cargo(request, vehicle, ts == null ? null : vehicleById.get(trailerId), reasons);
+      vehicleReasons.put(vehicle.getId(), reasons);
+      vehicleBlocked.put(vehicle.getId(), blocked);
+    }
+    Map<UUID, UUID> spareFor = new HashMap<>();
+    int nextSpare = 0;
+    for (boolean blockedPass : new boolean[] {false, true}) {
+      for (Vehicle vehicle : motorized) {
+        if (fixedDriver.containsKey(vehicle.getId())
+            || vehicleBlocked.get(vehicle.getId()) != blockedPass
+            || nextSpare >= spare.size()) {
+          continue;
+        }
+        spareFor.put(vehicle.getId(), spare.get(nextSpare++));
+      }
+    }
+
+    List<Ranked> ranked = new ArrayList<>();
+    for (Vehicle vehicle : motorized) {
+      List<Reason> reasons = vehicleReasons.get(vehicle.getId());
+      boolean blocked = vehicleBlocked.get(vehicle.getId());
+      UUID trailerId = fixedTrailer.get(vehicle.getId());
+      Status ts = trailerId == null ? null : vehicleStatus.get(trailerId);
+      VehicleRef trailerRef = ts == null ? null : new VehicleRef(trailerId, ts.name());
 
       UUID driverId = fixedDriver.get(vehicle.getId());
       Status ds = driverId == null ? null : driverStatus.get(driverId);
       boolean ready = ds != null;
       String note = null;
       if (!ready) {
-        if (nextSpare < spare.size()) {
-          driverId = spare.get(nextSpare++);
+        driverId = spareFor.get(vehicle.getId());
+        if (driverId != null) {
           ds = driverStatus.get(driverId);
           note = "Sabit sürücü yok; boştaki uygun sürücü önerildi.";
         } else {
@@ -173,12 +213,14 @@ public class AssignmentSuggestionService {
                   ready,
                   reasons,
                   note,
-                  null,
+                  driverId == null ? null : driverScore.get(driverId),
+                  vehicleScore.get(vehicle.getId()),
                   operation.get(vehicle.getId()))));
     }
     return ranked.stream()
         .sorted(
             Comparator.comparingInt(Ranked::group)
+                .thenComparing(r -> r.response().score(), SCORE_DESC)
                 .thenComparing(r -> r.response().vehicle().plate()))
         .map(Ranked::response)
         .toList();
@@ -258,6 +300,45 @@ public class AssignmentSuggestionService {
             missing ? "ADR_MISSING" : "ADR_EXPIRED",
             missing ? "ADR belgesi yok" : "ADR belgesinin süresi dolmuş"));
     return block;
+  }
+
+  /**
+   * Araç tipi, kasa tipi ve soğutma (P10-B6). Kasa çekicide dorsenindir; dorsesiz çekicide kasa
+   * denetlenmez (dorse sefer planında seçilir). Engel varsa nedenleri ekler ve {@code true} döner.
+   */
+  private static boolean cargo(
+      SuggestionRequest request, Vehicle vehicle, Vehicle trailer, List<Reason> out) {
+    boolean blocked = false;
+    if (request.vehicleKind() != null && vehicle.getKind() != request.vehicleKind()) {
+      out.add(
+          new Reason(
+              "VEHICLE",
+              "VEHICLE_KIND_MISMATCH",
+              "uygun değil: araç tipi farklı (" + vehicle.getKind() + ")"));
+      blocked = true;
+    }
+    Vehicle carrier = trailer != null ? trailer : vehicle;
+    if (trailer == null && vehicle.getKind() == VehicleKind.TRACTOR) {
+      return blocked;
+    }
+    String subject = trailer != null ? "TRAILER" : "VEHICLE";
+    if (request.bodyType() != null && carrier.getBodyType() != request.bodyType()) {
+      out.add(
+          new Reason(
+              subject,
+              "BODY_TYPE_MISMATCH",
+              "uygun değil: kasa tipi uymuyor ("
+                  + (carrier.getBodyType() == null ? "tanımsız" : carrier.getBodyType())
+                  + ")"));
+      blocked = true;
+    }
+    if (request.refrigerated()
+        && !carrier.isRefrigerated()
+        && carrier.getBodyType() != BodyType.REFRIGERATED) {
+      out.add(new Reason(subject, "NOT_REFRIGERATED", "uygun değil: soğutmalı değil"));
+      blocked = true;
+    }
+    return blocked;
   }
 
   private static boolean exceedsCapacity(Vehicle vehicle, BigDecimal weightKg) {

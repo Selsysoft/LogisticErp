@@ -1,6 +1,7 @@
 package org.ece.blackrose.fleet.asset;
 
 import jakarta.validation.Valid;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import org.ece.blackrose.common.web.PageResponse;
@@ -12,7 +13,11 @@ import org.ece.blackrose.fleet.asset.AssetDtos.SaveAssetRequest;
 import org.ece.blackrose.fleet.asset.AssetTypes.AssetStatus;
 import org.ece.blackrose.fleet.asset.AssetTypes.AssignmentStatus;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -132,6 +137,22 @@ public class FleetAssetController {
   AssignmentResponse close(
       @PathVariable UUID id, @Valid @RequestBody CloseAssignmentRequest request) {
     return service.close(id, request);
+  }
+
+  /** Zimmet ve devir tutanağı (PDF, imza alanlı). */
+  @GetMapping("/asset-assignments/{id}/pdf")
+  @PreAuthorize(VIEW)
+  ResponseEntity<byte[]> sheet(@PathVariable UUID id) {
+    FleetAssetService.AssignmentSheet sheet = service.sheet(id);
+    return ResponseEntity.ok()
+        .header(
+            HttpHeaders.CONTENT_DISPOSITION,
+            ContentDisposition.attachment()
+                .filename(sheet.fileName(), StandardCharsets.UTF_8)
+                .build()
+                .toString())
+        .contentType(MediaType.APPLICATION_PDF)
+        .body(sheet.content());
   }
 
   /** Aracın (dorse dahil) zimmetleri; açıklar önce. */

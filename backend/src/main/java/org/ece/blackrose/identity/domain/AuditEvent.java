@@ -175,6 +175,8 @@ public enum AuditEvent {
   PERSONNEL_PERSONAL_DATA_VIEWED,
   /** Sürücülerden personel kartı üretimi koştu (P5-B4); ayrıntıda açılan/var/atlanan sayısı. */
   PERSONNEL_FROM_DRIVERS,
+  /** İstihdam dönemi eklendi/güncellendi (P11-B3); hedef PERSONNEL:id, ayrıntıda tarihler. */
+  PERSONNEL_EMPLOYMENT_SAVED,
   /** Eksik durum kuralları açıldı/kapatıldı (P5-B5); ayrıntıda kural kodu ve yeni durum. */
   COMPLETENESS_RULES_UPDATED,
   /** Sefer dosyası türü eklendi (P6-B2); ayrıntıda tür kodu. */

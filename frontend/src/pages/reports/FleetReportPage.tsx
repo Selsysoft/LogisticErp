@@ -1,19 +1,19 @@
 import { Button, Stack } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
 import { apiGet } from "../../api/client";
 import { DataTable, QueryState, SectionHeader } from "../finance/common";
 import { formatPercent, reportQuery } from "./common";
-import { defaultPeriod, ExportButtons, PeriodFilter } from "./components";
+import { ReportFilterBar, useReportFilters } from "../../components/filters/ReportFilterBar";
+import { ExportButtons } from "./components";
 import { DriverRow } from "./types";
 
 export function FleetReportPage() {
   const { t } = useTranslation();
-  const [from, setFrom] = useState(() => defaultPeriod().from);
-  const [to, setTo] = useState(() => defaultPeriod().to);
-  const [branchId, setBranchId] = useState("");
+  // P11-F1 (R.2): süzgeç durumu URL'de.
+  const filters = useReportFilters();
+  const { from, to, branchId } = filters;
   const drivers = useQuery({
     queryKey: ["reports", "drivers", from, to, branchId],
     queryFn: () => apiGet<DriverRow[]>(`/reports/drivers${reportQuery({ from, to, branchId })}`),
@@ -23,14 +23,7 @@ export function FleetReportPage() {
   return (
     <Stack spacing={2}>
       <SectionHeader title={t("reports.drivers.title")}>
-        <PeriodFilter
-          from={from}
-          to={to}
-          branchId={branchId}
-          onFrom={setFrom}
-          onTo={setTo}
-          onBranch={setBranchId}
-        />
+        <ReportFilterBar filters={filters} />
         <ExportButtons report="DRIVERS" params={{ from, to, branchId }} />
         <Button component={RouterLink} to="/fleet/reports">
           {t("reports.action.vehicleCosts")}

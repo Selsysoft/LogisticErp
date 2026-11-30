@@ -1,23 +1,24 @@
 import { Alert, MenuItem, Stack, TextField } from "@mui/material";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet } from "../../api/client";
 import { PageHeader } from "../../components/PageHeader";
 import { SectionBox } from "../../components/SectionBox";
 import { DataTable, formatAmount, QueryState, usePaging } from "../finance/common";
 import { formatPercent, reportQuery } from "./common";
-import { defaultPeriod, ExportButtons, PeriodFilter, StatGrid, StatTile } from "./components";
+import { ReportFilterBar, useReportFilters } from "../../components/filters/ReportFilterBar";
+import { ExportButtons, StatGrid, StatTile } from "./components";
 import { ProfitGroup, ProfitReport } from "./types";
 
 const GROUPS: ProfitGroup[] = ["SHIPMENT", "CUSTOMER", "ROUTE", "VEHICLE", "OWNERSHIP"];
 
 export function ProfitabilityReportPage() {
   const { t } = useTranslation();
-  const [group, setGroup] = useState<ProfitGroup>("CUSTOMER");
-  const [from, setFrom] = useState(() => defaultPeriod().from);
-  const [to, setTo] = useState(() => defaultPeriod().to);
-  const [branchId, setBranchId] = useState("");
+  // P11-F1 (R.2): dönem, kapsam ve kırılım URL'de.
+  const urlFilters = useReportFilters();
+  const { from, to, branchId } = urlFilters;
+  const groupParam = urlFilters.get("group") as ProfitGroup;
+  const group: ProfitGroup = GROUPS.includes(groupParam) ? groupParam : "CUSTOMER";
   const paging = usePaging(50);
   const filters = { group, from, to, branchId };
   const report = useQuery({
@@ -29,10 +30,6 @@ export function ProfitabilityReportPage() {
     enabled: !!from && !!to,
     placeholderData: keepPreviousData,
   });
-  const resetAnd = (apply: () => void) => {
-    paging.setPage(0);
-    apply();
-  };
   const splitAcrossLegs = group === "VEHICLE" || group === "OWNERSHIP";
 
   return (
@@ -46,13 +43,16 @@ export function ProfitabilityReportPage() {
       />
       <Stack spacing={2}>
         <SectionBox title={t("reports.filterTitle")}>
-          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+          <ReportFilterBar filters={urlFilters} onChange={() => paging.setPage(0)}>
             <TextField
               size="small"
               select
               label={t("reports.field.group")}
               value={group}
-              onChange={(event) => resetAnd(() => setGroup(event.target.value as ProfitGroup))}
+              onChange={(event) => {
+                paging.setPage(0);
+                urlFilters.set({ group: event.target.value });
+              }}
               sx={{ minWidth: 150 }}
             >
               {GROUPS.map((value) => (
@@ -61,15 +61,7 @@ export function ProfitabilityReportPage() {
                 </MenuItem>
               ))}
             </TextField>
-            <PeriodFilter
-              from={from}
-              to={to}
-              branchId={branchId}
-              onFrom={(value) => resetAnd(() => setFrom(value))}
-              onTo={(value) => resetAnd(() => setTo(value))}
-              onBranch={(value) => resetAnd(() => setBranchId(value))}
-            />
-          </Stack>
+          </ReportFilterBar>
         </SectionBox>
         <Alert severity="info">
           {t("reports.profitNote")}

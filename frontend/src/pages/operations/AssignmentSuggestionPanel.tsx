@@ -1,12 +1,13 @@
 import { Box, Button, Chip, Paper, Stack, Typography } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
 import { useDebouncedValue } from "../finance/fundApi";
 import { OperationStatusChip, operationLines } from "../fleet/vehicleOperation";
 import { VehicleOperation } from "../fleet/types";
+import { ScoreButton } from "../fleet/score/ScoreBreakdownDialog";
 
 /** `POST /fleet/assignment-suggestions` gövdesi (`AssignmentSuggestionRequest`). */
 export interface AssignmentSuggestionRequest {
@@ -34,6 +35,9 @@ export interface AssignmentSuggestion {
   reasons: SuggestionReason[] | null;
   note: string | null;
   operation: VehicleOperation | null;
+  /** P10-B6: sürücü ve araç performans puanı; hesaplanmamışsa boş. */
+  score?: number | null;
+  vehicleScore?: number | null;
 }
 
 /** Önce uygun takımlar, sonra uygun olmayanlar; sunucu sırası kendi içinde korunur. */
@@ -126,6 +130,15 @@ export function AssignmentSuggestionPanel({
   );
 }
 
+/** "Ad (puan)" biçimi: puan bağlantısı parantez içinde durur. */
+function ScoreInline({ children }: { children: ReactNode }) {
+  return (
+    <Box component="span" sx={{ display: "inline-flex", alignItems: "baseline" }}>
+      (<span>{children}</span>)
+    </Box>
+  );
+}
+
 function SuggestionCard({
   item,
   chosen,
@@ -147,13 +160,23 @@ function SuggestionCard({
         borderColor: "divider",
         borderRadius: 1,
         p: 1.5,
-        opacity: item.eligible ? 1 : 0.9,
+        bgcolor: item.eligible ? undefined : "action.disabledBackground",
       }}
     >
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
         <Typography component="span" sx={{ fontWeight: 600 }}>
           {plate}
         </Typography>
+        {item.vehicle && (
+          <ScoreInline>
+            <ScoreButton
+              subject="VEHICLE"
+              id={item.vehicle.id}
+              name={plate}
+              score={item.vehicleScore}
+            />
+          </ScoreInline>
+        )}
         {item.readyTeam && (
           <Chip
             size="small"
@@ -168,12 +191,23 @@ function SuggestionCard({
         <OperationStatusChip operation={item.operation} />
       </Stack>
       <Typography variant="body2" color="text.secondary">
-        {[
-          item.trailer && `${t("vehicleStatus.suggest.trailer")}: ${item.trailer.plate}`,
-          item.driver && `${t("vehicleStatus.suggest.driver")}: ${item.driver.fullName}`,
-        ]
+        {[item.trailer && `${t("vehicleStatus.suggest.trailer")}: ${item.trailer.plate}`]
           .filter(Boolean)
           .join(" · ")}
+        {item.driver && (
+          <>
+            {item.trailer ? " · " : ""}
+            {`${t("vehicleStatus.suggest.driver")}: ${item.driver.fullName} `}
+            <ScoreInline>
+              <ScoreButton
+                subject="DRIVER"
+                id={item.driver.id}
+                name={item.driver.fullName}
+                score={item.score}
+              />
+            </ScoreInline>
+          </>
+        )}
       </Typography>
       {lines.length > 0 && (
         <Typography variant="caption" color="text.secondary" component="div">

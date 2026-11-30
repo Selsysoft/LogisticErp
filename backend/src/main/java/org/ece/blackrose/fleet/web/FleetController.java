@@ -24,6 +24,8 @@ import org.ece.blackrose.fleet.domain.FleetTypes.SubjectType;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleKind;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleStatus;
 import org.ece.blackrose.fleet.domain.Vehicle;
+import org.ece.blackrose.fleet.score.PerformanceScoreService;
+import org.ece.blackrose.fleet.score.ScoreTypes.ScoreSubject;
 import org.ece.blackrose.fleet.service.AssignmentService;
 import org.ece.blackrose.fleet.service.DriverAdvanceRequestService.DirectAdvance;
 import org.ece.blackrose.fleet.service.DriverAdvanceService;
@@ -137,6 +139,7 @@ public class FleetController {
   private final VehicleLedgerService vehicleLedger;
   private final DriverLedgerService driverLedger;
   private final VehiclePairingQuery pairingQuery;
+  private final PerformanceScoreService scores;
 
   @SuppressWarnings("java:S107")
   public FleetController(
@@ -157,7 +160,9 @@ public class FleetController {
       FuelAllocationService fuelAllocation,
       VehicleLedgerService vehicleLedger,
       DriverLedgerService driverLedger,
-      VehiclePairingQuery pairingQuery) {
+      VehiclePairingQuery pairingQuery,
+      PerformanceScoreService scores) {
+    this.scores = scores;
     this.pairingQuery = pairingQuery;
     this.vehicleLedger = vehicleLedger;
     this.driverLedger = driverLedger;
@@ -263,8 +268,9 @@ public class FleetController {
     Page<Driver> page = registry.listDrivers(search, pageable);
     Map<UUID, List<String>> missing = personnelDocuments.missingFor(page.getContent());
     Map<UUID, DriverStats> stats = overview.stats(page.getContent(), month);
-    Map<UUID, BigDecimal> fuel =
-        fuelAllocation.driverAverages(page.getContent().stream().map(Driver::getId).toList());
+    List<UUID> driverIds = page.getContent().stream().map(Driver::getId).toList();
+    Map<UUID, BigDecimal> fuel = fuelAllocation.driverAverages(driverIds);
+    Map<UUID, BigDecimal> score = scores.storedScores(ScoreSubject.DRIVER, driverIds);
     return PageResponse.from(
         page,
         driver ->
@@ -272,7 +278,8 @@ public class FleetController {
                 driver,
                 missing.getOrDefault(driver.getId(), List.of()),
                 stats.getOrDefault(driver.getId(), DriverOverviewService.empty()),
-                fuel.get(driver.getId())));
+                fuel.get(driver.getId()),
+                score.get(driver.getId())));
   }
 
   /** Sürücü kartının alan düzeyi değişiklik günlüğü (P9-B1); T.C. no/telefon/adres değeri yok. */
@@ -696,7 +703,8 @@ public class FleetController {
         driver,
         personnelDocuments.missingFor(List.of(driver)).getOrDefault(driver.getId(), List.of()),
         overview.stats(List.of(driver), null).get(driver.getId()),
-        fuelAllocation.driverAverages(List.of(driver.getId())).get(driver.getId()));
+        fuelAllocation.driverAverages(List.of(driver.getId())).get(driver.getId()),
+        scores.storedScores(ScoreSubject.DRIVER, List.of(driver.getId())).get(driver.getId()));
   }
 
   private static FleetSettingsResponse toResponse(FleetSettings settings) {

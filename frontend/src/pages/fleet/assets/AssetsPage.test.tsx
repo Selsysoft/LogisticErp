@@ -240,6 +240,40 @@ describe("AssignmentsListPage", () => {
     expect(upload.body).toBe("tutanak.pdf");
   });
 
+  it("kayıpta kesinti tutarı ve sürücüye yazma seçeneğini gönderir", async () => {
+    assignments = [assignment("z1", { driverId: "d1", driverName: "Ali Yılmaz" })];
+    renderPage(<AssignmentsListPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "El telsizi zimmetini kapat" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByLabelText("Kesinti tutarı (isteğe bağlı)")).toBeNull();
+    fireEvent.click(within(dialog).getByLabelText("Kayıp (stoktan düşer)"));
+    fireEvent.change(within(dialog).getByLabelText("Kesinti tutarı (isteğe bağlı)"), {
+      target: { value: "250,50" },
+    });
+    fireEvent.click(within(dialog).getByLabelText("Kesinti tutarını sürücünün carisine borç yaz"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Zimmeti kapat" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    const close = calls.find((c) => c.method === "POST")!;
+    expect(close.body).toMatchObject({
+      outcome: "LOST",
+      deduction: { amount: "250.50", currency: "TRY" },
+      chargeDriver: true,
+    });
+  });
+
+  it("geçersiz kesinti tutarında göndermez", async () => {
+    renderPage(<AssignmentsListPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "El telsizi zimmetini kapat" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByLabelText("Kayıp (stoktan düşer)"));
+    fireEvent.change(within(dialog).getByLabelText("Kesinti tutarı (isteğe bağlı)"), {
+      target: { value: "0" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Zimmeti kapat" }));
+    expect(await within(dialog).findByText("Kesinti sıfırdan büyük bir sayı olmalı.")).toBeTruthy();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
   it("zimmet tarihinden önceki kapanış tarihinde göndermez", async () => {
     renderPage(<AssignmentsListPage />);
     fireEvent.click(await screen.findByRole("button", { name: "El telsizi zimmetini kapat" }));

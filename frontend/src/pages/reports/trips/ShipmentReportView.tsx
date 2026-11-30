@@ -1,14 +1,4 @@
-import {
-  Button,
-  MenuItem,
-  Stack,
-  TableBody,
-  TableCell,
-  TableFooter,
-  TableHead,
-  TableRow,
-  TextField,
-} from "@mui/material";
+import { Button, MenuItem, Stack, TextField } from "@mui/material";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,10 +8,10 @@ import { EmptyState } from "../../../components/EmptyState";
 import { ErrorState } from "../../../components/ErrorState";
 import { PageHeader } from "../../../components/PageHeader";
 import { SectionBox } from "../../../components/SectionBox";
-import { TableSurface } from "../../../components/TableSurface";
+import { ReportFilterBar, useReportFilters } from "../../../components/filters/ReportFilterBar";
+import { GridColumn, GridTable } from "../../../components/grid/GridTable";
 import { formatAmount, QueryState, useAccounts, useCan } from "../../finance/common";
 import { formatPercent, reportQuery } from "../common";
-import { defaultPeriod, PeriodFilter } from "../components";
 import { ReportColumn, ReportDef } from "./reportDefs";
 
 type Row = Record<string, unknown>;
@@ -94,14 +84,14 @@ export function ShipmentReportView({
   const allowed = defs.filter(
     (def) => hasPermission(me, "REPORT_VIEW") && def.permissions.every((p) => hasPermission(me, p)),
   );
-  const [reportId, setReportId] = useState(allowed[0]?.id ?? "");
+  // P11-F1 (R.2): rapor seçimi ve süzgeçler URL'de; serbest arama sayfada kalır.
+  const filters = useReportFilters();
+  const { from, to, branchId } = filters;
+  const reportId = filters.get("report");
+  const accountId = filters.get("accountId");
+  const status = filters.get("status");
+  const group = filters.get("group");
   const def = allowed.find((item) => item.id === reportId) ?? allowed[0];
-  const [from, setFrom] = useState(() => defaultPeriod().from);
-  const [to, setTo] = useState(() => defaultPeriod().to);
-  const [branchId, setBranchId] = useState("");
-  const [accountId, setAccountId] = useState("");
-  const [status, setStatus] = useState("");
-  const [group, setGroup] = useState("");
   const [search, setSearch] = useState("");
   const accounts = useAccounts();
 
@@ -160,14 +150,26 @@ export function ShipmentReportView({
           cellText(column, row[column.field], statusLabel).toLocaleLowerCase("tr").includes(needle),
       ),
   );
-  const totals = columns.map((column) =>
-    column.total ? rows.reduce((sum, row) => sum + Number(row[column.field] ?? 0), 0) : null,
-  );
   const header = (column: ReportColumn, index: number) =>
     index === 0 && def.groups
       ? t(`reportsExt.group.${groupValue}`)
       : t(`reportsExt.col.${column.field}`);
   const exportDisabled = download.isPending || rows.length === 0;
+  const gridColumns: GridColumn<Row>[] = columns.map((column, index) => ({
+    id: column.id,
+    header: header(column, index),
+    align: isNumeric(column) ? "right" : "left",
+    text: (row) => cellText(column, row[column.field], statusLabel),
+    exportValue: isNumeric(column)
+      ? (row) => (row[column.field] == null ? null : Number(row[column.field]))
+      : undefined,
+    total: column.total
+      ? (visibleRows) => {
+          const sum = visibleRows.reduce((acc, row) => acc + Number(row[column.field] ?? 0), 0);
+          return column.kind === "int" ? String(sum) : formatAmount(sum);
+        }
+      : undefined,
+  }));
 
   return (
     <>
@@ -202,7 +204,7 @@ export function ShipmentReportView({
               select
               label={t("reportsExt.field.report")}
               value={def.id}
-              onChange={(event) => setReportId(event.target.value)}
+              onChange={(event) => filters.set({ report: event.target.value, group: null })}
               sx={{ minWidth: 220 }}
             >
               {allowed.map((item) => (
@@ -217,7 +219,7 @@ export function ShipmentReportView({
                 select
                 label={t("reports.field.group")}
                 value={groupValue}
-                onChange={(event) => setGroup(event.target.value)}
+                onChange={(event) => filters.set({ group: event.target.value })}
                 sx={{ minWidth: 150 }}
               >
                 {def.groups.map((value) => (
@@ -228,14 +230,7 @@ export function ShipmentReportView({
               </TextField>
             )}
             {def.period && (
-              <PeriodFilter
-                from={from}
-                to={to}
-                branchId={branchId}
-                onFrom={setFrom}
-                onTo={setTo}
-                onBranch={def.branch ? setBranchId : undefined}
-              />
+              <ReportFilterBar filters={filters} scope={def.branch ? "branch" : "none"} />
             )}
             {def.account && (
               <TextField
@@ -243,7 +238,7 @@ export function ShipmentReportView({
                 select
                 label={t("reportsExt.field.account")}
                 value={accountId}
-                onChange={(event) => setAccountId(event.target.value)}
+                onChange={(event) => filters.set({ accountId: event.target.value || null })}
                 sx={{ minWidth: 180 }}
                 slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
               >
@@ -261,7 +256,7 @@ export function ShipmentReportView({
                 select
                 label={t("reportsExt.field.status")}
                 value={status}
-                onChange={(event) => setStatus(event.target.value)}
+                onChange={(event) => filters.set({ status: event.target.value || null })}
                 sx={{ minWidth: 150 }}
                 slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
               >
@@ -290,53 +285,17 @@ export function ShipmentReportView({
             {rows.length === 0 ? (
               <EmptyState title={t("reportsExt.noRows")} description={t("reportsExt.noRowsHint")} />
             ) : (
-              <TableSurface labelledBy={titleId} size="small" stickyHeader maxHeight={560}>
-                <TableHead>
-                  <TableRow>
-                    {columns.map((column, index) => (
-                      <TableCell
-                        key={column.id}
-                        data-column-id={column.id}
-                        align={isNumeric(column) ? "right" : "left"}
-                      >
-                        {header(column, index)}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {rows.map((row, rowIndex) => (
-                    <TableRow
-                      key={`${String(row.shipmentId ?? row.key ?? row.number ?? "")}-${rowIndex}`}
-                    >
-                      {columns.map((column) => (
-                        <TableCell key={column.id} align={isNumeric(column) ? "right" : "left"}>
-                          {cellText(column, row[column.field], statusLabel)}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))}
-                </TableBody>
-                <TableFooter>
-                  <TableRow data-testid="report-totals">
-                    {columns.map((column, index) => (
-                      <TableCell
-                        key={column.id}
-                        align={isNumeric(column) ? "right" : "left"}
-                        sx={{ fontWeight: 700 }}
-                      >
-                        {index === 0
-                          ? t("reportsExt.total", { count: rows.length })
-                          : totals[index] === null
-                            ? ""
-                            : column.kind === "int"
-                              ? String(totals[index])
-                              : formatAmount(totals[index] as number)}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                </TableFooter>
-              </TableSurface>
+              <GridTable
+                labelledBy={titleId}
+                columns={gridColumns}
+                rows={rows}
+                rowKey={(row, rowIndex) =>
+                  `${String(row.shipmentId ?? row.key ?? row.number ?? "")}-${rowIndex}`
+                }
+                storageKey={`reports:${tab}:${def.id}`}
+                totalsLabel={(count) => t("reportsExt.total", { count })}
+                exportTitle={t(`reportsExt.report.${def.id}`)}
+              />
             )}
           </SectionBox>
         )}

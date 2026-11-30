@@ -1,10 +1,12 @@
 // "translation" ad alanı: fleet.* anahtarları.
 import bulkImport from "./fleetImport";
 import personnel from "./personnel";
+import score from "./performanceScore";
 
 export default {
   personnel,
   bulkImport,
+  score,
   tabs: {
     dashboard: "Özet",
     vehicles: "Araçlar",
@@ -80,6 +82,24 @@ export default {
     emailOn:
       "Hatırlatmalar her sabah 07:00'den sonra filo düzenleme yetkisi olan kullanıcılara günlük özet e-postasında gider; kullanıcı Hesabım ekranından kapatabilir.",
     emailOff: "Hatırlatma e-postası kapalı; liste yalnız uygulamada görünür.",
+  },
+  docMatrix: {
+    title: "Araç belge takibi",
+    tableLabel: "Araç belge takip çizelgesi",
+    exportExcel: "Excel indir",
+    exportPdf: "PDF indir",
+    vehicle: "Araç",
+    search: "Araç ara",
+    onlyIssues: "Yalnız sorunlu araçlar",
+    empty: "Takip edilecek araç belgesi yok.",
+    emptyFiltered: "Süzgece uyan araç yok.",
+    missing: "Yok",
+    missingRequired: "Zorunlu belge yok",
+    required: "Zorunlu",
+    legend:
+      "Yeşil: geçerli · Sarı: {{days}} gün içinde bitiyor · Kırmızı: süresi dolmuş veya zorunlu belge yok",
+    expired: "{{count}} gün geçti",
+    left: "{{count}} gün kaldı",
   },
   requiredDocs: {
     title: "Zorunlu belgeler",
@@ -335,6 +355,7 @@ export default {
     docsProblem_one: "{{count}} belge sorunu",
     docsProblem_other: "{{count}} belge sorunu",
     docsFacet: { eksik: "Eksik ya da süresi dolmuş", tam: "Tam" },
+    missingRequired: "Eksik zorunlu belge: {{list}}",
     daysLeft_one: "{{count}} gün kaldı",
     daysLeft_other: "{{count}} gün kaldı",
     expiresToday: "Bugün bitiyor",

@@ -5,10 +5,12 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Checkbox,
   FormControl,
   FormControlLabel,
   FormLabel,
   Radio,
+  MenuItem,
   RadioGroup,
   Stack,
   TextField,
@@ -20,7 +22,7 @@ import { useTranslation } from "react-i18next";
 import { apiRequest, apiUpload } from "../../../api/client";
 import { DateField } from "../../../components/DateField";
 import { ErrorState } from "../../../components/ErrorState";
-import { today } from "../../finance/common";
+import { normalizeAmount, today, useCan, useCurrencies } from "../../finance/common";
 import { blankToNull } from "../maintenance/formUtils";
 import {
   ASSIGNMENT_OWNER,
@@ -50,7 +52,16 @@ export function CloseAssignmentDialog({
   const [files, setFiles] = useState<File[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
+  const canSeeMoney = useCan("FINANCIAL_VIEW");
+  const currencies = useCurrencies();
+  const [amount, setAmount] = useState("");
+  const [currency, setCurrency] = useState("TRY");
+  const [chargeDriver, setChargeDriver] = useState(false);
 
+  const writeOff = outcome !== "RETURNED";
+  const withDeduction = canSeeMoney && writeOff && amount.trim() !== "";
+  const amountNumber = Number(normalizeAmount(amount));
+  const amountError = withDeduction && (!Number.isFinite(amountNumber) || amountNumber <= 0);
   const dateError = date === "" || date < assignment.assignedOn;
   const save = useMutation({
     mutationFn: async () => {
@@ -58,6 +69,12 @@ export function CloseAssignmentDialog({
         outcome,
         date,
         note: blankToNull(note.trim()),
+        ...(withDeduction
+          ? {
+              deduction: { amount: normalizeAmount(amount), currency },
+              chargeDriver: chargeDriver && assignment.driverId !== null,
+            }
+          : {}),
       });
       const failures: string[] = [];
       for (const file of files) {
@@ -86,6 +103,10 @@ export function CloseAssignmentDialog({
     setTouched(true);
     if (dateError) {
       document.getElementById("zimmet-kapanis-tarih")?.focus();
+      return;
+    }
+    if (amountError) {
+      document.getElementById("zimmet-kesinti")?.focus();
       return;
     }
     save.mutate();
@@ -147,6 +168,52 @@ export function CloseAssignmentDialog({
               disabled={closed}
               error={touched && dateError}
             />
+            {canSeeMoney && writeOff && (
+              <>
+                <Stack direction="row" spacing={2}>
+                  <TextField
+                    id="zimmet-kesinti"
+                    fullWidth
+                    label={t(`${S}.deduction`)}
+                    helperText={
+                      touched && amountError ? t(`${S}.deductionInvalid`) : t(`${S}.deductionHint`)
+                    }
+                    value={amount}
+                    onChange={(event) => setAmount(event.target.value)}
+                    disabled={closed}
+                    error={touched && amountError}
+                    slotProps={{ htmlInput: { inputMode: "decimal" } }}
+                  />
+                  <TextField
+                    id="zimmet-kesinti-para"
+                    select
+                    label={t(`${S}.currency`)}
+                    value={currency}
+                    onChange={(event) => setCurrency(event.target.value)}
+                    disabled={closed}
+                    sx={{ minWidth: 120 }}
+                  >
+                    {(currencies.data ?? [{ code: "TRY", name: "TRY" }]).map((item) => (
+                      <MenuItem key={item.code} value={item.code}>
+                        {item.code}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </Stack>
+                {assignment.driverId !== null && (
+                  <FormControlLabel
+                    control={
+                      <Checkbox
+                        checked={chargeDriver}
+                        onChange={(event) => setChargeDriver(event.target.checked)}
+                        disabled={closed || !withDeduction}
+                      />
+                    }
+                    label={t(`${S}.chargeDriver`)}
+                  />
+                )}
+              </>
+            )}
             <TextField
               id="zimmet-kapanis-not"
               label={t(`${S}.note`)}

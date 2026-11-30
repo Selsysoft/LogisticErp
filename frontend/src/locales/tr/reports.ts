@@ -77,6 +77,19 @@ export default {
     onTimeCount: "Zamanında",
   },
   dashboard: {
+    charts: {
+      title: "Grafikler",
+      empty: "Bu dönem için veri yok.",
+      other: "Diğer",
+      netMargin: "Net kâr %",
+      fill: "Doluluk %",
+      lastMonths: "Son {{count}} ay",
+      monthlyProfit: "Aylık kâr-zarar (TL)",
+      monthlyRevenue: "Aylık ciro (TL)",
+      distribution: "Gelir dağılımı (müşteri, TL)",
+      profit: "Kâr",
+      revenue: "Ciro",
+    },
     operations: "Operasyon",
     finance: "Finans",
     fleet: "Filo",
@@ -101,5 +114,32 @@ export default {
     lastMonth: "Geçen ay",
     last30: "Son 30 gün",
     thisYear: "Bu yıl",
+  },
+  // P11-F1 (R.1): ortak ızgara — sütun gizle/sırala, başlık süzgeci, görünenleri Excel'e aktar.
+  grid: {
+    columns: "Sütunlar",
+    moveUp: "{{column}} öne taşı",
+    moveDown: "{{column}} geriye taşı",
+    reset: "Varsayılana dön",
+    filterColumn: "{{column}} süzgeci",
+    contains: "{{column}} içerir",
+    exportVisible: "Görünenleri Excel'e aktar",
+    noMatch: "Sütun süzgeciyle eşleşen satır yok.",
+    clearFilters: "Sütun süzgeçlerini temizle",
+  },
+  // P11-F1 (R.2): rapor süzgeç çubuğu — dönem çipleri, tarih tabanı, kapsam menüsü.
+  filterBar: {
+    periods: "Hazır dönemler",
+    dateBasis: "Tarih tabanı",
+    basis: {
+      DOCUMENT: "Belge tarihi",
+      LOADING: "Yükleme tarihi",
+      DELIVERY: "Teslim tarihi",
+      DUE: "Vade tarihi",
+      TRANSACTION: "İşlem tarihi",
+    },
+    scope: "Kapsam: {{label}}",
+    scopeMenu: "Kapsam",
+    companyAll: "{{company}} (tüm iş yerleri)",
   },
 };

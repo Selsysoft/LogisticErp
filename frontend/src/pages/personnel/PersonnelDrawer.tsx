@@ -7,6 +7,8 @@ import {
   IconButton,
   MenuItem,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   Typography,
 } from "@mui/material";
@@ -18,10 +20,12 @@ import { DateField } from "../../components/DateField";
 import { ErrorState } from "../../components/ErrorState";
 import { SIDE_DRAWER_PAPER_OFFSET } from "../../components/sideDrawer";
 import { useBranches, useCan } from "../finance/common";
+import { EmploymentPanel } from "./EmploymentPanel";
 import { PERSONNEL_STATUSES, PersonnelPersonalData, PersonnelRow, PersonnelStatus } from "./types";
 
 export const NEW_CARD = "new";
 const TITLE_ID = "personel-cekmece-baslik";
+type CardTab = "card" | "employment";
 
 interface FormState {
   fullName: string;
@@ -300,6 +304,12 @@ export function PersonnelDrawer({
     enabled: !!target && !isNew,
   });
   const ready = isNew || !!detail.data;
+  const [tab, setTab] = useState<CardTab>("card");
+  const [lastTarget, setLastTarget] = useState(target);
+  if (lastTarget !== target) {
+    setLastTarget(target);
+    setTab("card");
+  }
   return (
     <Drawer
       anchor="right"
@@ -327,7 +337,19 @@ export function PersonnelDrawer({
             </IconButton>
           </Stack>
           {detail.isError && <ErrorState error={detail.error} />}
-          {ready && (
+          {ready && !isNew && (
+            <Tabs
+              value={tab}
+              onChange={(_event, value: CardTab) => setTab(value)}
+              aria-label={t("personnelCard.card.tabsLabel")}
+              sx={{ mt: 1 }}
+            >
+              <Tab value="card" label={t("personnelCard.card.tabCard")} />
+              <Tab value="employment" label={t("personnelCard.card.tabEmployment")} />
+            </Tabs>
+          )}
+          {ready && !isNew && tab === "employment" && <EmploymentPanel personnelId={target} />}
+          {ready && tab === "card" && (
             <PersonnelForm
               key={target}
               row={isNew ? null : (detail.data ?? null)}

@@ -294,6 +294,15 @@ describe("Finans (ek) rapor sekmesi", () => {
     expect(
       calls.some((c) => c.startsWith("/finance/reports/aging") && c.includes("type=RECEIVABLE")),
     ).toBe(true);
+    // P11-F1 (R.2): tarih tabanı ortak süzgeç çubuğunda; seçim sorguya girer.
+    expect(calls.some((c) => c.includes("basis=TRANSACTION"))).toBe(true);
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Tarih tabanı" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Vade tarihi" }));
+    await vi.waitFor(() =>
+      expect(
+        calls.some((c) => c.startsWith("/finance/reports/aging") && c.includes("basis=DUE")),
+      ).toBe(true),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Excel" }));
     await vi.waitFor(() => expect(downloads.length).toBe(1));
     expect(downloads[0]).toContain("/finance/reports/aging/export?format=xlsx");

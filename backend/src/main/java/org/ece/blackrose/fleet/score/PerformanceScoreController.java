@@ -1,0 +1,72 @@
+package org.ece.blackrose.fleet.score;
+
+import jakarta.validation.Valid;
+import java.util.List;
+import java.util.UUID;
+import org.ece.blackrose.fleet.score.PerformanceScoreDtos.ConditionRequest;
+import org.ece.blackrose.fleet.score.PerformanceScoreDtos.ConditionResponse;
+import org.ece.blackrose.fleet.score.PerformanceScoreDtos.RecalculationResponse;
+import org.ece.blackrose.fleet.score.PerformanceScoreDtos.SaveWeightsRequest;
+import org.ece.blackrose.fleet.score.PerformanceScoreDtos.ScoreResponse;
+import org.ece.blackrose.fleet.score.PerformanceScoreDtos.WeightResponse;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Sürücü ve araç performans puanı, ağırlık ayarı ve araç fiziki durumu (P10-B6). */
+@RestController
+@RequestMapping("/api/v1/fleet")
+public class PerformanceScoreController {
+
+  private static final String VIEW = "hasAuthority('FLEET_VIEW')";
+  private static final String EDIT = "hasAuthority('FLEET_EDIT')";
+
+  private final PerformanceScoreService scores;
+
+  public PerformanceScoreController(PerformanceScoreService scores) {
+    this.scores = scores;
+  }
+
+  @GetMapping("/drivers/{id}/score")
+  @PreAuthorize(VIEW)
+  ScoreResponse driverScore(@PathVariable UUID id) {
+    return scores.driverScore(id);
+  }
+
+  @GetMapping("/vehicles/{id}/score")
+  @PreAuthorize(VIEW)
+  ScoreResponse vehicleScore(@PathVariable UUID id) {
+    return scores.vehicleScore(id);
+  }
+
+  @PutMapping("/vehicles/{id}/condition")
+  @PreAuthorize(EDIT)
+  ConditionResponse rateCondition(
+      @PathVariable UUID id, @Valid @RequestBody ConditionRequest request) {
+    return scores.rateCondition(id, request);
+  }
+
+  @GetMapping("/performance-score/weights")
+  @PreAuthorize(VIEW)
+  List<WeightResponse> weights() {
+    return scores.weights();
+  }
+
+  /** Firma ayarı: yönetici (filo düzenleme) izni; kayıttan sonra puanlar yeniden hesaplanır. */
+  @PutMapping("/performance-score/weights")
+  @PreAuthorize(EDIT)
+  List<WeightResponse> saveWeights(@Valid @RequestBody SaveWeightsRequest request) {
+    return scores.saveWeights(request);
+  }
+
+  @PostMapping("/performance-score/recalculate")
+  @PreAuthorize(EDIT)
+  RecalculationResponse recalculate() {
+    return scores.recalculateAll();
+  }
+}

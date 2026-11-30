@@ -1,4 +1,5 @@
 import {
+  Alert,
   Box,
   Button,
   Chip,
@@ -28,7 +29,7 @@ import {
   today,
   useCan,
 } from "../finance/common";
-import { ComplianceDocument, ResourceBlock } from "./types";
+import { ComplianceDocument, FleetSettings, ResourceBlock } from "./types";
 
 type Subject = "VEHICLE" | "DRIVER";
 
@@ -45,6 +46,7 @@ const DOC_TYPES: Record<Subject, string[]> = {
   ],
   DRIVER: ["LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH"],
 };
+export const VEHICLE_DOC_TYPES = DOC_TYPES.VEHICLE;
 /** P4-B1b: bitiş tarihi boş bırakılabilen (süresiz) belgeler (sunucu `OPEN_ENDED_DOCUMENTS`). */
 export const OPEN_ENDED_DOCUMENTS = new Set(["REGISTRATION"]);
 
@@ -286,6 +288,16 @@ export function DocumentsSection({ subject, id }: { subject: Subject; id: string
     queryKey: key,
     queryFn: () => apiGet<ComplianceDocument[]>(`/fleet/${subject}/${id}/documents`),
   });
+  const settings = useQuery({
+    queryKey: ["fleet", "settings"],
+    queryFn: () => apiGet<FleetSettings>("/fleet/settings"),
+  });
+  const required =
+    (subject === "VEHICLE"
+      ? settings.data?.requiredVehicleDocuments
+      : settings.data?.requiredDriverDocuments) ?? [];
+  const present = new Set((documents.data ?? []).map((row) => row.docType));
+  const missingRequired = documents.data ? required.filter((type) => !present.has(type)) : [];
   const refresh = () => client.invalidateQueries({ queryKey: ["fleet"] });
   const remove = useMutation({
     mutationFn: (documentId: string) => apiRequest("DELETE", `/fleet/documents/${documentId}`),
@@ -302,6 +314,13 @@ export function DocumentsSection({ subject, id }: { subject: Subject; id: string
         )}
       </SectionHeader>
       {remove.isError && <ErrorState error={remove.error} />}
+      {missingRequired.length > 0 && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {t("fleet.card.missingRequired", {
+            list: missingRequired.map((type) => t(`fleet.docType.${type}`)).join(", "),
+          })}
+        </Alert>
+      )}
       <QueryState isPending={documents.isPending} error={documents.error} />
       {documents.data && (
         <DataTable

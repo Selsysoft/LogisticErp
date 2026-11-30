@@ -88,4 +88,52 @@ class AssetLedgerSourceTest {
     assertThat(AssignmentStatus.RETURNED.writesOff()).isFalse();
     assertThat(AssignmentStatus.RETURNED.label()).isEqualTo("İade");
   }
+
+  @Test
+  void kesintiSatiriTlTutarliYabanciParadaTutarsiz() {
+    Object[] tl = {
+      ID,
+      LocalDate.of(2026, 11, 5),
+      VEHICLE,
+      "34AB01",
+      null,
+      null,
+      "Zincir",
+      2L,
+      "ZN-1",
+      "250.00",
+      "TRY",
+      true,
+      "LOST"
+    };
+    LedgerEntry entry = AssetLedgerSource.lossEntry(tl);
+    assertThat(entry.type()).isEqualTo(LedgerEntryType.ASSET_LOSS);
+    assertThat(entry.date()).isEqualTo(LocalDate.of(2026, 11, 5));
+    assertThat(entry.amountTl()).isEqualByComparingTo("250");
+    assertThat(entry.description())
+        .isEqualTo(
+            "Zimmet kayıp kesintisi: Zincir × 2 · 250.00 TRY · sürücü carisine borç yazıldı");
+    assertThat(entry.reference()).isEqualTo("ZN-1");
+    assertThat(LedgerEntryType.ASSET_LOSS.isExpense()).isFalse();
+
+    Object[] usd = {
+      ID.toString(),
+      java.sql.Date.valueOf("2026-11-05"),
+      null,
+      null,
+      null,
+      null,
+      "Tüp",
+      1,
+      null,
+      "10.00",
+      "USD ",
+      false,
+      "SCRAPPED"
+    };
+    LedgerEntry foreign = AssetLedgerSource.lossEntry(usd);
+    assertThat(foreign.amountTl()).isNull();
+    assertThat(foreign.description())
+        .isEqualTo("Zimmet hurda kesintisi: Tüp · 10.00 USD · cariye yazılmadı");
+  }
 }

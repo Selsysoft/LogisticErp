@@ -9,6 +9,7 @@ import { VehicleLedgerTab } from "./VehicleLedgerTab";
 configure({ asyncUtilTimeout: 5000 });
 
 const calls: string[] = [];
+const downloads: string[] = [];
 
 const ENTRIES = [
   {
@@ -41,6 +42,9 @@ vi.mock("../../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof import("../../../api/client")>();
   return {
     ...original,
+    apiDownload: async (path: string, name: string) => {
+      downloads.push(`${path}|${name}`);
+    },
     apiGet: async (path: string) => {
       calls.push(path);
       if (path.includes("/ledger")) {
@@ -179,5 +183,17 @@ describe("VehicleLedgerTab", { timeout: 30_000 }, () => {
     expect(screen.queryByRole("columnheader", { name: "Yakıt (TL)" })).toBeNull();
     expect(screen.getByText("Toplam km")).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "Sürücü ort." })).toBeTruthy();
+  });
+
+  it("Excel/PDF düğmeleri sunucu dışa aktarımını mevcut süzgeçle çağırır", async () => {
+    renderTab();
+    await screen.findByText("Mersin seferi");
+    fireEvent.click(screen.getByRole("button", { name: "PDF indir" }));
+    await vi.waitFor(() => expect(downloads.length).toBe(1));
+    expect(downloads[0]).toContain("/reports/fleet/export?");
+    expect(downloads[0]).toContain("report=VEHICLE_LEDGER");
+    expect(downloads[0]).toContain("vehicleId=v1");
+    expect(downloads[0]).toContain("format=PDF");
+    expect(downloads[0]).toContain("arac-dokumu.pdf");
   });
 });

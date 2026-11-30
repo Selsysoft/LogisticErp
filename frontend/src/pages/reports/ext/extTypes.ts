@@ -11,6 +11,8 @@ export interface ExtColumn {
   enumPrefix?: string;
   /** FINANCIAL_VIEW yoksa sütun gösterilmez (sunucu değeri zaten boş gönderir). */
   financial?: boolean;
+  /** Bu izin yoksa sütun gösterilmez (ör. PAYROLL_VIEW; sunucu değeri zaten boş gönderir). */
+  permission?: string;
   /** Toplam satırında toplanır; `currencyField` varsa yalnız tek para biriminde. */
   total?: boolean;
   /** Para birimi karışsa da toplanır (TL karşılığı sütunları). */
@@ -24,7 +26,9 @@ export type ExtFilter =
   | { type: "vehicle"; required?: boolean }
   | { type: "station" }
   | { type: "select"; param: string; options: string[]; defaultValue?: string }
-  | { type: "weeks" };
+  | { type: "weeks" }
+  /** P11-F1 (R.2): tarih tabanı; ortak süzgeç çubuğunda, URL'de ve sorguda `basis`. */
+  | { type: "dateBasis"; options: string[] };
 
 export interface ExtReportDef {
   /** `reportsExt.fleetExt.report.<id>` başlık anahtarı ve seçici değeri. */
@@ -42,7 +46,10 @@ export interface ExtReportDef {
   /** Satırdaki para birimi alanı: karışık para biriminde toplamlar boş kalır. */
   currencyField?: string;
   /** Sabit dışa aktarım parametreleri (rapor türü vb.). */
-  exportPath: string;
+  /** Sunucu dışa aktarımı yoksa boş; yalnız ızgaranın kendi dışa aktarımı kalır. */
+  exportPath?: string;
+  /** Sunucu dışa aktarımı PDF da üretir (finans analiz raporları). */
+  exportPdf?: boolean;
   exportParams?: Record<string, string>;
 }
 

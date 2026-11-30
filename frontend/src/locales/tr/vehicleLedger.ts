@@ -50,11 +50,14 @@ export default {
       TYRE_MOUNT: "Lastik",
       BREAKDOWN: "Arıza/duruş",
       ASSET_ASSIGNMENT: "Zimmet",
+      ASSET_LOSS: "Zimmet kesintisi",
     },
     list: { km: "Km", consumption: "L/100 km", expensePerTrip: "Sefer başı masraf" },
   },
   vehicle: {
     tab: "Döküm",
+    exportExcel: "Excel indir",
+    exportPdf: "PDF indir",
     tableLabel: "Araç dökümü",
     from: "Başlangıç tarihi",
     to: "Bitiş tarihi",
@@ -108,6 +111,7 @@ export default {
       TYRE_MOUNT: "Lastik",
       BREAKDOWN: "Arıza/duruş",
       ASSET_ASSIGNMENT: "Zimmet",
+      ASSET_LOSS: "Zimmet kesintisi",
     },
     trips: {
       title: "Seferler ve tüketim",

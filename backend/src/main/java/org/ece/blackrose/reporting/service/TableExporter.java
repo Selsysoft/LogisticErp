@@ -26,6 +26,8 @@ import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.ece.blackrose.organization.CompanyIdentityService.CompanyIdentity;
+import org.ece.blackrose.organization.CompanyPdfHeader;
 
 /**
  * Rapor tablosunu Excel veya PDF yapar. Excel'de metin hücresi metin olarak yazılır; formül gibi
@@ -33,9 +35,32 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
  */
 public final class TableExporter {
 
-  /** Sayılar BigDecimal veya Long olarak verilir, gerisi metne çevrilir. */
+  /**
+   * Sayılar BigDecimal veya Long olarak verilir, gerisi metne çevrilir. {@code totals} boş değilse
+   * son satır olarak (kalın) yazılır; {@code company} verilirse PDF başlığı logolu şirket
+   * başlığıyla açılır; {@code filterSummary} süzgeç özetidir (Excel ve PDF'te görünür).
+   */
   public record Table(
-      String title, String subtitle, List<String> headers, List<List<Object>> rows) {}
+      String title,
+      String subtitle,
+      List<String> headers,
+      List<List<Object>> rows,
+      List<Object> totals,
+      String filterSummary,
+      CompanyIdentity company) {
+
+    public Table(String title, String subtitle, List<String> headers, List<List<Object>> rows) {
+      this(title, subtitle, headers, rows, null, null, null);
+    }
+
+    public Table withTotals(List<Object> totalsRow) {
+      return new Table(title, subtitle, headers, rows, totalsRow, filterSummary, company);
+    }
+
+    public Table withBranding(String summary, CompanyIdentity identity) {
+      return new Table(title, subtitle, headers, rows, totals, summary, identity);
+    }
+  }
 
   private static final String ENCODING = "Cp1254";
   private static final int TITLE_SIZE = 14;
@@ -59,7 +84,14 @@ public final class TableExporter {
       Row title = sheet.createRow(index++);
       title.createCell(0).setCellValue(table.title());
       title.getCell(0).setCellStyle(bold);
-      sheet.createRow(index++).createCell(0).setCellValue(table.subtitle());
+      String subtitle =
+          table.company() == null
+              ? table.subtitle()
+              : table.company().title() + " · " + table.subtitle();
+      sheet.createRow(index++).createCell(0).setCellValue(subtitle);
+      if (table.filterSummary() != null && !table.filterSummary().isBlank()) {
+        sheet.createRow(index).createCell(0).setCellValue(safe(table.filterSummary()));
+      }
       index++;
       Row header = sheet.createRow(index++);
       for (int i = 0; i < table.headers().size(); i++) {
@@ -69,24 +101,33 @@ public final class TableExporter {
         sheet.setColumnWidth(i, COLUMN_WIDTH);
       }
       for (List<Object> values : table.rows()) {
-        Row row = sheet.createRow(index++);
-        for (int i = 0; i < values.size(); i++) {
-          Object value = values.get(i);
-          Cell cell = row.createCell(i);
-          if (value instanceof BigDecimal decimal) {
-            cell.setCellValue(decimal.doubleValue());
-            cell.setCellStyle(number);
-          } else if (value instanceof Number count) {
-            cell.setCellValue(count.doubleValue());
-          } else if (value != null) {
-            cell.setCellValue(safe(value.toString()));
-          }
-        }
+        writeRow(sheet.createRow(index++), values, number, null);
+      }
+      if (table.totals() != null) {
+        writeRow(sheet.createRow(index), table.totals(), number, bold);
       }
       workbook.write(out);
       return out.toByteArray();
     } catch (IOException ex) {
       throw new IllegalStateException("Excel oluşturulamadı", ex);
+    }
+  }
+
+  private static void writeRow(Row row, List<Object> values, CellStyle number, CellStyle bold) {
+    for (int i = 0; i < values.size(); i++) {
+      Object value = values.get(i);
+      Cell cell = row.createCell(i);
+      if (value instanceof BigDecimal decimal) {
+        cell.setCellValue(decimal.doubleValue());
+        cell.setCellStyle(number);
+      } else if (value instanceof Number count) {
+        cell.setCellValue(count.doubleValue());
+      } else if (value != null) {
+        cell.setCellValue(safe(value.toString()));
+        if (bold != null) {
+          cell.setCellStyle(bold);
+        }
+      }
     }
   }
 
@@ -101,8 +142,14 @@ public final class TableExporter {
       Document pdf = new Document(PageSize.A4.rotate());
       PdfWriter.getInstance(pdf, out);
       pdf.open();
+      if (table.company() != null) {
+        pdf.add(CompanyPdfHeader.render(table.company()));
+      }
       pdf.add(new Paragraph(table.title(), new Font(boldFont, TITLE_SIZE)));
       pdf.add(new Paragraph(table.subtitle(), body));
+      if (table.filterSummary() != null && !table.filterSummary().isBlank()) {
+        pdf.add(new Paragraph(table.filterSummary(), body));
+      }
       PdfPTable grid = new PdfPTable(table.headers().size());
       grid.setWidthPercentage(100);
       grid.setSpacingBefore(SPACING);
@@ -117,6 +164,19 @@ public final class TableExporter {
           } else {
             grid.addCell(new Phrase(value == null ? "" : value.toString(), body));
           }
+        }
+      }
+      if (table.totals() != null) {
+        List<Object> totals = new ArrayList<>(table.totals());
+        while (totals.size() < table.headers().size()) {
+          totals.add("");
+        }
+        for (Object value : totals) {
+          PdfPCell cell = new PdfPCell(new Phrase(value == null ? "" : cellText(value), strong));
+          if (value instanceof Number) {
+            cell.setHorizontalAlignment(Element.ALIGN_RIGHT);
+          }
+          grid.addCell(cell);
         }
       }
       pdf.add(grid);
@@ -195,6 +255,10 @@ public final class TableExporter {
             || text.indexOf('\n') >= 0
             || text.indexOf('\r') >= 0;
     return quote ? '"' + text.replace("\"", "\"\"") + '"' : text;
+  }
+
+  private static String cellText(Object value) {
+    return value instanceof Number number ? format(number) : value.toString();
   }
 
   private static String format(Number value) {

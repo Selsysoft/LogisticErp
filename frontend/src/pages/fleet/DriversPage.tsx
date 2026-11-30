@@ -51,6 +51,7 @@ import {
 } from "./DriverDrawer";
 import { DRIVER_TABS, useUrlTab, withoutDrawerKeys } from "./fleetDrawerParams";
 import { useDocumentIssues } from "./vehicleApi";
+import { ScoreButton } from "./score/ScoreBreakdownDialog";
 import { FleetBox } from "./vehicleForm";
 
 const P = "fleet.personnel";
@@ -283,6 +284,14 @@ export function DriversPage() {
                 align: "right",
                 render: (r) =>
                   r.fuelLitersPer100Km == null ? "—" : formatAmount(r.fuelLitersPer100Km),
+              },
+              {
+                id: "score",
+                header: t("fleet.score.column"),
+                align: "right",
+                render: (r) => (
+                  <ScoreButton subject="DRIVER" id={r.id} name={r.fullName} score={r.score} />
+                ),
               },
               ...(canFinancial
                 ? [

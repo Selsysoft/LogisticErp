@@ -16,6 +16,7 @@ import { useHybridList } from "../../components/filters/hybridList";
 import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { ConfirmDialog, DataTable, QueryState, useCan } from "../finance/common";
 import { Page } from "../finance/types";
+import { PersonnelDashboardCards } from "./PersonnelDashboardCards";
 import { NEW_CARD, PersonnelDrawer } from "./PersonnelDrawer";
 import { FromDriversResult, PERSONNEL_STATUSES, PersonnelRow } from "./types";
 
@@ -149,6 +150,7 @@ export function PersonnelPage() {
       <Typography color="text.secondary" sx={{ mb: 2 }}>
         {t("personnelCard.subtitle")}
       </Typography>
+      <PersonnelDashboardCards />
       <Stack
         direction="row"
         spacing={1}

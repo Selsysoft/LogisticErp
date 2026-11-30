@@ -69,6 +69,11 @@ public class Vehicle extends AuditableEntity {
   /** Depo kapasitesi (L, P7-B1): aşan yakıt girişi uyarı verir. */
   private BigDecimal tankCapacityLiters;
 
+  /** Elle fiziki durum değerlendirmesi (1–5) ve tarihi (P10-B6, V85); ikisi birlikte dolu/boş. */
+  private Integer conditionRating;
+
+  private LocalDate conditionRatedOn;
+
   /**
    * DA-2 araç kartı ayrıntıları: takip cihazı (2.3), şasi/motor/ruhsat (2.4), kasa tipi ve soğutma
    * (2.5), açıklama ve piyasa aracının nakliye firması carisi ile şoförü (2.8).
@@ -245,5 +250,22 @@ public class Vehicle extends AuditableEntity {
 
   public String getMarketDriverPhone() {
     return marketDriverPhone;
+  }
+
+  /** Fiziki durum değerlendirmesi (1–5) ve tarihi birlikte yazılır ya da birlikte boşaltılır. */
+  public void rateCondition(Integer rating, LocalDate ratedOn) {
+    if ((rating == null) != (ratedOn == null)) {
+      throw new IllegalArgumentException("Değerlendirme ve tarihi birlikte verilir.");
+    }
+    this.conditionRating = rating;
+    this.conditionRatedOn = ratedOn;
+  }
+
+  public Integer getConditionRating() {
+    return conditionRating;
+  }
+
+  public LocalDate getConditionRatedOn() {
+    return conditionRatedOn;
   }
 }

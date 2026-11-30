@@ -25,6 +25,9 @@ export interface Vehicle {
   odometerKm: number | null;
   /** P7-B1: depo kapasitesi (litre); yakıt girişinde kapasite aşımı uyarısı için. */
   tankCapacityLiters?: number | null;
+  /** P10-B6: elle fiziki durum değerlendirmesi (1–5) ve tarihi. */
+  conditionRating?: number | null;
+  conditionRatedOn?: string | null;
   /** DA-2 2.3: takip cihazı (sağlayıcı yalnız etkin olanlardan seçilir). */
   trackingProviderId: string | null;
   trackingDeviceSerial: string | null;
@@ -137,6 +140,8 @@ export interface Driver {
   drivingDays?: number;
   /** P7-B2: son 12 ay, yalnız seferlere düşen yakıt payından L/100 km. */
   fuelLitersPer100Km?: number | null;
+  /** P10-B6: son hesaplanan performans puanı (0–100); hesaplanmamış ya da verisizse boş. */
+  score?: number | null;
 }
 
 export type DriverActivity = "ON_TRIP" | "AVAILABLE" | "ON_LEAVE";
@@ -277,4 +282,43 @@ export interface EntityChangeLog {
   valueHidden: boolean;
   createdBy: string | null;
   createdAt: string;
+}
+
+/** P10-B6 performans puanının konusu. */
+export type ScoreSubject = "DRIVER" | "VEHICLE";
+
+/** Sunucu `ScoreComponentResponse`: bileşen dökümü satırı; veri yoksa alt puan boş. */
+export interface ScoreComponent {
+  component: string;
+  label: string;
+  rawValue: string;
+  subScore: number | null;
+  weight: number;
+  effectiveWeight: number;
+  noData: boolean;
+}
+
+/** Sunucu `PerformanceScoreResponse`: güncel veriyle hesaplanan puan ve dökümü (son 6 ay). */
+export interface PerformanceScore {
+  subjectType: ScoreSubject;
+  subjectId: string;
+  name: string;
+  score: number | null;
+  periodFrom: string;
+  periodTo: string;
+  components: ScoreComponent[];
+}
+
+/** Sunucu `ScoreWeightResponse`: firma ayarındaki bileşen ağırlığı. */
+export interface ScoreWeight {
+  component: string;
+  subjectType: ScoreSubject;
+  label: string;
+  weight: number;
+}
+
+/** Sunucu `ScoreRecalculationResponse`. */
+export interface ScoreRecalculation {
+  drivers: number;
+  vehicles: number;
 }

@@ -17,6 +17,9 @@ vi.mock("../../api/client", async (importOriginal) => {
           { id: "d1", docType: "REGISTRATION", number: "R-1", issuedOn: null, expiresOn: null },
         ];
       }
+      if (path === "/fleet/settings") {
+        return { requiredVehicleDocuments: ["REGISTRATION", "INSPECTION"] };
+      }
       return [];
     },
     apiRequest: async (method: string, path: string, body?: unknown) => {
@@ -71,5 +74,15 @@ describe("Ruhsat (P4-UI2a, karar 43)", { timeout: 30_000 }, () => {
         body: { docType: "REGISTRATION", number: null, issuedOn: null, expiresOn: null },
       }),
     );
+  });
+
+  it("zorunlu olup belgesi olmayan türü uyarıyla işaretler", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <DocumentsSection subject="VEHICLE" id="v1" />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("Eksik zorunlu belge: Muayene")).toBeTruthy();
   });
 });

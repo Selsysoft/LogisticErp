@@ -18,6 +18,8 @@ const TABS = [
   { path: `${ROOT}/vehicles`, label: "reportsExt.tabs.vehicles", permission: "FLEET_VIEW" },
   { path: `${ROOT}/fuel`, label: "reportsExt.tabs.fuel", permission: "FLEET_VIEW" },
   { path: `${ROOT}/maintenance`, label: "reportsExt.tabs.maintenance", permission: "FLEET_VIEW" },
+  { path: `${ROOT}/personnel`, label: "reportsExt.tabs.personnel", permission: "PERSONNEL_VIEW" },
+  { path: `${ROOT}/management`, label: "reportsExt.tabs.management", permission: "REPORT_VIEW" },
   { path: `${ROOT}/finance-ext`, label: "reportsExt.tabs.financeExt", permission: "FINANCE_VIEW" },
 ];
 

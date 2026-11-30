@@ -1,6 +1,5 @@
 import { Alert, Button, Card, Stack } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
 import { apiGet } from "../../api/client";
@@ -8,15 +7,17 @@ import { useActiveCompanyId } from "../../auth/companyStore";
 import { DataTable, formatAmount, formatDate, QueryState, SectionHeader } from "../finance/common";
 import { withCompany } from "../finance/companyQuery";
 import { reportQuery } from "./common";
-import { defaultPeriod, ExportButtons, PeriodFilter } from "./components";
+import { ReportFilterBar, useReportFilters } from "../../components/filters/ReportFilterBar";
+import { ExportButtons } from "./components";
 import { ForecastRow, PositionRow, SettlementPerformanceRow } from "./types";
 
 const CARD_SX = { p: 2, borderRadius: 3 };
 
 export function FinanceReportPage() {
   const { t } = useTranslation();
-  const [from, setFrom] = useState(() => defaultPeriod().from);
-  const [to, setTo] = useState(() => defaultPeriod().to);
+  // P11-F1 (R.2): dönem URL'de; şirket kapsamı üst çubuktaki aktif şirketten gelir.
+  const filters = useReportFilters();
+  const { from, to } = filters;
   // 12.8 (§0.2 madde 4, §5.11): pozisyon/öngörü/performans aktif şirkete göre; konsolidede (null)
   // parametre yok ve sunucu grup şirketi carilerini dışlar. Tabloda şirket sütunu yok.
   const companyId = useActiveCompanyId();
@@ -120,7 +121,7 @@ export function FinanceReportPage() {
       </Card>
       <Card variant="outlined" sx={CARD_SX}>
         <SectionHeader title={t("reports.performance.title")}>
-          <PeriodFilter from={from} to={to} onFrom={setFrom} onTo={setTo} />
+          <ReportFilterBar filters={filters} scope="none" />
         </SectionHeader>
         <QueryState isPending={performance.isPending} error={performance.error} />
         {performance.data && (

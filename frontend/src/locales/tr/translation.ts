@@ -25,6 +25,7 @@ import incidents from "./incidents";
 import integrations from "./integrations";
 import legTransport from "./legTransport";
 import login from "./login";
+import managementReports from "./managementReports";
 import maintenance from "./maintenance";
 import moduleTexts from "./module";
 import nav from "./nav";
@@ -102,4 +103,6 @@ export default {
   payroll,
   perDiem,
   reportsExt,
+  // P11-B56: yönetim raporları (R.11 … R.74).
+  managementReports,
 };

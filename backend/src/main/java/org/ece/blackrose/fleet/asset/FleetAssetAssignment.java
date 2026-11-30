@@ -5,9 +5,12 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.ece.blackrose.common.audit.AuditableEntity;
+import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.fleet.asset.AssetTypes.AssignmentStatus;
 import org.hibernate.annotations.SQLRestriction;
 
@@ -36,6 +39,9 @@ public class FleetAssetAssignment extends AuditableEntity {
 
   private LocalDate closedOn;
   private String closureNote;
+  private BigDecimal deductionAmount;
+  private String deductionCurrency;
+  private boolean chargeDriver;
 
   protected FleetAssetAssignment() {}
 
@@ -59,9 +65,31 @@ public class FleetAssetAssignment extends AuditableEntity {
   }
 
   public void close(AssignmentStatus outcome, LocalDate on, String note) {
+    close(outcome, on, note, null, false);
+  }
+
+  /**
+   * Kapanış; kayıp/hurda kesinti tutarı (P11-B2) iki hane yuvarlanır ve {@code chargeDriver}
+   * işaretliyse sürücü carisine borç yazıldığını gösterir (yazım serviste).
+   */
+  public void close(
+      AssignmentStatus outcome, LocalDate on, String note, Money deduction, boolean chargeDriver) {
     this.status = outcome;
     this.closedOn = on;
     this.closureNote = note;
+    this.deductionAmount =
+        deduction == null ? null : deduction.amount().setScale(2, RoundingMode.HALF_UP);
+    this.deductionCurrency = deduction == null ? null : deduction.currency();
+    this.chargeDriver = chargeDriver;
+  }
+
+  /** Kayıp/hurda kesintisi; yoksa null. */
+  public Money getDeduction() {
+    return deductionAmount == null ? null : new Money(deductionAmount, deductionCurrency);
+  }
+
+  public boolean isChargeDriver() {
+    return chargeDriver;
   }
 
   public boolean isActive() {

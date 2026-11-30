@@ -1,6 +1,9 @@
 package org.ece.blackrose.fleet.asset;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -16,7 +19,12 @@ import org.ece.blackrose.common.completeness.CompletenessService;
 import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
 import org.ece.blackrose.common.completeness.CompletenessTypes.Subject;
 import org.ece.blackrose.common.error.BusinessException;
+import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.common.security.FinancialMask;
+import org.ece.blackrose.finance.domain.FinanceTypes.Direction;
+import org.ece.blackrose.finance.service.LedgerDescriptions;
+import org.ece.blackrose.finance.service.LedgerService;
+import org.ece.blackrose.finance.service.LedgerService.Posting;
 import org.ece.blackrose.fleet.asset.AssetDtos.AssetResponse;
 import org.ece.blackrose.fleet.asset.AssetDtos.AssignAssetRequest;
 import org.ece.blackrose.fleet.asset.AssetDtos.AssignmentResponse;
@@ -33,8 +41,10 @@ import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
 import org.ece.blackrose.identity.domain.AuditEvent;
 import org.ece.blackrose.identity.service.AuditService;
 import org.ece.blackrose.organization.Branch;
+import org.ece.blackrose.organization.BranchFilter;
 import org.ece.blackrose.organization.BranchRepository;
 import org.ece.blackrose.organization.BranchScopeService;
+import org.ece.blackrose.organization.CompanyIdentityService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -48,7 +58,9 @@ import org.springframework.transaction.annotation.Transactional;
  * Demirbaş ve zimmet (P7-B7, 8.1–8.3). Zimmet adedi eldeki stoktan (toplam − etkin zimmetler)
  * verilir; seri numaralı kalem aynı anda tek yerdedir. Kapanış iade, kayıp ya da hurdadır; kayıp ve
  * hurda adedi toplam stoktan düşer. Stok yazımı kart satırı kilitlenerek yapılır. Kayıt silinmez:
- * kart pasife alınır, zimmet kapanır. Finans yazımı yoktur.
+ * kart pasife alınır, zimmet kapanır. Demirbaş değeri yalnız bilgidir; tek finans yazımı
+ * kayıp/hurda kapanışında işaretlenen kesintinin sürücü carisine borcudur ({@link LedgerService},
+ * kaynak {@code ASSET_LOSS}/zimmet; kapanış bir kez olduğundan tek kez).
  */
 @Service
 public class FleetAssetService {
@@ -84,6 +96,16 @@ public class FleetAssetService {
       Boolean assigned,
       String search) {}
 
+  /** Tarihi yaklaşan ya da geçen demirbaş kalemi (günlük hatırlatma). */
+  public record AssetReminder(
+      String name, String category, String serialNo, LocalDate endDate, boolean overdue) {}
+
+  /** Kesintinin cari kaynak türü (zimmet başına tek kayıt). */
+  static final String LOSS_SOURCE = "ASSET_LOSS";
+
+  /** Zimmet tutanağı PDF'i. */
+  public record AssignmentSheet(String fileName, byte[] content) {}
+
   /** Zimmet liste süzgeci; boş alanlar süzmez. */
   @Schema(name = "FleetAssetAssignmentListQuery")
   public record AssignmentQuery(
@@ -103,6 +125,8 @@ public class FleetAssetService {
   private final BranchScopeService scope;
   private final CompletenessService completeness;
   private final AuditService audit;
+  private final LedgerService ledger;
+  private final CompanyIdentityService identities;
 
   @SuppressWarnings("java:S107")
   public FleetAssetService(
@@ -113,7 +137,11 @@ public class FleetAssetService {
       BranchRepository branches,
       BranchScopeService scope,
       CompletenessService completeness,
-      AuditService audit) {
+      AuditService audit,
+      LedgerService ledger,
+      CompanyIdentityService identities) {
+    this.ledger = ledger;
+    this.identities = identities;
     this.assets = assets;
     this.assignments = assignments;
     this.vehicles = vehicles;
@@ -284,17 +312,135 @@ public class FleetAssetService {
           "ASSET_CLOSURE_DATE_INVALID",
           "Kapanış tarihi zimmet tarihinden önce olamaz.");
     }
+    Money deduction = deductionOf(request);
+    boolean charge = Boolean.TRUE.equals(request.chargeDriver());
+    Driver chargeable = charge ? chargeableDriver(assignment, deduction) : null;
     FleetAsset asset = assets.findForUpdate(assignment.getAssetId()).orElseThrow();
-    assignment.close(request.outcome(), request.date(), blankToNull(request.note()));
+    assignment.close(
+        request.outcome(), request.date(), blankToNull(request.note()), deduction, charge);
     if (request.outcome().writesOff()) {
       asset.writeOff(assignment.getQuantity());
       audit.record(
           AuditEvent.ASSET_WRITTEN_OFF,
           "ASSET_ASSIGNMENT:" + id,
-          request.outcome().name() + " " + assignment.getQuantity());
+          request.outcome().name()
+              + " "
+              + assignment.getQuantity()
+              + (deduction == null
+                  ? ""
+                  : " deduction=" + deduction.amount() + " " + deduction.currency())
+              + (charge ? " chargedToDriver" : ""));
+    }
+    if (chargeable != null) {
+      ledger.post(
+          new Posting(
+              chargeable.getAccountId(),
+              assignment.getBranchId(),
+              Direction.DEBIT,
+              deduction,
+              request.date(),
+              LedgerDescriptions.fit("Zimmet kaybı kesintisi: " + asset.getName()),
+              LOSS_SOURCE,
+              assignment.getId(),
+              null));
     }
     assignments.flush();
     return toResponses(List.of(assignment)).get(0);
+  }
+
+  /** Kesinti tutarı: yalnız kayıp/hurdada, mali izinle, sıfırdan büyük (iki hane). */
+  private Money deductionOf(CloseAssignmentRequest request) {
+    Money deduction = request.deduction();
+    if (deduction == null) {
+      if (Boolean.TRUE.equals(request.chargeDriver())) {
+        throw chargeNeedsDeduction();
+      }
+      return null;
+    }
+    if (!request.outcome().writesOff()) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "ASSET_DEDUCTION_OUTCOME_INVALID",
+          "Kesinti yalnız kayıp ya da hurda kapanışında girilir.");
+    }
+    if (!FinancialMask.visible()) {
+      throw new BusinessException(
+          HttpStatus.FORBIDDEN,
+          "FINANCIAL_VIEW_REQUIRED",
+          "Kesinti tutarı girmek için mali alanları görme izni gerekir.");
+    }
+    BigDecimal amount = deduction.amount().setScale(2, RoundingMode.HALF_UP);
+    if (amount.signum() <= 0) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST,
+          "ASSET_DEDUCTION_INVALID",
+          "Kesinti tutarı sıfırdan büyük olmalı.");
+    }
+    return new Money(amount, deduction.currency());
+  }
+
+  private static BusinessException chargeNeedsDeduction() {
+    return new BusinessException(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        "ASSET_CHARGE_NEEDS_DEDUCTION",
+        "Sürücüye yazılacak kesinti tutarı girilmeli.");
+  }
+
+  /** Borç yazılacak sürücü: zimmette sürücü ve sürücünün carisi olmalı. */
+  private Driver chargeableDriver(FleetAssetAssignment assignment, Money deduction) {
+    if (deduction == null) {
+      throw chargeNeedsDeduction();
+    }
+    if (assignment.getDriverId() == null) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "ASSET_CHARGE_DRIVER_REQUIRED",
+          "Kesinti sürücü carisine yazılacaksa zimmette sürücü olmalı.");
+    }
+    Driver driver = driver(assignment.getDriverId());
+    if (driver.getAccountId() == null) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "DRIVER_ACCOUNT_MISSING",
+          "Sürücünün carisi yok; sürücü kartını kaydedip yeniden deneyin.");
+    }
+    // Kesinti demirbaşın şirketi adına yazılır; sürücü başka şirketteyse cari kırılımı bozulur.
+    if (driver.getBranchId() != null
+        && !companyOf(driver.getBranchId()).equals(assignment.getCompanyId())) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "DRIVER_COMPANY_MISMATCH",
+          "Sürücü demirbaşın şirketinde çalışmıyor; kesinti sürücü carisine yazılamaz.");
+    }
+    return driver;
+  }
+
+  /** Zimmet ve devir tutanağı (PDF): şirket başlığı, kalem, taraflar, kapanış ve imza alanları. */
+  @Transactional(readOnly = true)
+  public AssignmentSheet sheet(UUID id) {
+    FleetAssetAssignment assignment = visibleAssignment(id);
+    AssignmentResponse response = toResponses(List.of(assignment)).get(0);
+    byte[] content = AssetAssignmentPdf.render(response, identities.of(assignment.getCompanyId()));
+    return new AssignmentSheet(
+        "zimmet-tutanagi-" + id.toString().substring(0, 8) + ".pdf", content);
+  }
+
+  /**
+   * Günlük hatırlatma: etkin, stoğu olan kartlardan bitiş tarihi {@code today + days} içinde ya da
+   * geçmiş olanlar (yangın tüpü, takograf kartı gibi). İş yeri kapsamı {@code filter} ile.
+   */
+  @Transactional(readOnly = true)
+  public List<AssetReminder> reminders(LocalDate today, int days, BranchFilter filter) {
+    return assets.dueBy(today.plusDays(days), filter.allBranches(), filter.branchIds()).stream()
+        .map(
+            a ->
+                new AssetReminder(
+                    a.getName(),
+                    a.getCategory(),
+                    a.getSerialNo(),
+                    a.getEndDate(),
+                    a.getEndDate().isBefore(today)))
+        .toList();
   }
 
   @Transactional(readOnly = true)
@@ -548,6 +694,8 @@ public class FleetAssetService {
                   x.getStatus(),
                   x.getClosedOn(),
                   x.getClosureNote(),
+                  FinancialMask.value(x.getDeduction()),
+                  x.isChargeDriver(),
                   x.getCompanyId(),
                   x.getBranchId(),
                   missing.getOrDefault(x.getId(), List.of()));

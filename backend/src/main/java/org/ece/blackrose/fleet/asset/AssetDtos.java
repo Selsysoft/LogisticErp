@@ -47,10 +47,18 @@ public final class AssetDtos {
       @NotNull LocalDate date,
       @Size(max = 500) String notes) {}
 
-  /** Zimmet kapanışı: RETURNED, LOST ya da SCRAPPED; belge ayrıca dosya ucundan yüklenir. */
+  /**
+   * Zimmet kapanışı: RETURNED, LOST ya da SCRAPPED; belge ayrıca dosya ucundan yüklenir. {@code
+   * deduction} yalnız kayıp/hurdada verilir (kesinti tutarı); {@code chargeDriver} işaretliyse
+   * tutar sürücü carisine borç yazılır (zimmette sürücü gerekir).
+   */
   @Schema(name = "CloseFleetAssetAssignmentRequest")
   public record CloseAssignmentRequest(
-      @NotNull AssignmentStatus outcome, @NotNull LocalDate date, @Size(max = 500) String note) {}
+      @NotNull AssignmentStatus outcome,
+      @NotNull LocalDate date,
+      @Size(max = 500) String note,
+      @Valid Money deduction,
+      Boolean chargeDriver) {}
 
   /**
    * Demirbaş kartı. {@code quantity} elde + zimmette toplam stok, {@code assignedQuantity} etkin
@@ -73,7 +81,11 @@ public final class AssetDtos {
       UUID companyId,
       UUID branchId) {}
 
-  /** Zimmet; {@code missing} eksik durumu (kapanmış zimmette kapanış belgesi). */
+  /**
+   * Zimmet; {@code missing} eksik durumu (kapanmış zimmette kapanış belgesi). {@code deduction}
+   * kayıp/hurda kesintisi ({@code FINANCIAL_VIEW} yoksa null), {@code chargeDriver} sürücü carisine
+   * borç yazıldı mı.
+   */
   @Schema(name = "FleetAssetAssignmentResponse")
   public record AssignmentResponse(
       UUID id,
@@ -91,6 +103,8 @@ public final class AssetDtos {
       AssignmentStatus status,
       LocalDate closedOn,
       String closureNote,
+      Money deduction,
+      boolean chargeDriver,
       UUID companyId,
       UUID branchId,
       List<MissingItem> missing) {}

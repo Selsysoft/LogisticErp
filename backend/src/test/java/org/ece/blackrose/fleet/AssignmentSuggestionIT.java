@@ -137,6 +137,29 @@ class AssignmentSuggestionIT extends AbstractIntegrationTest {
   }
 
   @Test
+  void spareDriversGoToEligibleVehiclesBeforeBlockedOnes() throws Exception {
+    String t = "asg-spare";
+    createTenant(t);
+    // Plakada önde gelen araç bakımda (engelli); boştaki en iyi sürücü yine uygun araca gider.
+    compliantVehicle(t, "34AA01", "MAINTENANCE");
+    compliantVehicle(t, "34ZZ01", "ACTIVE");
+    String best = compliantDriver(t, "S1", "ACTIVE", FAR);
+
+    JsonNode rows = suggest(t, null, request(null, false)).andReturnBody();
+    JsonNode eligible = row(rows, "34ZZ01");
+    assertThat(eligible.get("eligible").asBoolean()).isTrue();
+    assertThat(eligible.get("driver").get("id").asText()).isEqualTo(best);
+    assertThat(row(rows, "34AA01").hasNonNull("driver")).isFalse();
+    assertThat(rows.get(0).get("vehicle").get("plate").asText()).isEqualTo("34ZZ01");
+
+    // Uygun araçlar doyunca artan sürücü engelli araca yazılır.
+    String rest = compliantDriver(t, "S2", "ACTIVE", FAR);
+    JsonNode again = suggest(t, null, request(null, false)).andReturnBody();
+    assertThat(row(again, "34ZZ01").get("driver").get("id").asText()).isEqualTo(best);
+    assertThat(row(again, "34AA01").get("driver").get("id").asText()).isEqualTo(rest);
+  }
+
+  @Test
   void capacityAndAdrAreChecked() throws Exception {
     String t = "asg-cargo";
     createTenant(t);
@@ -154,6 +177,67 @@ class AssignmentSuggestionIT extends AbstractIntegrationTest {
     JsonNode adr = suggest(t, null, request(null, true)).andReturnBody();
     assertThat(codes(row(adr, "34BG01"))).contains("VEHICLE:ADR_MISSING", "DRIVER:ADR_MISSING");
     assertThat(row(adr, "34BG01").get("eligible").asBoolean()).isFalse();
+  }
+
+  @Test
+  void vehicleKindBodyTypeAndRefrigerationFilterWithReasons() throws Exception {
+    String t = "asg-body";
+    createTenant(t);
+    String tarp = compliantVehicle(t, "34TA01", "ACTIVE");
+    setBody(t, tarp, "TARPAULIN", false);
+    mapDriver(t, tarp, compliantDriver(t, "S1", "ACTIVE", FAR));
+    String cold = compliantVehicle(t, "34SG01", "ACTIVE");
+    setBody(t, cold, "REFRIGERATED", true);
+    mapDriver(t, cold, compliantDriver(t, "S2", "ACTIVE", FAR));
+
+    Map<String, Object> reefer = request(null, false);
+    reefer.put("bodyType", "REFRIGERATED");
+    reefer.put("refrigerated", true);
+    JsonNode rows = suggest(t, null, reefer).andReturnBody();
+    assertThat(rows.get(0).get("vehicle").get("plate").asText()).isEqualTo("34SG01");
+    assertThat(row(rows, "34SG01").get("eligible").asBoolean()).isTrue();
+    JsonNode tarpRow = row(rows, "34TA01");
+    assertThat(tarpRow.get("eligible").asBoolean()).isFalse();
+    assertThat(codes(tarpRow)).contains("VEHICLE:BODY_TYPE_MISMATCH", "VEHICLE:NOT_REFRIGERATED");
+    assertThat(tarpRow.get("reasons").findValuesAsText("message"))
+        .anyMatch(m -> m.contains("kasa tipi uymuyor (TARPAULIN)"));
+
+    Map<String, Object> van = request(null, false);
+    van.put("vehicleKind", "VAN");
+    JsonNode vans = suggest(t, null, van).andReturnBody();
+    assertThat(codes(row(vans, "34TA01"))).contains("VEHICLE:VEHICLE_KIND_MISMATCH");
+    assertThat(row(vans, "34SG01").get("eligible").asBoolean()).isFalse();
+
+    // Dorseli çekicide kasa dorsenindir; dorsesiz çekicide kasa denetlenmez.
+    Map<String, Object> tractorBody = new HashMap<>();
+    tractorBody.put("plate", "34CK01");
+    tractorBody.put("kind", "TRACTOR");
+    tractorBody.put("ownership", "OWNED");
+    tractorBody.put("status", "ACTIVE");
+    String tractor = created(post(t, "/api/v1/fleet/vehicles", tractorBody));
+    document(t, "VEHICLE", tractor, "INSPECTION", FAR);
+    document(t, "VEHICLE", tractor, "TRAFFIC_INSURANCE", FAR);
+    mapDriver(t, tractor, compliantDriver(t, "S3", "ACTIVE", FAR));
+    JsonNode loose = suggest(t, null, reefer).andReturnBody();
+    assertThat(codes(row(loose, "34CK01")))
+        .doesNotContain("VEHICLE:BODY_TYPE_MISMATCH", "VEHICLE:NOT_REFRIGERATED");
+    Map<String, Object> trailerBody = new HashMap<>();
+    trailerBody.put("plate", "34DR02");
+    trailerBody.put("kind", "TRAILER");
+    trailerBody.put("ownership", "OWNED");
+    trailerBody.put("status", "ACTIVE");
+    trailerBody.put("bodyType", "BOX");
+    String trailer = created(post(t, "/api/v1/fleet/vehicles", trailerBody));
+    document(t, "VEHICLE", trailer, "INSPECTION", FAR);
+    document(t, "VEHICLE", trailer, "TRAFFIC_INSURANCE", FAR);
+    post(
+            t,
+            "/api/v1/fleet/vehicles/" + tractor + "/trailers",
+            Map.of("trailerId", trailer, "validFrom", tenantToday().toString()))
+        .andExpect(status().isCreated());
+    JsonNode paired = suggest(t, null, reefer).andReturnBody();
+    assertThat(codes(row(paired, "34CK01")))
+        .contains("TRAILER:BODY_TYPE_MISMATCH", "TRAILER:NOT_REFRIGERATED");
   }
 
   @Test
@@ -407,6 +491,29 @@ class AssignmentSuggestionIT extends AbstractIntegrationTest {
             "/api/v1/fleet/vehicles/" + vehicle + "/drivers",
             Map.of("driverId", driver, "validFrom", tenantToday().toString()))
         .andExpect(status().isCreated());
+  }
+
+  private void setBody(String t, String vehicle, String bodyType, boolean refrigerated)
+      throws Exception {
+    JsonNode current =
+        MAPPER.readTree(
+            mvc.perform(get("/api/v1/fleet/vehicles/" + vehicle).with(asOwner(t)).with(tenant(t)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+    Map<String, Object> body = new HashMap<>();
+    body.put("plate", current.get("plate").asText());
+    body.put("kind", current.get("kind").asText());
+    body.put("ownership", current.get("ownership").asText());
+    body.put("status", current.get("status").asText());
+    if (current.hasNonNull("branchId")) {
+      body.put("branchId", current.get("branchId").asText());
+    }
+    body.put("bodyType", bodyType);
+    body.put("refrigerated", refrigerated);
+    send(t, null, MockMvcRequestBuilders.put("/api/v1/fleet/vehicles/" + vehicle), body)
+        .andExpect(status().isOk());
   }
 
   private void patchBranch(String t, String vehicle, String branch) throws Exception {

@@ -102,6 +102,11 @@ export default {
     done: "Kapat",
     uploadFailed: "Zimmet kapandı ancak dosya yüklenemedi: {{message}}",
     writeOffHint: "Kayıp ve hurda adedi toplam stoktan düşer.",
+    deduction: "Kesinti tutarı (isteğe bağlı)",
+    deductionHint: "Araç ve sürücü dökümünde satır olarak görünür.",
+    deductionInvalid: "Kesinti sıfırdan büyük bir sayı olmalı.",
+    currency: "Para birimi",
+    chargeDriver: "Kesinti tutarını sürücünün carisine borç yaz",
   },
   assignments: {
     title: "Zimmet",
@@ -122,6 +127,8 @@ export default {
     },
     close: "Kapat",
     closeFor: "{{name}} zimmetini kapat",
+    sheet: "Tutanak",
+    sheetFor: "{{name}} zimmet tutanağını indir (PDF)",
   },
   policy: {
     title: "Poliçeler ve MTV",
