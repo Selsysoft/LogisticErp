@@ -133,7 +133,23 @@ vi.mock("../../api/client", async (importOriginal) => ({
         totalIssues: 3,
         sampleLimit: 20,
         rules: [
-          { code: "ORPHAN_SOURCE", title: "Kaynağı silinmiş hareket", count: 3, samples: [] },
+          {
+            code: "ORPHAN_SOURCE",
+            title: "Kaynağı silinmiş hareket",
+            count: 3,
+            samples: [
+              {
+                table: "account_transaction",
+                id: "s1",
+                sourceType: "MANUAL",
+                sourceId: "src-1",
+                date: "2026-11-01",
+                amount: "10",
+                currency: "TRY",
+              },
+            ],
+          },
+          { code: "UNAUDITED_SOURCE_TYPE", title: "Denetlenmeyen tür", count: 0, samples: [] },
         ],
       };
     }
@@ -250,6 +266,62 @@ describe("Finans analiz raporu tanımları (R.51, R.56, R.58, R.59, R.88, Tüm m
     renderPage("/?report=consistency");
     expect(await screen.findByText("Kaynağı silinmiş hareket", {}, { timeout: 4000 })).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "Adet" })).toBeTruthy();
+  });
+
+  it("R.88 kural satırı açılır ve örnek kayıtları gösterir; örneksiz satırda düğme yok", async () => {
+    login(["FINANCE_VIEW", "FINANCE_MANAGE", "FINANCIAL_VIEW"]);
+    renderPage("/?report=consistency");
+    const toggle = await screen.findByRole(
+      "button",
+      { name: /ORPHAN_SOURCE.*ayrıntısını göster veya gizle/ },
+      { timeout: 4000 },
+    );
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("MANUAL")).toBeNull();
+    fireEvent.click(toggle);
+    expect(await screen.findByText("MANUAL")).toBeTruthy();
+    expect(screen.getByText("account_transaction")).toBeTruthy();
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    // Örneği olmayan kural satırının aç/kapa düğmesi yok.
+    expect(screen.queryByRole("button", { name: /UNAUDITED_SOURCE_TYPE.*ayrıntısını/ })).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.queryByText("MANUAL")).toBeNull();
+  });
+
+  it("şirket kapsamı açık raporlar iş yerini branchIds olarak gönderir; fx ve bilanço dışa aktarılır", () => {
+    [
+      "aging",
+      "cashFlow",
+      "ledgerAccounts",
+      "collectionPerformance",
+      "positionSummary",
+      "currencyPosition",
+      "fxDifferences",
+      "balanceSheet",
+      "expenseDistribution",
+      "allExpenses",
+    ].forEach((id) => expect(def(id).company, id).toBe(true));
+    // Kiracı geneli ya da şirkete bağlı olmayan raporlarda şirket seçimi yok.
+    ["intercompany", "consistency", "dailyFlow", "documentCalendar"].forEach((id) =>
+      expect(def(id).company, id).toBeFalsy(),
+    );
+    expect(def("fxDifferences").exportParams).toEqual({ report: "FX_DIFFERENCES" });
+    expect(def("balanceSheet").exportParams).toEqual({ report: "BALANCE_SHEET" });
+    expect(def("balanceSheet").path).toBe("/finance/reports/balance-sheet");
+  });
+
+  it("iş yeri seçimi branchIds ve companyId parametresiyle istenir", async () => {
+    login(["FINANCE_VIEW", "FINANCIAL_VIEW"]);
+    renderPage("/?report=collectionPerformance&branchId=b1&companyId=c1");
+    expect(await screen.findByText("Alfa AŞ", {}, { timeout: 4000 })).toBeTruthy();
+    const call = calls.find((c) => c.startsWith("/finance/reports/collection-performance"))!;
+    expect(call).toContain("branchIds=b1");
+    expect(call).toContain("companyId=c1");
+    expect(call).not.toContain("branchId=");
+    fireEvent.click(screen.getByRole("button", { name: "Excel" }));
+    await vi.waitFor(() => expect(downloads.length).toBe(1));
+    expect(downloads[0]).toContain("branchIds=b1");
+    expect(downloads[0]).toContain("companyId=c1");
   });
 
   it("tüm masraflar kaynak süzgecini sorguya koyar", async () => {

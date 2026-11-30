@@ -4,7 +4,7 @@ import { FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet, apiRequest } from "../../../api/client";
 import { ErrorState } from "../../../components/ErrorState";
-import { QueryState, SectionHeader } from "../../finance/common";
+import { QueryState } from "../../finance/common";
 import { ScoreRecalculation, ScoreSubject, ScoreWeight } from "../types";
 
 const S = "fleet.score";
@@ -22,7 +22,9 @@ export function ScoreWeightsSection({ canEdit }: { canEdit: boolean }) {
   });
   return (
     <Box>
-      <SectionHeader title={t(`${S}.weights.title`)} />
+      <Typography variant="subtitle1" component="h3" sx={{ mb: 1 }}>
+        {t(`${S}.weights.title`)}
+      </Typography>
       <QueryState isPending={weights.isPending} error={weights.error} />
       {weights.data && <WeightsForm rows={weights.data} canEdit={canEdit} />}
     </Box>

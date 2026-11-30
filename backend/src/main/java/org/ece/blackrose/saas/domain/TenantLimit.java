@@ -21,6 +21,7 @@ public class TenantLimit extends AuditableEntity {
   private Integer maxShipmentsMonth;
   private Integer maxCompanies;
   private Integer maxBranches;
+  private Integer maxDriverSeats;
 
   protected TenantLimit() {}
 
@@ -33,12 +34,14 @@ public class TenantLimit extends AuditableEntity {
       Integer maxVehicles,
       Integer maxShipmentsMonth,
       Integer maxCompanies,
-      Integer maxBranches) {
+      Integer maxBranches,
+      Integer maxDriverSeats) {
     this.maxUsers = maxUsers;
     this.maxVehicles = maxVehicles;
     this.maxShipmentsMonth = maxShipmentsMonth;
     this.maxCompanies = maxCompanies;
     this.maxBranches = maxBranches;
+    this.maxDriverSeats = maxDriverSeats;
   }
 
   public Integer limitOf(LimitedResource resource) {
@@ -48,6 +51,7 @@ public class TenantLimit extends AuditableEntity {
       case SHIPMENTS_MONTH -> maxShipmentsMonth;
       case COMPANIES -> maxCompanies;
       case BRANCHES -> maxBranches;
+      case DRIVER_SEATS -> maxDriverSeats;
     };
   }
 
@@ -73,5 +77,9 @@ public class TenantLimit extends AuditableEntity {
 
   public Integer getMaxBranches() {
     return maxBranches;
+  }
+
+  public Integer getMaxDriverSeats() {
+    return maxDriverSeats;
   }
 }

@@ -54,6 +54,44 @@ public final class PerformanceScoreDtos {
   @Schema(name = "SaveScoreWeightsRequest")
   public record SaveWeightsRequest(@NotEmpty List<@Valid @NotNull WeightItem> weights) {}
 
+  /** Firma ayarındaki performans puanı eşikleri (D-27); alan anlamları {@link ScoreThresholds}. */
+  @Schema(name = "ScoreThresholdsResponse")
+  public record ThresholdsResponse(
+      int tripTarget,
+      int longHaulKm,
+      int documentPenalty,
+      int incidentPenalty,
+      int ageZeroYears,
+      int fuelZeroPercent,
+      BigDecimal repairZeroTlPerKm) {
+
+    static ThresholdsResponse of(ScoreThresholds t) {
+      return new ThresholdsResponse(
+          t.tripTarget(),
+          t.longHaulKm(),
+          t.documentPenalty(),
+          t.incidentPenalty(),
+          t.ageZeroYears(),
+          t.fuelZeroPercent(),
+          t.repairZeroTlPerKm());
+    }
+  }
+
+  /**
+   * Tüm eşikler birlikte yazılır. Aralıklar: sefer hedefi 1–1000, uzun yol 1–20000 km, belge ve
+   * olay cezası 0–100 puan, sıfır yaş 1–100, yakıt sıfır eşiği %1–500, onarım sıfır eşiği 0 &lt;
+   * TL/km ≤ 1000 (iki ondalık); aralık dışı değer 422.
+   */
+  @Schema(name = "SaveScoreThresholdsRequest")
+  public record SaveThresholdsRequest(
+      @NotNull Integer tripTarget,
+      @NotNull Integer longHaulKm,
+      @NotNull Integer documentPenalty,
+      @NotNull Integer incidentPenalty,
+      @NotNull Integer ageZeroYears,
+      @NotNull Integer fuelZeroPercent,
+      @NotNull BigDecimal repairZeroTlPerKm) {}
+
   @Schema(name = "ScoreRecalculationResponse")
   public record RecalculationResponse(int drivers, int vehicles) {}
 

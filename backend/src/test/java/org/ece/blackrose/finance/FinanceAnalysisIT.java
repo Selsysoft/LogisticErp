@@ -445,6 +445,138 @@ class FinanceAnalysisIT extends SettlementTestSupport {
         .andExpect(status().isOk());
   }
 
+  // ------------------------------------------------------------------ D27-D
+
+  @Test
+  void bilancoKurFarkiVeHazineDisaAktarilirSirketKapsamiDisinaKapali() throws Exception {
+    World w = world("fbx");
+    UUID customer = account(w, AccountType.CUSTOMER, null);
+    manual(w, customer, w.a1(), Direction.DEBIT, "100", "USD");
+    collect(w, null, body("CASH", customer, w.a1(), w.fundA1(), "50"), null)
+        .andExpect(status().isCreated());
+
+    for (String report : List.of("BALANCE_SHEET", "FX_DIFFERENCES", "TREASURY")) {
+      for (String format : List.of("xlsx", "pdf", "csv")) {
+        var response =
+            send(
+                    w.t(),
+                    null,
+                    get(REPORTS + "/analysis/export")
+                        .param("report", report)
+                        .param("format", format)
+                        .param("asOf", TODAY.toString())
+                        .param("from", TODAY.minusDays(30).toString())
+                        .param("to", TODAY.toString()))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse();
+        assertThat(response.getContentAsByteArray()).as(report + " " + format).isNotEmpty();
+        assertThat(response.getHeader("Content-Disposition")).contains("attachment");
+      }
+    }
+    // Bilanço Excel'inde şirket ve iş yeri satırları var.
+    byte[] xlsx =
+        send(
+                w.t(),
+                null,
+                get(REPORTS + "/analysis/export")
+                    .param("report", "BALANCE_SHEET")
+                    .param("format", "xlsx"))
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+    try (org.apache.poi.xssf.usermodel.XSSFWorkbook book =
+        new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(xlsx))) {
+      assertThat(book.getSheetAt(0).getPhysicalNumberOfRows()).isGreaterThanOrEqualTo(5);
+      assertThat(book.getSheetAt(0).getRow(0).getCell(0).getStringCellValue()).contains("bilanço");
+    }
+
+    // Yetki: FINANCE_VIEW yok 403; mali izin yok tutarlar boş (satır sayısı aynı).
+    String outsider = userWith(w, "bxdisari", List.of("CRM_VIEW"));
+    for (String report : List.of("BALANCE_SHEET", "FX_DIFFERENCES", "TREASURY")) {
+      send(
+              w.t(),
+              outsider,
+              get(REPORTS + "/analysis/export").param("report", report).param("format", "csv"))
+          .andExpect(status().isForbidden());
+    }
+
+    // Şirket kapsamı: LIMITED kullanıcı kapsam dışı şirketi isterse 403; rapor uçları da.
+    String limitedRole = role(w, "bxsinirli", List.of("FINANCE_VIEW", "FINANCIAL_VIEW"));
+    String limited = limitedUser(w, "bxsinirli", limitedRole, List.of(w.a2()));
+    for (String report :
+        List.of(
+            "BALANCE_SHEET",
+            "FX_DIFFERENCES",
+            "TREASURY",
+            "POSITION",
+            "COLLECTION_PERFORMANCE",
+            "EXPENSE_DISTRIBUTION",
+            "ALL_EXPENSES")) {
+      expect(
+          send(
+              w.t(),
+              limited,
+              get(REPORTS + "/analysis/export")
+                  .param("report", report)
+                  .param("format", "csv")
+                  .param("companyId", w.companyB())),
+          403,
+          "COMPANY_OUT_OF_SCOPE");
+    }
+    expect(
+        send(w.t(), limited, get(REPORTS + "/position-summary").param("companyId", w.companyB())),
+        403,
+        "COMPANY_OUT_OF_SCOPE");
+    expect(
+        send(w.t(), limited, get(REPORTS + "/all-expenses").param("companyId", w.companyB())),
+        403,
+        "COMPANY_OUT_OF_SCOPE");
+    // Kendi şirketi serbest ve kapsam dışı iş yeri 403.
+    send(
+            w.t(),
+            limited,
+            get(REPORTS + "/analysis/export")
+                .param("report", "BALANCE_SHEET")
+                .param("format", "csv")
+                .param("companyId", w.companyA()))
+        .andExpect(status().isOk());
+    send(
+            w.t(),
+            limited,
+            get(REPORTS + "/analysis/export")
+                .param("report", "TREASURY")
+                .param("format", "csv")
+                .param("branchIds", w.a1()))
+        .andExpect(status().isForbidden());
+    // ALL kullanıcıda şirket süzgeci: B şirketi bilançosunda A'nın cari bakiyesi yok.
+    JsonNode other =
+        ok(w, null, get(REPORTS + "/position-summary").param("companyId", w.companyB()));
+    for (JsonNode row : other.get("rows")) {
+      assertThat(row.get("receivable").decimalValue()).isZero();
+    }
+  }
+
+  @Test
+  void tutarlilikDenetimiDenetlenmeyenKaynakTurunuSayar() throws Exception {
+    World w = world("fus");
+    UUID customer = account(w, AccountType.CUSTOMER, null);
+    assertThat(
+            rule(ok(w, null, get(REPORTS + "/consistency")), "UNAUDITED_SOURCE_TYPE")
+                .get("count")
+                .asLong())
+        .isZero();
+    ledgerRow(w, customer, w.a1(), w.companyA(), "MANUAL", UUID.randomUUID(), "10", TODAY);
+    ledgerRow(w, customer, w.a1(), w.companyA(), "MANUAL", UUID.randomUUID(), "20", TODAY);
+    JsonNode report = ok(w, null, get(REPORTS + "/consistency"));
+    JsonNode rule = rule(report, "UNAUDITED_SOURCE_TYPE");
+    assertThat(rule.get("count").asLong()).isEqualTo(2);
+    assertThat(rule.get("samples")).hasSize(2);
+    assertThat(rule.get("samples").get(0).get("sourceType").asText()).isEqualTo("MANUAL");
+    // Bilgi kuralıdır: meşru hareketler (harcırah, açılış, MANUAL…) toplam soruna girmez.
+    assertThat(report.get("totalIssues").asLong()).isZero();
+  }
+
   // ------------------------------------------------------------------ yardımcılar
 
   private MockHttpServletRequestBuilder collectionPerformance(LocalDate from, LocalDate to) {

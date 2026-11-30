@@ -51,6 +51,13 @@ export interface ExtReportDef {
   /** Sunucu dışa aktarımı PDF da üretir (finans analiz raporları). */
   exportPdf?: boolean;
   exportParams?: Record<string, string>;
+  /**
+   * D27-D: uç `companyId` ve çoklu `branchIds` kabul eder; ortak çubukta şirket kapsamı açılır
+   * (tek şirketli kiracıda seçim gizli) ve kapsam `branchIds` olarak gönderilir.
+   */
+  company?: boolean;
+  /** Satır başına açılır ayrıntı: satırdaki `field` dizisi (ör. R.88 `samples`) bu sütunlarla. */
+  detail?: { field: string; columns: ExtColumn[] };
 }
 
 export const col = (

@@ -143,6 +143,8 @@ public enum AuditEvent {
   TENANT_LIMITS_CHANGED,
   /** SaaS konsolunda kiracı türü (DEMO/TRIAL/REAL) değişti (P9-B6). */
   TENANT_TYPE_CHANGED,
+  /** SaaS konsolunda kiracı için elle son ödeme kaydı eklendi (P12-B2). */
+  TENANT_PAYMENT_RECORDED,
   /** İptal edilmiş sefere sonradan iptal bedeli faturası kesildi (P4b-B1, K-2). */
   CANCELLATION_FEE_ISSUED,
   /** Sürücü avans talebi reddedildi (P4b-B2a); ayrıntıda ret nedeni yok. */

@@ -28,6 +28,7 @@ const PLAN: Plan = {
   maxShipmentsMonth: null,
   maxCompanies: 2,
   maxBranches: 5,
+  maxDriverSeats: 3,
   active: true,
 };
 const LIMITS: TenantLimits = {
@@ -37,6 +38,7 @@ const LIMITS: TenantLimits = {
   maxShipmentsMonth: null,
   maxCompanies: null,
   maxBranches: null,
+  maxDriverSeats: null,
 };
 
 let onSaved: () => void;
@@ -92,9 +94,26 @@ describe("kiracıya özel sınırlar (DA 3.15)", { timeout: 30_000 }, () => {
         maxShipmentsMonth: null,
         maxCompanies: null,
         maxBranches: null,
+        maxDriverSeats: null,
       }),
     );
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  });
+
+  it("sürücü hesabı sınırı araç sınırından ayrı alandır ve planın değeri yanında görünür", async () => {
+    renderDialog();
+    const seats = (await screen.findByLabelText("Sürücü hesabı")) as HTMLInputElement;
+    expect(seats.value).toBe("");
+    expect(screen.getByText("Plan: 3")).toBeTruthy();
+    fireEvent.change(seats, { target: { value: "7" } });
+    fireEvent.click(screen.getByRole("button", { name: "Kaydet" }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        "PUT",
+        "/tenants/t1/limits",
+        expect.objectContaining({ maxDriverSeats: 7, maxVehicles: null }),
+      ),
+    );
   });
 
   it("0 girilirse hata gösterir ve kaydetmez", async () => {
@@ -109,6 +128,6 @@ describe("kiracıya özel sınırlar (DA 3.15)", { timeout: 30_000 }, () => {
   it("plansız kiracıda da form açılır ve plan yok yazar", async () => {
     renderDialog(null);
     await screen.findByLabelText("Kullanıcı");
-    expect(screen.getAllByText("Plan atanmamış")).toHaveLength(5);
+    expect(screen.getAllByText("Plan atanmamış")).toHaveLength(6);
   });
 });

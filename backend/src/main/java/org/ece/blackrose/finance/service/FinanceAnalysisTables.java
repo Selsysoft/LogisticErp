@@ -16,6 +16,14 @@ import org.ece.blackrose.finance.web.FinanceAnalysisDtos.IntercompanyReconciliat
 import org.ece.blackrose.finance.web.FinanceAnalysisDtos.IntercompanyReconciliationRowResponse;
 import org.ece.blackrose.finance.web.FinanceAnalysisDtos.PositionSummaryResponse;
 import org.ece.blackrose.finance.web.FinanceAnalysisDtos.PositionSummaryRowResponse;
+import org.ece.blackrose.finance.web.FinanceReportDtos.BalanceSheetCurrencyResponse;
+import org.ece.blackrose.finance.web.FinanceReportDtos.BalanceSheetResponse;
+import org.ece.blackrose.finance.web.FinanceReportDtos.BalanceSheetWorkplaceResponse;
+import org.ece.blackrose.finance.web.FinanceReportDtos.FxDifferenceReportResponse;
+import org.ece.blackrose.finance.web.FinanceReportDtos.FxDifferenceRowResponse;
+import org.ece.blackrose.finance.web.FinanceReportDtos.TreasuryFundResponse;
+import org.ece.blackrose.finance.web.FinanceReportDtos.TreasuryInstrumentResponse;
+import org.ece.blackrose.finance.web.FinanceReportDtos.TreasuryResponse;
 import org.ece.blackrose.reporting.service.TableExporter.Table;
 
 /**
@@ -209,6 +217,175 @@ public final class FinanceAnalysisTables {
             rows)
         .withTotals(
             row("Toplam", null, null, null, null, null, null, null, null, report.totalTl()));
+  }
+
+  /**
+   * Finansal bilanço (R.56): iş yeri x para birimi satırı; TL karşılığı toplamları toplam
+   * satırında. Para birimleri birbirine eklenmez; TL toplam yalnız kuru olandır.
+   */
+  public static Table balanceSheet(BalanceSheetResponse report) {
+    List<List<Object>> rows = new ArrayList<>();
+    for (BalanceSheetWorkplaceResponse w : report.workplaces()) {
+      for (BalanceSheetCurrencyResponse c : w.currencies()) {
+        rows.add(
+            row(
+                w.companyName(),
+                w.branchName(),
+                c.currency(),
+                c.debt(),
+                c.payment(),
+                c.receivable(),
+                c.collection(),
+                c.bank(),
+                c.cash(),
+                c.receivedChecks(),
+                c.receivedNotes(),
+                c.issuedChecks(),
+                c.issuedNotes(),
+                c.accountReceivable(),
+                c.accountPayable(),
+                c.bankOverdraft(),
+                c.fxAdjustment(),
+                c.net(),
+                c.tlAssets(),
+                c.tlLiabilities()));
+      }
+    }
+    String missing =
+        report.missingRates().isEmpty()
+            ? ""
+            : " · Kuru olmayan: " + String.join(", ", report.missingRates());
+    List<Object> totals = row("Toplam (TL)");
+    while (totals.size() < 18) {
+      totals.add(null);
+    }
+    totals.add(report.assetsTl());
+    totals.add(report.liabilitiesTl());
+    return new Table(
+            "Finansal bilanço",
+            report.asOf() + missing,
+            List.of(
+                "Şirket",
+                "İş yeri",
+                "Para birimi",
+                "Borç",
+                "Ödeme",
+                "Alacak",
+                "Tahsilat",
+                "Banka",
+                "Kasa",
+                "Alınan çek",
+                "Alınan senet",
+                "Verilen çek",
+                "Verilen senet",
+                "Cari alacak",
+                "Cari borç",
+                "Banka eksi bakiye",
+                "Kur farkı",
+                "Net",
+                "Varlık (TL)",
+                "Yükümlülük (TL)"),
+            rows)
+        .withTotals(totals);
+  }
+
+  /** Kur farkı raporu satırları (ekranla aynı); para birimleri karışık olduğundan toplam yok. */
+  public static Table fxDifferences(
+      FxDifferenceReportResponse report, List<FxDifferenceRowResponse> rows) {
+    List<List<Object>> table = new ArrayList<>();
+    for (FxDifferenceRowResponse r : rows) {
+      table.add(
+          row(
+              r.accountCode(),
+              r.accountName(),
+              r.documentNo(),
+              r.transactionDate().toString(),
+              r.currency(),
+              r.amount(),
+              r.transactionRate(),
+              r.tlAmount(),
+              r.currentRate(),
+              r.currentTl(),
+              r.difference(),
+              r.effect() == null ? null : r.effect().name(),
+              r.cut() == null ? null : r.cut().documentNo()));
+    }
+    return new Table(
+        "Kur farkı",
+        "Değerleme tarihi: " + report.valuationDate(),
+        List.of(
+            "Cari kodu",
+            "Cari",
+            "Belge no",
+            "İşlem tarihi",
+            "Para birimi",
+            "Tutar",
+            "İşlem kuru",
+            "TL tutar",
+            "Güncel kur",
+            "Güncel TL",
+            "Kur farkı (TL)",
+            "Etki",
+            "Kesim belgesi"),
+        table);
+  }
+
+  /** Hızlı bakiye özeti (hazine): banka/kasa hesapları ve bekleyen çek/senetler tek tabloda. */
+  public static Table treasury(TreasuryResponse report) {
+    List<List<Object>> rows = new ArrayList<>();
+    for (TreasuryFundResponse f : report.banks()) {
+      rows.add(fundRow("Banka", f));
+    }
+    for (TreasuryFundResponse f : report.cashes()) {
+      rows.add(fundRow("Kasa", f));
+    }
+    for (TreasuryInstrumentResponse i : report.pendingChecks()) {
+      rows.add(instrumentRow("Çek", i));
+    }
+    for (TreasuryInstrumentResponse i : report.pendingBills()) {
+      rows.add(instrumentRow("Senet", i));
+    }
+    return new Table(
+            "Hızlı bakiye özeti",
+            report.generatedAt().toString(),
+            List.of(
+                "Tür",
+                "Kod / numara",
+                "Ad / keşideci",
+                "İş yeri",
+                "Para birimi",
+                "Bakiye / tutar",
+                "30 gün giriş",
+                "30 gün çıkış",
+                "Vade"),
+            rows)
+        .withTotals(row("Toplam (TL)", null, null, null, null, report.netTl(), null, null, null));
+  }
+
+  private static List<Object> fundRow(String kind, TreasuryFundResponse f) {
+    return row(
+        kind,
+        f.code(),
+        f.name(),
+        f.branchName(),
+        f.currency(),
+        f.balance(),
+        f.in30(),
+        f.out30(),
+        null);
+  }
+
+  private static List<Object> instrumentRow(String kind, TreasuryInstrumentResponse i) {
+    return row(
+        kind,
+        i.number(),
+        i.drawerName(),
+        null,
+        i.currency(),
+        i.amount(),
+        null,
+        null,
+        i.dueDate() == null ? null : i.dueDate().toString());
   }
 
   private static List<Object> row(Object... values) {

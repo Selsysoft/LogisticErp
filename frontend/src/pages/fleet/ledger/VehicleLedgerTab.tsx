@@ -22,7 +22,7 @@ import {
   QueryState,
   useCan,
 } from "../../finance/common";
-import { LedgerExportButtons } from "./LedgerExportButtons";
+import { ExportButtons } from "../../../components/ExportButtons";
 import type {
   FuelAllocation,
   FuelTrip,
@@ -307,7 +307,7 @@ export function VehicleLedgerTab({ vehicleId }: { vehicleId: string }) {
           min={from || undefined}
           onChange={(iso) => reset(() => setTo(iso))}
         />
-        <LedgerExportButtons
+        <ExportButtons
           path="/reports/fleet/export"
           params={{
             report: "VEHICLE_LEDGER",

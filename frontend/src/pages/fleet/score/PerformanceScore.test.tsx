@@ -21,6 +21,10 @@ vi.mock("../../../api/client", async (importOriginal) => {
 });
 
 import "../../../i18n";
+import { MemoryRouter } from "react-router-dom";
+import { ApiError } from "../../../api/client";
+import { ScoreSettingsLink } from "../FleetDashboardPage";
+import { ScoreSettingsSection } from "./ScoreSettingsSection";
 import { Vehicle } from "../types";
 import { ScoreButton } from "./ScoreBreakdownDialog";
 import { ScoreWeightsSection } from "./ScoreWeightsSection";
@@ -60,11 +64,31 @@ const WEIGHTS = [
   { component: "AGE", subjectType: "VEHICLE", label: "Araç yaşı", weight: 20 },
 ];
 
+const THRESHOLDS = {
+  tripTarget: 30,
+  longHaulKm: 500,
+  documentPenalty: 25,
+  incidentPenalty: 20,
+  ageZeroYears: 15,
+  fuelZeroPercent: 40,
+  repairZeroTlPerKm: 3,
+};
+
 function respond(call: Call): unknown {
   const { method, path } = call;
   if (method === "GET" && path.endsWith("/score")) return { ...SCORE, score: SCORE.score };
   if (method === "GET" && path === "/fleet/performance-score/weights") return WEIGHTS;
   if (method === "PUT" && path === "/fleet/performance-score/weights") return WEIGHTS;
+  if (method === "GET" && path === "/fleet/performance-score/thresholds") return THRESHOLDS;
+  if (method === "PUT" && path === "/fleet/performance-score/thresholds") {
+    const body = call.body as Record<string, number>;
+    if (body.tripTarget === 999)
+      throw new ApiError(422, {
+        code: "SCORE_THRESHOLD_RANGE",
+        message: "Eşik aralık dışında: tripTarget (1 – 1000).",
+      } as never);
+    return body;
+  }
   if (method === "POST" && path === "/fleet/performance-score/recalculate")
     return { drivers: 4, vehicles: 3 };
   if (method === "PUT") return {};
@@ -162,6 +186,78 @@ describe("performans puanı", () => {
         body: { rating: 4, ratedOn: "2026-11-01" },
       }),
     );
+  });
+
+  it("ayarlar bölümü ağırlık ve eşikleri birlikte gösterir; eşik doğrulanır ve kaydedilir", async () => {
+    wrap(
+      <MemoryRouter>
+        <ScoreSettingsSection canEdit />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("heading", { name: "Performans puanı ayarları" })).toBeTruthy();
+    expect(await screen.findByLabelText("Zamanında teslim")).toBeTruthy();
+    const trips = await screen.findByLabelText("Tam puan için sefer sayısı");
+    expect((trips as HTMLInputElement).value).toBe("30");
+
+    fireEvent.change(trips, { target: { value: "0" } });
+    const repair = screen.getByLabelText("Onarım sıfır eşiği (TL/km)");
+    fireEvent.change(repair, { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Eşikleri kaydet" }));
+    expect(await screen.findByText("1 ile 1000 arasında bir değer girin.")).toBeTruthy();
+    expect(screen.getByText("0 ile 1000 arasında bir değer girin.")).toBeTruthy();
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+
+    fireEvent.change(trips, { target: { value: "20" } });
+    fireEvent.change(repair, { target: { value: "2,5" } });
+    fireEvent.change(screen.getByLabelText("Yakıt sapması sıfır eşiği (%)"), {
+      target: { value: "80" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Eşikleri kaydet" }));
+    expect(await screen.findByText("Eşikler kaydedildi, puanlar yeniden hesaplandı.")).toBeTruthy();
+    expect(calls.find((c) => c.method === "PUT")).toEqual({
+      method: "PUT",
+      path: "/fleet/performance-score/thresholds",
+      body: { ...THRESHOLDS, tripTarget: 20, fuelZeroPercent: 80, repairZeroTlPerKm: 2.5 },
+    });
+  });
+
+  it("sunucu eşiği reddederse hata gösterilir", async () => {
+    wrap(
+      <MemoryRouter>
+        <ScoreSettingsSection canEdit />
+      </MemoryRouter>,
+    );
+    const trips = await screen.findByLabelText("Tam puan için sefer sayısı");
+    fireEvent.change(trips, { target: { value: "999" } });
+    fireEvent.click(screen.getByRole("button", { name: "Eşikleri kaydet" }));
+    expect(await screen.findByText("Eşik aralık dışında: tripTarget (1 – 1000).")).toBeTruthy();
+    expect(screen.queryByText("Eşikler kaydedildi, puanlar yeniden hesaplandı.")).toBeNull();
+  });
+
+  it("düzenleme izni yoksa eşikler salt okunur", async () => {
+    wrap(
+      <MemoryRouter>
+        <ScoreSettingsSection canEdit={false} />
+      </MemoryRouter>,
+    );
+    const field = await screen.findByLabelText("Uzun yol eşiği (km)");
+    expect((field as HTMLInputElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Eşikleri kaydet" })).toBeNull();
+  });
+
+  it("filo özetinde yalnız ayarlar bilgisi kalır", () => {
+    wrap(
+      <MemoryRouter>
+        <ScoreSettingsLink />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("heading", { name: "Performans puanı ayarları" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Ağırlıklar ve eşikler firma yöneticisinin Tanımlar ekranından değiştirilir.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Zamanında teslim")).toBeNull();
   });
 
   it("taşeron ve piyasa aracı puanlanmaz", () => {

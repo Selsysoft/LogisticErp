@@ -32,10 +32,15 @@ const uploads: { path: string; file: string }[] = [];
 let providers: { id: string; name: string }[] = [];
 let driverAssignments: (typeof ASSIGNMENT)[] = [];
 
+const downloads: string[] = [];
+
 vi.mock("../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof import("../../api/client")>();
   return {
     ...original,
+    apiDownload: async (path: string, name: string, body?: unknown) => {
+      downloads.push(`${path}|${name}|${body === undefined ? "" : JSON.stringify(body)}`);
+    },
     apiGet: async (path: string) => {
       calls.push(path);
       return respond(path);
@@ -325,6 +330,35 @@ describe("VehiclesPage süzgeç (P4-UI1b)", { timeout: 30_000 }, () => {
     const ownership = facetRegion("Sahiplik");
     expect(within(ownership).getByLabelText("Taşeron (1)")).toBeTruthy();
     expect(within(ownership).getByLabelText("Öz mal (0)")).toBeTruthy();
+  });
+
+  it("Excel düğmesi ekrandaki satırları (Takımlar: dorsesiz) kimlikle dosya ucuna taşır", async () => {
+    downloads.length = 0;
+    renderPage("/fleet/vehicles?gorunum=takimlar&ara=34");
+    await screen.findByRole("button", { name: "34ABC01" });
+    fireEvent.click(screen.getByRole("button", { name: "Excel" }));
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    const [path, name, body] = downloads[0].split("|");
+    const url = new URL(path, "http://x");
+    expect(url.pathname).toBe("/fleet/vehicles/export");
+    expect(url.searchParams.get("kind")).toBeNull();
+    expect(url.searchParams.get("search")).toBe("34");
+    expect(url.searchParams.get("format")).toBe("XLSX");
+    expect(name).toBe("arac-listesi.xlsx");
+    // Dosya satırları ekran satırlarıyla aynı: Takımlar görünümünde dorse yok.
+    expect(JSON.parse(body).ids).toEqual(["v1"]);
+    expect(JSON.parse(body).ids).toHaveLength(rows().length);
+  });
+
+  it("Tümü görünümünde süzgeç yoksa kimlik gönderilmez (tüm satırlar sunucudan)", async () => {
+    downloads.length = 0;
+    renderPage("/fleet/vehicles?gorunum=tumu");
+    await screen.findByRole("button", { name: "06DRS02" });
+    fireEvent.click(screen.getByRole("button", { name: "PDF" }));
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    const [path, , body] = downloads[0].split("|");
+    expect(new URL(path, "http://x").searchParams.get("format")).toBe("PDF");
+    expect(body).toBe("");
   });
 
   it("serbest arama sunucuya gider ve adrese yazılır", async () => {

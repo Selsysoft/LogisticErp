@@ -7,7 +7,12 @@ import { apiGet, apiRequest } from "../../api/client";
 import { CostSharesDialog } from "../../components/costs/CostSharesDialog";
 import { useDriverOptions } from "../../components/costs/costsApi";
 import { ClientFacetAccessors } from "../../components/filters/clientFacets";
-import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { ExportButtons } from "../../components/ExportButtons";
+import {
+  FacetFilterBar,
+  FacetFilterConfig,
+  filterApiParams,
+} from "../../components/filters/FacetFilterBar";
 import { useHybridList } from "../../components/filters/hybridList";
 import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import {
@@ -158,6 +163,11 @@ export function ExpensesPage() {
     <>
       <SectionHeader title={t("fleet.tabs.expenses")}>
         <UrlSearchField id="masraf-ara" urlKey={SEARCH_KEY} label={t("finance.field.search")} />
+        <ExportButtons
+          path="/fleet/expenses/export"
+          params={filterApiParams(search, config)}
+          fileBase="arac-giderleri"
+        />
         {canEdit && (
           <>
             <Button

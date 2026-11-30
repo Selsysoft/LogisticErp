@@ -75,6 +75,23 @@ describe("Kârlılık raporu yeni katman (P5-F2b)", { timeout: 30_000 }, () => {
     expect(screen.getByText("400,00 TL")).toBeTruthy();
   });
 
+  it("tablo altında sayfalamadan bağımsız toplam satırı vardır", async () => {
+    renderPage();
+    const table = await screen.findByRole("region", { name: "Müşteri kırılımı" });
+    const totals = await within(table).findByTestId("table-totals");
+    expect(within(totals).getByText("Toplam")).toBeTruthy();
+    expect(within(totals).getByText("1.000,00")).toBeTruthy();
+    expect(within(totals).getByText("600,00")).toBeTruthy();
+    expect(within(totals).getByText("400,00")).toBeTruthy();
+  });
+
+  it("şirket kapsamı iş yeri menüsünde sunulur ve dışa aktarım şirketi taşır", async () => {
+    renderPage();
+    await screen.findByRole("region", { name: "Müşteri kırılımı" });
+    expect(calls.some((c) => c.startsWith("/reports/profitability"))).toBe(true);
+    expect(calls.every((c) => !c.includes("companyId="))).toBe(true);
+  });
+
   it("kırılım değişince tablo kutusunun başlığı ve sorgu değişir", async () => {
     renderPage();
     await screen.findByRole("region", { name: "Müşteri kırılımı" });

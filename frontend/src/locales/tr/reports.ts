@@ -26,6 +26,7 @@ export default {
   },
   field: {
     group: "Kırılım",
+    total: "Toplam",
     branch: "İş yeri",
     allBranches: "Tüm iş yerleri",
     shipments: "Sefer",
@@ -126,6 +127,7 @@ export default {
     exportVisible: "Görünenleri Excel'e aktar",
     noMatch: "Sütun süzgeciyle eşleşen satır yok.",
     clearFilters: "Sütun süzgeçlerini temizle",
+    detail: "Ayrıntı",
   },
   // P11-F1 (R.2): rapor süzgeç çubuğu — dönem çipleri, tarih tabanı, kapsam menüsü.
   filterBar: {

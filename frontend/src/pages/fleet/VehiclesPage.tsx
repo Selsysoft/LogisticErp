@@ -16,6 +16,7 @@ import {
   missingTypeField,
 } from "../../components/completeness/completenessFacets";
 import { MissingStatusIcon } from "../../components/completeness/MissingStatusIcon";
+import { ExportButtons } from "../../components/ExportButtons";
 import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
 import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import {
@@ -215,15 +216,21 @@ export function VehiclesPage() {
   // Çekmeceyi açmak sayfayı değiştirmez; yalnız süzgeç değişince ilk sayfaya dönülür.
   const paging = useClientPaging(filter.rows, withoutDrawerKeys(params));
   const openVehicle = (id: string) => drawer.open(id, drawer.id ? drawer.tab : "genel");
-  const narrowed =
-    !!params.get(SEARCH_KEY) ||
-    view !== "tumu" ||
-    filter.rows.length !== (vehicles.data?.content.length ?? 0);
+  // Görünüm ya da kart süzgeci istemcide daraltıyorsa dosya ekrandaki satırları (kimlikle) alır.
+  const clientNarrowed =
+    view !== "tumu" || filter.rows.length !== (vehicles.data?.content.length ?? 0);
+  const narrowed = !!params.get(SEARCH_KEY) || clientNarrowed;
 
   return (
     <Stack spacing={2}>
       <SectionHeader title={t("fleet.tabs.vehicles")}>
         <UrlSearchField id="arac-ara" urlKey={SEARCH_KEY} label={t("finance.field.search")} />
+        <ExportButtons
+          path="/fleet/vehicles/export"
+          params={{ search: params.get(SEARCH_KEY) ?? undefined }}
+          rowIds={clientNarrowed ? filter.rows.map((row) => row.id) : undefined}
+          fileBase="arac-listesi"
+        />
         {canEdit && (
           <Button component={RouterLink} to="/fleet/vehicles/import" variant="outlined">
             {t("fleet.bulkImport.link")}

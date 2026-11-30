@@ -10,17 +10,21 @@ import { ReportFilterBar, useReportFilters } from "../../components/filters/Repo
 import { ExportButtons, StatGrid, StatTile } from "./components";
 import { ProfitGroup, ProfitReport } from "./types";
 
+/** FINANCIAL_VIEW yoksa sunucu tutarı boş gönderir (P5-B1): "0,00" değil "—". */
+const amountOrDash = (value: number | string | null) =>
+  value === null || value === undefined ? "—" : formatAmount(value);
+
 const GROUPS: ProfitGroup[] = ["SHIPMENT", "CUSTOMER", "ROUTE", "VEHICLE", "OWNERSHIP"];
 
 export function ProfitabilityReportPage() {
   const { t } = useTranslation();
   // P11-F1 (R.2): dönem, kapsam ve kırılım URL'de.
   const urlFilters = useReportFilters();
-  const { from, to, branchId } = urlFilters;
+  const { from, to, branchId, companyId } = urlFilters;
   const groupParam = urlFilters.get("group") as ProfitGroup;
   const group: ProfitGroup = GROUPS.includes(groupParam) ? groupParam : "CUSTOMER";
   const paging = usePaging(50);
-  const filters = { group, from, to, branchId };
+  const filters = { group, from, to, branchId, companyId };
   const report = useQuery({
     queryKey: ["reports", "profitability", filters, paging.page, paging.size],
     queryFn: () =>
@@ -39,11 +43,11 @@ export function ProfitabilityReportPage() {
         title={t("reports.tabs.profitability")}
         module={t("nav.reports")}
         trail={[{ label: t("reports.tabs.profitability") }]}
-        actions={<ExportButtons report="PROFITABILITY" params={filters} />}
+        actions={<ExportButtons report="PROFITABILITY" params={filters} companyId={companyId} />}
       />
       <Stack spacing={2}>
         <SectionBox title={t("reports.filterTitle")}>
-          <ReportFilterBar filters={urlFilters} onChange={() => paging.setPage(0)}>
+          <ReportFilterBar filters={urlFilters} scope="company" onChange={() => paging.setPage(0)}>
             <TextField
               size="small"
               select
@@ -95,6 +99,14 @@ export function ProfitabilityReportPage() {
               <DataTable
                 rows={report.data.rows}
                 rowKey={(row) => row.key}
+                totals={[
+                  t("reports.field.total"),
+                  "",
+                  amountOrDash(report.data.revenueTl),
+                  amountOrDash(report.data.costTl),
+                  amountOrDash(report.data.marginTl),
+                  formatPercent(report.data.marginPercent),
+                ]}
                 pagination={{
                   count: report.data.totalElements,
                   page: paging.page,

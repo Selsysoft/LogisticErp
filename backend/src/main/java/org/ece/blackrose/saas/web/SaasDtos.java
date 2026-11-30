@@ -31,7 +31,8 @@ public final class SaasDtos {
     CRITICAL
   }
 
-  public record Usage(int users, int vehicles, int shipmentsMonth, int companies, int branches) {}
+  public record Usage(
+      int users, int vehicles, int shipmentsMonth, int companies, int branches, int driverSeats) {}
 
   /**
    * {@code limit} etkin sınırdır (kiracı sınırı varsa o, yoksa planınki; boş = sınırsız); {@code
@@ -52,7 +53,8 @@ public final class SaasDtos {
       @Min(1) Integer maxVehicles,
       @Min(1) Integer maxShipmentsMonth,
       @Min(1) Integer maxCompanies,
-      @Min(1) Integer maxBranches) {}
+      @Min(1) Integer maxBranches,
+      @Min(1) Integer maxDriverSeats) {}
 
   public record TenantLimitsResponse(
       UUID tenantId,
@@ -60,7 +62,8 @@ public final class SaasDtos {
       Integer maxVehicles,
       Integer maxShipmentsMonth,
       Integer maxCompanies,
-      Integer maxBranches) {}
+      Integer maxBranches,
+      Integer maxDriverSeats) {}
 
   public record SavePlanRequest(
       @NotBlank @Pattern(regexp = "^[A-Z0-9_-]{2,32}$") String code,
@@ -72,6 +75,7 @@ public final class SaasDtos {
       @Min(1) Integer maxShipmentsMonth,
       @Min(1) Integer maxCompanies,
       @Min(1) Integer maxBranches,
+      @Min(1) Integer maxDriverSeats,
       boolean active) {}
 
   @Schema(name = "SaasPlanResponse")
@@ -86,7 +90,26 @@ public final class SaasDtos {
       Integer maxShipmentsMonth,
       Integer maxCompanies,
       Integer maxBranches,
+      Integer maxDriverSeats,
       boolean active) {}
+
+  /** Kiracı için elle girilen son ödeme (P12-B2); ödeme sağlayıcısı ve SaaS faturası değildir. */
+  @Schema(name = "RecordTenantPaymentRequest")
+  public record RecordTenantPaymentRequest(
+      @NotNull LocalDate paidOn,
+      @NotNull @DecimalMin(value = "0", inclusive = false) BigDecimal amount,
+      @NotBlank @Pattern(regexp = "^[A-Z]{3}$") String currency,
+      @Size(max = 500) String note) {}
+
+  @Schema(name = "TenantPaymentResponse")
+  public record TenantPaymentResponse(
+      UUID id,
+      UUID tenantId,
+      LocalDate paidOn,
+      BigDecimal amount,
+      String currency,
+      String note,
+      String recordedBy) {}
 
   public record ChangePlanRequest(@NotNull UUID planId) {}
 

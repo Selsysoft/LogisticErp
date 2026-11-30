@@ -15,6 +15,7 @@ const LEDGER_TYPES = ["SALES", "SUPPLIERS", "MATERIAL", "LABOR", "OTHER", "PERSO
 export const FINANCE_EXT_REPORTS: ExtReportDef[] = [
   {
     id: "aging",
+    company: true,
     path: "/finance/reports/aging",
     rowsPath: "",
     permissions: ["FINANCE_VIEW"],
@@ -47,6 +48,7 @@ export const FINANCE_EXT_REPORTS: ExtReportDef[] = [
   },
   {
     id: "cashFlow",
+    company: true,
     path: "/finance/reports/cash-flow",
     rowsPath: "rows",
     permissions: ["FINANCE_VIEW"],
@@ -66,6 +68,7 @@ export const FINANCE_EXT_REPORTS: ExtReportDef[] = [
   },
   {
     id: "ledgerAccounts",
+    company: true,
     path: "/finance/reports/ledger-accounts",
     rowsPath: "rows",
     permissions: ["FINANCE_VIEW"],
@@ -141,6 +144,7 @@ export const FINANCE_EXT_REPORTS: ExtReportDef[] = [
   },
   {
     id: "collectionPerformance",
+    company: true,
     path: "/finance/reports/collection-performance",
     rowsPath: "rows",
     permissions: ["FINANCE_VIEW"],
@@ -167,6 +171,7 @@ export const FINANCE_EXT_REPORTS: ExtReportDef[] = [
   },
   {
     id: "positionSummary",
+    company: true,
     path: "/finance/reports/position-summary",
     rowsPath: "rows",
     permissions: ["FINANCE_VIEW"],
@@ -187,6 +192,7 @@ export const FINANCE_EXT_REPORTS: ExtReportDef[] = [
   },
   {
     id: "currencyPosition",
+    company: true,
     path: "/finance/reports/currency-position",
     rowsPath: "",
     permissions: ["FINANCE_VIEW"],
@@ -202,11 +208,15 @@ export const FINANCE_EXT_REPORTS: ExtReportDef[] = [
   },
   {
     id: "fxDifferences",
+    company: true,
     path: "/finance/reports/fx-differences",
     rowsPath: "rows",
     permissions: ["FINANCE_VIEW"],
     reportView: false,
     filters: [{ type: "period" }],
+    exportPath: EXPORT,
+    exportPdf: true,
+    exportParams: { report: "FX_DIFFERENCES" },
     columns: [
       col("accountCode", "text"),
       col("accountName", "text"),
@@ -223,7 +233,27 @@ export const FINANCE_EXT_REPORTS: ExtReportDef[] = [
     ],
   },
   {
+    id: "balanceSheet",
+    company: true,
+    path: "/finance/reports/balance-sheet",
+    rowsPath: "workplaces",
+    permissions: ["FINANCE_VIEW"],
+    reportView: false,
+    filters: [{ type: "date", param: "asOf" }],
+    exportPath: EXPORT,
+    exportPdf: true,
+    exportParams: { report: "BALANCE_SHEET" },
+    columns: [
+      col("companyName", "text"),
+      col("branchName", "text"),
+      col("assetsTl", "money", MONEY),
+      col("liabilitiesTl", "money", MONEY),
+      col("netTl", "money", MONEY),
+    ],
+  },
+  {
     id: "expenseDistribution",
+    company: true,
     path: "/finance/reports/expense-distribution",
     rowsPath: "rows",
     permissions: ["FINANCE_VIEW"],
@@ -268,6 +298,7 @@ export const FINANCE_EXT_REPORTS: ExtReportDef[] = [
   },
   {
     id: "allExpenses",
+    company: true,
     path: "/finance/reports/all-expenses",
     rowsPath: "rows",
     permissions: ["FINANCE_VIEW"],
@@ -301,5 +332,17 @@ export const FINANCE_EXT_REPORTS: ExtReportDef[] = [
     exportPdf: true,
     exportParams: { report: "CONSISTENCY" },
     columns: [col("code", "text"), col("title", "text"), col("count", "int", { total: true })],
+    /** Kural başına en çok 20 örnek kayıt (açılır satır). */
+    detail: {
+      field: "samples",
+      columns: [
+        col("sampleTable", "text", { field: "table" }),
+        col("sourceType", "text"),
+        col("sourceId", "text"),
+        col("date", "date"),
+        col("amount", "money", FIN),
+        col("currency", "text"),
+      ],
+    },
   },
 ];

@@ -11,21 +11,28 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.ece.blackrose.common.completeness.CountingStatementInspector;
 import org.ece.blackrose.tenant.repository.TenantRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 
 /**
  * P11-B3 personel panosu (9.24) ve maaş performansı raporu (R.41, 9.5): bilinen veriyle sayılar,
  * sefer/km/ciro ile maaş yan yana, ücret/sefer, ücret/km, ücret/ciro; izin maskesi; yetkisiz 403;
  * LIMITED kapsam.
  */
+@TestPropertySource(
+    properties =
+        "spring.jpa.properties.hibernate.session_factory.statement_inspector="
+            + "org.ece.blackrose.common.completeness.CountingStatementInspector")
 class PersonnelPanelPerformanceIT extends DriverAdvanceSupport {
 
   private static final String PERSONNEL = "/api/v1/personnel";
@@ -121,6 +128,79 @@ class PersonnelPanelPerformanceIT extends DriverAdvanceSupport {
     assertThat(own.get("active").asLong()).isEqualTo(1);
     as(w.t(), limited, get(PERSONNEL + "/dashboard").param("branchId", far), null)
         .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void performanceReportUsesConstantQueriesAndAgreesWithDriverSummaries() throws Exception {
+    World w = world("prf9");
+    List<String> drivers = new ArrayList<>();
+    List<String> cards = new ArrayList<>();
+    for (int i = 1; i <= 4; i++) {
+      drivers.add(driverRecord(w.t(), "Q" + i, w.branch()));
+    }
+    for (String driver : drivers) {
+      cards.add(cardOfDriver(w, driver));
+    }
+    for (int i = 0; i < cards.size(); i++) {
+      define(w, cards.get(i), String.valueOf(20000 + i * 1000), String.valueOf(i * 500));
+    }
+    owner(
+            w.t(),
+            post(PERSONNEL + "/payroll/accruals"),
+            Map.of("period", PERIOD.toString(), "personnelIds", cards))
+        .andExpect(status().isOk());
+    advance(w, drivers.get(1), "700");
+    trip(w, drivers.get(2), "34 PQ 003", Instant.now().plusSeconds(3600), later());
+
+    LocalDate from = TODAY.minusMonths(2);
+    LocalDate to = TODAY.plusDays(3);
+    // Isınma: ilk çağrı tek seferlik önbellekleri doldurur.
+    performance(w, from, to, null);
+    long one = performanceStatements(w, from, to, "q2", 1);
+    long four = performanceStatements(w, from, to, null, 4);
+    assertThat(four).isEqualTo(one);
+
+    // Toplu sonuç, sürücü başına özet ucuyla (tek sürücülü yol) aynı ücret tutarlarını verir.
+    JsonNode report = performance(w, from, to, null);
+    for (int i = 0; i < drivers.size(); i++) {
+      JsonNode summary =
+          body(
+              owner(
+                      w.t(),
+                      get("/api/v1/fleet/drivers/" + drivers.get(i) + "/summary")
+                          .param("from", from.toString())
+                          .param("to", to.toString()),
+                      null)
+                  .andExpect(status().isOk()));
+      JsonNode line = summary.get("lines").get(0);
+      JsonNode row = rowOf(report, "Sürücü Q" + (i + 1));
+      assertThat(row.get("salaryTl").decimalValue())
+          .isEqualByComparingTo(
+              line.get("officialSalary").decimalValue().add(line.get("cashSalary").decimalValue()));
+      assertThat(row.get("bonusTl").decimalValue())
+          .isEqualByComparingTo(line.get("bonus").decimalValue());
+      assertThat(row.get("perDiemTl").decimalValue())
+          .isEqualByComparingTo(line.get("perDiem").decimalValue());
+    }
+  }
+
+  private JsonNode performance(World w, LocalDate from, LocalDate to, String search)
+      throws Exception {
+    var request =
+        get(PERSONNEL + "/performance").param("from", from.toString()).param("to", to.toString());
+    if (search != null) {
+      request.param("search", search);
+    }
+    return body(owner(w.t(), request, null).andExpect(status().isOk()));
+  }
+
+  private long performanceStatements(
+      World w, LocalDate from, LocalDate to, String search, int expectedRows) throws Exception {
+    CountingStatementInspector.start();
+    JsonNode report = performance(w, from, to, search);
+    long count = CountingStatementInspector.stop();
+    assertThat(report.get("rows")).hasSize(expectedRows);
+    return count;
   }
 
   @Test

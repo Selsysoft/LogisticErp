@@ -31,7 +31,11 @@ public class DocumentCalendarController {
     this.calendar = calendar;
   }
 
-  /** {@code from} boşsa alt sınır yok (süresi geçmişler dahil); {@code to} boşsa bugün + 60 gün. */
+  /**
+   * {@code from} boşsa alt sınır yok (süresi geçmişler dahil); {@code to} boşsa bugün + 60 gün.
+   * {@code includeEmpty=true} takvimde satırı olmayan araç/sürücüleri de {@code emptySubjects}
+   * olarak verir (çizelgede belgesiz araç satırı için).
+   */
   @GetMapping
   @PreAuthorize(VIEW)
   DocumentCalendarResponse calendar(
@@ -40,8 +44,10 @@ public class DocumentCalendarController {
       @RequestParam(required = false) Subject subjectType,
       @RequestParam(required = false) UUID companyId,
       @RequestParam(required = false) UUID branchId,
-      @RequestParam(required = false) String search) {
-    return calendar.calendar(new Filter(from, to, subjectType, companyId, branchId, search));
+      @RequestParam(required = false) String search,
+      @RequestParam(defaultValue = "false") boolean includeEmpty) {
+    return calendar.calendar(
+        new Filter(from, to, subjectType, companyId, branchId, search), includeEmpty);
   }
 
   @GetMapping("/export")

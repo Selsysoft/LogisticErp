@@ -27,7 +27,7 @@ vi.mock("../../zto/components/ZtoChart", () => ({
 import "../../i18n";
 import { apiGet } from "../../api/client";
 import { useAuthStore } from "../../auth/authStore";
-import { DashboardCharts, lastMonths } from "./DashboardCharts";
+import { DashboardCharts } from "./DashboardCharts";
 
 function login(permissions: string[]) {
   useAuthStore.setState({
@@ -54,15 +54,30 @@ function renderCharts() {
   );
 }
 
-function mockApi(monthRows: unknown[], customerRows: unknown[]) {
+const KEYS = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"];
+
+function month(key: string, revenueTl: number | null, marginTl: number | null, hasData = true) {
+  return { key, hasData, revenueTl, marginTl };
+}
+
+interface Payload {
+  months: ReturnType<typeof month>[] | null;
+  customers: { label: string | null; revenueTl: number; other: boolean }[] | null;
+  marginPercent: number | null;
+  fillPercent: number | null;
+}
+
+function mockApi(payload: Partial<Payload>) {
   vi.mocked(apiGet).mockImplementation(async (...args: unknown[]) => {
     const path = String(args[0]);
-    if (path.startsWith("/reports/kpi")) return { averageFillPercent: 72.5 };
-    if (path.includes("group=MONTH")) {
-      return { rows: monthRows, revenueTl: 0, marginTl: 0, marginPercent: 12.5 };
-    }
-    if (path.includes("group=CUSTOMER")) {
-      return { rows: customerRows, revenueTl: 0, marginTl: 0, marginPercent: null };
+    if (path === "/reports/dashboard-charts") {
+      return {
+        months: KEYS.map((key) => month(key, 0, 0, false)),
+        customers: [],
+        marginPercent: 12.5,
+        fillPercent: 72.5,
+        ...payload,
+      };
     }
     throw new Error(`yanıt yok ${path}`);
   });
@@ -73,37 +88,32 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("Ana pano grafikleri (P11-F3)", { timeout: 20_000 }, () => {
-  it("son 6 ay anahtarları ve aralık", () => {
-    const { keys, from, to } = lastMonths(new Date(2026, 10, 30));
-    expect(keys).toEqual(["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"]);
-    expect(from).toBe("2026-06-01");
-    expect(to).toBe("2026-11-30");
-  });
-
-  it("FINANCIAL_VIEW varken kâr-zarar, ciro, dağılım grafikleri ve iki gösterge çizilir", async () => {
-    const key = lastMonths(new Date()).keys[5];
-    mockApi(
-      [{ key, label: key, revenueTl: 1000, costTl: 800, marginTl: 200, marginPercent: 20 }],
-      [
-        { key: "a", label: "Müşteri A", revenueTl: 700, costTl: 0, marginTl: 0 },
-        { key: "b", label: "Müşteri B", revenueTl: 300, costTl: 0, marginTl: 0 },
+describe("Ana pano grafikleri (P11-F3, D-27)", { timeout: 20_000 }, () => {
+  it("FINANCIAL_VIEW varken kâr-zarar, ciro, dağılım grafikleri ve iki gösterge tek istekle çizilir", async () => {
+    mockApi({
+      months: KEYS.map((key, i) => (i === 5 ? month(key, 1000, 200) : month(key, 0, 0, false))),
+      customers: [
+        { label: "Müşteri A", revenueTl: 700, other: false },
+        { label: "Müşteri B", revenueTl: 300, other: false },
       ],
-    );
+    });
     login(["REPORT_VIEW", "SHIPMENT_VIEW", "FINANCIAL_VIEW"]);
     renderCharts();
 
-    expect(await screen.findByTestId("chart-bar")).toBeTruthy();
+    expect((await screen.findByTestId("chart-bar")).textContent).toBe(KEYS.join("|"));
     expect(await screen.findByTestId("chart-line")).toBeTruthy();
     expect((await screen.findByTestId("chart-doughnut")).textContent).toBe("Müşteri A|Müşteri B");
     expect(await screen.findByText("%12,5")).toBeTruthy();
     expect(await screen.findByText("%72,5")).toBeTruthy();
     expect(screen.getByText("Net kâr %")).toBeTruthy();
     expect(screen.getByText("Doluluk %")).toBeTruthy();
+    // Üç ayrı istek yerine tek uç.
+    expect(vi.mocked(apiGet)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(apiGet).mock.calls[0][0]).toBe("/reports/dashboard-charts");
   });
 
-  it("FINANCIAL_VIEW yoksa mali grafikler ve uçlar yok; yalnız doluluk gösterilir", async () => {
-    mockApi([], []);
+  it("FINANCIAL_VIEW yoksa sunucu mali kısımları null verir; yalnız doluluk gösterilir", async () => {
+    mockApi({ months: null, customers: null, marginPercent: null });
     login(["REPORT_VIEW", "SHIPMENT_VIEW"]);
     renderCharts();
 
@@ -112,8 +122,7 @@ describe("Ana pano grafikleri (P11-F3)", { timeout: 20_000 }, () => {
     expect(screen.queryByTestId("chart-line")).toBeNull();
     expect(screen.queryByTestId("chart-doughnut")).toBeNull();
     expect(screen.queryByText("Net kâr %")).toBeNull();
-    const calls = vi.mocked(apiGet).mock.calls.map((c) => String(c[0]));
-    expect(calls.some((c) => c.startsWith("/reports/profit-tonnage"))).toBe(false);
+    expect(vi.mocked(apiGet)).toHaveBeenCalledTimes(1);
   });
 
   it("rapor izni yoksa hiçbir şey çizilmez ve uç çağrılmaz", () => {
@@ -124,7 +133,7 @@ describe("Ana pano grafikleri (P11-F3)", { timeout: 20_000 }, () => {
   });
 
   it("veri yoksa boş durum metni gösterilir", async () => {
-    mockApi([], []);
+    mockApi({});
     login(["REPORT_VIEW", "SHIPMENT_VIEW", "FINANCIAL_VIEW"]);
     renderCharts();
 
@@ -133,15 +142,17 @@ describe("Ana pano grafikleri (P11-F3)", { timeout: 20_000 }, () => {
     expect(screen.getAllByText("Bu dönem için veri yok.").length).toBe(3);
   });
 
-  it("5'ten fazla müşteri 'Diğer' diliminde toplanır", async () => {
-    const customers = Array.from({ length: 7 }, (_, i) => ({
-      key: `c${i}`,
-      label: `M${i}`,
-      revenueTl: 100 - i,
-      costTl: 0,
-      marginTl: 0,
-    }));
-    mockApi([], customers);
+  it("sunucunun Diğer dilimi çevrilmiş etiketle çizilir", async () => {
+    mockApi({
+      customers: [
+        ...Array.from({ length: 5 }, (_, i) => ({
+          label: `M${i}`,
+          revenueTl: 100 - i,
+          other: false,
+        })),
+        { label: null, revenueTl: 30, other: true },
+      ],
+    });
     login(["REPORT_VIEW", "SHIPMENT_VIEW", "FINANCIAL_VIEW"]);
     renderCharts();
 

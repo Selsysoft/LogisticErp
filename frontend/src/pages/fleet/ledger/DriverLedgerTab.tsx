@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
 import { apiGet } from "../../../api/client";
 import { DateField } from "../../../components/DateField";
+import { ExportButtons } from "../../../components/ExportButtons";
 import {
   DataTable,
   formatAmount,
@@ -199,6 +200,17 @@ export function DriverLedgerTab({
           value={to}
           onChange={firstPage(setTo)}
           size="small"
+        />
+        <ExportButtons
+          path="/reports/fleet/export"
+          params={{
+            report: "DRIVER_LEDGER",
+            driverId,
+            type: type || undefined,
+            from: from || undefined,
+            to: to || undefined,
+          }}
+          fileBase="surucu-dokumu"
         />
       </SectionHeader>
       <QueryState isPending={ledger.isPending} error={ledger.error} />

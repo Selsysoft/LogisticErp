@@ -1,6 +1,8 @@
 package org.ece.blackrose.fleet.service;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -24,5 +26,19 @@ public interface LedgerEntrySource {
   /** Sürücünün satırları. */
   default List<LedgerEntry> driverEntries(UUID driverId, LocalDate from, LocalDate to) {
     return List.of();
+  }
+
+  /**
+   * Sürücü kümesinin satırları (toplu rapor yolu): her satır kendi {@code driverId}'sini taşır.
+   * Varsayılan sürücü başına çağırır; sorgulu kaynaklar tek sorguda geçersiz kılar ve sonuç {@link
+   * #driverEntries} ile aynı satırlardır.
+   */
+  default List<LedgerEntry> driversEntries(
+      Collection<UUID> driverIds, LocalDate from, LocalDate to) {
+    List<LedgerEntry> all = new ArrayList<>();
+    for (UUID id : driverIds) {
+      all.addAll(driverEntries(id, from, to));
+    }
+    return all;
   }
 }

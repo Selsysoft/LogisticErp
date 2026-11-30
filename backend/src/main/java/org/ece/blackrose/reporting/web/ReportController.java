@@ -16,6 +16,7 @@ import org.ece.blackrose.finance.service.PaymentPlanService;
 import org.ece.blackrose.fleet.service.FleetInsightService;
 import org.ece.blackrose.organization.BranchScopeService;
 import org.ece.blackrose.reporting.service.DashboardCache;
+import org.ece.blackrose.reporting.service.ExportBranding;
 import org.ece.blackrose.reporting.service.ReportService;
 import org.ece.blackrose.reporting.service.TableExporter;
 import org.ece.blackrose.reporting.service.TableExporter.Table;
@@ -75,6 +76,7 @@ public class ReportController {
   private final TransitDocumentRepository transits;
   private final ShipmentRepository shipments;
   private final TenantClock clock;
+  private final ExportBranding branding;
 
   private static final Set<String> DASHBOARD_PERMISSIONS =
       Set.of(
@@ -91,7 +93,8 @@ public class ReportController {
       FleetInsightService fleet,
       TransitDocumentRepository transits,
       ShipmentRepository shipments,
-      TenantClock clock) {
+      TenantClock clock,
+      ExportBranding branding) {
     this.dashboardCache = dashboardCache;
     this.scope = scope;
     this.reports = reports;
@@ -100,6 +103,7 @@ public class ReportController {
     this.transits = transits;
     this.shipments = shipments;
     this.clock = clock;
+    this.branding = branding;
   }
 
   @GetMapping("/profitability")
@@ -109,10 +113,17 @@ public class ReportController {
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
       @RequestParam(required = false) UUID branchId,
+      @RequestParam(required = false) UUID companyId,
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "50") int size) {
     return reports.profitability(
-        group, from, to, branchId, Math.max(page, 0), Math.max(1, Math.min(size, MAX_PAGE_SIZE)));
+        group,
+        from,
+        to,
+        branchId,
+        companyId,
+        Math.max(page, 0),
+        Math.max(1, Math.min(size, MAX_PAGE_SIZE)));
   }
 
   @GetMapping("/kpi")
@@ -120,8 +131,9 @@ public class ReportController {
   KpiReport kpi(
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-      @RequestParam(required = false) UUID branchId) {
-    return reports.kpi(from, to, branchId);
+      @RequestParam(required = false) UUID branchId,
+      @RequestParam(required = false) UUID companyId) {
+    return reports.kpi(from, to, branchId, companyId);
   }
 
   @GetMapping("/drivers")
@@ -129,8 +141,9 @@ public class ReportController {
   List<DriverRow> drivers(
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-      @RequestParam(required = false) UUID branchId) {
-    return reports.drivers(from, to, branchId);
+      @RequestParam(required = false) UUID branchId,
+      @RequestParam(required = false) UUID companyId) {
+    return reports.drivers(from, to, branchId, companyId);
   }
 
   @GetMapping("/position")
@@ -252,6 +265,7 @@ public class ReportController {
                     start,
                     end,
                     branchId,
+                    companyId,
                     0,
                     EXPORT_LIMIT);
             List<List<Object>> rows = new ArrayList<>();
@@ -271,25 +285,27 @@ public class ReportController {
                                 row.costTl(),
                                 row.marginTl(),
                                 row.marginPercent())));
-            rows.add(
-                cells(
-                    "Toplam",
-                    null,
-                    data.revenueTl(),
-                    data.costTl(),
-                    data.marginTl(),
-                    data.marginPercent()));
+            // D27-D: toplam, veri satırı değil ayrı toplam satırıdır (kalın, sayfalamadan
+            // bağımsız).
             yield new Table(
-                "Kârlılık",
-                subtitle,
-                List.of("Kırılım", "Sefer", "Gelir (TL)", "Gider (TL)", "Kâr (TL)", "Kâr %"),
-                rows);
+                    "Kârlılık",
+                    subtitle,
+                    List.of("Kırılım", "Sefer", "Gelir (TL)", "Gider (TL)", "Kâr (TL)", "Kâr %"),
+                    rows)
+                .withTotals(
+                    cells(
+                        "Toplam",
+                        null,
+                        data.revenueTl(),
+                        data.costTl(),
+                        data.marginTl(),
+                        data.marginPercent()));
           }
           case DRIVERS -> {
             require("FLEET_VIEW");
             List<List<Object>> rows = new ArrayList<>();
             reports
-                .drivers(start, end, branchId)
+                .drivers(start, end, branchId, companyId)
                 .forEach(
                     row ->
                         rows.add(
@@ -348,6 +364,13 @@ public class ReportController {
                 rows);
           }
         };
+    // P11-B4 ortak başlık: şirket logosu/ünvanı ve süzgeç özeti.
+    table =
+        branding.brand(
+            table,
+            companyId,
+            ExportBranding.summary(
+                "Başlangıç", start, "Bitiş", end, "Kırılım", group, "İş yeri", branchId));
     boolean excel = format == ExportFormat.XLSX;
     byte[] content = excel ? TableExporter.excel(table) : TableExporter.pdf(table);
     String fileName =

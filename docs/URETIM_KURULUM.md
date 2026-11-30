@@ -8,7 +8,7 @@ Bu belge, uygulamanın üretim profilinde çalışması için gerekenleri anlat�
 
 | Ayar | Not |
 |---|---|
-| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL 16 |
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL 15 |
 | `JWT_SECRET`, `TOTP_ENCRYPTION_KEY` | En az 32 bayt. Eksikse uygulama açılmaz. `TOTP_ENCRYPTION_KEY` değişirse kayıtlı 2FA anahtarları, e-belge şifreleri ve kişisel veri arama hash'leri (T.C. no, IBAN tekilliği) çözülemez/eşleşmez; değiştirilmez. |
 | `PII_ENCRYPTION_KEY` | Kişisel veri (T.C. no, adres, IBAN, hesap no) şifreleme anahtarı; en az 32 bayt, `TOTP_ENCRYPTION_KEY`'den farklı. Eksik, kısa ya da 2FA anahtarıyla aynıysa uygulama açılmaz. Yalnız `dev` ve test profilinde varsayılanı vardır. Döndürme: [Kişisel veri anahtarı](#kişisel-veri-anahtarı-pii_encryption_key). |
 | `PII_ENCRYPTION_KEY_PREVIOUS` | Yalnız anahtar döndürme sırasında verilir (eski anahtar); döndürme bitince kaldırılır. |
@@ -17,7 +17,7 @@ Bu belge, uygulamanın üretim profilinde çalışması için gerekenleri anlat�
 | `BULKMAIL_API_KEY` veya `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`; ayrıca `MAIL_FROM` | İkisi de boşsa uygulama açılmaz. BulkMail anahtarı verilirse SMTP ayarları kullanılmaz (bkz. [E-posta](#e-posta)). SMTP'de STARTTLS varsayılan olarak zorunludur. |
 | `FILE_STORAGE=s3`, `S3_BUCKET`, `S3_REGION` | Bucket yoksa uygulama açılmaz. `S3_ACCESS_KEY` boşsa AWS varsayılan kimlik zinciri kullanılır. Uyumlu sağlayıcıda `S3_ENDPOINT` verilir. |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `prod`/`stage` varsayılanı `FILE_SCAN_MODE=clamav`'dır. Tarayıcıya ulaşılamazsa dosya yüklemeleri 503 döner, dosya kabul edilmez. |
-| `FORWARD_HEADERS_STRATEGY=native` | **Ters vekil arkasında zorunludur.** Yapılmazsa bütün kullanıcılar vekilin IP'sinden gelmiş sayılır ve IP sınırı herkesi birlikte kilitler; denetim günlüğündeki IP de yanlış olur. |
+| `FORWARD_HEADERS_STRATEGY=native` | **Ters vekil arkasında zorunludur.** Üretim profilinde varsayılan zaten `native`dir; yerelde/`dev`de `none`. Yapılmazsa bütün kullanıcılar vekilin IP'sinden gelmiş sayılır ve IP sınırı herkesi birlikte kilitler; denetim günlüğündeki IP de yanlış olur. |
 | `METRICS_TOKEN` | İsteğe bağlı, en az 32 bayt. Prometheus `/actuator/prometheus` ucunu `Authorization: Bearer <token>` ile okur (`authorization.credentials`). Boşsa uç kapalıdır. Uç web sunucusu imajından geçmez; Prometheus backend'e iç ağdan bağlanır. |
 | HTTPS ve aynı alan adı | Yenileme token'ı `HttpOnly`, `Secure`, `SameSite=Strict` çerezle verilir (`/api/v1/auth` yolu). Frontend ve API aynı alan adından (ters vekil üzerinden) sunulmalı, site HTTPS olmalıdır. `REFRESH_COOKIE_SECURE=false` yalnız HTTPS'siz yerel denemede kullanılır. |
 
@@ -391,75 +391,35 @@ Invoke-RestMethod http://127.0.0.1:8080/api/v1/ping   # açılış bitince {"sta
 
 ### 7. Site
 
-Site (ör. `erp.firmaniz.com`) için TLS sertifikası ve HTTP→HTTPS 301 yönlendirmesi açılır; `frontend\dist` içeriği site köküne kopyalanır, yanına şu `web.config`:
+Site (ör. `erp.firmaniz.com`) için TLS sertifikası ve HTTP→HTTPS 301 yönlendirmesi açılır. `frontend\dist` içeriği site köküne kopyalanır; yanına depodaki **`ops\iis\web.config`** olduğu gibi konur (gizli değer içermez, düzenlemek gerekmez; yalnız backend farklı bir yerde/portta dinliyorsa `API ters vekil` kuralındaki `http://127.0.0.1:8080` değişir).
 
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<configuration>
-  <system.webServer>
-    <rewrite>
-      <rules>
-        <rule name="API ters vekil" stopProcessing="true">
-          <match url="^api/(.*)" />
-          <serverVariables>
-            <set name="HTTP_X_FORWARDED_PROTO" value="https" />
-          </serverVariables>
-          <action type="Rewrite" url="http://127.0.0.1:8080/api/{R:1}" />
-        </rule>
-        <rule name="SPA" stopProcessing="true">
-          <match url=".*" />
-          <conditions logicalGrouping="MatchAll">
-            <add input="{REQUEST_FILENAME}" matchType="IsFile" negate="true" />
-            <add input="{REQUEST_FILENAME}" matchType="IsDirectory" negate="true" />
-          </conditions>
-          <action type="Rewrite" url="/index.html" />
-        </rule>
-      </rules>
-    </rewrite>
+`web.config` şunları yapar:
 
-    <security>
-      <requestFiltering>
-        <requestLimits maxAllowedContentLength="22020096" />
-      </requestFiltering>
-    </security>
+| Ne | IIS | nginx karşılığı (`frontend/nginx`) |
+|---|---|---|
+| `/api/...` → `http://127.0.0.1:8080/api/...`, `X-Forwarded-Proto: https` | URL Rewrite kuralı `API ters vekil` + `HTTP_X_FORWARDED_PROTO` | `location /api/` + `proxy_set_header X-Forwarded-Proto` |
+| `Host` korunur (firma alt alan adı backend'e ulaşır), 5 dk zaman aşımı | `<proxy preserveHostHeader timeout="00:05:00">` | `proxy_set_header Host`, `proxy_read_timeout 300s` |
+| SPA geri dönüşü (dosya/klasör olmayan yol → `index.html`) | kural `SPA` | `try_files $uri /index.html` |
+| `/assets/` 1 yıl, `index.html` ve `sw.js` her açılışta doğrulanır | `<location>` + `clientCache` | `location /assets/`, `Cache-Control: no-cache` |
+| Yükleme sınırı 21 MB | `maxAllowedContentLength=22020096` | `client_max_body_size 21m` |
+| CSP, HSTS, `Referrer-Policy`, `Permissions-Policy`, `X-Content-Type-Options`, `X-Frame-Options` | `<customHeaders>` | `security-headers.conf` (aynı değerler) |
+| `X-Powered-By` ve `Server` başlığı gizlenir | `<remove name="X-Powered-By">`, `removeServerHeader` | `server_tokens off` |
 
-    <staticContent>
-      <remove fileExtension=".webmanifest" />
-      <mimeMap fileExtension=".webmanifest" mimeType="application/manifest+json" />
-      <remove fileExtension=".woff2" />
-      <mimeMap fileExtension=".woff2" mimeType="font/woff2" />
-    </staticContent>
+Başlık değeri nginx dosyasıyla birebir aynı tutulur; `IisWebConfigTest` ikisini karşılaştırır ve `web.config`'in geçerli XML olduğunu doğrular. Biri değişirse ikisi birlikte değişir.
 
-    <httpProtocol>
-      <customHeaders>
-        <remove name="X-Powered-By" />
-        <add name="Content-Security-Policy" value="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" />
-        <add name="Strict-Transport-Security" value="max-age=31536000; includeSubDomains" />
-        <add name="Referrer-Policy" value="same-origin" />
-        <add name="Permissions-Policy" value="camera=(self), geolocation=(self), microphone=(), payment=(), usb=()" />
-        <add name="X-Content-Type-Options" value="nosniff" />
-        <add name="X-Frame-Options" value="DENY" />
-      </customHeaders>
-    </httpProtocol>
-  </system.webServer>
+**Doğrulama** (site açıldıktan sonra, sunucuda ya da dışarıdan):
 
-  <!-- Dosya adları içerikle değişir: 1 yıl önbellek -->
-  <location path="assets">
-    <system.webServer>
-      <staticContent>
-        <clientCache cacheControlMode="UseMaxAge" cacheControlMaxAge="365.00:00:00" />
-      </staticContent>
-    </system.webServer>
-  </location>
-  <!-- Sayfa ve service worker her açılışta doğrulanır -->
-  <location path="index.html">
-    <system.webServer><staticContent><clientCache cacheControlMode="DisableCache" /></staticContent></system.webServer>
-  </location>
-  <location path="sw.js">
-    <system.webServer><staticContent><clientCache cacheControlMode="DisableCache" /></staticContent></system.webServer>
-  </location>
-</configuration>
+```powershell
+(Invoke-WebRequest https://erp.firmaniz.com/ -UseBasicParsing).Headers   # CSP, HSTS, nosniff... bir kez görünmeli
+Invoke-RestMethod https://erp.firmaniz.com/api/v1/ping                    # {"status":"ok"}
+(Invoke-WebRequest https://erp.firmaniz.com/assets/ -UseBasicParsing -SkipHttpErrorCheck).StatusCode
 ```
+
+- `/api/` yanıtında `X-Content-Type-Options`/`X-Frame-Options` iki kez görünüyorsa (backend de gönderir) IIS Manager → HTTP Response Headers'ta yinelenen satır silinir; bu tarayıcı davranışını bozmaz ama denetim araçları uyarır.
+- Giriş yapınca tarayıcı geliştirici araçlarında `refresh_token` çerezi `Secure; HttpOnly; SameSite=Strict` görünmeli. `Secure` yoksa `FORWARD_HEADERS_STRATEGY`/`REFRESH_COOKIE_SECURE` ve `X-Forwarded-Proto` kuralı gözden geçirilir.
+- Denetim günlüğündeki ve IP sınırındaki adres sunucunun `127.0.0.1`'i değil istemci IP'si olmalı (ARR "Preserve client IP" açık).
+
+**Neden `native`:** Üretim profilinde `server.forward-headers-strategy` varsayılanı `native`dir (`application-prod.yml`; `FORWARD_HEADERS_STRATEGY` ile ezilebilir). Tomcat `X-Forwarded-For/Proto/Host/Port` başlıklarını yalnız güvenilen vekil adreslerinden (loopback ve özel ağlar) kabul eder ve gerçek istemci IP'sini çözer; `framework` seçeneği her göndericiye güvenir. Backend `127.0.0.1`'e bağlı olduğundan dışarıdan başlık sahteleme yolu yoktur. **CORS yoktur:** site ve API aynı alan adındadır; `FRONTEND_BASE_URL` e-posta bağlantılarını kurar. Çerez güvenliği `REFRESH_COOKIE_SECURE` (varsayılan `true`) ile yönetilir.
 
 `https://erp.firmaniz.com/api/v1/ping` → `{"status":"ok"}`.
 

@@ -13,6 +13,7 @@ import {
   TableBody,
   TableCell,
   TableContainer,
+  TableFooter,
   TableHead,
   TablePagination,
   TableRow,
@@ -624,6 +625,7 @@ export function DataTable<T>({
   empty,
   onRowClick,
   selectedKey,
+  totals,
 }: {
   rows: T[];
   columns: Column<T>[];
@@ -631,6 +633,8 @@ export function DataTable<T>({
   empty?: { title?: string; description?: ReactNode; action?: ReactNode };
   onRowClick?: (row: T) => void;
   selectedKey?: string | null;
+  /** Toplam satırı (D27-D): sütun sırasıyla hücreler; sayfalamadan bağımsız toplamı gösterir. */
+  totals?: ReactNode[];
   pagination?: {
     count: number;
     page: number;
@@ -697,6 +701,17 @@ export function DataTable<T>({
             );
           })}
         </TableBody>
+        {totals && (
+          <TableFooter>
+            <TableRow data-testid="table-totals">
+              {columns.map((column, index) => (
+                <TableCell key={column.id ?? index} align={column.align} sx={{ fontWeight: 700 }}>
+                  {totals[index] ?? ""}
+                </TableCell>
+              ))}
+            </TableRow>
+          </TableFooter>
+        )}
       </Table>
       {pagination && (
         <TablePagination

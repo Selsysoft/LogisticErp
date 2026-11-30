@@ -149,21 +149,35 @@ public class ReportService {
    * Seferlere dayanan raporların iş yeri koşulu. İstenen iş yeri kapsamda olmalı (403); istek boşsa
    * LIMITED kullanıcıda izinli iş yerlerine daralır, ALL kullanıcıda süzgeç yoktur.
    */
-  private record BranchCondition(String sql, UUID branchId, Collection<UUID> branchIds) {}
+  private record BranchCondition(
+      String sql, UUID branchId, Collection<UUID> branchIds, UUID companyId) {}
 
-  private BranchCondition branchCondition(UUID branchId) {
+  /**
+   * Şirket süzgeci: seferin iş yeri seçili şirkete bağlı olmalı (şirket yoksa 400, kapsam dışı
+   * 403).
+   */
+  private static final String COMPANY_SQL =
+      " and s.branch_id in (select cb.id from branch cb where cb.company_id = :company)";
+
+  private BranchCondition branchCondition(UUID branchId, UUID companyId) {
+    String company = "";
+    if (companyId != null) {
+      scope.requireCompanyVisible(companyId);
+      company = COMPANY_SQL;
+    }
     if (branchId != null) {
       scope.requireVisible(branchId);
-      return new BranchCondition("and s.branch_id = :branch", branchId, null);
+      return new BranchCondition("and s.branch_id = :branch" + company, branchId, null, companyId);
     }
     Set<UUID> allowed = scope.allowedOrNull();
     if (allowed == null) {
-      return new BranchCondition("", null, null);
+      return new BranchCondition(company, null, null, companyId);
     }
     return new BranchCondition(
-        "and s.branch_id in (:branches)",
+        "and s.branch_id in (:branches)" + company,
         null,
-        allowed.isEmpty() ? List.of(BranchFilter.NONE) : List.copyOf(allowed));
+        allowed.isEmpty() ? List.of(BranchFilter.NONE) : List.copyOf(allowed),
+        companyId);
   }
 
   /**
@@ -172,7 +186,19 @@ public class ReportService {
    */
   public ProfitReport profitability(
       ProfitGroup group, LocalDate from, LocalDate to, UUID branchId, int page, int size) {
-    ProfitReport report = profitabilityOf(group, from, to, branchId, page, size);
+    return profitability(group, from, to, branchId, null, page, size);
+  }
+
+  /** Şirket süzgeçli kârlılık (D27-D); {@code companyId} boşsa tüm şirketler. */
+  public ProfitReport profitability(
+      ProfitGroup group,
+      LocalDate from,
+      LocalDate to,
+      UUID branchId,
+      UUID companyId,
+      int page,
+      int size) {
+    ProfitReport report = profitabilityOf(group, from, to, branchId, companyId, page, size);
     if (FinancialMask.visible()) {
       return report;
     }
@@ -205,9 +231,15 @@ public class ReportService {
   }
 
   private ProfitReport profitabilityOf(
-      ProfitGroup group, LocalDate from, LocalDate to, UUID branchId, int page, int size) {
+      ProfitGroup group,
+      LocalDate from,
+      LocalDate to,
+      UUID branchId,
+      UUID companyId,
+      int page,
+      int size) {
     ensurePeriod(from, to);
-    BranchCondition branch = branchCondition(branchId);
+    BranchCondition branch = branchCondition(branchId, companyId);
     List<UUID> ids = new ArrayList<>();
     for (Object id : period(CANDIDATES.formatted(branch.sql()), from, to, branch).getResultList()) {
       ids.add(toUuid(id));
@@ -407,8 +439,12 @@ public class ReportService {
   }
 
   public KpiReport kpi(LocalDate from, LocalDate to, UUID branchId) {
+    return kpi(from, to, branchId, null);
+  }
+
+  public KpiReport kpi(LocalDate from, LocalDate to, UUID branchId, UUID companyId) {
     ensurePeriod(from, to);
-    BranchCondition branch = branchCondition(branchId);
+    BranchCondition branch = branchCondition(branchId, companyId);
     String sql =
         """
         select
@@ -455,8 +491,12 @@ public class ReportService {
   }
 
   public List<DriverRow> drivers(LocalDate from, LocalDate to, UUID branchId) {
+    return drivers(from, to, branchId, null);
+  }
+
+  public List<DriverRow> drivers(LocalDate from, LocalDate to, UUID branchId, UUID companyId) {
     ensurePeriod(from, to);
-    BranchCondition branch = branchCondition(branchId);
+    BranchCondition branch = branchCondition(branchId, companyId);
     String sql =
         """
         select cast(d.id as varchar), d.full_name,
@@ -657,6 +697,9 @@ public class ReportService {
     }
     if (branch.branchIds() != null) {
       query.setParameter("branches", branch.branchIds());
+    }
+    if (branch.companyId() != null) {
+      query.setParameter("company", branch.companyId());
     }
     return query;
   }

@@ -3,6 +3,7 @@ package org.ece.blackrose.fleet.score;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.Query;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
@@ -33,9 +34,6 @@ public class PerformanceScoreQuery {
   /** Karara bağlanmış (onay/ret) sürücü masrafları. */
   @Schema(name = "ScoreExpenseDecisions")
   public record ExpenseDecisions(int decided, int rejected) {}
-
-  /** Uzun yol eşiği (km). */
-  static final int LONG_HAUL_KM = 500;
 
   private static final String COMPLETED = "('DELIVERED', 'INVOICED', 'CLOSED')";
 
@@ -113,7 +111,8 @@ public class PerformanceScoreQuery {
 
   @PersistenceContext private EntityManager entityManager;
 
-  public Map<UUID, DriverTrips> driverTrips(Collection<UUID> ids, LocalDate from) {
+  /** Uzun yol eşiği firma ayarıdır ({@link ScoreThresholds#longHaulKm()}). */
+  public Map<UUID, DriverTrips> driverTrips(Collection<UUID> ids, LocalDate from, int longHaulKm) {
     Map<UUID, DriverTrips> result = new HashMap<>();
     if (ids.isEmpty()) {
       return result;
@@ -124,7 +123,7 @@ public class PerformanceScoreQuery {
                 .createNativeQuery(DRIVER_TRIPS)
                 .setParameter("ids", ids)
                 .setParameter("from", from)
-                .setParameter("longHaulKm", LONG_HAUL_KM)
+                .setParameter("longHaulKm", longHaulKm)
                 .getResultList())) {
       result.put(
           uuid(row[0]),
@@ -216,6 +215,81 @@ public class PerformanceScoreQuery {
         .setParameter("actor", actor)
         .setParameter("component", component.name())
         .executeUpdate();
+  }
+
+  /** Firma eşikleri (V88 tek satır); satır yoksa göçteki varsayılanlar. */
+  public ScoreThresholds thresholds() {
+    List<Object[]> found =
+        rows(
+            entityManager
+                .createNativeQuery(
+                    """
+                    select trip_target, long_haul_km, document_penalty, incident_penalty,
+                           age_zero_years, fuel_zero_percent, repair_zero_tl_per_km
+                    from performance_score_threshold where deleted = false
+                    """)
+                .getResultList());
+    if (found.isEmpty()) {
+      return ScoreThresholds.DEFAULTS;
+    }
+    Object[] row = found.get(0);
+    return new ScoreThresholds(
+        count(row[0]),
+        count(row[1]),
+        count(row[2]),
+        count(row[3]),
+        count(row[4]),
+        count(row[5]),
+        decimal(row[6]));
+  }
+
+  /**
+   * Etkin eşik satırını günceller; satır yoksa (kiracı kopyası, elle silme) yenisini ekler. Tek
+   * etkin satır benzersiz dizinle korunur.
+   */
+  public void saveThresholds(ScoreThresholds t, String actor) {
+    int updated =
+        bindThresholds(
+                entityManager.createNativeQuery(
+                    """
+                    update performance_score_threshold
+                       set trip_target = :tripTarget, long_haul_km = :longHaulKm,
+                           document_penalty = :documentPenalty,
+                           incident_penalty = :incidentPenalty, age_zero_years = :ageZeroYears,
+                           fuel_zero_percent = :fuelZeroPercent, repair_zero_tl_per_km = :repair,
+                           updated_by = :actor, updated_at = now()
+                     where deleted = false
+                    """),
+                t,
+                actor)
+            .executeUpdate();
+    if (updated == 0) {
+      bindThresholds(
+              entityManager.createNativeQuery(
+                  """
+                  insert into performance_score_threshold (id, trip_target, long_haul_km,
+                      document_penalty, incident_penalty, age_zero_years, fuel_zero_percent,
+                      repair_zero_tl_per_km, created_by, created_at, updated_by, updated_at)
+                  values (:id, :tripTarget, :longHaulKm, :documentPenalty, :incidentPenalty,
+                      :ageZeroYears, :fuelZeroPercent, :repair, :actor, now(), :actor, now())
+                  """),
+              t,
+              actor)
+          .setParameter("id", UUID.randomUUID())
+          .executeUpdate();
+    }
+  }
+
+  private static Query bindThresholds(Query query, ScoreThresholds t, String actor) {
+    return query
+        .setParameter("tripTarget", t.tripTarget())
+        .setParameter("longHaulKm", t.longHaulKm())
+        .setParameter("documentPenalty", t.documentPenalty())
+        .setParameter("incidentPenalty", t.incidentPenalty())
+        .setParameter("ageZeroYears", t.ageZeroYears())
+        .setParameter("fuelZeroPercent", t.fuelZeroPercent())
+        .setParameter("repair", t.repairZeroTlPerKm())
+        .setParameter("actor", actor);
   }
 
   /** Puanı yazar ya da günceller; boş puan "veri yok" demektir. */

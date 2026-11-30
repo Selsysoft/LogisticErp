@@ -140,7 +140,10 @@ public class FleetReportController {
     return reports.maintenanceCosts(filter(from, to, companyId, branchId, vehicleId, null));
   }
 
-  /** Sekiz raporun tümü için tek dışa aktarım ucu; araç dökümü {@code vehicleId} ister. */
+  /**
+   * Tüm raporlar için tek dışa aktarım ucu; araç dökümü {@code vehicleId}, sürücü dökümü {@code
+   * driverId} ister.
+   */
   @GetMapping("/export")
   @PreAuthorize(VIEW)
   ResponseEntity<byte[]> export(
@@ -153,6 +156,7 @@ public class FleetReportController {
       @RequestParam(required = false) UUID companyId,
       @RequestParam(required = false) UUID branchId,
       @RequestParam(required = false) UUID vehicleId,
+      @RequestParam(required = false) UUID driverId,
       @RequestParam(required = false) UUID stationId) {
     TableDownload.requireFormat(format);
     FleetReportFilter filter = filter(from, to, companyId, branchId, vehicleId, stationId);
@@ -165,6 +169,9 @@ public class FleetReportController {
           case VEHICLE_LEDGER ->
               FleetReportTables.ledger(
                   reports.vehicleLedger(requireVehicle(vehicleId), type, filter), subtitle, money);
+          case DRIVER_LEDGER ->
+              FleetReportTables.driverLedger(
+                  reports.driverLedger(driverId, type, filter), subtitle, money);
           case INVENTORY -> FleetReportTables.inventory(reports.inventory(filter, kind), money);
           case VEHICLE_TRIPS -> FleetReportTables.vehicleTrips(reports.vehicleTrips(filter), money);
           case FUEL_PURCHASES ->

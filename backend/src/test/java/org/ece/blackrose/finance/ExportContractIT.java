@@ -83,6 +83,77 @@ class ExportContractIT extends SettlementTestSupport {
   }
 
   @Test
+  void ekrandaSuzulenSatirlarKimlikleDisaAktarilirKapsamGenislemez() throws Exception {
+    World w = world("exi");
+    List<String> ids = new ArrayList<>();
+    for (String plate : List.of("34SEC01", "34SEC02", "34SEC03")) {
+      ids.add(
+          body(sendJson(
+                      w.t(),
+                      null,
+                      post(FLEET + "/vehicles"),
+                      Map.of(
+                          "plate",
+                          plate,
+                          "kind",
+                          "TRUCK",
+                          "ownership",
+                          "OWNED",
+                          "status",
+                          "ACTIVE"))
+                  .andExpect(status().isCreated()))
+              .get("id")
+              .asText());
+    }
+    byte[] picked =
+        sendJson(
+                w.t(),
+                null,
+                post(FLEET + "/vehicles/export?format=xlsx"),
+                Map.of("ids", List.of(ids.get(0), ids.get(2))))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+    assertThat(dataRows(picked)).extracting(r -> r.get(0)).containsExactly("34SEC01", "34SEC03");
+    assertThat(cell(picked, 2, 0)).contains("Ekrandaki satırlar: 2");
+    sendJson(w.t(), null, post(FLEET + "/vehicles/export?format=xlsx"), Map.of("ids", List.of("x")))
+        .andExpect(status().isBadRequest());
+
+    driver(w, "D-A1", w.a1());
+    driver(w, "D-B1", w.b1());
+    List<String> drivers = new ArrayList<>();
+    body(send(w.t(), null, get(FLEET + "/drivers")).andExpect(status().isOk()))
+        .get("content")
+        .forEach(d -> drivers.add(d.get("id").asText()));
+    role("FILO_SECER", List.of("FLEET_VIEW", "BRANCH_VIEW"), w);
+    String limited = limitedUser(w, "secer", "FILO_SECER", List.of(w.a1()));
+    // Başka iş yerinin kimliği gönderilse de kapsam dışı satır dosyaya girmez.
+    byte[] scoped =
+        sendJson(
+                w.t(), limited, post(FLEET + "/drivers/export?format=xlsx"), Map.of("ids", drivers))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+    assertThat(dataRows(scoped)).extracting(r -> r.get(0)).containsExactly("D-A1");
+  }
+
+  @Test
+  void seferDisaAktarimiFaturaDurumuSuzgeciniUygular() throws Exception {
+    World w = world("exf");
+    UUID customer = account(w, AccountType.CUSTOMER, null);
+    trip(w, customer, "Ankara", "İzmir");
+    trip(w, customer, "Bursa", "Konya");
+    String url = SHIPMENT + "/shipments/export?format=xlsx&invoiceState=";
+    assertThat(dataRows(download(w, null, url + "PENDING"))).hasSize(2 + 1);
+    assertThat(dataRows(download(w, null, url + "UNINVOICED"))).isEmpty();
+    byte[] invoiced = download(w, null, url + "INVOICED");
+    assertThat(dataRows(invoiced)).isEmpty();
+    assertThat(cell(invoiced, 2, 0)).contains("Fatura durumu: INVOICED");
+  }
+
+  @Test
   void seferDisaAktarimindaMaliIzinYoksaSutunVeAltToplamYok() throws Exception {
     World w = world("exs");
     UUID customer = account(w, AccountType.CUSTOMER, null);

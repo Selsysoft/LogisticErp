@@ -19,7 +19,12 @@ import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
 import { ClientFacetAccessors } from "../../components/filters/clientFacets";
-import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
+import { ExportButtons } from "../../components/ExportButtons";
+import {
+  FacetFilterBar,
+  FacetFilterConfig,
+  filterApiParams,
+} from "../../components/filters/FacetFilterBar";
 import { useHybridList } from "../../components/filters/hybridList";
 import { DateField } from "../../components/DateField";
 import { RecordTrail } from "../../components/RecordTrail";
@@ -172,6 +177,9 @@ export function AccountsPage() {
     accessors,
     toApiParams: accountApiParams,
   });
+  // Dosya çıktısı ekrandaki süzgeçle aynı parametreleri (ve aktif şirketi) taşır.
+  const exportParams = accountApiParams(filterApiParams(params, config));
+  if (companyId) exportParams.set("companyId", companyId);
   // Eksik faturalı cariler (K-12.2-4 "cari listesi"): aktif şirket için tek istek.
   const gaps = useInvoiceGaps({});
   const missing = missingByAccount(gaps.data ?? []);
@@ -180,6 +188,11 @@ export function AccountsPage() {
     <>
       <SectionHeader title={t("finance.tabs.accounts")}>
         <UrlSearchField id="cari-ara" urlKey={SEARCH_KEY} label={t("finance.field.search")} />
+        <ExportButtons
+          path="/finance/accounts/export"
+          params={exportParams}
+          fileBase="cari-kartlar"
+        />
         {canManage && (
           <Button variant="outlined" onClick={() => setImporting(true)}>
             {t("finance.opening.open")}

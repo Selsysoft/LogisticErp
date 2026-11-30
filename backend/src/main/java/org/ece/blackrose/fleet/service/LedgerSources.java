@@ -1,6 +1,7 @@
 package org.ece.blackrose.fleet.service;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -59,7 +60,13 @@ final class LedgerSources {
       return query("l.driver_id = :id", driverId, from, to);
     }
 
-    private List<LedgerEntry> query(String condition, UUID id, LocalDate from, LocalDate to) {
+    @Override
+    public List<LedgerEntry> driversEntries(
+        Collection<UUID> driverIds, LocalDate from, LocalDate to) {
+      return driverIds.isEmpty() ? List.of() : query("l.driver_id in (:id)", driverIds, from, to);
+    }
+
+    private List<LedgerEntry> query(String condition, Object id, LocalDate from, LocalDate to) {
       return rows(SQL.formatted(condition), Map.of("id", id, "from", lower(from), "to", upper(to)))
           .stream()
           .map(
@@ -134,7 +141,13 @@ final class LedgerSources {
       return query("e.driver_id = :id", driverId, from, to);
     }
 
-    private List<LedgerEntry> query(String condition, UUID id, LocalDate from, LocalDate to) {
+    @Override
+    public List<LedgerEntry> driversEntries(
+        Collection<UUID> driverIds, LocalDate from, LocalDate to) {
+      return driverIds.isEmpty() ? List.of() : query("e.driver_id in (:id)", driverIds, from, to);
+    }
+
+    private List<LedgerEntry> query(String condition, Object id, LocalDate from, LocalDate to) {
       return rows(SQL.formatted(condition), Map.of("id", id, "from", from, "to", to)).stream()
           .map(
               r -> {
@@ -263,7 +276,13 @@ final class LedgerSources {
       return query("y.driver_id = :id", driverId, from, to);
     }
 
-    private List<LedgerEntry> query(String condition, UUID id, LocalDate from, LocalDate to) {
+    @Override
+    public List<LedgerEntry> driversEntries(
+        Collection<UUID> driverIds, LocalDate from, LocalDate to) {
+      return driverIds.isEmpty() ? List.of() : query("y.driver_id in (:id)", driverIds, from, to);
+    }
+
+    private List<LedgerEntry> query(String condition, Object id, LocalDate from, LocalDate to) {
       return rows(SQL.formatted(condition), Map.of("id", id, "from", from, "to", to)).stream()
           .map(
               r ->
@@ -369,7 +388,7 @@ final class LedgerSources {
         select a.id, a.paid_at, a.driver_id, d.full_name, a.kind, a.reason, a.request_no,
                a.shipment_id, a.currency, a.amount
         from driver_advance_request a join driver d on d.id = a.driver_id
-        where a.deleted = false and a.status = 'PAID' and a.driver_id = :id
+        where a.deleted = false and a.status = 'PAID' and %s
           and a.paid_at >= :from and a.paid_at < :to
         order by a.paid_at
         """;
@@ -385,7 +404,18 @@ final class LedgerSources {
 
     @Override
     public List<LedgerEntry> driverEntries(UUID driverId, LocalDate from, LocalDate to) {
-      return rows(SQL, Map.of("id", driverId, "from", lower(from), "to", upper(to))).stream()
+      return query("a.driver_id = :id", driverId, from, to);
+    }
+
+    @Override
+    public List<LedgerEntry> driversEntries(
+        Collection<UUID> driverIds, LocalDate from, LocalDate to) {
+      return driverIds.isEmpty() ? List.of() : query("a.driver_id in (:id)", driverIds, from, to);
+    }
+
+    private List<LedgerEntry> query(String condition, Object id, LocalDate from, LocalDate to) {
+      return rows(SQL.formatted(condition), Map.of("id", id, "from", lower(from), "to", upper(to)))
+          .stream()
           .map(
               r ->
                   new LedgerEntry(
@@ -416,7 +446,7 @@ final class LedgerSources {
         select p.id, p.payment_date, p.driver_id, d.full_name, p.kind, p.note, p.currency,
                p.amount
         from driver_payment p join driver d on d.id = p.driver_id
-        where p.deleted = false and p.status = 'POSTED' and p.driver_id = :id
+        where p.deleted = false and p.status = 'POSTED' and %s
           and p.kind in ('PER_DIEM', 'BONUS') and p.payment_date between :from and :to
         order by p.payment_date
         """;
@@ -432,7 +462,17 @@ final class LedgerSources {
 
     @Override
     public List<LedgerEntry> driverEntries(UUID driverId, LocalDate from, LocalDate to) {
-      return rows(SQL, Map.of("id", driverId, "from", from, "to", to)).stream()
+      return query("p.driver_id = :id", driverId, from, to);
+    }
+
+    @Override
+    public List<LedgerEntry> driversEntries(
+        Collection<UUID> driverIds, LocalDate from, LocalDate to) {
+      return driverIds.isEmpty() ? List.of() : query("p.driver_id in (:id)", driverIds, from, to);
+    }
+
+    private List<LedgerEntry> query(String condition, Object id, LocalDate from, LocalDate to) {
+      return rows(SQL.formatted(condition), Map.of("id", id, "from", from, "to", to)).stream()
           .map(
               r ->
                   new LedgerEntry(

@@ -160,6 +160,53 @@ class DocumentCalendarIT extends SettlementTestSupport {
         .doesNotContain("34DC02");
   }
 
+  @Test
+  void includeEmptyBelgesizAracVeKapsam() throws Exception {
+    Seed s = seed("dc4");
+    String v3 = vehicle(s.w(), "34DC03");
+    String v4 = vehicle(s.w(), "34DC04");
+    String v5 = vehicle(s.w(), "34DC05");
+    for (String id : List.of(v3, v4)) {
+      jdbc.update(
+          "update \"%s\".vehicle set branch_id = ?::uuid where id = ?::uuid"
+              .formatted(s.w().schema()),
+          s.w().a1(),
+          id);
+    }
+    jdbc.update(
+        "update \"%s\".vehicle set branch_id = ?::uuid where id = ?::uuid"
+            .formatted(s.w().schema()),
+        s.w().a2(),
+        v5);
+    // v4 yalnız süresiz ruhsat taşır: takvimde satırı yok, yine de "belgesiz" listelenir.
+    compliance(s.w(), "VEHICLE", v4, "LICENSE", LocalDate.of(9999, 12, 31), "R-4");
+
+    JsonNode off = call(s, null, Map.of("subjectType", "VEHICLE"));
+    assertThat(off.get("emptySubjects")).isEmpty();
+
+    JsonNode on = call(s, null, Map.of("subjectType", "VEHICLE", "includeEmpty", "true"));
+    List<String> labels = new ArrayList<>();
+    on.get("emptySubjects").forEach(r -> labels.add(r.get("label").asText()));
+    assertThat(labels).containsExactly("34DC03", "34DC04", "34DC05");
+    assertThat(on.get("rows")).hasSize(3);
+    assertThat(on.get("emptySubjects").get(0).get("subjectType").asText()).isEqualTo("VEHICLE");
+
+    // Arama emptySubjects'i de süzer; sürücü türü araçları getirmez.
+    JsonNode searched =
+        call(s, null, Map.of("subjectType", "VEHICLE", "includeEmpty", "true", "search", "dc03"));
+    assertThat(searched.get("emptySubjects")).hasSize(1);
+    JsonNode drivers = call(s, null, Map.of("subjectType", "DRIVER", "includeEmpty", "true"));
+    assertThat(drivers.get("emptySubjects")).isEmpty();
+
+    // İş yeri kapsamı: A1 kullanıcısı A2'deki belgesiz aracı görmez.
+    String limited =
+        roleUser(s.w(), List.of("REPORT_VIEW", "FLEET_VIEW", "BRANCH_VIEW"), s.w().a1());
+    JsonNode seen = call(s, limited, Map.of("subjectType", "VEHICLE", "includeEmpty", "true"));
+    List<String> seenLabels = new ArrayList<>();
+    seen.get("emptySubjects").forEach(r -> seenLabels.add(r.get("label").asText()));
+    assertThat(seenLabels).containsExactly("34DC03", "34DC04");
+  }
+
   // --- yardımcılar
 
   private JsonNode call(Seed s, String token, Map<String, Object> params) throws Exception {

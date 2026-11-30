@@ -1,9 +1,12 @@
 package org.ece.blackrose.saas.service;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.saas.domain.Plan;
 import org.ece.blackrose.saas.domain.SaasTypes.LimitedResource;
@@ -22,7 +25,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * Plan sınırları ve kullanım sayımı. Sorgular şema adıyla yazıldığı için tenant bağlamı olmadan da
- * çalışır. Eşzamanlı son kayıtta sınır bir iki kayıt aşılabilir; bu kabul edilmiştir.
+ * çalışır. Sınır denetimi kiracı başına işlem sonuna dek süren danışma kilidi altında yapılır:
+ * eşzamanlı iki kayıt aynı boş yeri görüp sınırı aşamaz (çağıran {@code @Transactional} olmalı).
  */
 @Service
 public class PlanLimitService {
@@ -35,6 +39,8 @@ public class PlanLimitService {
   private final PlanRepository plans;
   private final JdbcTemplate jdbc;
   private final TenantLimitRepository tenantLimits;
+
+  @PersistenceContext private EntityManager entityManager;
 
   public PlanLimitService(
       TenantRepository tenants,
@@ -51,15 +57,58 @@ public class PlanLimitService {
 
   /** Yeni kayıttan önce çağrılır. Etkin sınıra ulaşıldıysa kayıt reddedilir. */
   public void require(LimitedResource resource) {
-    Tenant tenant = tenants.findByCode(TenantContext.currentCode().orElseThrow()).orElseThrow();
+    requireExtra(resource, 1);
+  }
+
+  /**
+   * Bir role {@code DRIVER_APP} eklenmeden önce çağrılır: rolü taşıyan, etkin ve henüz sürücü
+   * sayılmayan her kullanıcı yeni bir sürücü hesabı tüketir; toplam sınırı aşarsa 409.
+   */
+  public void requireDriverSeatsForRole(UUID roleId) {
+    Tenant tenant = lockedTenant();
+    String schema = '"' + tenant.getSchemaName() + '"';
+    Integer extra =
+        jdbc.queryForObject(
+            """
+            select count(distinct u.id) from %1$s.app_user u
+              join %1$s.user_role ur on ur.user_id = u.id
+             where ur.role_id = ? and u.deleted = false and u.status <> 'DISABLED'
+               and not exists (select 1 from %1$s.user_role o
+                                 join %1$s.role_permission rp on rp.role_id = o.role_id
+                                where o.user_id = u.id and rp.permission = 'DRIVER_APP')
+            """
+                .formatted(schema),
+            Integer.class,
+            roleId);
+    check(tenant, LimitedResource.DRIVER_SEATS, extra == null ? 0 : extra);
+  }
+
+  private void requireExtra(LimitedResource resource, int extra) {
+    check(lockedTenant(), resource, extra);
+  }
+
+  /** Kiracının sınır kilidini alır (tüm kaynaklar tek anahtar: farklı sırada kilitlenmez). */
+  private Tenant lockedTenant() {
+    String code = TenantContext.currentCode().orElseThrow();
+    entityManager
+        .createNativeQuery("select cast(pg_advisory_xact_lock(hashtextextended(:key, 0)) as text)")
+        .setParameter("key", "plan_limit:" + code)
+        .getSingleResult();
+    return tenants.findByCode(code).orElseThrow();
+  }
+
+  private void check(Tenant tenant, LimitedResource resource, int extra) {
+    if (extra <= 0) {
+      return;
+    }
     Integer limit = effectiveLimit(tenant, planOf(tenant), resource);
     if (limit == null) {
       return;
     }
-    if (usedOf(count(tenant), resource) >= limit) {
+    if (usedOf(count(tenant), resource) + extra > limit) {
       throw new BusinessException(
           HttpStatus.CONFLICT,
-          "PLAN_LIMIT_EXCEEDED",
+          resource == LimitedResource.DRIVER_SEATS ? "PLAN_DRIVER_LIMIT" : "PLAN_LIMIT_EXCEEDED",
           "Planınızın %s sınırına ulaşıldı (%d). Yeni kayıt için planı yükseltin."
               .formatted(resource.label(), limit));
     }
@@ -119,11 +168,21 @@ public class PlanLimitService {
           (select count(*) from %1$s.vehicle where deleted = false),
           (select count(*) from %1$s.shipment where deleted = false and created_at >= ?),
           (select count(*) from %1$s.company where deleted = false and active),
-          (select count(*) from %1$s.branch where deleted = false and active)
+          (select count(*) from %1$s.branch where deleted = false and active),
+          (select count(distinct u.id) from %1$s.app_user u
+             join %1$s.user_role ur on ur.user_id = u.id
+             join %1$s.role_permission rp on rp.role_id = ur.role_id
+            where u.deleted = false and u.status <> 'DISABLED' and rp.permission = 'DRIVER_APP')
         """
             .formatted(schema),
         (row, index) ->
-            new Usage(row.getInt(1), row.getInt(2), row.getInt(3), row.getInt(4), row.getInt(5)),
+            new Usage(
+                row.getInt(1),
+                row.getInt(2),
+                row.getInt(3),
+                row.getInt(4),
+                row.getInt(5),
+                row.getInt(6)),
         monthStart);
   }
 
@@ -145,6 +204,7 @@ public class PlanLimitService {
       case SHIPMENTS_MONTH -> usage.shipmentsMonth();
       case COMPANIES -> usage.companies();
       case BRANCHES -> usage.branches();
+      case DRIVER_SEATS -> usage.driverSeats();
     };
   }
 }

@@ -44,6 +44,7 @@ import org.ece.blackrose.fleet.web.FleetReportDtos.VehicleProfitabilityReportRes
 import org.ece.blackrose.fleet.web.FleetReportDtos.VehicleTripRowResponse;
 import org.ece.blackrose.fleet.web.FleetReportDtos.VehicleTripsReportResponse;
 import org.ece.blackrose.fleet.web.FuelAllocationDtos.FuelAllocationSummaryResponse;
+import org.ece.blackrose.fleet.web.LedgerDtos.DriverLedgerResponse;
 import org.ece.blackrose.fleet.web.LedgerDtos.VehicleDriverBreakdownResponse;
 import org.ece.blackrose.fleet.web.LedgerDtos.VehicleLedgerResponse;
 import org.ece.blackrose.organization.BranchFilter;
@@ -96,6 +97,7 @@ public class FleetReportService {
   private final List<LedgerEntrySource> sources;
   private final FuelAllocationService fuel;
   private final VehicleLedgerService ledgers;
+  private final DriverLedgerService driverLedgers;
   private final PolicyAllocationService policies;
 
   public FleetReportService(
@@ -104,12 +106,14 @@ public class FleetReportService {
       List<LedgerEntrySource> sources,
       FuelAllocationService fuel,
       VehicleLedgerService vehicleLedger,
+      DriverLedgerService driverLedger,
       PolicyAllocationService policies) {
     this.scope = scope;
     this.clock = clock;
     this.sources = sources;
     this.fuel = fuel;
     this.ledgers = vehicleLedger;
+    this.driverLedgers = driverLedger;
     this.policies = policies;
   }
 
@@ -285,6 +289,21 @@ public class FleetReportService {
     }
     return ledgers.ledger(
         vehicleId, type, filter.from(), filter.to(), PageRequest.of(0, ROW_LIMIT));
+  }
+
+  /**
+   * Seçili sürücünün dökümü, sayfalamasız; avans/harcırah/prim satırları izin kapısından geçer
+   * ({@link DriverLedgerService#visibleTypes()}), dosya ile ekran aynı satırlardır.
+   */
+  @Transactional(readOnly = true)
+  public DriverLedgerResponse driverLedger(UUID driverId, String type, FleetReportFilter filter) {
+    ensurePeriod(filter);
+    if (driverId == null) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST, "DRIVER_REQUIRED", "Sürücü dökümü için sürücü seçin.");
+    }
+    return driverLedgers.ledger(
+        driverId, type, filter.from(), filter.to(), PageRequest.of(0, ROW_LIMIT));
   }
 
   // ----------------------------------------------------------------------- R.27 envanter

@@ -33,6 +33,9 @@ public class LedgerConsistencyRepository {
 
   private static final String REVERSAL = "REVERSAL";
 
+  /** Sabit kaynak listesinde olmayan {@code source_type} kuralı (R.88). */
+  public static final String UNAUDITED_SOURCE_TYPE = "UNAUDITED_SOURCE_TYPE";
+
   /** Cari hareket kaynakları (LedgerService çağıranları; 12.8 DOCUMENT_JOINS ile aynı eşleme). */
   static final List<Source> ACCOUNT_SOURCES =
       List.of(
@@ -69,8 +72,16 @@ public class LedgerConsistencyRepository {
           new String[] {"opening_invoice", "invoice_date", "total_amount"},
           new String[] {"vehicle_expense", "expense_date", "amount"});
 
-  /** Kural kodu, başlık ve SQL'i. */
-  public record Rule(String code, String title, String sql) {}
+  /**
+   * Kural kodu, başlık ve SQL'i. {@code informational} kural bilgi verir: meşru hareketleri de
+   * listeleyebildiği için (ör. harcırah, sürücü ödemesi, açılış) toplam sorun sayısına girmez.
+   */
+  public record Rule(String code, String title, String sql, boolean informational) {
+
+    public Rule(String code, String title, String sql) {
+      this(code, title, sql, false);
+    }
+  }
 
   public static final List<Rule> RULES =
       List.of(
@@ -123,7 +134,15 @@ public class LedgerConsistencyRepository {
               "Hareketin şirketi kaynak belgenin şirketinden farklı",
               ledgerSourceCompany("account_transaction", ACCOUNT_SOURCES)
                   + " union all "
-                  + ledgerSourceCompany("fund_transaction", FUND_SOURCES)));
+                  + ledgerSourceCompany("fund_transaction", FUND_SOURCES)),
+          new Rule(
+              UNAUDITED_SOURCE_TYPE,
+              "Bilgi: denetlenmeyen kaynak türlü hareket (harcırah, açılış, MANUAL vb.; kaynak"
+                  + " varlığı doğrulanamaz; toplam soruna girmez)",
+              unauditedSource("account_transaction", ACCOUNT_SOURCES)
+                  + " union all "
+                  + unauditedSource("fund_transaction", FUND_SOURCES),
+              true));
 
   @PersistenceContext private EntityManager entityManager;
 
@@ -279,6 +298,13 @@ public class LedgerConsistencyRepository {
         + ") and (case t.source_type"
         + differs
         + " else false end)";
+  }
+
+  private static String unauditedSource(String table, List<Source> sources) {
+    return select(table, "t")
+        + " where t.deleted = false and coalesce(t.source_type, '') not in ("
+        + types(sources)
+        + ")";
   }
 
   private static String companyBranchMismatch() {

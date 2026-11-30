@@ -106,6 +106,7 @@ public class SubscriptionService {
         request.maxShipmentsMonth(),
         request.maxCompanies(),
         request.maxBranches(),
+        request.maxDriverSeats(),
         request.active());
     return plans.save(plan);
   }
@@ -200,18 +201,20 @@ public class SubscriptionService {
         request.maxVehicles(),
         request.maxShipmentsMonth(),
         request.maxCompanies(),
-        request.maxBranches());
+        request.maxBranches(),
+        request.maxDriverSeats());
     TenantLimit saved = tenantLimits.save(limit);
     audit.record(
         AuditEvent.TENANT_LIMITS_CHANGED,
         tenant.getCode(),
-        "users=%s vehicles=%s shipmentsMonth=%s companies=%s branches=%s"
+        "users=%s vehicles=%s shipmentsMonth=%s companies=%s branches=%s driverSeats=%s"
             .formatted(
                 request.maxUsers(),
                 request.maxVehicles(),
                 request.maxShipmentsMonth(),
                 request.maxCompanies(),
-                request.maxBranches()));
+                request.maxBranches(),
+                request.maxDriverSeats()));
     return saved;
   }
 

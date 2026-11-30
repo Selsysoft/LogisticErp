@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -53,8 +54,14 @@ class IncidentLedgerSource implements LedgerEntrySource {
     return query("i.driver_id = :id", driverId, from, to);
   }
 
+  @Override
+  public List<LedgerEntry> driversEntries(
+      Collection<UUID> driverIds, LocalDate from, LocalDate to) {
+    return driverIds.isEmpty() ? List.of() : query("i.driver_id in (:id)", driverIds, from, to);
+  }
+
   @SuppressWarnings("unchecked")
-  private List<LedgerEntry> query(String condition, UUID id, LocalDate from, LocalDate to) {
+  private List<LedgerEntry> query(String condition, Object id, LocalDate from, LocalDate to) {
     List<Object[]> rows =
         em.createNativeQuery(SQL.formatted(condition))
             .setParameter("id", id)

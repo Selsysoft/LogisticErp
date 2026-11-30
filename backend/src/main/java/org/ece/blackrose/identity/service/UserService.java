@@ -96,6 +96,9 @@ public class UserService {
     }
     planLimits.require(LimitedResource.USERS);
     List<Role> assigned = findRoles(request.roleIds());
+    if (grantsDriverApp(assigned)) {
+      planLimits.require(LimitedResource.DRIVER_SEATS);
+    }
     requireOwnerForProtected(assigned);
     ensureActorHolds(permissionsOf(assigned));
     if (guard.actorScope() != null && assigned.stream().anyMatch(Role::isOwner)) {
@@ -110,6 +113,18 @@ public class UserService {
     accountTokens.sendInvite(user);
     audit.record(AuditEvent.USER_INVITED, email, roleCodes(assigned));
     return user;
+  }
+
+  /** Sürücü izni rol izninden gelir; patron rolü zımni izinle koltuk tüketmez. */
+  private static boolean grantsDriverApp(Collection<Role> assigned) {
+    return assigned.stream()
+        .anyMatch(
+            role ->
+                !role.isOwner() && role.getEffectivePermissions().contains(Permission.DRIVER_APP));
+  }
+
+  private static boolean holdsDriverApp(UserAccount user) {
+    return grantsDriverApp(user.getRoles());
   }
 
   private static String normalizeCode(String code) {
@@ -169,6 +184,11 @@ public class UserService {
     boolean staysOwner = request.enabled() && assigned.stream().anyMatch(Role::isOwner);
     ensureAnotherOwnerRemains(user, staysOwner);
 
+    boolean wasDriver = user.getStatus() != UserStatus.DISABLED && holdsDriverApp(user);
+    boolean becomesDriver = request.enabled() && grantsDriverApp(assigned);
+    if (becomesDriver && !wasDriver) {
+      planLimits.require(LimitedResource.DRIVER_SEATS);
+    }
     user.updateProfile(request.fullName(), assigned);
     if (request.userCode() != null || request.mobilePhone() != null) {
       String code =

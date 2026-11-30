@@ -428,6 +428,115 @@ class ReportIT extends AbstractIntegrationTest {
         .andExpect(status().isOk());
   }
 
+  @Test
+  void karlilikSirketSuzgeciToplamSatiriVeMarkaliDisaAktarim() throws Exception {
+    Setup s = setup("fco");
+    closedShipment(s, "100", vehicle(s.tenant(), "34CO01"), driver(s.tenant(), "S1"), null, START);
+    JsonNode companies =
+        body(send(s.tenant(), get("/api/v1/organization/companies")).andExpect(status().isOk()))
+            .get("content");
+    String company = companies.get(0).get("id").asText();
+
+    // Şirket süzgeci: kendi şirketi tüm dönemi verir; başka şirket boş döner.
+    JsonNode own =
+        body(
+            send(
+                s.tenant(),
+                get(BASE + "/profitability")
+                    .param("group", "SHIPMENT")
+                    .param("from", FROM.toString())
+                    .param("to", TO.toString())
+                    .param("companyId", company)));
+    assertThat(own.get("rows")).hasSize(1);
+    assertThat(own.get("revenueTl").decimalValue()).isEqualByComparingTo("100");
+    Map<String, Object> other = new HashMap<>();
+    other.put("code", "SIR9");
+    other.put("title", "Diğer AS");
+    other.put("shortName", "Diğer");
+    other.put("taxIdType", "VKN");
+    String otherCompany = created(post(s.tenant(), "/api/v1/organization/companies", other));
+    JsonNode empty =
+        body(
+            send(
+                s.tenant(),
+                get(BASE + "/profitability")
+                    .param("group", "SHIPMENT")
+                    .param("from", FROM.toString())
+                    .param("to", TO.toString())
+                    .param("companyId", otherCompany)));
+    assertThat(empty.get("rows")).isEmpty();
+    // Olmayan şirket 400; KPI ve sürücü raporu da aynı süzgeci kabul eder.
+    send(
+            s.tenant(),
+            get(BASE + "/profitability")
+                .param("group", "SHIPMENT")
+                .param("from", FROM.toString())
+                .param("to", TO.toString())
+                .param("companyId", java.util.UUID.randomUUID().toString()))
+        .andExpect(status().isBadRequest());
+    assertThat(
+            body(send(
+                    s.tenant(),
+                    get(BASE + "/kpi")
+                        .param("from", FROM.toString())
+                        .param("to", TO.toString())
+                        .param("companyId", otherCompany)))
+                .get("shipments")
+                .asLong())
+        .isZero();
+    assertThat(
+            body(
+                send(
+                    s.tenant(),
+                    get(BASE + "/drivers")
+                        .param("from", FROM.toString())
+                        .param("to", TO.toString())
+                        .param("companyId", otherCompany))))
+        .isEmpty();
+
+    // Dışa aktarım: toplam satırı ayrı (veri satırı değil), şirket başlığı ve şirket süzgeci.
+    byte[] xlsx =
+        send(
+                s.tenant(),
+                get(BASE + "/export")
+                    .param("report", "PROFITABILITY")
+                    .param("format", "XLSX")
+                    .param("group", "SHIPMENT")
+                    .param("from", FROM.toString())
+                    .param("to", TO.toString())
+                    .param("companyId", company))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+    try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(xlsx))) {
+      var sheet = workbook.getSheetAt(0);
+      StringBuilder text = new StringBuilder();
+      for (var row : sheet) {
+        for (var cell : row) {
+          text.append(cell.toString()).append('|');
+        }
+        text.append('\n');
+      }
+      assertThat(text.toString()).contains("Toplam").contains("Başlangıç");
+    }
+    byte[] none =
+        send(
+                s.tenant(),
+                get(BASE + "/export")
+                    .param("report", "PROFITABILITY")
+                    .param("format", "PDF")
+                    .param("from", FROM.toString())
+                    .param("to", TO.toString())
+                    .param("companyId", otherCompany))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+    assertThat(new String(none, 0, 4, java.nio.charset.StandardCharsets.ISO_8859_1))
+        .startsWith("%PDF");
+  }
+
   // Yardımcılar
 
   private byte[] export(Setup s, String format) throws Exception {

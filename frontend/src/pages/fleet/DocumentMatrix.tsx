@@ -21,7 +21,7 @@ import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
 import { apiGet } from "../../api/client";
 import { QueryState, SectionHeader, today } from "../finance/common";
-import { LedgerExportButtons } from "./ledger/LedgerExportButtons";
+import { ExportButtons } from "../../components/ExportButtons";
 import { DOCUMENT_WARN_DAYS, VEHICLE_DOC_TYPES } from "./ResourceSections";
 import { FleetSettings } from "./types";
 
@@ -33,8 +33,15 @@ interface CalendarRow {
   daysLeft: number;
 }
 
+/** Takvimde hiç satırı olmayan araç (sunucu `includeEmpty=true`): "Yok" hücreleriyle görünür. */
+interface EmptySubject {
+  subjectId: string;
+  label: string;
+}
+
 interface Calendar {
   rows: CalendarRow[];
+  emptySubjects?: EmptySubject[];
 }
 
 /** Takvim ucu `to` boşsa yalnız 60 günü getirir; çizelge tüm geçerli belgeleri ister. */
@@ -60,7 +67,8 @@ export function DocumentMatrix() {
   const to = horizon();
   const calendar = useQuery({
     queryKey: ["fleet", "document-matrix", to],
-    queryFn: () => apiGet<Calendar>(`/reports/document-calendar?subjectType=VEHICLE&to=${to}`),
+    queryFn: () =>
+      apiGet<Calendar>(`/reports/document-calendar?subjectType=VEHICLE&to=${to}&includeEmpty=true`),
   });
   const settings = useQuery({
     queryKey: ["fleet", "settings"],
@@ -73,6 +81,12 @@ export function DocumentMatrix() {
     const entry = byVehicle.get(row.subjectId) ?? { label: row.subjectLabel, cells: new Map() };
     entry.cells.set(row.docType, row.daysLeft);
     byVehicle.set(row.subjectId, entry);
+  });
+  // Hiç belgesi olmayan araç da satırdır: zorunlu belgeler "Yok" görünür.
+  (calendar.data?.emptySubjects ?? []).forEach((subject) => {
+    if (!byVehicle.has(subject.subjectId)) {
+      byVehicle.set(subject.subjectId, { label: subject.label, cells: new Map() });
+    }
   });
 
   const cellOf = (cells: Map<string, number>, type: string): Cell => {
@@ -123,7 +137,7 @@ export function DocumentMatrix() {
   return (
     <Box>
       <SectionHeader title={t("fleet.docMatrix.title")}>
-        <LedgerExportButtons
+        <ExportButtons
           path="/reports/document-calendar/export"
           params={{ subjectType: "VEHICLE", to, search: search.trim() || undefined }}
           fileBase="arac-belge-takibi"

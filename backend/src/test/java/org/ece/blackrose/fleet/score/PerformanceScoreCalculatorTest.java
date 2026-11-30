@@ -15,6 +15,8 @@ import org.junit.jupiter.api.Test;
 
 class PerformanceScoreCalculatorTest {
 
+  private static final ScoreThresholds T = ScoreThresholds.DEFAULTS;
+
   private static BigDecimal d(String value) {
     return new BigDecimal(value);
   }
@@ -23,49 +25,70 @@ class PerformanceScoreCalculatorTest {
   void driverSubScoresFollowTheKnownFormulas() {
     assertThat(PerformanceScoreCalculator.onTime(10, 8)).isEqualByComparingTo("80");
     assertThat(PerformanceScoreCalculator.onTime(0, 0)).isNull();
-    assertThat(PerformanceScoreCalculator.tripCount(15)).isEqualByComparingTo("50");
-    assertThat(PerformanceScoreCalculator.tripCount(45)).isEqualByComparingTo("100");
-    assertThat(PerformanceScoreCalculator.tripCount(0)).isEqualByComparingTo("0");
+    assertThat(PerformanceScoreCalculator.tripCount(15, T)).isEqualByComparingTo("50");
+    assertThat(PerformanceScoreCalculator.tripCount(45, T)).isEqualByComparingTo("100");
+    assertThat(PerformanceScoreCalculator.tripCount(0, T)).isEqualByComparingTo("0");
     assertThat(PerformanceScoreCalculator.longHaul(4, 1)).isEqualByComparingTo("25");
     assertThat(PerformanceScoreCalculator.longHaul(0, 0)).isNull();
     assertThat(PerformanceScoreCalculator.expenseRejection(5, 1)).isEqualByComparingTo("80");
     assertThat(PerformanceScoreCalculator.expenseRejection(0, 0)).isNull();
-    assertThat(PerformanceScoreCalculator.documents(0)).isEqualByComparingTo("100");
-    assertThat(PerformanceScoreCalculator.documents(2)).isEqualByComparingTo("50");
-    assertThat(PerformanceScoreCalculator.documents(9)).isEqualByComparingTo("0");
-    assertThat(PerformanceScoreCalculator.incidents(1)).isEqualByComparingTo("80");
-    assertThat(PerformanceScoreCalculator.incidents(7)).isEqualByComparingTo("0");
+    assertThat(PerformanceScoreCalculator.documents(0, T)).isEqualByComparingTo("100");
+    assertThat(PerformanceScoreCalculator.documents(2, T)).isEqualByComparingTo("50");
+    assertThat(PerformanceScoreCalculator.documents(9, T)).isEqualByComparingTo("0");
+    assertThat(PerformanceScoreCalculator.incidents(1, T)).isEqualByComparingTo("80");
+    assertThat(PerformanceScoreCalculator.incidents(7, T)).isEqualByComparingTo("0");
   }
 
   @Test
   void vehicleSubScoresFollowTheKnownFormulas() {
-    assertThat(PerformanceScoreCalculator.age(2026, 2026)).isEqualByComparingTo("100");
-    assertThat(PerformanceScoreCalculator.age(2020, 2026)).isEqualByComparingTo("60");
-    assertThat(PerformanceScoreCalculator.age(1990, 2026)).isEqualByComparingTo("0");
-    assertThat(PerformanceScoreCalculator.age(2030, 2026)).isEqualByComparingTo("100");
-    assertThat(PerformanceScoreCalculator.age(null, 2026)).isNull();
+    assertThat(PerformanceScoreCalculator.age(2026, 2026, T)).isEqualByComparingTo("100");
+    assertThat(PerformanceScoreCalculator.age(2020, 2026, T)).isEqualByComparingTo("60");
+    assertThat(PerformanceScoreCalculator.age(1990, 2026, T)).isEqualByComparingTo("0");
+    assertThat(PerformanceScoreCalculator.age(2030, 2026, T)).isEqualByComparingTo("100");
+    assertThat(PerformanceScoreCalculator.age(null, 2026, T)).isNull();
     assertThat(PerformanceScoreCalculator.condition(4)).isEqualByComparingTo("75");
     assertThat(PerformanceScoreCalculator.condition(1)).isEqualByComparingTo("0");
     assertThat(PerformanceScoreCalculator.condition(null)).isNull();
     // %20 fazla tüketim: 100 - 0,2 x 250 = 50; ortalamanın altı tam puan.
-    assertThat(PerformanceScoreCalculator.fuelDeviation(d("36"), d("30")))
+    assertThat(PerformanceScoreCalculator.fuelDeviation(d("36"), d("30"), T))
         .isEqualByComparingTo("50");
-    assertThat(PerformanceScoreCalculator.fuelDeviation(d("25"), d("30")))
+    assertThat(PerformanceScoreCalculator.fuelDeviation(d("25"), d("30"), T))
         .isEqualByComparingTo("100");
-    assertThat(PerformanceScoreCalculator.fuelDeviation(d("90"), d("30")))
+    assertThat(PerformanceScoreCalculator.fuelDeviation(d("90"), d("30"), T))
         .isEqualByComparingTo("0");
-    assertThat(PerformanceScoreCalculator.fuelDeviation(null, d("30"))).isNull();
-    assertThat(PerformanceScoreCalculator.fuelDeviation(d("30"), null)).isNull();
-    assertThat(PerformanceScoreCalculator.fuelDeviation(d("30"), BigDecimal.ZERO)).isNull();
+    assertThat(PerformanceScoreCalculator.fuelDeviation(null, d("30"), T)).isNull();
+    assertThat(PerformanceScoreCalculator.fuelDeviation(d("30"), null, T)).isNull();
+    assertThat(PerformanceScoreCalculator.fuelDeviation(d("30"), BigDecimal.ZERO, T)).isNull();
     // 1,5 TL/km: 100 - 1,5 x 100/3 = 50.
-    assertThat(PerformanceScoreCalculator.repairCost(d("1500"), d("1000")))
+    assertThat(PerformanceScoreCalculator.repairCost(d("1500"), d("1000"), T))
         .isEqualByComparingTo("50");
-    assertThat(PerformanceScoreCalculator.repairCost(d("9000"), d("1000")))
+    assertThat(PerformanceScoreCalculator.repairCost(d("9000"), d("1000"), T))
         .isEqualByComparingTo("0");
-    assertThat(PerformanceScoreCalculator.repairCost(BigDecimal.ZERO, d("1000")))
+    assertThat(PerformanceScoreCalculator.repairCost(BigDecimal.ZERO, d("1000"), T))
         .isEqualByComparingTo("100");
-    assertThat(PerformanceScoreCalculator.repairCost(d("100"), BigDecimal.ZERO)).isNull();
-    assertThat(PerformanceScoreCalculator.repairCost(d("100"), null)).isNull();
+    assertThat(PerformanceScoreCalculator.repairCost(d("100"), BigDecimal.ZERO, T)).isNull();
+    assertThat(PerformanceScoreCalculator.repairCost(d("100"), null, T)).isNull();
+  }
+
+  @Test
+  void customThresholdsChangeTheSubScores() {
+    ScoreThresholds custom = new ScoreThresholds(10, 300, 50, 10, 30, 80, new BigDecimal("6"));
+    assertThat(PerformanceScoreCalculator.tripCount(5, custom)).isEqualByComparingTo("50");
+    assertThat(PerformanceScoreCalculator.documents(1, custom)).isEqualByComparingTo("50");
+    assertThat(PerformanceScoreCalculator.incidents(1, custom)).isEqualByComparingTo("90");
+    assertThat(PerformanceScoreCalculator.age(2020, 2026, custom)).isEqualByComparingTo("80");
+    // %20 fazla tüketim, sıfır eşiği %80: 100 - 20 x 100/80 = 75.
+    assertThat(PerformanceScoreCalculator.fuelDeviation(d("36"), d("30"), custom))
+        .isEqualByComparingTo("75");
+    // 1,5 TL/km, sıfır eşiği 6 TL/km: 100 - 25 = 75.
+    assertThat(PerformanceScoreCalculator.repairCost(d("1500"), d("1000"), custom))
+        .isEqualByComparingTo("75");
+  }
+
+  @Test
+  void defaultThresholdsMatchTheFormerConstants() {
+    assertThat(ScoreThresholds.DEFAULTS)
+        .isEqualTo(new ScoreThresholds(30, 500, 25, 20, 15, 40, new BigDecimal("3")));
   }
 
   @Test
@@ -124,7 +147,9 @@ class PerformanceScoreCalculatorTest {
         PerformanceScoreCalculator.driver(
             List.of(
                 new Part(
-                    ScoreComponent.TRIP_COUNT, "0 sefer", PerformanceScoreCalculator.tripCount(0)),
+                    ScoreComponent.TRIP_COUNT,
+                    "0 sefer",
+                    PerformanceScoreCalculator.tripCount(0, T)),
                 new Part(ScoreComponent.DRIVER_DOCUMENTS, "sorun yok", d("100")),
                 new Part(ScoreComponent.INCIDENTS, "0 ceza/hasar", d("100"))),
             weights,

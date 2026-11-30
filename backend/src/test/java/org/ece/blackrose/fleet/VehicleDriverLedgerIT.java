@@ -296,6 +296,83 @@ class VehicleDriverLedgerIT extends DriverAdvanceSupport {
         .andExpect(jsonPath("$.code").value("BRANCH_OUT_OF_SCOPE"));
   }
 
+  @Test
+  void surucuDokumuDisaAktarimiEkranlaAyniSatirlariVerir() throws Exception {
+    World w = world("vl-exp");
+    String vehicle = vehicle(w, "34VL09");
+    String a = driverRecord(w.t(), "VE1", w.branch());
+    leg(w, shipment(w), vehicle, null, a, FROM.plusDays(2), "10000", "10400");
+    bonus(w, a, "BONUS", FROM.plusDays(8), "250");
+    bonus(w, a, "PER_DIEM", FROM.plusDays(9), "150");
+
+    JsonNode ledger = ok(owner(w.t(), driverLedger(a, null), null));
+    int shown = ledger.get("content").size();
+    assertThat(shown).isEqualTo(3);
+    assertThat(exportRows(owner(w.t(), driverExport(a, "xlsx"), null))).isEqualTo(shown);
+    // Tür süzgeci dosyaya da geçer.
+    assertThat(exportRows(owner(w.t(), driverExport(a, "xlsx").param("type", "BONUS"), null)))
+        .isEqualTo(1);
+
+    // Avans/harcırah/prim izni yoksa bu satırlar dosyada da yoktur, mali sütun da yoktur.
+    String plain = userWith(w.t(), "exp1", Set.of("FLEET_VIEW", "REPORT_VIEW"));
+    var masked = as(w.t(), plain, driverExport(a, "xlsx"), null).andExpect(status().isOk());
+    try (var book =
+        new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+            new java.io.ByteArrayInputStream(
+                masked.andReturn().getResponse().getContentAsByteArray()))) {
+      var sheet = book.getSheetAt(0);
+      StringBuilder all = new StringBuilder();
+      sheet.forEach(r -> r.forEach(c -> all.append(c.toString()).append('|')));
+      assertThat(all.toString()).doesNotContain("PER_DIEM").doesNotContain("BONUS");
+      assertThat(all.toString()).doesNotContain("Tutar");
+      assertThat(all.toString()).contains("TRIP");
+    }
+
+    // Sürücü seçilmeden, bilinmeyen sürücü, izinsiz kullanıcı.
+    owner(
+            w.t(),
+            get("/api/v1/reports/fleet/export")
+                .param("report", "DRIVER_LEDGER")
+                .param("format", "csv"),
+            null)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("DRIVER_REQUIRED"));
+    owner(w.t(), driverExport(UUID.randomUUID().toString(), "csv"), null)
+        .andExpect(status().isNotFound());
+    String noReport = userWith(w.t(), "exp2", Set.of("FLEET_VIEW"));
+    as(w.t(), noReport, driverExport(a, "csv"), null).andExpect(status().isForbidden());
+  }
+
+  private static MockHttpServletRequestBuilder driverExport(String driver, String format) {
+    return get("/api/v1/reports/fleet/export")
+        .param("report", "DRIVER_LEDGER")
+        .param("format", format)
+        .param("driverId", driver)
+        .param("from", FROM.toString())
+        .param("to", TODAY.toString());
+  }
+
+  /** Dosyadaki veri satırı sayısı: başlık bloğu ve sütun başlığı satırı düşülür. */
+  private static int exportRows(ResultActions actions) throws Exception {
+    byte[] bytes =
+        actions.andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+    try (var book =
+        new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(bytes))) {
+      int count = 0;
+      for (var row : book.getSheetAt(0)) {
+        var first = row.getCell(0);
+        String type =
+            row.getLastCellNum() > 1 && row.getCell(1) != null ? row.getCell(1).toString() : "";
+        if (first != null
+            && java.util.Set.of("TRIP", "BONUS", "PER_DIEM", "EXPENSE", "DRIVER_ADVANCE")
+                .contains(type)) {
+          count++;
+        }
+      }
+      return count;
+    }
+  }
+
   // --- yardımcılar
 
   private JsonNode ok(ResultActions actions) throws Exception {

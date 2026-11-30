@@ -17,6 +17,7 @@ import {
   missingTypeField,
 } from "../../components/completeness/completenessFacets";
 import { MissingStatusIcon } from "../../components/completeness/MissingStatusIcon";
+import { ExportButtons } from "../../components/ExportButtons";
 import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
 import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import {
@@ -193,7 +194,9 @@ export function DriversPage() {
   );
   const paging = useClientPaging(filter.rows, withoutDrawerKeys(params));
   const openDriver = (id: string) => drawer.open(id, drawer.id ? drawer.tab : "genel");
-  const narrowed = !!search || filter.rows.length !== (drivers.data?.content.length ?? 0);
+  // Kart süzgeci istemcide daraltıyorsa dosya ekrandaki satırları (kimlikle) alır.
+  const clientNarrowed = filter.rows.length !== (drivers.data?.content.length ?? 0);
+  const narrowed = !!search || clientNarrowed;
 
   return (
     <Stack spacing={2}>
@@ -205,6 +208,12 @@ export function DriversPage() {
           helperText={t(`${P}.field.searchHelp`)}
         />
         <MonthSelect value={month} />
+        <ExportButtons
+          path="/fleet/drivers/export"
+          params={{ search: search || undefined }}
+          rowIds={clientNarrowed ? filter.rows.map((row) => row.id) : undefined}
+          fileBase="surucu-listesi"
+        />
         {canEdit && (
           <Button variant="contained" onClick={() => setAdding(true)}>
             {t("fleet.action.newDriver")}

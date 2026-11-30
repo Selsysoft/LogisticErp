@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
+import { ScoreSettingsSection } from "../fleet/score/ScoreSettingsSection";
 import { invalidateOrganization, useBranchGroups } from "../organization/api";
 import {
   DataTable,
@@ -25,6 +26,8 @@ import { useExchangeRates, useRefreshRates } from "./reportApi";
 import { Branch, ExpenseItem, ExpenseType, SaveExpenseItemRequest, Threshold } from "./types";
 
 export function DefinitionsPage() {
+  const canViewFleet = useCan("FLEET_VIEW");
+  const canEditFleet = useCan("FLEET_EDIT");
   return (
     <Stack spacing={5}>
       <BranchesSection />
@@ -32,6 +35,7 @@ export function DefinitionsPage() {
       <ThresholdsSection />
       <ExpenseSection />
       <RatesSection />
+      {canViewFleet && <ScoreSettingsSection canEdit={canEditFleet} />}
     </Stack>
   );
 }

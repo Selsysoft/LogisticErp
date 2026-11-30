@@ -1,7 +1,8 @@
 export type TenantStatus = "PROVISIONING" | "ACTIVE" | "SUSPENDED" | "CLOSED" | "FAILED";
 export type SubscriptionStatus = "TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED";
 export type SuspendReason = "TRIAL_ENDED" | "PAYMENT" | "MANUAL";
-export type LimitedResource = "USERS" | "VEHICLES" | "SHIPMENTS_MONTH" | "COMPANIES" | "BRANCHES";
+export type LimitedResource =
+  "USERS" | "VEHICLES" | "SHIPMENTS_MONTH" | "COMPANIES" | "BRANCHES" | "DRIVER_SEATS";
 
 export interface LimitUsage {
   resource: LimitedResource;
@@ -22,6 +23,8 @@ export interface TenantLimits {
   maxShipmentsMonth: number | null;
   maxCompanies: number | null;
   maxBranches: number | null;
+  /** P12-B2: sürücü uygulaması hesabı sınırı (araç sınırından bağımsız). */
+  maxDriverSeats: number | null;
 }
 
 export interface TenantOverview {
@@ -52,7 +55,19 @@ export interface Plan {
   /** 12.1a (D20): en çok aktif şirket / iş yeri; null = sınırsız. */
   maxCompanies: number | null;
   maxBranches: number | null;
+  maxDriverSeats: number | null;
   active: boolean;
+}
+
+/** Kiracı kartında elle girilen son ödeme (P12-B2); ödeme sağlayıcısı değildir. */
+export interface TenantPayment {
+  id: string;
+  tenantId: string;
+  paidOn: string;
+  amount: number;
+  currency: string;
+  note: string | null;
+  recordedBy: string;
 }
 
 export interface SaasInvoice {

@@ -10,7 +10,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -25,16 +27,19 @@ import org.ece.blackrose.tenant.TenantContext;
 import org.ece.blackrose.tenant.repository.TenantRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /** P10-B6: sürücü ve araç performans puanı, ağırlık ayarı, uygunluk ve öneri sırası. */
 class PerformanceScoreIT extends DriverAdvanceSupport {
 
   private static final String FLEET = "/api/v1/fleet";
   private static final String WEIGHTS = FLEET + "/performance-score/weights";
+  private static final String THRESHOLDS = FLEET + "/performance-score/thresholds";
   private static final Instant NOW = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 
   @Autowired PerformanceScoreQuery scoreQuery;
   @Autowired TenantRepository tenants;
+  @Autowired JdbcTemplate jdbc;
 
   @Test
   void driverComponentsComeFromKnownDataAndWeightsChangeTheScore() throws Exception {
@@ -129,7 +134,7 @@ class PerformanceScoreIT extends DriverAdvanceSupport {
       assertThat(scoreQuery.legVehicles(List.of(legId)))
           .containsEntry(legId, UUID.fromString(leg.get("vehicleId").asText()));
       assertThat(scoreQuery.legVehicles(List.of())).isEmpty();
-      assertThat(scoreQuery.driverTrips(List.of(), TODAY)).isEmpty();
+      assertThat(scoreQuery.driverTrips(List.of(), TODAY, 500)).isEmpty();
       assertThat(scoreQuery.expenseDecisions(List.of(), TODAY, TODAY)).isEmpty();
       assertThat(scoreQuery.tripKm(List.of(), TODAY)).isEmpty();
       assertThat(scoreQuery.scores(ScoreSubject.DRIVER, List.of())).isEmpty();
@@ -341,6 +346,130 @@ class PerformanceScoreIT extends DriverAdvanceSupport {
     assertThat(code).isIn(403, 404);
   }
 
+  @Test
+  void thresholdsAreFirmSettingsDefaultsKeepTodaysScoreAndChangesRescore() throws Exception {
+    World w = world("psc-thr");
+    Drv d = linkedDriver(w, "T1");
+    for (String plate : List.of("34TH01", "34TH02")) {
+      deliver(
+          w,
+          trip(w, d.id(), plate, NOW.minus(3, ChronoUnit.DAYS), NOW.plus(1, ChronoUnit.DAYS)),
+          NOW.minus(1, ChronoUnit.HOURS));
+    }
+    owner(
+            w.t(),
+            put(WEIGHTS),
+            Map.of(
+                "weights",
+                List.of(
+                    weight("ON_TIME", 0),
+                    weight("TRIP_COUNT", 100),
+                    weight("LONG_HAUL", 0),
+                    weight("EXPENSE_REJECTION", 0),
+                    weight("DRIVER_DOCUMENTS", 0),
+                    weight("INCIDENTS", 0))))
+        .andExpect(status().isOk());
+
+    // Varsayılanlar göçteki (eski sabit) değerler; puan bugünküyle aynı: 2/30 sefer = 6,7.
+    JsonNode defaults = body(owner(w.t(), get(THRESHOLDS), null).andExpect(status().isOk()));
+    assertThat(defaults.get("tripTarget").asInt()).isEqualTo(30);
+    assertThat(defaults.get("longHaulKm").asInt()).isEqualTo(500);
+    assertThat(defaults.get("documentPenalty").asInt()).isEqualTo(25);
+    assertThat(defaults.get("incidentPenalty").asInt()).isEqualTo(20);
+    assertThat(defaults.get("ageZeroYears").asInt()).isEqualTo(15);
+    assertThat(defaults.get("fuelZeroPercent").asInt()).isEqualTo(40);
+    assertThat(defaults.get("repairZeroTlPerKm").decimalValue()).isEqualByComparingTo("3");
+    assertThat(driverScore(w, d.id())).isEqualByComparingTo("6.7");
+
+    // Sefer hedefi 2 olunca aynı sürücü tam puan alır; kayıt saklı puanı da yeniler.
+    Map<String, Object> next = thresholds(2, 500, 40, "3");
+    owner(w.t(), put(THRESHOLDS), next)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.tripTarget").value(2));
+    assertThat(driverScore(w, d.id())).isEqualByComparingTo("100");
+    JsonNode list = body(owner(w.t(), get(FLEET + "/drivers"), null));
+    assertThat(list.get("content").get(0).get("score").decimalValue()).isEqualByComparingTo("100");
+    assertThat(body(owner(w.t(), get(THRESHOLDS), null)).get("tripTarget").asInt()).isEqualTo(2);
+
+    // Aralık dışı değer 422, eksik alan 400; kayıt değişmez.
+    for (Map<String, Object> bad :
+        List.of(
+            thresholds(0, 500, 40, "3"),
+            thresholds(30, 0, 40, "3"),
+            thresholds(30, 500, 501, "3"),
+            thresholds(30, 500, 40, "0"))) {
+      owner(w.t(), put(THRESHOLDS), bad)
+          .andExpect(status().isUnprocessableEntity())
+          .andExpect(jsonPath("$.code").value("SCORE_THRESHOLD_RANGE"));
+    }
+    Map<String, Object> missing = new HashMap<>(next);
+    missing.remove("tripTarget");
+    owner(w.t(), put(THRESHOLDS), missing).andExpect(status().isBadRequest());
+    assertThat(body(owner(w.t(), get(THRESHOLDS), null)).get("tripTarget").asInt()).isEqualTo(2);
+
+    // Okuma FLEET_VIEW, yazma FLEET_EDIT; sınırlı (LIMITED) kullanıcı okur.
+    String viewer = userWith(w.t(), "thrview", Set.of("FLEET_VIEW"));
+    as(w.t(), viewer, get(THRESHOLDS), null).andExpect(status().isOk());
+    as(w.t(), viewer, put(THRESHOLDS), next).andExpect(status().isForbidden());
+    String outsider = userWith(w.t(), "throut", Set.of("SHIPMENT_VIEW"));
+    as(w.t(), outsider, get(THRESHOLDS), null).andExpect(status().isForbidden());
+    String limited = limitedUser(w, "thrlim", Set.of("FLEET_VIEW"));
+    as(w.t(), limited, get(THRESHOLDS), null)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.tripTarget").value(2));
+  }
+
+  @Test
+  void thresholdSaveInsertsRowWhenNoActiveRowExists() throws Exception {
+    World w = world("psc-thr0");
+    jdbc.update("update %s.performance_score_threshold set deleted = true".formatted(schema(w)));
+    assertThat(body(owner(w.t(), get(THRESHOLDS), null)).get("tripTarget").asInt()).isEqualTo(30);
+
+    owner(w.t(), put(THRESHOLDS), thresholds(7, 500, 40, "3"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.tripTarget").value(7));
+    assertThat(body(owner(w.t(), get(THRESHOLDS), null)).get("tripTarget").asInt()).isEqualTo(7);
+    // İkinci kayıt yeni satır açmaz, var olanı günceller.
+    owner(w.t(), put(THRESHOLDS), thresholds(8, 500, 40, "3")).andExpect(status().isOk());
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from %s.performance_score_threshold where deleted = false"
+                    .formatted(schema(w)),
+                Long.class))
+        .isEqualTo(1);
+    assertThat(body(owner(w.t(), get(THRESHOLDS), null)).get("tripTarget").asInt()).isEqualTo(8);
+  }
+
+  @Test
+  void fuelDeviationComesFromRealFuelEntriesOfSameKindVehicles() throws Exception {
+    World w = world("psc-fuel");
+    String heavy = vehicle(w, "34FU01");
+    String frugal = vehicle(w, "34FU02");
+    String a = driverRecord(w.t(), "FU1", w.branch());
+    String b = driverRecord(w.t(), "FU2", w.branch());
+    LocalDate from = TODAY.minusDays(30);
+    // Ağır: 1000 km'de 400 L (40 L/100 km); tutumlu: 1000 km'de 200 L (20 L/100 km).
+    fill(w, heavy, from.plusDays(1), "10000", "50");
+    fill(w, heavy, from.plusDays(5), "11000", "400");
+    leg(w, shipmentLeg(w, from), heavy, a, from.plusDays(2), "10000", "11000");
+    fill(w, frugal, from.plusDays(1), "20000", "50");
+    fill(w, frugal, from.plusDays(5), "21000", "200");
+    leg(w, shipmentLeg(w, from), frugal, b, from.plusDays(2), "20000", "21000");
+
+    // Tür ortalaması 600 L / 2000 km = 30: ağır %33,3 fazla → 100 − 33,3 × 100/40 = 16,7.
+    JsonNode heavyFuel = component(vehicleScore(w, heavy), "FUEL_DEVIATION");
+    assertThat(heavyFuel.get("noData").asBoolean()).isFalse();
+    assertThat(heavyFuel.get("subScore").decimalValue()).isEqualByComparingTo("16.7");
+    assertThat(heavyFuel.get("rawValue").asText()).isEqualTo("40 L/100 km (tür ortalaması 30)");
+    assertThat(component(vehicleScore(w, frugal), "FUEL_DEVIATION").get("subScore").decimalValue())
+        .isEqualByComparingTo("100");
+
+    // Sıfır eşiği %80 olunca: 100 − 33,3 × 100/80 = 58,3.
+    owner(w.t(), put(THRESHOLDS), thresholds(30, 500, 80, "3")).andExpect(status().isOk());
+    assertThat(component(vehicleScore(w, heavy), "FUEL_DEVIATION").get("subScore").decimalValue())
+        .isEqualByComparingTo("58.3");
+  }
+
   // --- yardımcılar
 
   private void deliver(World w, String shipmentId, Instant deliveredAt) throws Exception {
@@ -384,6 +513,98 @@ class PerformanceScoreIT extends DriverAdvanceSupport {
     owner(w.t(), put("/api/v1/identity/users/" + userId + "/branch-scope"), scope)
         .andExpect(status().isOk());
     return token;
+  }
+
+  private JsonNode vehicleScore(World w, String vehicle) throws Exception {
+    return body(owner(w.t(), get(FLEET + "/vehicles/" + vehicle + "/score"), null));
+  }
+
+  private BigDecimal driverScore(World w, String driver) throws Exception {
+    return body(owner(w.t(), get(FLEET + "/drivers/" + driver + "/score"), null))
+        .get("score")
+        .decimalValue();
+  }
+
+  private static Map<String, Object> thresholds(
+      int tripTarget, int longHaulKm, int fuelZeroPercent, String repair) {
+    Map<String, Object> body = new HashMap<>();
+    body.put("tripTarget", tripTarget);
+    body.put("longHaulKm", longHaulKm);
+    body.put("documentPenalty", 25);
+    body.put("incidentPenalty", 20);
+    body.put("ageZeroYears", 15);
+    body.put("fuelZeroPercent", fuelZeroPercent);
+    body.put("repairZeroTlPerKm", new BigDecimal(repair));
+    return body;
+  }
+
+  private String schema(World w) {
+    return "tenant_" + w.t().replace('-', '_');
+  }
+
+  /** Tam dolum (yakıt gideri) kaydı; iki tam dolum arası bir depodur. */
+  private void fill(World w, String vehicle, LocalDate date, String km, String liters) {
+    String s = schema(w);
+    jdbc.update(
+        ("insert into %s.vehicle_expense (id, vehicle_id, kind, expense_date, odometer_km, amount,"
+                + " currency, tl_amount, branch_id, company_id, paid_by, liters, partial_fill,"
+                + " created_by, created_at, updated_by, updated_at, deleted)"
+                + " values (?, ?, 'FUEL', ?, ?, 1000, 'TRY', 1000, ?,"
+                + " (select company_id from %s.branch where id = ?), 'UTTS', ?, false,"
+                + " 'test', now(), 'test', now(), false)")
+            .formatted(s, s),
+        UUID.randomUUID(),
+        UUID.fromString(vehicle),
+        date,
+        new BigDecimal(km),
+        UUID.fromString(w.branch()),
+        UUID.fromString(w.branch()),
+        new BigDecimal(liters));
+  }
+
+  /** Yeni sefer; dönen değer ilk etabın kimliği. */
+  private String shipmentLeg(World w, LocalDate day) throws Exception {
+    Map<String, Object> body = new HashMap<>();
+    body.put("accountId", w.customer());
+    body.put("branchId", w.branch());
+    body.put("shipperName", "Gönderici");
+    body.put("consigneeName", "Alıcı");
+    body.put("origin", "İstanbul");
+    body.put("destination", "Ankara");
+    body.put("plannedPickup", at(day).toString());
+    body.put("plannedDelivery", at(day.plusDays(1)).toString());
+    body.put("currency", "TRY");
+    body.put("manualNet", "1000");
+    body.put("cargo", List.of(Map.of("description", "Yük", "weightKg", "1000")));
+    JsonNode shipment =
+        body(
+            owner(w.t(), post("/api/v1/shipment/shipments"), body).andExpect(status().isCreated()));
+    return shipment.get("legs").get(0).get("id").asText();
+  }
+
+  private void leg(
+      World w,
+      String legId,
+      String vehicle,
+      String driver,
+      LocalDate day,
+      String start,
+      String end) {
+    jdbc.update(
+        ("update %s.shipment_leg set vehicle_id = ?, driver_id = ?, planned_start = ?,"
+                + " planned_end = ?, start_odometer = ?, end_odometer = ? where id = ?")
+            .formatted(schema(w)),
+        UUID.fromString(vehicle),
+        UUID.fromString(driver),
+        Timestamp.from(at(day)),
+        Timestamp.from(at(day.plusDays(1))),
+        new BigDecimal(start),
+        new BigDecimal(end),
+        UUID.fromString(legId));
+  }
+
+  private static Instant at(LocalDate day) {
+    return day.atTime(8, 0).atZone(TENANT_ZONE).toInstant();
   }
 
   private static Map<String, Object> weight(String component, int value) {

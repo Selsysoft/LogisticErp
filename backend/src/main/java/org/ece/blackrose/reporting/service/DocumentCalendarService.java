@@ -9,15 +9,18 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.fleet.domain.ComplianceDocument;
 import org.ece.blackrose.organization.BranchFilter;
 import org.ece.blackrose.organization.BranchScopeService;
 import org.ece.blackrose.reporting.service.TableExporter.Table;
+import org.ece.blackrose.reporting.web.DocumentCalendarDtos.DocumentCalendarEmptySubjectResponse;
 import org.ece.blackrose.reporting.web.DocumentCalendarDtos.DocumentCalendarResponse;
 import org.ece.blackrose.reporting.web.DocumentCalendarDtos.DocumentCalendarRowResponse;
 import org.ece.blackrose.reporting.web.DocumentCalendarDtos.Status;
@@ -61,6 +64,14 @@ public class DocumentCalendarService {
   }
 
   public DocumentCalendarResponse calendar(Filter filter) {
+    return calendar(filter, false);
+  }
+
+  /**
+   * {@code includeEmpty}: süzgece uyan (kapsam, tür, arama) ama pencerede satırı olmayan araç ve
+   * sürücüler {@code emptySubjects} listesine girer; hiç belgesi olmayan araç çizelgede görünür.
+   */
+  public DocumentCalendarResponse calendar(Filter filter, boolean includeEmpty) {
     LocalDate today = clock.today();
     LocalDate to = filter.to() == null ? today.plusDays(DEFAULT_DAYS) : filter.to();
     if (filter.from() != null && filter.from().isAfter(to)) {
@@ -109,7 +120,42 @@ public class DocumentCalendarService {
             .toList();
     int expired = (int) shown.stream().filter(row -> row.status() == Status.EXPIRED).count();
     int dueSoon = (int) shown.stream().filter(row -> row.status() == Status.DUE_SOON).count();
-    return new DocumentCalendarResponse(filter.from(), to, shown.size(), expired, dueSoon, shown);
+    List<DocumentCalendarEmptySubjectResponse> empty =
+        includeEmpty ? emptySubjects(filter, branch, needle, shown) : List.of();
+    return new DocumentCalendarResponse(
+        filter.from(), to, shown.size(), expired, dueSoon, shown, empty);
+  }
+
+  @SuppressWarnings("unchecked")
+  private List<DocumentCalendarEmptySubjectResponse> emptySubjects(
+      Filter filter, BranchFilter branch, String needle, List<DocumentCalendarRowResponse> shown) {
+    Set<UUID> withRows = new HashSet<>();
+    shown.forEach(row -> withRows.add(row.subjectId()));
+    List<DocumentCalendarEmptySubjectResponse> result = new ArrayList<>();
+    for (Subject subject : Subject.values()) {
+      if (filter.subject() != null && filter.subject() != subject) {
+        continue;
+      }
+      boolean vehicle = subject == Subject.VEHICLE;
+      Map<String, Object> params = new HashMap<>();
+      String clause = scopeClause(filter, branch, "x.branch_id", params);
+      var query =
+          em.createNativeQuery(
+              ("select x.id, %s from %s x left join branch b on b.id = x.branch_id"
+                      + " where x.deleted = false %s order by 2, 1")
+                  .formatted(
+                      vehicle ? "x.plate" : "x.full_name", vehicle ? "vehicle" : "driver", clause));
+      params.forEach(query::setParameter);
+      for (Object[] r : (List<Object[]>) query.getResultList()) {
+        UUID id = uuid(r[0]);
+        String label = (String) r[1];
+        if (!withRows.contains(id)
+            && (needle.isEmpty() || label.toLowerCase(Locale.ROOT).contains(needle))) {
+          result.add(new DocumentCalendarEmptySubjectResponse(subject, id, label));
+        }
+      }
+    }
+    return result;
   }
 
   /** Dışa aktarım tablosu; en çok {@value TableDownload#MAX_ROWS} satır (fazlası 422). */

@@ -5,49 +5,32 @@ import { useTranslation } from "react-i18next";
 import { apiGet } from "../../api/client";
 import { SectionBox } from "../../components/SectionBox";
 import { useCan } from "../finance/common";
-import { formatPercent, reportQuery } from "./common";
+import { formatPercent } from "./common";
 import { StatGrid, StatTile } from "./components";
-import { KpiReport } from "./types";
 
 // chart.js ana pakete girmez: grafik bileşeni tembel yüklenir.
 const ZtoChart = lazy(() => import("../../zto/components/ZtoChart"));
 
 const MONTHS = 6;
-const TOP_CUSTOMERS = 5;
 const CHART_HEIGHT = 240;
 
-/** /reports/profit-tonnage satırı; yalnız grafiğin okuduğu alanlar. */
-interface TonnageRow {
+/** GET /reports/dashboard-charts: mali kısımlar FINANCIAL_VIEW yoksa sunucuda null. */
+interface ChartMonth {
   key: string;
-  label: string;
+  hasData: boolean;
   revenueTl: number | null;
-  costTl: number | null;
   marginTl: number | null;
 }
-interface TonnageReport {
-  rows: TonnageRow[];
+interface ChartSlice {
+  label: string | null;
   revenueTl: number | null;
-  marginTl: number | null;
+  other: boolean;
+}
+interface DashboardChartsData {
+  months: ChartMonth[] | null;
+  customers: ChartSlice[] | null;
   marginPercent: number | null;
-}
-
-function pad(value: number) {
-  return String(value).padStart(2, "0");
-}
-
-function iso(date: Date) {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-/** Son 6 takvim ayı (bu ay dahil): aralık ve "YYYY-MM" anahtarları. */
-export function lastMonths(today: Date) {
-  const keys: string[] = [];
-  for (let i = MONTHS - 1; i >= 0; i--) {
-    const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
-    keys.push(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`);
-  }
-  const first = new Date(today.getFullYear(), today.getMonth() - (MONTHS - 1), 1);
-  return { keys, from: iso(first), to: iso(today) };
+  fillPercent: number | null;
 }
 
 function ChartBox({
@@ -74,9 +57,9 @@ function ChartBox({
 }
 
 /**
- * Ana pano grafikleri (P11-F3): aylık kâr-zarar, 6 aylık ciro, gelir dağılımı, net kâr %, doluluk %.
- * Rakamlar mevcut rapor uçlarından gelir. Mali grafikler FINANCIAL_VIEW yoksa hiç istenmez/çizilmez
- * (sunucu zaten null maskeler).
+ * Ana pano grafikleri (P11-F3, D-27): aylık kâr-zarar, 6 aylık ciro, gelir dağılımı, net kâr %,
+ * doluluk %. Tek istek (`/reports/dashboard-charts`): ilk 5 müşteri + Diğer ve aylık noktalar
+ * sunucuda hesaplanır. Mali kısımlar FINANCIAL_VIEW yoksa sunucuda null gelir ve çizilmez.
  */
 export function DashboardCharts() {
   const { t } = useTranslation();
@@ -85,27 +68,9 @@ export function DashboardCharts() {
   const canShipment = useCan("SHIPMENT_VIEW");
   const canFinancial = useCan("FINANCIAL_VIEW");
   const allowed = canReport && canShipment;
-  const showMoney = allowed && canFinancial;
-  const range = lastMonths(new Date());
-
-  const profit = (group: "MONTH" | "CUSTOMER") =>
-    apiGet<TonnageReport>(
-      `/reports/profit-tonnage${reportQuery({ group, from: range.from, to: range.to })}`,
-    );
-  const monthly = useQuery({
-    queryKey: ["reports", "dashboard-charts", "month", range.from, range.to],
-    queryFn: () => profit("MONTH"),
-    enabled: showMoney,
-  });
-  const customers = useQuery({
-    queryKey: ["reports", "dashboard-charts", "customer", range.from, range.to],
-    queryFn: () => profit("CUSTOMER"),
-    enabled: showMoney,
-  });
-  const kpi = useQuery({
-    queryKey: ["reports", "dashboard-charts", "kpi", range.from, range.to],
-    queryFn: () =>
-      apiGet<KpiReport>(`/reports/kpi${reportQuery({ from: range.from, to: range.to })}`),
+  const charts = useQuery({
+    queryKey: ["reports", "dashboard-charts"],
+    queryFn: () => apiGet<DashboardChartsData>("/reports/dashboard-charts"),
     enabled: allowed,
   });
 
@@ -114,20 +79,16 @@ export function DashboardCharts() {
   }
 
   const num = (value: number | null | undefined) => Number(value ?? 0);
-  const byMonth = new Map((monthly.data?.rows ?? []).map((row) => [row.key, row]));
-  const monthRows = range.keys.map((key) => byMonth.get(key));
-  const monthlyEmpty = !monthRows.some((row) => row);
-
-  const sorted = [...(customers.data?.rows ?? [])].sort(
-    (a, b) => num(b.revenueTl) - num(a.revenueTl),
-  );
-  const rest = sorted.slice(TOP_CUSTOMERS).reduce((sum, row) => sum + num(row.revenueTl), 0);
-  const slices = [
-    ...sorted
-      .slice(0, TOP_CUSTOMERS)
-      .map((row) => ({ label: row.label, value: num(row.revenueTl) })),
-    ...(rest > 0 ? [{ label: t("reports.dashboard.charts.other"), value: rest }] : []),
-  ].filter((slice) => slice.value > 0);
+  const data = charts.data;
+  const showMoney = canFinancial && !!data?.months;
+  const monthRows = data?.months ?? [];
+  const monthlyEmpty = !monthRows.some((row) => row.hasData);
+  const slices = (data?.customers ?? [])
+    .map((slice) => ({
+      label: slice.other ? t("reports.dashboard.charts.other") : (slice.label ?? ""),
+      value: num(slice.revenueTl),
+    }))
+    .filter((slice) => slice.value > 0);
 
   const { primary, success, error, warning, info, secondary } = theme.palette;
   const sliceColors = [
@@ -152,13 +113,13 @@ export function DashboardCharts() {
         {showMoney && (
           <StatTile
             label={t("reports.dashboard.charts.netMargin")}
-            value={formatPercent(monthly.data?.marginPercent ?? null)}
+            value={formatPercent(data?.marginPercent ?? null)}
             hint={t("reports.dashboard.charts.lastMonths", { count: MONTHS })}
           />
         )}
         <StatTile
           label={t("reports.dashboard.charts.fill")}
-          value={formatPercent(kpi.data?.averageFillPercent ?? null)}
+          value={formatPercent(data?.fillPercent ?? null)}
           hint={t("reports.kpi.averageFillHint")}
         />
       </StatGrid>
@@ -172,13 +133,13 @@ export function DashboardCharts() {
               valueFormat="n2"
               ariaLabel={t("reports.dashboard.charts.monthlyProfit")}
               data={{
-                labels: range.keys,
+                labels: monthRows.map((row) => row.key),
                 datasets: [
                   {
                     label: t("reports.dashboard.charts.profit"),
-                    data: monthRows.map((row) => num(row?.marginTl)),
+                    data: monthRows.map((row) => num(row.marginTl)),
                     backgroundColor: monthRows.map((row) =>
-                      num(row?.marginTl) < 0 ? error.main : success.main,
+                      num(row.marginTl) < 0 ? error.main : success.main,
                     ),
                   },
                 ],
@@ -193,11 +154,11 @@ export function DashboardCharts() {
               valueFormat="n2"
               ariaLabel={t("reports.dashboard.charts.monthlyRevenue")}
               data={{
-                labels: range.keys,
+                labels: monthRows.map((row) => row.key),
                 datasets: [
                   {
                     label: t("reports.dashboard.charts.revenue"),
-                    data: monthRows.map((row) => num(row?.revenueTl)),
+                    data: monthRows.map((row) => num(row.revenueTl)),
                     borderColor: primary.main,
                     backgroundColor: primary.main,
                   },

@@ -47,6 +47,7 @@ import {
 } from "../../components/filters/FacetFilterBar";
 import { Facet } from "../../components/filters/FacetFilterCard";
 import { EmptyState } from "../../components/EmptyState";
+import { ExportButtons } from "../../components/ExportButtons";
 import { formatAmount, formatMoney, QueryState, useCan } from "../finance/common";
 import {
   CancelMode,
@@ -564,6 +565,9 @@ export function ShipmentsPage() {
     INVOICE_STATES.find((state) => INVOICE_URL[state] === search.get(INVOICE_KEY)) ?? null;
   const filters = filterApiParams(search, config);
   if (statusFilter) filters.set("status", statusFilter);
+  // Fatura durumu listede istemci süzgecidir; dosya ucu aynı süzgeci tüm sayfalara uygular.
+  const exportParams = new URLSearchParams(filters);
+  if (invoiceFilter) exportParams.set("invoiceState", invoiceFilter);
   const fetchFacets = useFetchFacets(statusFilter);
   const listEmpty = useListEmpty(config, [STATUS_KEY, INVOICE_KEY]);
   // `?yeni=1`: sevk yetkisinde diyalog açılır, parametre adresten silinir (yenilemede tekrar açılmaz).
@@ -819,6 +823,11 @@ export function ShipmentsPage() {
                 </MenuItem>
               ))}
             </TextField>
+            <ExportButtons
+              path="/shipment/shipments/export"
+              params={exportParams}
+              fileBase="sefer-listesi"
+            />
             {statusFilter && (
               <Box>
                 <Chip

@@ -20,6 +20,7 @@ let invoiced = false;
 /** Sunucudaki toplu faturanın durumu (kalıcı liste); null = hiç kesilmedi. */
 let bulkStatus: "ISSUED" | "CANCELLED" | null = null;
 let uploadFails = false;
+const downloads: string[] = [];
 
 vi.mock("../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof import("../../api/client")>();
@@ -29,6 +30,9 @@ vi.mock("../../api/client", async (importOriginal) => {
   };
   return {
     ...original,
+    apiDownload: async (path: string, name: string) => {
+      downloads.push(`${path}|${name}`);
+    },
     apiGet: (path: string) => handle({ method: "GET", path }),
     apiRequest: (method: string, path: string, body?: unknown) => handle({ method, path, body }),
     apiUpload: async (path: string, form: FormData) => {
@@ -214,6 +218,22 @@ describe("Toplu fatura (P6-F1)", { timeout: 30_000 }, () => {
     expect(calls.some((call) => call.path.startsWith("/shipment/shipments/uninvoiced"))).toBe(
       false,
     );
+  });
+
+  it("kesilen fatura listesinin Excel düğmesi şirket, müşteri ve durum süzgecini taşır", async () => {
+    downloads.length = 0;
+    renderPage(["SHIPMENT_INVOICE", "FINANCIAL_VIEW"]);
+    await pickCustomer("Acme Lojistik");
+    fireEvent.click(await screen.findByRole("button", { name: "Excel" }));
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    const [path, name] = downloads[0].split("|");
+    const url = new URL(path, "http://x");
+    expect(url.pathname).toBe("/shipment/freight-invoices/export");
+    expect(url.searchParams.get("kind")).toBe("BULK");
+    expect(url.searchParams.get("companyId")).toBe("c1");
+    expect(url.searchParams.get("accountId")).toBe("a1");
+    expect(url.searchParams.get("format")).toBe("XLSX");
+    expect(name).toBe("navlun-faturalari.xlsx");
   });
 
   it("seçim değiştikçe toplam anında güncellenir; tümünü seç", async () => {

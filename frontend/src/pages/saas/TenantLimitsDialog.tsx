@@ -25,6 +25,7 @@ export const LIMIT_FIELDS: ReadonlyArray<{ field: LimitField; resource: LimitedR
   { field: "maxShipmentsMonth", resource: "SHIPMENTS_MONTH" },
   { field: "maxCompanies", resource: "COMPANIES" },
   { field: "maxBranches", resource: "BRANCHES" },
+  { field: "maxDriverSeats", resource: "DRIVER_SEATS" },
 ];
 
 /** Boş alan null (planın değeri); dolu alan ≥ 1 tam sayı olmalı. Hatalı alan `undefined` döner. */

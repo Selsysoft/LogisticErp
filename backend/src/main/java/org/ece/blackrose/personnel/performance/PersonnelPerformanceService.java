@@ -16,12 +16,14 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.ece.blackrose.common.error.BusinessException;
+import org.ece.blackrose.common.money.MoneyRounding;
 import org.ece.blackrose.common.security.FinancialMask;
 import org.ece.blackrose.finance.service.ExchangeRateService;
 import org.ece.blackrose.fleet.domain.Driver;
 import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
 import org.ece.blackrose.fleet.service.DriverEarningsService;
 import org.ece.blackrose.fleet.web.DriverEarningsDtos.DriverEarningsLine;
+import org.ece.blackrose.fleet.web.DriverEarningsDtos.DriverEarningsResponse;
 import org.ece.blackrose.organization.Branch;
 import org.ece.blackrose.organization.BranchFilter;
 import org.ece.blackrose.organization.BranchRepository;
@@ -126,20 +128,30 @@ public class PersonnelPerformanceService {
 
     boolean money = FinancialMask.visible();
     boolean pay = hasPayrollView();
-    List<PerformanceRow> rows = new ArrayList<>();
+    List<Driver> inScope = new ArrayList<>();
     for (Driver driver : known.values()) {
-      if (!inFilter(driver, filter, companyOfBranch)
-          || (needle != null && !driver.getFullName().toLowerCase(Locale.ROOT).contains(needle))) {
-        continue;
+      if (inFilter(driver, filter, companyOfBranch)
+          && (needle == null || driver.getFullName().toLowerCase(Locale.ROOT).contains(needle))) {
+        inScope.add(driver);
       }
+    }
+    // Ücret kalemleri sürücü sayısından bağımsız tek toplu çağrıyla (N+1 yok).
+    Map<UUID, DriverEarningsResponse> pays =
+        pay
+            ? earnings.forOffice(inScope.stream().map(Driver::getId).toList(), start, end)
+            : Map.of();
+    // Yuvarlama ve kur sürücü başına değil bir kez okunur (sorgu sayısı sabit kalır).
+    Fx fx = new Fx(pay ? rates.currentRounding() : null, new HashMap<>());
+    List<PerformanceRow> rows = new ArrayList<>();
+    for (Driver driver : inScope) {
       PerformanceRow row =
           row(
               driver,
               cardOfDriver.get(driver.getId()),
               byDriver.get(driver.getId()),
               money,
-              pay,
-              start,
+              pay ? pays.get(driver.getId()) : null,
+              fx,
               end);
       if (row != null) {
         rows.add(row);
@@ -156,24 +168,25 @@ public class PersonnelPerformanceService {
       UUID personnelId,
       Acc acc,
       boolean money,
-      boolean pay,
-      LocalDate start,
+      DriverEarningsResponse earned,
+      Fx fx,
       LocalDate end) {
+    boolean pay = earned != null;
     Acc a = acc == null ? new Acc() : acc;
     BigDecimal salary = BigDecimal.ZERO;
     BigDecimal bonus = BigDecimal.ZERO;
     BigDecimal perDiem = BigDecimal.ZERO;
     boolean payIncomplete = false;
     if (pay) {
-      for (DriverEarningsLine line : earnings.forOffice(driver.getId(), start, end).lines()) {
-        BigDecimal rate = rate(line.currency(), end);
+      for (DriverEarningsLine line : earned.lines()) {
+        BigDecimal rate = fx.rate(line.currency(), end);
         if (rate == null) {
           payIncomplete = true;
           continue;
         }
-        salary = salary.add(tl(nz(line.officialSalary()).add(nz(line.cashSalary())), rate));
-        bonus = bonus.add(tl(nz(line.bonus()), rate));
-        perDiem = perDiem.add(tl(nz(line.perDiem()), rate));
+        salary = salary.add(fx.tl(nz(line.officialSalary()).add(nz(line.cashSalary())), rate));
+        bonus = bonus.add(fx.tl(nz(line.bonus()), rate));
+        perDiem = perDiem.add(fx.tl(nz(line.perDiem()), rate));
       }
     }
     boolean noPay = salary.signum() == 0 && bonus.signum() == 0 && perDiem.signum() == 0;
@@ -345,12 +358,23 @@ public class PersonnelPerformanceService {
     return BigDecimal.ZERO;
   }
 
-  private BigDecimal rate(String currency, LocalDate day) {
-    return rates.findRate(currency, day).orElse(null);
-  }
+  /** Rapor boyunca tek yuvarlama ve para birimi başına tek kur araması. */
+  private final class Fx {
+    private final MoneyRounding rounding;
+    private final Map<String, BigDecimal> cache;
 
-  private BigDecimal tl(BigDecimal amount, BigDecimal rate) {
-    return rates.tlAt(amount, rate);
+    Fx(MoneyRounding rounding, Map<String, BigDecimal> cache) {
+      this.rounding = rounding;
+      this.cache = cache;
+    }
+
+    BigDecimal rate(String currency, LocalDate day) {
+      return cache.computeIfAbsent(currency, c -> rates.findRate(c, day).orElse(null));
+    }
+
+    BigDecimal tl(BigDecimal amount, BigDecimal rate) {
+      return rounding.apply(amount.multiply(rate));
+    }
   }
 
   private static BigDecimal nz(BigDecimal value) {

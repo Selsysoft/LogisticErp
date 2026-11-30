@@ -10,6 +10,7 @@ import org.ece.blackrose.saas.domain.SaasInvoice;
 import org.ece.blackrose.saas.domain.SaasTypes.SaasInvoiceStatus;
 import org.ece.blackrose.saas.domain.Subscription;
 import org.ece.blackrose.saas.domain.TenantLimit;
+import org.ece.blackrose.saas.domain.TenantPayment;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -26,6 +27,11 @@ public final class SaasRepositories {
   }
 
   public interface TenantLimitRepository extends JpaRepository<TenantLimit, UUID> {}
+
+  public interface TenantPaymentRepository extends JpaRepository<TenantPayment, UUID> {
+
+    List<TenantPayment> findByTenantIdOrderByPaidOnDescCreatedAtDesc(UUID tenantId);
+  }
 
   public interface SubscriptionRepository extends JpaRepository<Subscription, UUID> {
 

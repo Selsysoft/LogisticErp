@@ -26,9 +26,36 @@ import {
 } from "../finance/common";
 import { DocumentMatrix } from "./DocumentMatrix";
 import { RequiredDocumentsSection } from "./RequiredDocumentsSection";
-import { ScoreWeightsSection } from "./score/ScoreWeightsSection";
+import { SCORE_SETTINGS_ANCHOR } from "./score/ScoreSettingsSection";
 import { FleetSettings, Reminder } from "./types";
 import { DOCS_MISSING, useDocumentIssues, useDriverOptions } from "./vehicleApi";
+
+/**
+ * Performans puanı ayarları Tanımlar ekranına taşındı (D-27); filo özetinde yalnız bağlantı kalır.
+ * Tanımlar (finans) ekranını göremeyen kullanıcıya yalnız bilgi yazılır.
+ */
+export function ScoreSettingsLink() {
+  const { t } = useTranslation();
+  const canOpen = useCan("FINANCE_VIEW");
+  return (
+    <Box>
+      <SectionHeader title={t("fleet.score.settings.title")}>
+        {canOpen && (
+          <Link
+            component={RouterLink}
+            to={`/finance/definitions#${SCORE_SETTINGS_ANCHOR}`}
+            sx={{ alignSelf: "center" }}
+          >
+            {t("fleet.score.settings.link")}
+          </Link>
+        )}
+      </SectionHeader>
+      <Typography variant="body2" color="text.secondary">
+        {canOpen ? t("fleet.score.settings.linkHint") : t("fleet.score.settings.managedElsewhere")}
+      </Typography>
+    </Box>
+  );
+}
 
 /**
  * Eksik belgeli araç/sürücü kartları (P4b-F2): bugünkü zorunlu belge sorunları; kart süzgeçli listeye
@@ -197,7 +224,7 @@ export function FleetDashboardPage() {
         />
       )}
       {canReport && <DocumentMatrix />}
-      <ScoreWeightsSection canEdit={canEdit} />
+      <ScoreSettingsLink />
       {editing && settings.data && (
         <FormDialog
           title={t("fleet.sections.settings")}

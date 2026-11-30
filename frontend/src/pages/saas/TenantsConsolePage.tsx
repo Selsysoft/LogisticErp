@@ -14,6 +14,7 @@ import {
 import { adminDownload, adminGet, adminRequest } from "./adminApi";
 import { availableActions, formatLimit } from "./common";
 import { TenantLimitsDialog } from "./TenantLimitsDialog";
+import { TenantPaymentsDialog } from "./TenantPaymentsDialog";
 import { Plan, TenantOverview } from "./types";
 
 const UNLIMITED = "∞";
@@ -23,7 +24,7 @@ const DEFAULT_CURRENCY = "TRY";
 type Dialog =
   | { kind: "create" }
   | {
-      kind: "plan" | "trial" | "suspend" | "close" | "reset-password" | "limits";
+      kind: "plan" | "trial" | "suspend" | "close" | "reset-password" | "limits" | "payments";
       tenant: TenantOverview;
     };
 
@@ -160,6 +161,12 @@ export function TenantsConsolePage() {
                     <Button size="small" onClick={() => setDialog({ kind: "limits", tenant: row })}>
                       {t("saas.limits.action")}
                     </Button>
+                    <Button
+                      size="small"
+                      onClick={() => setDialog({ kind: "payments", tenant: row })}
+                    >
+                      {t("saas.payments.action")}
+                    </Button>
                     {can.changePlan && (
                       <Button size="small" onClick={() => setDialog({ kind: "plan", tenant: row })}>
                         {t("saas.action.changePlan")}
@@ -295,6 +302,9 @@ export function TenantsConsolePage() {
           onClose={() => setDialog(null)}
           onSaved={refresh}
         />
+      )}
+      {dialog?.kind === "payments" && (
+        <TenantPaymentsDialog tenant={dialog.tenant} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "suspend" && (
         <FormDialog

@@ -6,11 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Call = { method: string; path: string; body?: unknown };
 const calls: Call[] = [];
+const downloads: string[] = [];
 
 vi.mock("../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof import("../../api/client")>();
   return {
     ...original,
+    apiDownload: async (path: string, name: string) => {
+      downloads.push(`${path}|${name}`);
+    },
     apiGet: async (path: string) => {
       calls.push({ method: "GET", path });
       return respond(path);
@@ -286,6 +290,22 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Sefer listesi (DA-1 1.14)", { timeout: 30_000 }, () => {
+  it("Excel düğmesi sefer listesi süzgecini dosya ucuna taşır (sayfalama yok)", async () => {
+    renderPage("/operations?durum=IN_TRANSIT&plaka=v1&ara=SF&sayfa=2");
+    await screen.findByRole("table", { name: "Seferler" });
+    fireEvent.click(screen.getByRole("button", { name: "Excel" }));
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    const [path, name] = downloads[0].split("|");
+    const url = new URL(path, "http://x");
+    expect(url.pathname).toBe("/shipment/shipments/export");
+    expect(url.searchParams.getAll("statusGroup")).toEqual(["IN_TRANSIT"]);
+    expect(url.searchParams.getAll("vehicleId")).toEqual(["v1"]);
+    expect(url.searchParams.get("search")).toBe("SF");
+    expect(url.searchParams.get("page")).toBeNull();
+    expect(url.searchParams.get("format")).toBe("XLSX");
+    expect(name).toBe("sefer-listesi.xlsx");
+  });
+
   it("araç/dorse, sürücü ve tonaj kolonları kararlı kimlikle; varsayılan sıralama", async () => {
     renderPage();
     const table = await screen.findByRole("table", { name: "Seferler" });
@@ -580,6 +600,13 @@ describe("Sefer listesi fatura durumu (P6-F1)", { timeout: 30_000 }, () => {
     expect(screen.getByText("Yalnız bu sayfadaki seferlere uygulanır.")).toBeTruthy();
     expect(lastList().has("fatura")).toBe(false);
     expect(lastList().has("invoiceStatus")).toBe(false);
+
+    // Dosya ekrandaki fatura durumu süzgecini taşır (sunucu tüm sayfalara uygular).
+    downloads.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Excel" }));
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    const url = new URL(downloads[0].split("|")[0], "http://x");
+    expect(url.searchParams.get("invoiceState")).toBe("UNINVOICED");
   });
 
   it("adresteki fatura=faturali yalnız faturalı seferleri gösterir", async () => {

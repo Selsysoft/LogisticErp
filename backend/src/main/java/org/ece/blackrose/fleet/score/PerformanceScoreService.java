@@ -34,8 +34,10 @@ import org.ece.blackrose.fleet.score.PerformanceScoreDtos.ComponentResponse;
 import org.ece.blackrose.fleet.score.PerformanceScoreDtos.ConditionRequest;
 import org.ece.blackrose.fleet.score.PerformanceScoreDtos.ConditionResponse;
 import org.ece.blackrose.fleet.score.PerformanceScoreDtos.RecalculationResponse;
+import org.ece.blackrose.fleet.score.PerformanceScoreDtos.SaveThresholdsRequest;
 import org.ece.blackrose.fleet.score.PerformanceScoreDtos.SaveWeightsRequest;
 import org.ece.blackrose.fleet.score.PerformanceScoreDtos.ScoreResponse;
+import org.ece.blackrose.fleet.score.PerformanceScoreDtos.ThresholdsResponse;
 import org.ece.blackrose.fleet.score.PerformanceScoreDtos.WeightItem;
 import org.ece.blackrose.fleet.score.PerformanceScoreDtos.WeightResponse;
 import org.ece.blackrose.fleet.score.PerformanceScoreQuery.DriverTrips;
@@ -66,6 +68,7 @@ public class PerformanceScoreService {
 
   static final int PERIOD_MONTHS = 6;
   private static final BigDecimal HUNDRED = new BigDecimal("100");
+  private static final BigDecimal REPAIR_MAX = new BigDecimal("1000");
 
   private final PerformanceScoreQuery query;
   private final DriverRepository drivers;
@@ -108,7 +111,9 @@ public class PerformanceScoreService {
   public ScoreResponse driverScore(UUID driverId) {
     Driver driver = registry.getDriver(driverId);
     Period period = period();
-    Result result = driverResults(List.of(driver), period, query.weights()).get(driver.getId());
+    Result result =
+        driverResults(List.of(driver), period, query.weights(), query.thresholds())
+            .get(driver.getId());
     return response(ScoreSubject.DRIVER, driver.getId(), driver.getFullName(), period, result);
   }
 
@@ -124,7 +129,7 @@ public class PerformanceScoreService {
     }
     Period period = period();
     Result result =
-        vehicleResults(List.of(vehicle), ownVehicles(), period, query.weights())
+        vehicleResults(List.of(vehicle), ownVehicles(), period, query.weights(), query.thresholds())
             .get(vehicle.getId());
     return response(ScoreSubject.VEHICLE, vehicle.getId(), vehicle.getPlate(), period, result);
   }
@@ -148,6 +153,11 @@ public class PerformanceScoreService {
               weights.getOrDefault(component, 0)));
     }
     return result;
+  }
+
+  @Transactional(readOnly = true)
+  public ThresholdsResponse thresholds() {
+    return ThresholdsResponse.of(query.thresholds());
   }
 
   // --- yazma
@@ -192,14 +202,72 @@ public class PerformanceScoreService {
         request.weights().stream()
             .map(item -> item.component() + "=" + item.weight())
             .collect(Collectors.joining(" ")));
-    recalculate(next);
+    recalculate(next, query.thresholds());
     return weights();
+  }
+
+  /**
+   * Eşikleri yazar (D-27), denetim olayı bırakır ve puanları hemen yeniden hesaplar. Aralık dışı
+   * değer 422 {@code SCORE_THRESHOLD_RANGE}; hiçbir şey yazılmaz.
+   */
+  @Transactional
+  public ThresholdsResponse saveThresholds(SaveThresholdsRequest request) {
+    range("tripTarget", request.tripTarget(), 1, 1000);
+    range("longHaulKm", request.longHaulKm(), 1, 20000);
+    range("documentPenalty", request.documentPenalty(), 0, 100);
+    range("incidentPenalty", request.incidentPenalty(), 0, 100);
+    range("ageZeroYears", request.ageZeroYears(), 1, 100);
+    range("fuelZeroPercent", request.fuelZeroPercent(), 1, 500);
+    BigDecimal repair = request.repairZeroTlPerKm();
+    if (repair.signum() <= 0
+        || repair.compareTo(REPAIR_MAX) > 0
+        || repair.stripTrailingZeros().scale() > 2) {
+      throw thresholdRange("repairZeroTlPerKm", "0 – 1000 (en çok iki ondalık)");
+    }
+    ScoreThresholds next =
+        new ScoreThresholds(
+            request.tripTarget(),
+            request.longHaulKm(),
+            request.documentPenalty(),
+            request.incidentPenalty(),
+            request.ageZeroYears(),
+            request.fuelZeroPercent(),
+            repair);
+    String actor = AuthenticatedUser.current().map(AuthenticatedUser::email).orElse("system");
+    query.saveThresholds(next, actor);
+    audit.record(
+        AuditEvent.FLEET_SETTINGS_UPDATED,
+        "PERFORMANCE_SCORE_THRESHOLDS",
+        "tripTarget=%d longHaulKm=%d documentPenalty=%d incidentPenalty=%d ageZeroYears=%d fuelZeroPercent=%d repairZeroTlPerKm=%s"
+            .formatted(
+                next.tripTarget(),
+                next.longHaulKm(),
+                next.documentPenalty(),
+                next.incidentPenalty(),
+                next.ageZeroYears(),
+                next.fuelZeroPercent(),
+                plain(repair)));
+    recalculate(query.weights(), next);
+    return ThresholdsResponse.of(query.thresholds());
+  }
+
+  private static void range(String field, int value, int min, int max) {
+    if (value < min || value > max) {
+      throw thresholdRange(field, min + " – " + max);
+    }
+  }
+
+  private static BusinessException thresholdRange(String field, String range) {
+    return new BusinessException(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        "SCORE_THRESHOLD_RANGE",
+        "Eşik aralık dışında: " + field + " (" + range + ").");
   }
 
   /** Kiracının tüm puanlarını yeniden hesaplar (gece işi ve elle tetikleme). */
   @Transactional
   public RecalculationResponse recalculateAll() {
-    return recalculate(query.weights());
+    return recalculate(query.weights(), query.thresholds());
   }
 
   /** Araç kartında fiziki durum değerlendirmesi (1–5) ve tarihi. */
@@ -223,16 +291,17 @@ public class PerformanceScoreService {
         vehicle.getId(), vehicle.getConditionRating(), vehicle.getConditionRatedOn());
   }
 
-  private RecalculationResponse recalculate(Map<ScoreComponent, Integer> weights) {
+  private RecalculationResponse recalculate(
+      Map<ScoreComponent, Integer> weights, ScoreThresholds thresholds) {
     Period period = period();
     List<Driver> activeDrivers =
         drivers.findAll().stream().filter(d -> d.getStatus() != DriverStatus.LEFT).toList();
-    Map<UUID, Result> driverResults = driverResults(activeDrivers, period, weights);
+    Map<UUID, Result> driverResults = driverResults(activeDrivers, period, weights, thresholds);
     driverResults.forEach((id, r) -> query.saveScore(ScoreSubject.DRIVER, id, r.score()));
     query.retireOthers(ScoreSubject.DRIVER, driverResults.keySet());
 
     List<Vehicle> own = ownVehicles();
-    Map<UUID, Result> vehicleResults = vehicleResults(own, own, period, weights);
+    Map<UUID, Result> vehicleResults = vehicleResults(own, own, period, weights, thresholds);
     vehicleResults.forEach((id, r) -> query.saveScore(ScoreSubject.VEHICLE, id, r.score()));
     query.retireOthers(ScoreSubject.VEHICLE, vehicleResults.keySet());
     return new RecalculationResponse(driverResults.size(), vehicleResults.size());
@@ -241,13 +310,16 @@ public class PerformanceScoreService {
   // --- hesap
 
   private Map<UUID, Result> driverResults(
-      List<Driver> targets, Period period, Map<ScoreComponent, Integer> weights) {
+      List<Driver> targets,
+      Period period,
+      Map<ScoreComponent, Integer> weights,
+      ScoreThresholds thresholds) {
     Map<UUID, Result> result = new HashMap<>();
     if (targets.isEmpty()) {
       return result;
     }
     List<UUID> ids = targets.stream().map(Driver::getId).toList();
-    Map<UUID, DriverTrips> trips = query.driverTrips(ids, period.from());
+    Map<UUID, DriverTrips> trips = query.driverTrips(ids, period.from(), thresholds.longHaulKm());
     Map<UUID, ExpenseDecisions> expenses = query.expenseDecisions(ids, period.from(), period.to());
     Map<UUID, Integer> incidents = query.incidents(ids, period.from(), period.to());
     Map<UUID, List<String>> documents =
@@ -266,7 +338,7 @@ public class PerformanceScoreService {
               new Part(
                   ScoreComponent.TRIP_COUNT,
                   t.trips() + " sefer",
-                  PerformanceScoreCalculator.tripCount(t.trips())),
+                  PerformanceScoreCalculator.tripCount(t.trips(), thresholds)),
               new Part(
                   ScoreComponent.LONG_HAUL,
                   t.longHaul() + "/" + t.trips() + " uzun yol/uluslararası",
@@ -278,11 +350,11 @@ public class PerformanceScoreService {
               new Part(
                   ScoreComponent.DRIVER_DOCUMENTS,
                   documentsRaw(issues),
-                  PerformanceScoreCalculator.documents(issues.size())),
+                  PerformanceScoreCalculator.documents(issues.size(), thresholds)),
               new Part(
                   ScoreComponent.INCIDENTS,
                   incidentCount + " ceza/hasar",
-                  PerformanceScoreCalculator.incidents(incidentCount)));
+                  PerformanceScoreCalculator.incidents(incidentCount, thresholds)));
       result.put(id, PerformanceScoreCalculator.driver(parts, weights, t.trips()));
     }
     return result;
@@ -292,7 +364,8 @@ public class PerformanceScoreService {
       List<Vehicle> targets,
       List<Vehicle> fleet,
       Period period,
-      Map<ScoreComponent, Integer> weights) {
+      Map<ScoreComponent, Integer> weights,
+      ScoreThresholds thresholds) {
     Map<UUID, Result> result = new HashMap<>();
     if (targets.isEmpty()) {
       return result;
@@ -321,7 +394,7 @@ public class PerformanceScoreService {
                           + " model ("
                           + Math.max(0, year - vehicle.getModelYear())
                           + " yaş)",
-                  PerformanceScoreCalculator.age(vehicle.getModelYear(), year)),
+                  PerformanceScoreCalculator.age(vehicle.getModelYear(), year, thresholds)),
               new Part(
                   ScoreComponent.CONDITION,
                   vehicle.getConditionRating() == null
@@ -333,7 +406,7 @@ public class PerformanceScoreService {
                   rate == null || average == null
                       ? null
                       : plain(rate) + " L/100 km (tür ortalaması " + plain(average) + ")",
-                  PerformanceScoreCalculator.fuelDeviation(rate, average)),
+                  PerformanceScoreCalculator.fuelDeviation(rate, average, thresholds)),
               new Part(
                   ScoreComponent.REPAIR_COST,
                   tripKm == null || tripKm.signum() <= 0
@@ -342,11 +415,11 @@ public class PerformanceScoreService {
                           + " TL/km ("
                           + plain(tripKm)
                           + " km)",
-                  PerformanceScoreCalculator.repairCost(repairTl, tripKm)),
+                  PerformanceScoreCalculator.repairCost(repairTl, tripKm, thresholds)),
               new Part(
                   ScoreComponent.VEHICLE_DOCUMENTS,
                   documentsRaw(issues),
-                  PerformanceScoreCalculator.documents(issues.size())));
+                  PerformanceScoreCalculator.documents(issues.size(), thresholds)));
       result.put(id, PerformanceScoreCalculator.combine(parts, weights));
     }
     return result;

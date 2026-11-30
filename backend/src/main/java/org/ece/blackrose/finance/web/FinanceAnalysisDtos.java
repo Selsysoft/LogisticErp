@@ -23,7 +23,10 @@ public final class FinanceAnalysisDtos {
     EXPENSE_DISTRIBUTION,
     INTERCOMPANY,
     CONSISTENCY,
-    ALL_EXPENSES
+    ALL_EXPENSES,
+    BALANCE_SHEET,
+    FX_DIFFERENCES,
+    TREASURY
   }
 
   // --- R.51 tahsilat performansı / DSO

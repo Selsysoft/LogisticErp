@@ -17,6 +17,7 @@ configure({ asyncUtilTimeout: 5000 });
 
 type Call = { method: string; path: string; body?: unknown };
 const calls: Call[] = [];
+const downloads: string[] = [];
 
 vi.mock("../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof import("../../api/client")>();
@@ -26,6 +27,9 @@ vi.mock("../../api/client", async (importOriginal) => {
   };
   return {
     ...original,
+    apiDownload: async (path: string, name: string, body?: unknown) => {
+      downloads.push(`${path}|${name}|${body === undefined ? "" : JSON.stringify(body)}`);
+    },
     apiGet: (path: string) => handle({ method: "GET", path }),
     apiRequest: (method: string, path: string, body?: unknown) => handle({ method, path, body }),
   };
@@ -349,6 +353,31 @@ describe("Sürücü listesi (DA-2 2.4, 2.9, 2.10)", { timeout: 30_000 }, () => {
     await screen.findByRole("table");
     expect(calls.some((c) => c.path.includes("month=2026-13"))).toBe(false);
     expect(calls.some((c) => /month=\d{4}-\d{2}/.test(c.path))).toBe(true);
+  });
+
+  it("PDF düğmesi sürücü dosya ucuna aramayı taşır", async () => {
+    renderAt("/fleet/drivers?ara=Ali");
+    await screen.findByRole("table");
+    fireEvent.click(screen.getByRole("button", { name: "PDF" }));
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    const [path, name] = downloads[0].split("|");
+    const url = new URL(path, "http://x");
+    expect(url.pathname).toBe("/fleet/drivers/export");
+    expect(url.searchParams.get("search")).toBe("Ali");
+    expect(url.searchParams.get("format")).toBe("PDF");
+    expect(name).toBe("surucu-listesi.pdf");
+  });
+
+  it("ekranda süzülen sürücüler dosyaya kimlikle gider", async () => {
+    downloads.length = 0;
+    renderAt("/fleet/drivers?kayit=ON_LEAVE");
+    await screen.findByRole("table");
+    await waitFor(() => expect(screen.queryByText("Ali Veli")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Excel" }));
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    const [path, , body] = downloads[0].split("|");
+    expect(new URL(path, "http://x").pathname).toBe("/fleet/drivers/export");
+    expect(JSON.parse(body).ids).toEqual(["d2"]);
   });
 
   it("11 haneli arama boşluksuz T.C. no olarak gider", async () => {

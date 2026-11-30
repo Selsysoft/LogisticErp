@@ -11,6 +11,7 @@ import org.ece.blackrose.identity.domain.Role;
 import org.ece.blackrose.identity.repository.IdentityRepositories.RoleRepository;
 import org.ece.blackrose.identity.repository.IdentityRepositories.UserAccountRepository;
 import org.ece.blackrose.identity.web.IdentityDtos.SaveRoleRequest;
+import org.ece.blackrose.saas.service.PlanLimitService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,13 +23,16 @@ public class RoleService {
   private final UserAccountRepository users;
   private final AuditService audit;
   private final ProtectedPermissionGuard protectedGrants;
+  private final PlanLimitService planLimits;
 
   public RoleService(
       RoleRepository roles,
       UserAccountRepository users,
       AuditService audit,
-      ProtectedPermissionGuard protectedGrants) {
+      ProtectedPermissionGuard protectedGrants,
+      PlanLimitService planLimits) {
     this.protectedGrants = protectedGrants;
+    this.planLimits = planLimits;
     this.roles = roles;
     this.users = users;
     this.audit = audit;
@@ -69,6 +73,10 @@ public class RoleService {
     added.removeAll(role.getEffectivePermissions());
     protectedGrants.requireOwnerFor(added);
     UserService.ensureActorHolds(added);
+    // Sürücü izni rolü taşıyan kullanıcılara koltuk tüketir (patron rolü zımni izinle tüketmez).
+    if (added.contains(Permission.DRIVER_APP) && !role.isOwner()) {
+      planLimits.requireDriverSeatsForRole(role.getId());
+    }
     role.update(request.name(), request.priority(), request.landingPath(), request.permissions());
     audit.record(AuditEvent.ROLE_UPDATED, role.getCode(), request.permissions().toString());
     return role;

@@ -13,18 +13,19 @@ export function FleetReportPage() {
   const { t } = useTranslation();
   // P11-F1 (R.2): süzgeç durumu URL'de.
   const filters = useReportFilters();
-  const { from, to, branchId } = filters;
+  const { from, to, branchId, companyId } = filters;
   const drivers = useQuery({
-    queryKey: ["reports", "drivers", from, to, branchId],
-    queryFn: () => apiGet<DriverRow[]>(`/reports/drivers${reportQuery({ from, to, branchId })}`),
+    queryKey: ["reports", "drivers", from, to, branchId, companyId],
+    queryFn: () =>
+      apiGet<DriverRow[]>(`/reports/drivers${reportQuery({ from, to, branchId, companyId })}`),
     enabled: !!from && !!to,
   });
 
   return (
     <Stack spacing={2}>
       <SectionHeader title={t("reports.drivers.title")}>
-        <ReportFilterBar filters={filters} />
-        <ExportButtons report="DRIVERS" params={{ from, to, branchId }} />
+        <ReportFilterBar filters={filters} scope="company" />
+        <ExportButtons report="DRIVERS" params={{ from, to, branchId }} companyId={companyId} />
         <Button component={RouterLink} to="/fleet/reports">
           {t("reports.action.vehicleCosts")}
         </Button>

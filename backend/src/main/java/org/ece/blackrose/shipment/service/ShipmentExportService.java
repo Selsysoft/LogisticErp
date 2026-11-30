@@ -2,6 +2,7 @@ package org.ece.blackrose.shipment.service;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -10,6 +11,7 @@ import org.ece.blackrose.reporting.service.ExportBranding;
 import org.ece.blackrose.reporting.service.TableDownload;
 import org.ece.blackrose.reporting.service.TableExporter.Table;
 import org.ece.blackrose.shipment.domain.Shipment;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
 import org.ece.blackrose.shipment.web.ShipmentDtos.ShipmentSummary;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -23,6 +25,32 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class ShipmentExportService {
+
+  /**
+   * Sefer listesindeki fatura durumu süzgeci (ekranda {@code ?fatura=}): faturalı =
+   * INVOICED/CLOSED, faturasız = teslim edilmiş, bekleyen = teslim öncesi; iptal edilmiş sefer
+   * hiçbirine girmez.
+   */
+  public enum InvoiceState {
+    INVOICED(EnumSet.of(ShipmentStatus.INVOICED, ShipmentStatus.CLOSED)),
+    UNINVOICED(EnumSet.of(ShipmentStatus.DELIVERED)),
+    PENDING(
+        EnumSet.of(
+            ShipmentStatus.QUOTED,
+            ShipmentStatus.PLANNED,
+            ShipmentStatus.LOADED,
+            ShipmentStatus.IN_TRANSIT));
+
+    private final Set<ShipmentStatus> statuses;
+
+    InvoiceState(Set<ShipmentStatus> statuses) {
+      this.statuses = statuses;
+    }
+
+    public boolean matches(ShipmentStatus status) {
+      return statuses.contains(status);
+    }
+  }
 
   /** Kimlik listesi PostgreSQL parametre sınırına takılmasın diye dilimli okunur. */
   static final int BATCH = 1000;
@@ -40,6 +68,12 @@ public class ShipmentExportService {
 
   @Transactional(readOnly = true)
   public Table table(ShipmentListService.Filter filter) {
+    return table(filter, null);
+  }
+
+  /** {@code invoiceState} boş değilse yalnız o fatura durumundaki seferler (ekran süzgeci). */
+  @Transactional(readOnly = true)
+  public Table table(ShipmentListService.Filter filter, InvoiceState invoiceState) {
     Page<Shipment> first = list.list(filter, PageRequest.of(0, BATCH));
     TableDownload.requireWithinLimit((int) Math.min(first.getTotalElements(), Integer.MAX_VALUE));
     List<ShipmentSummary> all = new ArrayList<>(views.summaries(first.getContent()));
@@ -52,6 +86,9 @@ public class ShipmentExportService {
     BigDecimal net = BigDecimal.ZERO;
     BigDecimal total = BigDecimal.ZERO;
     for (ShipmentSummary s : all) {
+      if (invoiceState != null && !invoiceState.matches(s.status())) {
+        continue;
+      }
       List<Object> row = new ArrayList<>();
       row.add(s.number());
       row.add(s.accountName());
@@ -102,6 +139,8 @@ public class ShipmentExportService {
             "Başlangıç",
             filter.from(),
             "Bitiş",
-            filter.to()));
+            filter.to(),
+            "Fatura durumu",
+            invoiceState));
   }
 }

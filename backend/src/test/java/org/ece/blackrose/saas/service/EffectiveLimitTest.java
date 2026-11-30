@@ -17,13 +17,13 @@ class EffectiveLimitTest {
 
   private static Plan plan(Integer vehicles) {
     Plan plan = new Plan("P");
-    plan.update("P", BigDecimal.ZERO, "TRY", 10, vehicles, 300, null, null, true);
+    plan.update("P", BigDecimal.ZERO, "TRY", 10, vehicles, 300, null, null, null, true);
     return plan;
   }
 
   private static TenantLimit override(Integer vehicles) {
     TenantLimit limit = new TenantLimit(UUID.randomUUID());
-    limit.update(null, vehicles, null, null, null);
+    limit.update(null, vehicles, null, null, null, null);
     return limit;
   }
 
@@ -53,12 +53,12 @@ class EffectiveLimitTest {
   void planDegisimindeKiraciSiniriOlanKaynakAtlanirDigerleriPlanlaKarsilastirilir() {
     // 80 araçlı kiracıya 75 kiracı sınırı: araç kaynağı plan değişimini engellemez.
     List<LimitUsage> overridden =
-        PlanLimitService.limits(new Usage(3, 80, 0, 1, 1), override(75), plan(50));
+        PlanLimitService.limits(new Usage(3, 80, 0, 1, 1, 0), override(75), plan(50));
     assertThat(SubscriptionService.planUsageConflict(overridden)).isNull();
 
     // Kiracı sınırı yoksa planın sınırı (50) aşılmıştır.
     List<LimitUsage> plain =
-        PlanLimitService.limits(new Usage(3, 80, 0, 1, 1), (TenantLimit) null, plan(50));
+        PlanLimitService.limits(new Usage(3, 80, 0, 1, 1, 0), (TenantLimit) null, plan(50));
     LimitUsage conflict = SubscriptionService.planUsageConflict(plain);
     assertThat(conflict).isNotNull();
     assertThat(conflict.resource()).isEqualTo(LimitedResource.VEHICLES);
@@ -68,7 +68,7 @@ class EffectiveLimitTest {
   @Test
   void kullanimSatiriKaynaklariVeAsimiGosterir() {
     List<LimitUsage> rows =
-        PlanLimitService.limits(new Usage(3, 7, 0, 1, 1), override(5), plan(80));
+        PlanLimitService.limits(new Usage(3, 7, 0, 1, 1, 0), override(5), plan(80));
     LimitUsage vehicles =
         rows.stream().filter(r -> r.resource() == LimitedResource.VEHICLES).findFirst().get();
     assertThat(vehicles.limit()).isEqualTo(5);

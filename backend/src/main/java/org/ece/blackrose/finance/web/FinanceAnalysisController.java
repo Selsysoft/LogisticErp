@@ -1,10 +1,14 @@
 package org.ece.blackrose.finance.web;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.ece.blackrose.finance.service.FinanceAnalysisService;
 import org.ece.blackrose.finance.service.FinanceAnalysisTables;
+import org.ece.blackrose.finance.service.FinanceReportService;
+import org.ece.blackrose.finance.service.FxDifferenceService;
+import org.ece.blackrose.finance.service.FxDifferenceService.FxReportQuery;
 import org.ece.blackrose.finance.web.FinanceAnalysisDtos.AllExpensesResponse;
 import org.ece.blackrose.finance.web.FinanceAnalysisDtos.CollectionPerformanceResponse;
 import org.ece.blackrose.finance.web.FinanceAnalysisDtos.ConsistencyReportResponse;
@@ -12,6 +16,9 @@ import org.ece.blackrose.finance.web.FinanceAnalysisDtos.ExpenseDistributionResp
 import org.ece.blackrose.finance.web.FinanceAnalysisDtos.FinanceAnalysisReport;
 import org.ece.blackrose.finance.web.FinanceAnalysisDtos.IntercompanyReconciliationResponse;
 import org.ece.blackrose.finance.web.FinanceAnalysisDtos.PositionSummaryResponse;
+import org.ece.blackrose.finance.web.FinanceReportDtos.FxCutState;
+import org.ece.blackrose.finance.web.FinanceReportDtos.FxDifferenceReportResponse;
+import org.ece.blackrose.finance.web.FinanceReportDtos.FxDifferenceRowResponse;
 import org.ece.blackrose.reporting.service.ExportBranding;
 import org.ece.blackrose.reporting.service.TableDownload;
 import org.ece.blackrose.reporting.service.TableExporter.Table;
@@ -35,11 +42,21 @@ public class FinanceAnalysisController {
   private static final String VIEW = "hasAuthority('FINANCE_VIEW')";
   private static final String MANAGE = "hasAuthority('FINANCE_MANAGE')";
 
+  private static final int FX_PAGE = 2000;
+
   private final FinanceAnalysisService service;
+  private final FinanceReportService reports;
+  private final FxDifferenceService fxDifferences;
   private final ExportBranding branding;
 
-  public FinanceAnalysisController(FinanceAnalysisService service, ExportBranding branding) {
+  public FinanceAnalysisController(
+      FinanceAnalysisService service,
+      FinanceReportService reports,
+      FxDifferenceService fxDifferences,
+      ExportBranding branding) {
     this.service = service;
+    this.reports = reports;
+    this.fxDifferences = fxDifferences;
     this.branding = branding;
   }
 
@@ -105,6 +122,21 @@ public class FinanceAnalysisController {
     return service.allExpenses(from, to, source, companyId, branchIds);
   }
 
+  /** Kur farkı raporunun tüm sayfaları (en çok {@link TableDownload#MAX_ROWS} satır). */
+  private Table fxDifferences(
+      LocalDate from, LocalDate to, LocalDate valuationDate, UUID companyId, List<UUID> branchIds) {
+    FxReportQuery query =
+        new FxReportQuery(
+            companyId, branchIds, null, null, from, to, FxCutState.ALL, valuationDate, true);
+    FxDifferenceReportResponse first = fxDifferences.report(query, 0, FX_PAGE);
+    TableDownload.requireWithinLimit((int) Math.min(first.totalElements(), Integer.MAX_VALUE));
+    List<FxDifferenceRowResponse> rows = new ArrayList<>(first.rows());
+    for (int page = 1; page < first.totalPages(); page++) {
+      rows.addAll(fxDifferences.report(query, page, FX_PAGE).rows());
+    }
+    return FinanceAnalysisTables.fxDifferences(first, rows);
+  }
+
   /** Raporların dosya hali; CONSISTENCY ayrıca FINANCE_MANAGE ister (403 {@code FORBIDDEN}). */
   @GetMapping("/analysis/export")
   @PreAuthorize(VIEW)
@@ -145,6 +177,19 @@ public class FinanceAnalysisController {
       case CONSISTENCY -> {
         table = FinanceAnalysisTables.consistency(service.consistency());
         name = "tutarlilik-denetimi";
+      }
+      case BALANCE_SHEET -> {
+        table =
+            FinanceAnalysisTables.balanceSheet(reports.balanceSheet(asOf, companyId, branchIds));
+        name = "bilanco";
+      }
+      case TREASURY -> {
+        table = FinanceAnalysisTables.treasury(reports.treasury(companyId, branchIds));
+        name = "hizli-bakiye-ozeti";
+      }
+      case FX_DIFFERENCES -> {
+        table = fxDifferences(from, to, asOf, companyId, branchIds);
+        name = "kur-farki";
       }
       default -> {
         table =

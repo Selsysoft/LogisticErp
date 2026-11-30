@@ -1,6 +1,9 @@
 // "translation" ad alanı: common.* anahtarları.
 export default {
   save: "Kaydet",
+  // Ortak sunucu dışa aktarım düğmeleri (components/ExportButtons).
+  exportExcel: "Excel",
+  exportPdf: "PDF",
   cancel: "Vazgeç",
   delete: "Sil",
   edit: "Düzenle",

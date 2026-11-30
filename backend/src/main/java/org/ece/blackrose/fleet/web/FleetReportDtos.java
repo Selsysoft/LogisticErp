@@ -20,6 +20,7 @@ public final class FleetReportDtos {
   public enum FleetReportKind {
     VEHICLE_PROFITABILITY,
     VEHICLE_LEDGER,
+    DRIVER_LEDGER,
     INVENTORY,
     VEHICLE_TRIPS,
     FUEL_PURCHASES,

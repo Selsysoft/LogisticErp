@@ -25,6 +25,7 @@ import { activeCompanies, formDefaultCompanyId, useActiveCompanyId } from "../..
 import { visuallyHidden } from "../../components/a11y";
 import { DateField } from "../../components/DateField";
 import { EmptyState } from "../../components/EmptyState";
+import { ExportButtons } from "../../components/ExportButtons";
 import { ErrorState } from "../../components/ErrorState";
 import { PageHeader } from "../../components/PageHeader";
 import { SectionBox } from "../../components/SectionBox";
@@ -805,6 +806,16 @@ export function BulkInvoicePage() {
         <Typography variant="body2" color="text.secondary">
           {t("bulkInvoice.issuedListHint")}
         </Typography>
+        <ExportButtons
+          path="/shipment/freight-invoices/export"
+          params={{
+            kind: "BULK",
+            companyId: companyId || undefined,
+            accountId: criteria.accountId ?? undefined,
+            status: issuedStatus || undefined,
+          }}
+          fileBase="navlun-faturalari"
+        />
         <TextField
           id="toplu-kesilen-durum"
           select

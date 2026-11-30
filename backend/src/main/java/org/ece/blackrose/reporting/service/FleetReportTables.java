@@ -17,6 +17,7 @@ import org.ece.blackrose.fleet.web.FleetReportDtos.VehicleDriverTripRowResponse;
 import org.ece.blackrose.fleet.web.FleetReportDtos.VehicleProfitRowResponse;
 import org.ece.blackrose.fleet.web.FleetReportDtos.VehicleProfitabilityReportResponse;
 import org.ece.blackrose.fleet.web.FleetReportDtos.VehicleTripsReportResponse;
+import org.ece.blackrose.fleet.web.LedgerDtos.DriverLedgerResponse;
 import org.ece.blackrose.fleet.web.LedgerDtos.LedgerEntryResponse;
 import org.ece.blackrose.fleet.web.LedgerDtos.VehicleLedgerResponse;
 import org.ece.blackrose.reporting.service.TableExporter.Table;
@@ -112,6 +113,34 @@ public final class FleetReportTables {
     }
     String plate = report.summary().plate();
     return new Table("Araç dökümü · " + plate, subtitle, headers, rows);
+  }
+
+  public static Table driverLedger(DriverLedgerResponse report, String subtitle, boolean money) {
+    List<String> headers =
+        headers(
+            money,
+            List.of("Tarih", "Tür", "Belge", "Açıklama", "Plaka", "Sürücü", "Km", "Litre"),
+            List.of("Tutar (TL)"));
+    headers.add("Durum");
+    List<List<Object>> rows = new ArrayList<>();
+    for (LedgerEntryResponse e : report.content()) {
+      List<Object> cells =
+          cells(
+              e.date(),
+              e.type(),
+              e.reference(),
+              e.description(),
+              e.plate(),
+              e.driverName(),
+              e.km(),
+              e.liters());
+      if (money) {
+        cells.add(e.amountTl());
+      }
+      cells.add(e.status());
+      rows.add(cells);
+    }
+    return new Table("Sürücü dökümü · " + report.summary().driverName(), subtitle, headers, rows);
   }
 
   public static Table inventory(FleetInventoryReportResponse report, boolean money) {

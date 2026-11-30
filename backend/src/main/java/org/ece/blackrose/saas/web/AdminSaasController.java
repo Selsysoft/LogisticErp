@@ -20,12 +20,14 @@ import org.ece.blackrose.saas.domain.Plan;
 import org.ece.blackrose.saas.domain.SaasInvoice;
 import org.ece.blackrose.saas.domain.SaasTypes.SaasInvoiceStatus;
 import org.ece.blackrose.saas.domain.TenantLimit;
+import org.ece.blackrose.saas.domain.TenantPayment;
 import org.ece.blackrose.saas.repository.SaasRepositories.PlanRepository;
 import org.ece.blackrose.saas.repository.SaasRepositories.SaasInvoiceRepository;
 import org.ece.blackrose.saas.service.BillingService;
 import org.ece.blackrose.saas.service.SaasConsoleService;
 import org.ece.blackrose.saas.service.SubscriptionService;
 import org.ece.blackrose.saas.service.TenantDataExporter;
+import org.ece.blackrose.saas.service.TenantPaymentService;
 import org.ece.blackrose.saas.web.SaasAdminDtos.ResetTenantUserPasswordRequest;
 import org.ece.blackrose.saas.web.SaasDtos.ChangePlanRequest;
 import org.ece.blackrose.saas.web.SaasDtos.ChangeTenantTypeRequest;
@@ -35,10 +37,12 @@ import org.ece.blackrose.saas.web.SaasDtos.HealthResponse;
 import org.ece.blackrose.saas.web.SaasDtos.InvoiceResponse;
 import org.ece.blackrose.saas.web.SaasDtos.MarkPaidRequest;
 import org.ece.blackrose.saas.web.SaasDtos.PlanResponse;
+import org.ece.blackrose.saas.web.SaasDtos.RecordTenantPaymentRequest;
 import org.ece.blackrose.saas.web.SaasDtos.SavePlanRequest;
 import org.ece.blackrose.saas.web.SaasDtos.TenantLimitsRequest;
 import org.ece.blackrose.saas.web.SaasDtos.TenantLimitsResponse;
 import org.ece.blackrose.saas.web.SaasDtos.TenantOverview;
+import org.ece.blackrose.saas.web.SaasDtos.TenantPaymentResponse;
 import org.ece.blackrose.saas.web.SaasDtos.TenantTypeResponse;
 import org.ece.blackrose.tenant.TenantContext;
 import org.ece.blackrose.tenant.domain.Tenant;
@@ -70,6 +74,7 @@ public class AdminSaasController {
   private static final int MAX_INVOICES = 200;
 
   private final SubscriptionService subscriptions;
+  private final TenantPaymentService tenantPayments;
   private final BillingService billing;
   private final SaasConsoleService console;
   private final TenantDataExporter exporter;
@@ -83,6 +88,7 @@ public class AdminSaasController {
 
   public AdminSaasController(
       SubscriptionService subscriptions,
+      TenantPaymentService tenantPayments,
       BillingService billing,
       SaasConsoleService console,
       TenantDataExporter exporter,
@@ -94,6 +100,7 @@ public class AdminSaasController {
       IdentityMapper identityMapper,
       UserSecurityAdminService userSecurity) {
     this.subscriptions = subscriptions;
+    this.tenantPayments = tenantPayments;
     this.billing = billing;
     this.console = console;
     this.exporter = exporter;
@@ -170,6 +177,32 @@ public class AdminSaasController {
     return toResponse(subscriptions.updateTenantLimits(id, request));
   }
 
+  /** Kiracı kartındaki elle son ödeme kayıtları (P12-B2); en yeni üstte. */
+  @GetMapping("/tenants/{id}/payments")
+  @PreAuthorize("hasAuthority('SAAS_ADMIN')")
+  List<TenantPaymentResponse> tenantPayments(@PathVariable UUID id) {
+    return tenantPayments.list(id).stream().map(AdminSaasController::toResponse).toList();
+  }
+
+  @PostMapping("/tenants/{id}/payments")
+  @PreAuthorize("hasAuthority('SAAS_ADMIN')")
+  @ResponseStatus(HttpStatus.CREATED)
+  TenantPaymentResponse recordTenantPayment(
+      @PathVariable UUID id, @Valid @RequestBody RecordTenantPaymentRequest request) {
+    return toResponse(tenantPayments.record(id, request));
+  }
+
+  private static TenantPaymentResponse toResponse(TenantPayment payment) {
+    return new TenantPaymentResponse(
+        payment.getId(),
+        payment.getTenantId(),
+        payment.getPaidOn(),
+        payment.getAmount(),
+        payment.getCurrency(),
+        payment.getNote(),
+        payment.getCreatedBy());
+  }
+
   private static TenantLimitsResponse toResponse(TenantLimit limit) {
     return new TenantLimitsResponse(
         limit.getTenantId(),
@@ -177,7 +210,8 @@ public class AdminSaasController {
         limit.getMaxVehicles(),
         limit.getMaxShipmentsMonth(),
         limit.getMaxCompanies(),
-        limit.getMaxBranches());
+        limit.getMaxBranches(),
+        limit.getMaxDriverSeats());
   }
 
   @PostMapping("/tenants/{id}/extend-trial")
@@ -303,6 +337,7 @@ public class AdminSaasController {
         plan.getMaxShipmentsMonth(),
         plan.getMaxCompanies(),
         plan.getMaxBranches(),
+        plan.getMaxDriverSeats(),
         plan.isActive());
   }
 

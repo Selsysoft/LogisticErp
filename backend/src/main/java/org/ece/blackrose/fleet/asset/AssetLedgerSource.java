@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -71,7 +72,13 @@ class AssetLedgerSource implements LedgerEntrySource {
     return all("x.driver_id = :id", driverId, from, to);
   }
 
-  private List<LedgerEntry> all(String condition, UUID id, LocalDate from, LocalDate to) {
+  @Override
+  public List<LedgerEntry> driversEntries(
+      Collection<UUID> driverIds, LocalDate from, LocalDate to) {
+    return driverIds.isEmpty() ? List.of() : all("x.driver_id in (:id)", driverIds, from, to);
+  }
+
+  private List<LedgerEntry> all(String condition, Object id, LocalDate from, LocalDate to) {
     List<LedgerEntry> rows = new ArrayList<>(query(condition, id, from, to));
     rows.addAll(losses(condition, id, from, to));
     return rows;
@@ -79,7 +86,7 @@ class AssetLedgerSource implements LedgerEntrySource {
 
   /** Kayıp/hurda kesintisi satırları (kapanış tarihinde). */
   @SuppressWarnings("unchecked")
-  private List<LedgerEntry> losses(String condition, UUID id, LocalDate from, LocalDate to) {
+  private List<LedgerEntry> losses(String condition, Object id, LocalDate from, LocalDate to) {
     List<Object[]> rows =
         em.createNativeQuery(LOSS_SQL.formatted(condition))
             .setParameter("id", id)
@@ -119,7 +126,7 @@ class AssetLedgerSource implements LedgerEntrySource {
   }
 
   @SuppressWarnings("unchecked")
-  private List<LedgerEntry> query(String condition, UUID id, LocalDate from, LocalDate to) {
+  private List<LedgerEntry> query(String condition, Object id, LocalDate from, LocalDate to) {
     List<Object[]> rows =
         em.createNativeQuery(SQL.formatted(condition))
             .setParameter("id", id)

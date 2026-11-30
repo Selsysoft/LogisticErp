@@ -25,6 +25,7 @@ public class Plan extends AuditableEntity {
   private Integer maxShipmentsMonth;
   private Integer maxCompanies;
   private Integer maxBranches;
+  private Integer maxDriverSeats;
   private boolean active;
 
   protected Plan() {}
@@ -43,6 +44,7 @@ public class Plan extends AuditableEntity {
       Integer maxShipmentsMonth,
       Integer maxCompanies,
       Integer maxBranches,
+      Integer maxDriverSeats,
       boolean active) {
     this.name = name;
     this.monthlyPrice = monthlyPrice;
@@ -52,6 +54,7 @@ public class Plan extends AuditableEntity {
     this.maxShipmentsMonth = maxShipmentsMonth;
     this.maxCompanies = maxCompanies;
     this.maxBranches = maxBranches;
+    this.maxDriverSeats = maxDriverSeats;
     this.active = active;
   }
 
@@ -62,6 +65,7 @@ public class Plan extends AuditableEntity {
       case SHIPMENTS_MONTH -> maxShipmentsMonth;
       case COMPANIES -> maxCompanies;
       case BRANCHES -> maxBranches;
+      case DRIVER_SEATS -> maxDriverSeats;
     };
   }
 
@@ -107,6 +111,10 @@ public class Plan extends AuditableEntity {
 
   public Integer getMaxBranches() {
     return maxBranches;
+  }
+
+  public Integer getMaxDriverSeats() {
+    return maxDriverSeats;
   }
 
   public boolean isActive() {

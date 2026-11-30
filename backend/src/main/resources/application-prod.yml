@@ -1,3 +1,17 @@
+server:
+  # Üretimde TLS ve alan adı IIS/ARR (ya da yük dengeleyici) tarafında sonlanır; backend yalnız
+  # 127.0.0.1'den vekili dinler. NATIVE seçildi: Tomcat'in RemoteIpValve'ı X-Forwarded-For/Proto/
+  # Host/Port'u yalnız güvenilen vekil adreslerinden (varsayılan: loopback ve özel ağlar) kabul
+  # eder; FRAMEWORK (ForwardedHeaderFilter) her göndericiye güvenir ve istemci IP'sini çözmez.
+  # Ortam değişkeni unutulsa da güvenli varsayılan kalsın diye varsayılanı native'dir.
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:native}
+  # Kiracı alt alan adından (Host) çözülür ve ARR Host'u korur (preserveHostHeader). İstemcinin
+  # ARR üzerinden geçirebileceği X-Forwarded-Host/Port Host doğrulamasını atlatmasın diye okunmaz.
+  tomcat:
+    remoteip:
+      host-header: ""
+      port-header: ""
+
 app:
   files:
     scan:

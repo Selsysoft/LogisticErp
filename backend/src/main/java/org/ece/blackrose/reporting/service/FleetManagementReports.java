@@ -29,7 +29,6 @@ import org.ece.blackrose.fleet.web.LedgerDtos.DriverLedgerSummaryResponse;
 import org.ece.blackrose.reporting.service.ManagementReportSupport.ManagementFilter;
 import org.ece.blackrose.reporting.web.ManagementReportDtos.ManagementReportKind;
 import org.ece.blackrose.reporting.web.ManagementReportDtos.ReportGrid;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -568,9 +567,11 @@ public class FleetManagementReports {
     long sumTrips = 0;
     BigDecimal sumKm = BigDecimal.ZERO;
     BigDecimal sumExpense = BigDecimal.ZERO;
+    // Sürücü sayısından bağımsız sabit sorgu: ekstreyle aynı kaynaklardan toplu özet.
+    Map<UUID, DriverLedgerSummaryResponse> summaries =
+        driverLedger.summaries(ids.stream().map(id -> uuid(id[0])).toList(), f.from(), f.to());
     for (Object[] id : ids) {
-      DriverLedgerSummaryResponse s =
-          driverLedger.ledger(uuid(id[0]), null, f.from(), f.to(), PageRequest.of(0, 1)).summary();
+      DriverLedgerSummaryResponse s = summaries.get(uuid(id[0]));
       g.row(
           s.driverName(),
           (long) s.tripCount(),

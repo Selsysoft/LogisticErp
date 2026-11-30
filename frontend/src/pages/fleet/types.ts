@@ -317,6 +317,17 @@ export interface ScoreWeight {
   weight: number;
 }
 
+/** Sunucu `ScoreThresholdsResponse`: firma ayarındaki performans puanı eşikleri (D-27). */
+export interface ScoreThresholds {
+  tripTarget: number;
+  longHaulKm: number;
+  documentPenalty: number;
+  incidentPenalty: number;
+  ageZeroYears: number;
+  fuelZeroPercent: number;
+  repairZeroTlPerKm: number;
+}
+
 /** Sunucu `ScoreRecalculationResponse`. */
 export interface ScoreRecalculation {
   drivers: number;

@@ -30,6 +30,8 @@ vi.mock("../../api/client", async (importOriginal) => {
           row("v3", "34 CCC 03", "KASKO", 90),
           row("v3", "34 CCC 03", "EXHAUST", 400),
         ],
+        // Hiç belgesi olmayan araç: sunucu includeEmpty=true ile ayrıca verir.
+        emptySubjects: [{ subjectType: "VEHICLE", subjectId: "v4", label: "34 DDD 04" }],
       };
     },
   };
@@ -65,11 +67,23 @@ describe("Araç belge takip çizelgesi (P11-F2)", { timeout: 30_000 }, () => {
     expect(await screen.findByText("34 AAA 01")).toBeTruthy();
     expect(screen.getByLabelText("Muayene: 12 gün kaldı")).toBeTruthy();
     expect(screen.getByLabelText("Muayene: 5 gün geçti")).toBeTruthy();
-    // 34 BBB 02'nin zorunlu kaskosu yok.
-    expect(screen.getAllByText("Yok").length).toBe(1);
+    // 34 BBB 02'nin zorunlu kaskosu yok; belgesiz 34 DDD 04'ün iki zorunlu belgesi de yok.
+    expect(screen.getAllByText("Yok").length).toBe(3);
     expect(
       calls.some((path) => path.startsWith("/reports/document-calendar?subjectType=VEHICLE")),
     ).toBe(true);
+    expect(calls.some((path) => path.includes("includeEmpty=true"))).toBe(true);
+  });
+
+  it("hiç belgesi olmayan araç satırı zorunlu belgeler için Yok hücreleriyle görünür", async () => {
+    renderMatrix();
+    const link = await screen.findByText("34 DDD 04");
+    const cells = link.closest("tr")!.querySelectorAll("td");
+    expect(link.closest("tr")!.textContent).toContain("Yok");
+    // Muayene ve Kasko zorunlu: iki hücre "Yok"; diğer türler "—".
+    expect(Array.from(cells).filter((cell) => cell.textContent === "Yok").length).toBe(2);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Yalnız sorunlu araçlar" }));
+    expect(screen.getByText("34 DDD 04")).toBeTruthy();
   });
 
   it("arama ve yalnız sorunlu araç süzgeci satırları daraltır", async () => {

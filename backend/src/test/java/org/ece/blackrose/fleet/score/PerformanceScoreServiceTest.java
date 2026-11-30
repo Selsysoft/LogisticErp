@@ -1,11 +1,13 @@
 package org.ece.blackrose.fleet.score;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -17,6 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.fleet.domain.FleetSettings;
 import org.ece.blackrose.fleet.domain.FleetTypes.DocumentType;
 import org.ece.blackrose.fleet.domain.FleetTypes.Ownership;
@@ -27,16 +30,20 @@ import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.FleetSettingsRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
 import org.ece.blackrose.fleet.score.PerformanceScoreDtos.ComponentResponse;
+import org.ece.blackrose.fleet.score.PerformanceScoreDtos.SaveThresholdsRequest;
 import org.ece.blackrose.fleet.score.PerformanceScoreDtos.ScoreResponse;
+import org.ece.blackrose.fleet.score.PerformanceScoreDtos.ThresholdsResponse;
 import org.ece.blackrose.fleet.score.ScoreTypes.ScoreComponent;
 import org.ece.blackrose.fleet.score.ScoreTypes.ScoreSubject;
 import org.ece.blackrose.fleet.service.FleetInsightService;
 import org.ece.blackrose.fleet.service.FleetRegistryService;
 import org.ece.blackrose.fleet.service.FuelAllocationService;
 import org.ece.blackrose.fleet.service.FuelAllocationService.LegFuel;
+import org.ece.blackrose.identity.domain.AuditEvent;
 import org.ece.blackrose.identity.service.AuditService;
 import org.ece.blackrose.tenant.TenantClock;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 
 /** Yakıt sapması ve onarım/km bileşenleri bilinen veriyle (IT'de yakıt verisi kurulmaz). */
 class PerformanceScoreServiceTest {
@@ -50,6 +57,7 @@ class PerformanceScoreServiceTest {
   private final FleetSettingsRepository settings = mock(FleetSettingsRepository.class);
   private final FuelAllocationService fuel = mock(FuelAllocationService.class);
   private final TenantClock clock = mock(TenantClock.class);
+  private final AuditService audit = mock(AuditService.class);
 
   private final PerformanceScoreService service =
       new PerformanceScoreService(
@@ -61,7 +69,7 @@ class PerformanceScoreServiceTest {
           settings,
           fuel,
           clock,
-          mock(AuditService.class));
+          audit);
 
   @Test
   void fuelDeviationComparesWithTheSameKindAndRepairCostIsPerKm() {
@@ -85,6 +93,7 @@ class PerformanceScoreServiceTest {
       weights.put(component, 20);
     }
     when(query.weights()).thenReturn(weights);
+    when(query.thresholds()).thenReturn(ScoreThresholds.DEFAULTS);
     UUID legHeavy = UUID.randomUUID();
     UUID legFrugal = UUID.randomUUID();
     UUID orphan = UUID.randomUUID();
@@ -130,6 +139,7 @@ class PerformanceScoreServiceTest {
     when(fleetSettings.getRequiredVehicleDocuments()).thenReturn(Set.of());
     when(settings.findById(FleetSettings.SINGLETON_ID)).thenReturn(Optional.of(fleetSettings));
     when(query.weights()).thenReturn(Map.of(ScoreComponent.VEHICLE_DOCUMENTS, 10));
+    when(query.thresholds()).thenReturn(ScoreThresholds.DEFAULTS);
     when(fuel.legFuel(anyCollection(), any(), any())).thenReturn(Map.of());
 
     var result = service.recalculateAll();
@@ -139,6 +149,68 @@ class PerformanceScoreServiceTest {
     verify(query).saveScore(ScoreSubject.VEHICLE, ownId, new BigDecimal("100.0"));
     verify(query).retireOthers(ScoreSubject.VEHICLE, Set.of(ownId));
     verify(query).retireOthers(ScoreSubject.DRIVER, Set.of());
+  }
+
+  @Test
+  void thresholdsOutsideTheirRangeAreRejectedAndNothingIsWritten() {
+    List<SaveThresholdsRequest> invalid =
+        List.of(
+            request(0, 500, 25, 20, 15, 40, "3"),
+            request(1001, 500, 25, 20, 15, 40, "3"),
+            request(30, 0, 25, 20, 15, 40, "3"),
+            request(30, 20001, 25, 20, 15, 40, "3"),
+            request(30, 500, -1, 20, 15, 40, "3"),
+            request(30, 500, 101, 20, 15, 40, "3"),
+            request(30, 500, 25, -1, 15, 40, "3"),
+            request(30, 500, 25, 101, 15, 40, "3"),
+            request(30, 500, 25, 20, 0, 40, "3"),
+            request(30, 500, 25, 20, 101, 40, "3"),
+            request(30, 500, 25, 20, 15, 0, "3"),
+            request(30, 500, 25, 20, 15, 501, "3"),
+            request(30, 500, 25, 20, 15, 40, "0"),
+            request(30, 500, 25, 20, 15, 40, "1000.01"),
+            request(30, 500, 25, 20, 15, 40, "1.005"));
+    for (SaveThresholdsRequest request : invalid) {
+      assertThatThrownBy(() -> service.saveThresholds(request))
+          .as(request.toString())
+          .isInstanceOfSatisfying(
+              BusinessException.class,
+              e -> {
+                assertThat(e.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                assertThat(e.getCode()).isEqualTo("SCORE_THRESHOLD_RANGE");
+              });
+    }
+    verify(query, never()).saveThresholds(any(), any());
+    verify(audit, never()).record(any(), any(), any());
+  }
+
+  @Test
+  void savedThresholdsAreAuditedAndScoresRecalculated() {
+    when(clock.today()).thenReturn(TODAY);
+    when(vehicles.findAll()).thenReturn(List.of());
+    when(query.weights()).thenReturn(Map.of());
+    ScoreThresholds next = new ScoreThresholds(10, 300, 50, 10, 30, 80, new BigDecimal("6"));
+    when(query.thresholds()).thenReturn(next);
+
+    ThresholdsResponse saved = service.saveThresholds(request(10, 300, 50, 10, 30, 80, "6"));
+
+    verify(query).saveThresholds(eq(next), any());
+    verify(audit)
+        .record(
+            eq(AuditEvent.FLEET_SETTINGS_UPDATED),
+            eq("PERFORMANCE_SCORE_THRESHOLDS"),
+            eq(
+                "tripTarget=10 longHaulKm=300 documentPenalty=50 incidentPenalty=10"
+                    + " ageZeroYears=30 fuelZeroPercent=80 repairZeroTlPerKm=6"));
+    verify(query).retireOthers(ScoreSubject.VEHICLE, Set.of());
+    assertThat(saved.tripTarget()).isEqualTo(10);
+    assertThat(saved.repairZeroTlPerKm()).isEqualByComparingTo("6");
+  }
+
+  private static SaveThresholdsRequest request(
+      int trip, int km, int document, int incident, int age, int fuel, String repair) {
+    return new SaveThresholdsRequest(
+        trip, km, document, incident, age, fuel, new BigDecimal(repair));
   }
 
   private static Vehicle vehicle(VehicleKind kind, Ownership ownership, UUID carrier) {

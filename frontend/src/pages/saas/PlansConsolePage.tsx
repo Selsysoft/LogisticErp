@@ -86,6 +86,12 @@ export function PlansConsolePage() {
       defaultValue: current?.maxBranches?.toString() ?? "",
     },
     {
+      name: "maxDriverSeats",
+      label: t("saas.resource.DRIVER_SEATS"),
+      helperText: t("saas.plan.driverSeatsHint"),
+      defaultValue: current?.maxDriverSeats?.toString() ?? "",
+    },
+    {
       name: "active",
       label: t("saas.field.planActive"),
       type: "checkbox",
@@ -139,6 +145,11 @@ export function PlansConsolePage() {
               render: (row) => row.maxBranches ?? UNLIMITED,
             },
             {
+              header: t("saas.resource.DRIVER_SEATS"),
+              align: "right",
+              render: (row) => row.maxDriverSeats ?? UNLIMITED,
+            },
+            {
               header: t("saas.field.planActive"),
               render: (row) => (row.active ? t("saas.yes") : t("saas.no")),
             },
@@ -173,6 +184,7 @@ export function PlansConsolePage() {
               maxShipmentsMonth: limitValue(values.maxShipmentsMonth),
               maxCompanies: limitValue(values.maxCompanies),
               maxBranches: limitValue(values.maxBranches),
+              maxDriverSeats: limitValue(values.maxDriverSeats),
               active: flags.active,
             };
             return current

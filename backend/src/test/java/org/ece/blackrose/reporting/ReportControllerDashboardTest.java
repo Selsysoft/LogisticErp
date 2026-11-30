@@ -126,6 +126,7 @@ class ReportControllerDashboardTest {
         mock(FleetInsightService.class),
         mock(TransitDocumentRepository.class),
         mock(ShipmentRepository.class),
-        clock);
+        clock,
+        mock(org.ece.blackrose.reporting.service.ExportBranding.class));
   }
 }

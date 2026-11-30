@@ -298,7 +298,8 @@ public class FinanceAnalysisService {
 
   /**
    * Kural başına sorunlu kayıt sayısı ve en çok {@value #SAMPLE_LIMIT} örnek. Salt okumadır; hiçbir
-   * kaydı düzeltmez. {@code FINANCE_MANAGE} ve tüm iş yerleri gerekir.
+   * kaydı düzeltmez. {@code FINANCE_MANAGE} ve tüm iş yerleri gerekir. Bilgi kuralları ({@link
+   * Rule#informational()}) toplam sorun sayısına girmez.
    */
   public ConsistencyReportResponse consistency() {
     requireAuthority(MANAGE);
@@ -307,7 +308,9 @@ public class FinanceAnalysisService {
     List<ConsistencyRuleResponse> rules = new ArrayList<>();
     for (Rule rule : LedgerConsistencyRepository.RULES) {
       long count = consistency.count(rule);
-      total += count;
+      if (!rule.informational()) {
+        total += count;
+      }
       List<ConsistencySampleResponse> samples =
           count == 0
               ? List.of()

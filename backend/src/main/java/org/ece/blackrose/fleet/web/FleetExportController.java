@@ -1,8 +1,13 @@
 package org.ece.blackrose.fleet.web;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,6 +35,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -38,6 +45,10 @@ import org.springframework.web.bind.annotation.RestController;
  * Araç, sürücü ve araç gideri listelerinin dosya çıktısı (P11-B4): liste uçlarıyla aynı servis ve
  * süzgeç, sayfalama yok ({@code format=xlsx|csv|pdf}, en çok 50.000 satır). Mali sütunlar {@code
  * FINANCIAL_VIEW} yoksa dosyada hiç yoktur; iş yeri kapsamı liste servislerinde uygulanır.
+ *
+ * <p>Araç ve sürücü listelerinin süzgeci ekranda (istemcide) çalışır; ekran süzülmüşse aynı uçlara
+ * POST ile ekrandaki satırların kimlikleri gönderilir. Kimlikler yalnız daraltır: satırlar yine
+ * liste servisinden (iş yeri kapsamıyla) okunur, kapsam dışı kimlik dosyaya girmez.
  */
 @RestController
 @RequestMapping("/api/v1/fleet")
@@ -45,6 +56,13 @@ public class FleetExportController {
 
   private static final String VIEW = "hasAuthority('FLEET_VIEW')";
   private static final String SCOPE_TEXT = "Süzgeçli tüm satırlar";
+  private static final String SELECTION_TEXT = "Ekrandaki satırlar";
+
+  /**
+   * Ekranda süzülmüş satırların kimlikleri (en çok 1.000; liste ekranı en çok 200 satır yükler).
+   */
+  @Schema(name = "FleetExportSelectionRequest")
+  public record ExportSelectionRequest(@NotNull @Size(max = 1000) List<UUID> ids) {}
 
   private final FleetRegistryService registry;
   private final VehicleOperationStatusService operations;
@@ -77,11 +95,34 @@ public class FleetExportController {
       @RequestParam(required = false) VehicleKind kind,
       @RequestParam(required = false) VehicleStatus status,
       @RequestParam(required = false) Set<OperationStatus> operationStatus) {
+    return vehicleFile(format, search, kind, status, operationStatus, null);
+  }
+
+  @PostMapping("/vehicles/export")
+  @PreAuthorize(VIEW)
+  @Transactional(readOnly = true)
+  public ResponseEntity<byte[]> selectedVehicles(
+      @RequestParam String format,
+      @RequestParam(required = false) String search,
+      @Valid @RequestBody ExportSelectionRequest selection) {
+    return vehicleFile(format, search, null, null, null, new HashSet<>(selection.ids()));
+  }
+
+  private ResponseEntity<byte[]> vehicleFile(
+      String format,
+      String search,
+      VehicleKind kind,
+      VehicleStatus status,
+      Set<OperationStatus> operationStatus,
+      Set<UUID> ids) {
     TableDownload.requireFormat(format);
     List<Vehicle> all =
         ExportPaging.collect(
-            Sort.by("plate"),
-            page -> operations.list(search, kind, status, operationStatus, page).page());
+                Sort.by("plate"),
+                page -> operations.list(search, kind, status, operationStatus, page).page())
+            .stream()
+            .filter(v -> ids == null || ids.contains(v.getId()))
+            .toList();
     var ops = operations.resolve(all);
     List<List<Object>> rows = new ArrayList<>();
     for (Vehicle v : all) {
@@ -103,7 +144,7 @@ public class FleetExportController {
     Table table =
         new Table(
             "Araç listesi",
-            SCOPE_TEXT,
+            ids == null ? SCOPE_TEXT : SELECTION_TEXT,
             List.of(
                 "Plaka",
                 "Tür",
@@ -121,7 +162,16 @@ public class FleetExportController {
             table,
             null,
             ExportBranding.summary(
-                "Arama", search, "Tür", kind, "Durum", status, "Operasyon", operationStatus)),
+                "Arama",
+                search,
+                "Tür",
+                kind,
+                "Durum",
+                status,
+                "Operasyon",
+                operationStatus,
+                SELECTION_TEXT,
+                ids == null ? null : rows.size())),
         format,
         "arac-listesi");
   }
@@ -131,9 +181,26 @@ public class FleetExportController {
   @Transactional(readOnly = true)
   public ResponseEntity<byte[]> drivers(
       @RequestParam String format, @RequestParam(required = false) String search) {
+    return driverFile(format, search, null);
+  }
+
+  @PostMapping("/drivers/export")
+  @PreAuthorize(VIEW)
+  @Transactional(readOnly = true)
+  public ResponseEntity<byte[]> selectedDrivers(
+      @RequestParam String format,
+      @RequestParam(required = false) String search,
+      @Valid @RequestBody ExportSelectionRequest selection) {
+    return driverFile(format, search, new HashSet<>(selection.ids()));
+  }
+
+  private ResponseEntity<byte[]> driverFile(String format, String search, Set<UUID> ids) {
     TableDownload.requireFormat(format);
     List<Driver> all =
-        ExportPaging.collect(Sort.by("fullName"), page -> registry.listDrivers(search, page));
+        ExportPaging.collect(Sort.by("fullName"), page -> registry.listDrivers(search, page))
+            .stream()
+            .filter(d -> ids == null || ids.contains(d.getId()))
+            .toList();
     List<List<Object>> rows = new ArrayList<>();
     for (Driver d : all) {
       rows.add(
@@ -147,11 +214,15 @@ public class FleetExportController {
     Table table =
         new Table(
             "Sürücü listesi",
-            SCOPE_TEXT,
+            ids == null ? SCOPE_TEXT : SELECTION_TEXT,
             List.of("Kod", "Ad soyad", "Ehliyet sınıfı", "Durum", "İşe giriş"),
             rows);
     return TableDownload.respond(
-        branding.brand(table, null, ExportBranding.summary("Arama", search)),
+        branding.brand(
+            table,
+            null,
+            ExportBranding.summary(
+                "Arama", search, SELECTION_TEXT, ids == null ? null : rows.size())),
         format,
         "surucu-listesi");
   }

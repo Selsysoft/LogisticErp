@@ -196,8 +196,9 @@ export async function apiBlobUrl(path: string): Promise<string> {
 }
 
 /** Oturumla korunan dosyayı indirir. Dosya adı sunucunun verdiği addır. */
-export async function apiDownload(path: string, fallbackName: string) {
-  const response = await authorizedFetch("GET", path);
+/** `body` verilirse istek POST'tur (ör. ekranda süzülmüş satırların kimlikleri). */
+export async function apiDownload(path: string, fallbackName: string, body?: unknown) {
+  const response = await authorizedFetch(body === undefined ? "GET" : "POST", path, body);
   const disposition = response.headers.get("Content-Disposition") ?? "";
   const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
   const url = URL.createObjectURL(await response.blob());

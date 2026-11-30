@@ -31,7 +31,9 @@ public final class SaasTypes {
     /** Aktif şirket (tüzel kişi) sayısı; pasifler sayılmaz. */
     COMPANIES("şirket"),
     /** Aktif iş yeri sayısı; pasifler sayılmaz. */
-    BRANCHES("iş yeri");
+    BRANCHES("iş yeri"),
+    /** Sürücü uygulaması hesabı (DRIVER_APP izinli kullanıcı); araç sınırından bağımsızdır. */
+    DRIVER_SEATS("sürücü hesabı");
 
     private final String label;
 

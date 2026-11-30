@@ -6,8 +6,10 @@ import java.util.UUID;
 import org.ece.blackrose.fleet.score.PerformanceScoreDtos.ConditionRequest;
 import org.ece.blackrose.fleet.score.PerformanceScoreDtos.ConditionResponse;
 import org.ece.blackrose.fleet.score.PerformanceScoreDtos.RecalculationResponse;
+import org.ece.blackrose.fleet.score.PerformanceScoreDtos.SaveThresholdsRequest;
 import org.ece.blackrose.fleet.score.PerformanceScoreDtos.SaveWeightsRequest;
 import org.ece.blackrose.fleet.score.PerformanceScoreDtos.ScoreResponse;
+import org.ece.blackrose.fleet.score.PerformanceScoreDtos.ThresholdsResponse;
 import org.ece.blackrose.fleet.score.PerformanceScoreDtos.WeightResponse;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Sürücü ve araç performans puanı, ağırlık ayarı ve araç fiziki durumu (P10-B6). */
+/** Sürücü ve araç performans puanı, ağırlık ve eşik ayarı, araç fiziki durumu (P10-B6, D-27). */
 @RestController
 @RequestMapping("/api/v1/fleet")
 public class PerformanceScoreController {
@@ -62,6 +64,21 @@ public class PerformanceScoreController {
   @PreAuthorize(EDIT)
   List<WeightResponse> saveWeights(@Valid @RequestBody SaveWeightsRequest request) {
     return scores.saveWeights(request);
+  }
+
+  @GetMapping("/performance-score/thresholds")
+  @PreAuthorize(VIEW)
+  ThresholdsResponse thresholds() {
+    return scores.thresholds();
+  }
+
+  /**
+   * Firma ayarı (D-27): yazma izni ağırlıktakiyle aynı; kayıttan sonra puanlar yeniden hesaplanır.
+   */
+  @PutMapping("/performance-score/thresholds")
+  @PreAuthorize(EDIT)
+  ThresholdsResponse saveThresholds(@Valid @RequestBody SaveThresholdsRequest request) {
+    return scores.saveThresholds(request);
   }
 
   @PostMapping("/performance-score/recalculate")

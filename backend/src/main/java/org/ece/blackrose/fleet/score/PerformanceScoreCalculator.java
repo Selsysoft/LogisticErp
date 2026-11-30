@@ -12,31 +12,14 @@ import org.ece.blackrose.fleet.score.ScoreTypes.ScoreComponent;
  * Performans puanının saf hesabı (P10-B6). Her bileşen 0–100 alt puan üretir; verisi olmayan
  * bileşenin alt puanı boştur ve ağırlığı veri olan bileşenlere oranla dağıtılır. Toplam puan
  * ağırlıklı ortalamadır; hiçbir bileşende veri yoksa (ya da ağırlıkların toplamı sıfırsa) puan
- * boştur.
+ * boştur. Eşikler firma ayarıdır ({@link ScoreThresholds}, D-27).
  */
 public final class PerformanceScoreCalculator {
-
-  /** Altı ayda tam puan için sefer sayısı (ayda ~5 sefer). */
-  static final int TRIP_TARGET = 30;
-
-  /** Belge sorunu başına düşülen puan. */
-  static final int DOCUMENT_PENALTY = 25;
-
-  /** Ceza/hasar olayı başına düşülen puan. */
-  static final int INCIDENT_PENALTY = 20;
-
-  /** Bu yaşta ve üstünde araç yaşı alt puanı sıfırdır. */
-  static final int AGE_ZERO_YEARS = 15;
-
-  /** Ortalamanın üstündeki her %1 tüketim 2,5 puan düşürür (%40 fazla = 0). */
-  static final BigDecimal FUEL_PENALTY = new BigDecimal("250");
-
-  /** Bu TL/km onarım giderinde ve üstünde alt puan sıfırdır. */
-  static final BigDecimal REPAIR_ZERO_TL_PER_KM = new BigDecimal("3");
 
   static final String NO_DATA = "veri yok";
 
   private static final BigDecimal HUNDRED = new BigDecimal("100");
+  private static final BigDecimal TEN_THOUSAND = new BigDecimal("10000");
   private static final int SCALE = 1;
 
   private PerformanceScoreCalculator() {}
@@ -111,9 +94,9 @@ public final class PerformanceScoreCalculator {
     return measured == 0 ? null : percent(onTime, measured);
   }
 
-  /** Sefer sayısı; {@link #TRIP_TARGET} ve üstü tam puan. Sefersiz sürücü sıfır alır. */
-  public static BigDecimal tripCount(int trips) {
-    return clamp(percent(trips, TRIP_TARGET));
+  /** Sefer sayısı; eşikteki sefer hedefi ve üstü tam puan. Sefersiz sürücü sıfır alır. */
+  public static BigDecimal tripCount(int trips, ScoreThresholds thresholds) {
+    return clamp(percent(trips, thresholds.tripTarget()));
   }
 
   /** Uzun yol/uluslararası seferlerin payı; sefer yoksa veri yok. */
@@ -126,25 +109,25 @@ public final class PerformanceScoreCalculator {
     return decided == 0 ? null : HUNDRED.subtract(percent(rejected, decided));
   }
 
-  /** Süresi geçmiş ya da eksik zorunlu belge başına {@link #DOCUMENT_PENALTY} puan düşer. */
-  public static BigDecimal documents(int issues) {
-    return clamp(BigDecimal.valueOf(100L - (long) DOCUMENT_PENALTY * issues));
+  /** Süresi geçmiş ya da eksik zorunlu belge başına eşikteki belge cezası düşer. */
+  public static BigDecimal documents(int issues, ScoreThresholds thresholds) {
+    return clamp(BigDecimal.valueOf(100L - (long) thresholds.documentPenalty() * issues));
   }
 
-  /** Dönemdeki ceza/hasar olayı başına {@link #INCIDENT_PENALTY} puan düşer. */
-  public static BigDecimal incidents(int count) {
-    return clamp(BigDecimal.valueOf(100L - (long) INCIDENT_PENALTY * count));
+  /** Dönemdeki ceza/hasar olayı başına eşikteki olay cezası düşer. */
+  public static BigDecimal incidents(int count, ScoreThresholds thresholds) {
+    return clamp(BigDecimal.valueOf(100L - (long) thresholds.incidentPenalty() * count));
   }
 
   // --- araç
 
-  /** Model yılından yaş; 0 yaş tam puan, {@link #AGE_ZERO_YEARS} yaş sıfır. */
-  public static BigDecimal age(Integer modelYear, int currentYear) {
+  /** Model yılından yaş; 0 yaş tam puan, eşikteki yaş ve üstü sıfır. */
+  public static BigDecimal age(Integer modelYear, int currentYear, ScoreThresholds thresholds) {
     if (modelYear == null) {
       return null;
     }
     int years = Math.max(0, currentYear - modelYear);
-    return clamp(HUNDRED.subtract(percent(years, AGE_ZERO_YEARS)));
+    return clamp(HUNDRED.subtract(percent(years, thresholds.ageZeroYears())));
   }
 
   /** Elle değerlendirme 1–5: 1 = 0, 5 = 100. */
@@ -152,8 +135,12 @@ public final class PerformanceScoreCalculator {
     return rating == null ? null : BigDecimal.valueOf((rating - 1) * 25L).setScale(SCALE);
   }
 
-  /** Aynı türdeki araçların ortalamasına göre fazla tüketim cezalandırılır; azı tam puan. */
-  public static BigDecimal fuelDeviation(BigDecimal litersPer100Km, BigDecimal average) {
+  /**
+   * Aynı türdeki araçların ortalamasına göre fazla tüketim cezalandırılır; azı tam puan. Eşikteki
+   * yüzde kadar fazla tüketim sıfırdır (varsayılan %40: her %1 fazla 2,5 puan).
+   */
+  public static BigDecimal fuelDeviation(
+      BigDecimal litersPer100Km, BigDecimal average, ScoreThresholds thresholds) {
     if (litersPer100Km == null || average == null || average.signum() == 0) {
       return null;
     }
@@ -162,18 +149,24 @@ public final class PerformanceScoreCalculator {
             .subtract(average)
             .divide(average, 6, RoundingMode.HALF_UP)
             .max(BigDecimal.ZERO);
-    return clamp(HUNDRED.subtract(deviation.multiply(FUEL_PENALTY)));
+    BigDecimal penalty =
+        deviation
+            .multiply(TEN_THOUSAND)
+            .divide(BigDecimal.valueOf(thresholds.fuelZeroPercent()), 6, RoundingMode.HALF_UP);
+    return clamp(HUNDRED.subtract(penalty));
   }
 
   /** Onarım/bakım/lastik gideri (TL) ÷ seferlerdeki km; km yoksa veri yok. */
-  public static BigDecimal repairCost(BigDecimal tl, BigDecimal km) {
+  public static BigDecimal repairCost(BigDecimal tl, BigDecimal km, ScoreThresholds thresholds) {
     if (km == null || km.signum() <= 0) {
       return null;
     }
     BigDecimal perKm = tl.divide(km, 6, RoundingMode.HALF_UP);
     return clamp(
         HUNDRED.subtract(
-            perKm.multiply(HUNDRED).divide(REPAIR_ZERO_TL_PER_KM, 6, RoundingMode.HALF_UP)));
+            perKm
+                .multiply(HUNDRED)
+                .divide(thresholds.repairZeroTlPerKm(), 6, RoundingMode.HALF_UP)));
   }
 
   private static BigDecimal percent(long part, long whole) {

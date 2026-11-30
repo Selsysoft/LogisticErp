@@ -1,6 +1,8 @@
 import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
 import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import FilterListIcon from "@mui/icons-material/FilterList";
+import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
+import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
 import ViewColumnIcon from "@mui/icons-material/ViewColumn";
 import {
   Box,
@@ -18,7 +20,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { ReactNode, useId, useMemo, useState } from "react";
+import { Fragment, ReactNode, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ExportCell } from "../../zto/export/cells";
 import { EmptyState } from "../EmptyState";
@@ -89,6 +91,7 @@ export function GridTable<T>({
   stickyHeader = true,
   maxHeight = 560,
   size = "small",
+  expand,
 }: {
   labelledBy: string;
   columns: GridColumn<T>[];
@@ -100,9 +103,12 @@ export function GridTable<T>({
   stickyHeader?: boolean;
   maxHeight?: number | string;
   size?: "small" | "medium";
+  /** Açılır satır (D27-D): satır başına aç/kapa düğmesi; `render` null ise düğme çizilmez. */
+  expand?: { label: (row: T) => string; render: (row: T) => ReactNode | null };
 }) {
   const { t } = useTranslation();
   const baseId = useId();
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [prefs, setPrefsState] = useState<GridPrefs | null>(() =>
     storageKey ? loadGridPrefs(storageKey) : null,
   );
@@ -288,22 +294,63 @@ export function GridTable<T>({
           toolbar={toolbar}
         >
           <TableHead>
-            <TableRow>{visible.map((column) => headerCell(column))}</TableRow>
+            <TableRow>
+              {expand && <TableCell padding="checkbox" aria-label={t("reports.grid.detail")} />}
+              {visible.map((column) => headerCell(column))}
+            </TableRow>
           </TableHead>
           <TableBody>
-            {filtered.map((row, rowIndex) => (
-              <TableRow key={rowKey(row, rowIndex)}>
-                {visible.map((column) => (
-                  <TableCell key={column.id} align={column.align ?? "left"}>
-                    {column.render ? column.render(row) : column.text(row)}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
+            {filtered.map((row, rowIndex) => {
+              const key = rowKey(row, rowIndex);
+              const detail = expand ? expand.render(row) : null;
+              const expanded = open.has(key);
+              return (
+                <Fragment key={key}>
+                  <TableRow>
+                    {expand && (
+                      <TableCell padding="checkbox">
+                        {detail !== null && (
+                          <IconButton
+                            size="small"
+                            aria-expanded={expanded}
+                            aria-label={expand.label(row)}
+                            onClick={() =>
+                              setOpen((previous) => {
+                                const next = new Set(previous);
+                                if (next.has(key)) next.delete(key);
+                                else next.add(key);
+                                return next;
+                              })
+                            }
+                          >
+                            {expanded ? (
+                              <KeyboardArrowUpIcon fontSize="small" aria-hidden />
+                            ) : (
+                              <KeyboardArrowDownIcon fontSize="small" aria-hidden />
+                            )}
+                          </IconButton>
+                        )}
+                      </TableCell>
+                    )}
+                    {visible.map((column) => (
+                      <TableCell key={column.id} align={column.align ?? "left"}>
+                        {column.render ? column.render(row) : column.text(row)}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                  {expand && detail !== null && expanded && (
+                    <TableRow data-testid="grid-detail">
+                      <TableCell colSpan={visible.length + 1}>{detail}</TableCell>
+                    </TableRow>
+                  )}
+                </Fragment>
+              );
+            })}
           </TableBody>
           {totalsLabel && (
             <TableFooter>
               <TableRow data-testid="report-totals">
+                {expand && <TableCell padding="checkbox" />}
                 {visible.map((column, index) => (
                   <TableCell
                     key={column.id}

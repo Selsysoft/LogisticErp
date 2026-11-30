@@ -1,4 +1,14 @@
-import { Button, MenuItem, Stack, TextField } from "@mui/material";
+import {
+  Button,
+  MenuItem,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TextField,
+} from "@mui/material";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -56,6 +66,59 @@ export function extCellText(
 function rowsOf<T>(data: unknown, rowsPath: string): T[] {
   const list = rowsPath ? (data as Row | undefined)?.[rowsPath] : data;
   return Array.isArray(list) ? (list as T[]) : [];
+}
+
+/** Açılır satırın başlığı: ilk iki metin sütunu ("KOD · Başlık"). */
+function extRowTitle(
+  columns: ExtColumn[],
+  row: Row,
+  enumLabel: (prefix: string, value: string) => string,
+) {
+  return columns
+    .filter((column) => !isNumeric(column))
+    .slice(0, 2)
+    .map((column) => extCellText(column, pick(row, column.field), enumLabel))
+    .join(" · ");
+}
+
+/** Açılır satır ayrıntısı: örnek kayıtların küçük tablosu (R.88). */
+function DetailTable({
+  title,
+  columns,
+  rows,
+  enumLabel,
+  header,
+}: {
+  title: string;
+  columns: ExtColumn[];
+  rows: Row[];
+  enumLabel: (prefix: string, value: string) => string;
+  header: (id: string) => string;
+}) {
+  return (
+    <Table size="small" aria-label={title}>
+      <TableHead>
+        <TableRow>
+          {columns.map((column) => (
+            <TableCell key={column.id} align={isNumeric(column) ? "right" : "left"}>
+              {header(column.id)}
+            </TableCell>
+          ))}
+        </TableRow>
+      </TableHead>
+      <TableBody>
+        {rows.map((row, index) => (
+          <TableRow key={`${String(row.id ?? "")}-${index}`}>
+            {columns.map((column) => (
+              <TableCell key={column.id} align={isNumeric(column) ? "right" : "left"}>
+                {extCellText(column, pick(row, column.field), enumLabel)}
+              </TableCell>
+            ))}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
 }
 
 /** Rapor tanımındaki süzgecin URL anahtarı (dönem ve kapsam ortak çubukta). */
@@ -136,9 +199,9 @@ export function ExtReportView({ tab, defs }: { tab: string; defs: ExtReportDef[]
 
   const defFilters = def?.filters ?? [];
   const hasPeriod = defFilters.some((f) => f.type === "period");
-  const hasBranch = defFilters.some(
-    (f) => f.type === "branch" || (f.type === "period" && f.branch),
-  );
+  const hasBranch =
+    !!def?.company ||
+    defFilters.some((f) => f.type === "branch" || (f.type === "period" && f.branch));
   const basisFilter = defFilters.find((f) => f.type === "dateBasis");
   const params = useMemo(() => {
     const result: Record<string, string> = {};
@@ -152,12 +215,16 @@ export function ExtReportView({ tab, defs }: { tab: string; defs: ExtReportDef[]
         result[paramOf(filter)!] = read(filter);
       }
     });
-    if (hasBranch) {
+    if (def?.company) {
+      // D27-D: uç çoklu iş yeri (branchIds) ve şirket (companyId) kabul eder.
+      result.branchIds = branchId;
+      result.companyId = filters.companyId;
+    } else if (hasBranch) {
       result.branchId = branchId;
     }
     return result;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [def, from, to, branchId, filters.get]);
+  }, [def, from, to, branchId, filters.companyId, filters.get]);
 
   const vehicleMissing = defFilters.some(
     (f) => f.type === "vehicle" && f.required && !params.vehicleId,
@@ -210,6 +277,11 @@ export function ExtReportView({ tab, defs }: { tab: string; defs: ExtReportDef[]
             .toLocaleLowerCase("tr")
             .includes(needle),
       ),
+  );
+  const detailColumns = (def.detail?.columns ?? []).filter(
+    (column) =>
+      (canFinancial || !column.financial) &&
+      (!column.permission || hasPermission(me, column.permission)),
   );
   const mixedCurrency =
     !!def.currencyField &&
@@ -411,7 +483,7 @@ export function ExtReportView({ tab, defs }: { tab: string; defs: ExtReportDef[]
               <ReportFilterBar
                 filters={filters}
                 period={hasPeriod}
-                scope={hasBranch ? "branch" : "none"}
+                scope={def.company ? "company" : hasBranch ? "branch" : "none"}
                 dateBases={basisFilter?.type === "dateBasis" ? basisFilter.options : undefined}
               />
             )}
@@ -451,6 +523,28 @@ export function ExtReportView({ tab, defs }: { tab: string; defs: ExtReportDef[]
                 storageKey={`reports:${tab}:${def.id}`}
                 totalsLabel={(count) => t("reportsExt.total", { count })}
                 exportTitle={t(`reportsExt.fleetExt.report.${def.id}`)}
+                expand={
+                  def.detail
+                    ? {
+                        label: (row) =>
+                          t("reportsExt.expandRow", { row: extRowTitle(columns, row, enumLabel) }),
+                        render: (row) => {
+                          const samples = rowsOf<Row>(row, def.detail!.field);
+                          return samples.length === 0 ? null : (
+                            <DetailTable
+                              title={t("reportsExt.detailTitle", {
+                                row: extRowTitle(columns, row, enumLabel),
+                              })}
+                              columns={detailColumns}
+                              rows={samples}
+                              enumLabel={enumLabel}
+                              header={(id) => t(`reportsExt.fleetExt.col.${id}`)}
+                            />
+                          );
+                        },
+                      }
+                    : undefined
+                }
               />
             )}
           </SectionBox>

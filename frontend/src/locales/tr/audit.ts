@@ -86,6 +86,7 @@ export default {
     TENANT_RESUMED: "Kiracı yeniden açıldı",
     TENANT_CLOSED: "Kiracı kapatıldı",
     TENANT_DATA_EXPORTED: "Kiracı verisi dışa aktarıldı",
+    TENANT_PAYMENT_RECORDED: "Kiracı ödemesi kaydedildi",
     TENANT_USER_PASSWORD_RESET: "Kiracı kullanıcısının şifresi sıfırlandı",
     SUBSCRIPTION_CHANGED: "Abonelik değişti",
     SAAS_INVOICE_PAID: "Abonelik faturası ödendi",

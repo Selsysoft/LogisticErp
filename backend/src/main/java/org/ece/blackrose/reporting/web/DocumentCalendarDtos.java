@@ -46,5 +46,11 @@ public final class DocumentCalendarDtos {
       int total,
       int expired,
       int dueSoon,
-      List<DocumentCalendarRowResponse> rows) {}
+      List<DocumentCalendarRowResponse> rows,
+      List<DocumentCalendarEmptySubjectResponse> emptySubjects) {}
+
+  /** Takvimde hiç satırı olmayan araç/sürücü ({@code includeEmpty=true}); boşsa hiçbiri. */
+  @Schema(name = "DocumentCalendarEmptySubjectResponse")
+  public record DocumentCalendarEmptySubjectResponse(
+      Subject subjectType, UUID subjectId, String label) {}
 }

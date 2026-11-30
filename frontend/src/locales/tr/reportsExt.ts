@@ -25,6 +25,10 @@ export default {
   total: "Toplam ({{count}})",
   noRows: "Bu süzgeçle kayıt yok.",
   noRowsHint: "Dönemi ya da süzgeçleri değiştirin.",
+  // D27-D: açılır satır (R.88 kural başına örnek kayıtlar).
+  expandRow: "{{row}} ayrıntısını göster veya gizle",
+  noDetail: "Bu satırda ayrıntı yok.",
+  detailTitle: "{{row}} örnek kayıtları",
   field: {
     report: "Rapor",
     account: "Müşteri",
@@ -141,6 +145,7 @@ export default {
       intercompany: "Şirketler arası mutabakat",
       allExpenses: "Tüm masraflar",
       consistency: "Finans tutarlılık denetimi",
+      balanceSheet: "Finansal bilanço (iş yeri)",
       salaryPerformance: "Maaş performansı",
     },
     field: {
@@ -369,6 +374,11 @@ export default {
       source: "Kaynak",
       count: "Adet",
       title: "Kural",
+      sampleTable: "Tablo",
+      sourceType: "Kaynak türü",
+      sourceId: "Kaynak",
+      assetsTl: "Varlık (TL)",
+      liabilitiesTl: "Yükümlülük (TL)",
     },
   },
   empty: "Bu rapor için henüz veri yok.",

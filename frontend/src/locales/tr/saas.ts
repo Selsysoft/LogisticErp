@@ -100,10 +100,13 @@ export default {
     SHIPMENTS_MONTH: "Aylık sefer",
     COMPANIES: "Şirket",
     BRANCHES: "İş yeri",
+    DRIVER_SEATS: "Sürücü hesabı",
   },
   plan: {
     maxCompanies: "En çok şirket",
     maxBranches: "En çok iş yeri",
+    driverSeatsHint:
+      "Sürücü uygulaması hesabı sayısı; araç sınırından bağımsızdır. Boş = sınırsız.",
   },
   dependencyState: {
     UP: "Çalışıyor",
@@ -147,6 +150,20 @@ export default {
     max: "En yüksek",
   },
   // P4-UI3 (DA 3.15): kiracıya özel sınırlar.
+  payments: {
+    action: "Ödemeler",
+    close: "Kapat",
+    title: "Son ödemeler: {{name}}",
+    info: "Elle girilen bilgi kaydıdır; ödeme sağlayıcısı ya da SaaS faturası oluşturmaz.",
+    add: "Ödeme ekle",
+    addTitle: "Son ödeme kaydı",
+    paidOn: "Ödeme tarihi",
+    amount: "Tutar",
+    currency: "Para birimi",
+    note: "Not",
+    recordedBy: "Kaydeden",
+    empty: "Bu kiracı için kayıtlı ödeme yok.",
+  },
   limits: {
     action: "Sınırlar",
     title: "Kiracıya özel sınırlar: {{name}}",

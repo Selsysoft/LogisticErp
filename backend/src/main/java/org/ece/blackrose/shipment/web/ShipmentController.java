@@ -287,7 +287,8 @@ public class ShipmentController {
       @RequestParam(required = false) List<String> carrierPlate,
       @RequestParam(required = false) CompletenessTypes.Status completeness,
       @RequestParam(required = false) List<String> missingCode,
-      @RequestParam(required = false) Set<TransportMode> transportMode) {
+      @RequestParam(required = false) Set<TransportMode> transportMode,
+      @RequestParam(required = false) ShipmentExportService.InvoiceState invoiceState) {
     TableDownload.requireFormat(format);
     return TableDownload.respond(
         shipmentExport.table(
@@ -307,7 +308,8 @@ public class ShipmentController {
                 carrierPlate,
                 completeness,
                 missingCode,
-                transportMode)),
+                transportMode),
+            invoiceState),
         format,
         "sefer-listesi");
   }
