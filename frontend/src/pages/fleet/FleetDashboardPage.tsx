@@ -12,9 +12,10 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink } from "react-router-dom";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import {
   DataTable,
   FormDialog,
@@ -56,6 +57,9 @@ export function ScoreSettingsLink() {
     </Box>
   );
 }
+
+/** Hatırlatma listesi araması (adreste `ara`). */
+const REMINDER_SEARCH_KEY = "ara";
 
 /**
  * Eksik belgeli araç/sürücü kartları (P4b-F2): bugünkü zorunlu belge sorunları; kart süzgeçli listeye
@@ -129,6 +133,8 @@ export function FleetDashboardPage() {
   const canEdit = useCan("FLEET_EDIT");
   const canReport = useCan("REPORT_VIEW");
   const [editing, setEditing] = useState(false);
+  const [params] = useSearchParams();
+  const needle = (params.get(REMINDER_SEARCH_KEY) ?? "").trim().toLocaleLowerCase("tr");
 
   const reminders = useQuery({
     queryKey: ["fleet", "reminders"],
@@ -144,6 +150,14 @@ export function FleetDashboardPage() {
     onSuccess: refresh,
   });
 
+  const reminderLabel = (row: Reminder) =>
+    row.docType ? t(`fleet.docType.${row.docType}`) : t(`fleet.reminderType.${row.type}`);
+  const reminderRows = (reminders.data ?? []).filter(
+    (row) =>
+      !needle ||
+      row.subjectName.toLocaleLowerCase("tr").includes(needle) ||
+      reminderLabel(row).toLocaleLowerCase("tr").includes(needle),
+  );
   const subjectPath = (row: Reminder) =>
     row.subjectType === "VEHICLE"
       ? `/fleet/vehicles/${row.subjectId}`
@@ -153,13 +167,25 @@ export function FleetDashboardPage() {
     <Stack spacing={4}>
       <MissingDocumentCards />
       <Box>
-        <SectionHeader title={t("fleet.sections.reminders")} />
+        <SectionHeader title={t("fleet.sections.reminders")}>
+          {(reminders.data?.length ?? 0) > 0 && (
+            <UrlSearchField
+              id="filo-hatirlatma-ara"
+              urlKey={REMINDER_SEARCH_KEY}
+              label={t("fleet.overview.searchReminders")}
+            />
+          )}
+        </SectionHeader>
         <QueryState isPending={reminders.isPending} error={reminders.error} />
         {reminders.data && (
           <DataTable
-            rows={reminders.data}
+            rows={reminderRows}
             rowKey={(row) => `${row.type}-${row.subjectId}-${row.docType ?? ""}`}
-            empty={{ title: t("fleet.overview.noReminders") }}
+            empty={{
+              title: needle
+                ? t("fleet.overview.noRemindersFiltered")
+                : t("fleet.overview.noReminders"),
+            }}
             columns={[
               {
                 header: t("fleet.field.subject"),
@@ -171,8 +197,7 @@ export function FleetDashboardPage() {
               },
               {
                 header: t("fleet.field.reminderType"),
-                render: (r) =>
-                  r.docType ? t(`fleet.docType.${r.docType}`) : t(`fleet.reminderType.${r.type}`),
+                render: reminderLabel,
               },
               {
                 header: t("finance.field.dueDate"),

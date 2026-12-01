@@ -20,6 +20,7 @@ import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.finance.domain.Account;
 import org.ece.blackrose.finance.repository.FinanceRepositories.AccountRepository;
 import org.ece.blackrose.finance.repository.FinanceRepositories.FundAccountRepository;
+import org.ece.blackrose.finance.service.AccountAccess;
 import org.ece.blackrose.finance.service.CompanyIdentityRule;
 import org.ece.blackrose.finance.service.FundService;
 import org.ece.blackrose.finance.service.LedgerService;
@@ -59,6 +60,7 @@ class SubcontractAdvanceServiceTest {
   private final AccountRepository accounts = mock(AccountRepository.class);
   private final Shipment shipment = mock(Shipment.class);
   private final ShipmentLeg leg = mock(ShipmentLeg.class);
+  private final AccountAccess access = mock(AccountAccess.class);
 
   private SubcontractAdvanceService service;
 
@@ -76,6 +78,7 @@ class SubcontractAdvanceServiceTest {
             mock(LedgerService.class),
             mock(CompanyResolver.class),
             mock(CompanyIdentityRule.class),
+            access,
             mock(AuditService.class));
     when(legs.findById(LEG)).thenReturn(Optional.of(leg));
     when(leg.getShipmentId()).thenReturn(SHIPMENT);
@@ -86,6 +89,7 @@ class SubcontractAdvanceServiceTest {
     when(shipment.getBranchId()).thenReturn(BRANCH);
     when(shipment.getId()).thenReturn(SHIPMENT);
     when(accounts.findById(any())).thenReturn(Optional.of(mock(Account.class)));
+    when(access.usableLocked(any())).thenReturn(mock(Account.class));
   }
 
   private static CreateSubcontractAdvanceRequest fuel(UUID station, UUID fund) {

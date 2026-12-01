@@ -105,5 +105,17 @@ describe("Araç belge takip çizelgesi (P11-F2)", { timeout: 30_000 }, () => {
     expect(downloads[0]).toContain("subjectType=VEHICLE");
     expect(downloads[0]).toContain("format=XLSX");
     expect(downloads[0]).toContain("arac-belge-takibi.xlsx");
+    expect(downloads[0]).toContain("includeEmpty=true");
+    expect(downloads[0]).not.toContain("onlyIssues");
+  });
+
+  it("yalnız sorunlular seçiliyse dışa aktarım onlyIssues=true taşır", async () => {
+    renderMatrix();
+    await screen.findByText("34 AAA 01");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Yalnız sorunlu araçlar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Excel indir" }));
+    await vi.waitFor(() => expect(downloads.length).toBe(1));
+    expect(downloads[0]).toContain("onlyIssues=true");
+    expect(downloads[0]).toContain("includeEmpty=true");
   });
 });

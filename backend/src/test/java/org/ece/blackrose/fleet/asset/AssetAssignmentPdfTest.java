@@ -62,6 +62,7 @@ class AssetAssignmentPdfTest {
             null,
             null,
             false,
+            null,
             UUID.randomUUID(),
             UUID.randomUUID(),
             List.of());
@@ -96,6 +97,7 @@ class AssetAssignmentPdfTest {
         closed ? "Kapanış notu" : null,
         deduction ? Money.of("1250.50", "TRY") : null,
         deduction,
+        null,
         UUID.randomUUID(),
         UUID.randomUUID(),
         List.of());

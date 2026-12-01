@@ -505,6 +505,8 @@ export default {
     showList: "Listede göster",
     allComplete: "Tüm belgeler tam",
     noReminders: "Yaklaşan belge veya bakım hatırlatması yok.",
+    noRemindersFiltered: "Aramaya uyan hatırlatma yok.",
+    searchReminders: "Hatırlatmalarda ara",
     noAvailability: "Bu aralıkta gösterilecek kayıt yok.",
     passive: "Pasif",
     properties: "Özellikler",

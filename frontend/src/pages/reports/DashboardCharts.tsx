@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { lazy, ReactNode, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet } from "../../api/client";
+import { ErrorState } from "../../components/ErrorState";
 import { SectionBox } from "../../components/SectionBox";
 import { useCan } from "../finance/common";
 import { formatPercent } from "./common";
@@ -76,6 +77,25 @@ export function DashboardCharts() {
 
   if (!allowed) {
     return null;
+  }
+  if (charts.isPending) {
+    return (
+      <Box component="section" aria-label={t("reports.dashboard.charts.title")} aria-busy="true">
+        <Typography role="status" variant="body2" color="text.secondary">
+          {t("reports.dashboard.charts.loading")}
+        </Typography>
+      </Box>
+    );
+  }
+  if (charts.isError) {
+    return (
+      <Box component="section" aria-label={t("reports.dashboard.charts.title")}>
+        <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700, mb: 1 }}>
+          {t("reports.dashboard.charts.title")}
+        </Typography>
+        <ErrorState error={charts.error} />
+      </Box>
+    );
   }
 
   const num = (value: number | null | undefined) => Number(value ?? 0);

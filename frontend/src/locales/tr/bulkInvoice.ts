@@ -85,7 +85,6 @@ export default {
   invoiceStatus: {
     column: "Fatura durumu",
     filter: "Fatura durumu",
-    filterHint: "Yalnız bu sayfadaki seferlere uygulanır.",
     all: "Tümü",
     INVOICED: "Faturalandı",
     UNINVOICED: "Faturalanmadı",

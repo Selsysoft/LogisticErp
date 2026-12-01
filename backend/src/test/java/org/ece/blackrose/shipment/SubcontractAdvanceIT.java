@@ -57,6 +57,18 @@ class SubcontractAdvanceIT extends SettlementTestSupport {
                 w.fundA1()))
         .isEqualTo(1);
     assertThat(count(w, "select count(*) from %s.subcontract_advance")).isEqualTo(1);
+    // R-BE ORTA-1: avans ödemesi finans ekranından düzeltilemez (avans eski kayda bağlı kalırdı).
+    expect(
+        correct(
+            w,
+            null,
+            cash.get("settlementId").asText(),
+            null,
+            body("CASH", trip.carrier(), w.a1(), w.fundA1(), "90"),
+            null),
+        409,
+        "SETTLEMENT_SOURCE_MANAGED");
+    assertThat(fundNet(w, w.fundA1())).isEqualByComparingTo("-150");
     // Anahtar başka etapta kullanılamaz.
     Trip other = trip(w, customer);
     expect(
@@ -81,6 +93,19 @@ class SubcontractAdvanceIT extends SettlementTestSupport {
     expect(create(w, null, trip.leg(), cash(null, "10"), null), 400, "ADVANCE_SOURCE_INVALID");
     expect(
         create(w, null, trip.leg(), fuel(trip.carrier(), "10"), null), 422, "STATION_IS_CARRIER");
+    // R-SEC ORTA-2: istasyon carisi kullanıcı girişli yol kurallarıyla okunur. Pasif kart 422;
+    // personel carisi FINANCE_EMPLOYEE_VIEW izni olmayana 404.
+    UUID passive = account(w, AccountType.SUPPLIER, null);
+    jdbc.update(
+        "update \"%s\".account set active = false where id = ?".formatted(w.schema()), passive);
+    expect(create(w, null, trip.leg(), fuel(passive, "10"), null), 422, "ACCOUNT_INACTIVE");
+    UUID employee = account(w, AccountType.EMPLOYEE, null);
+    jdbc.update(
+        ("delete from \"%s\".role_permission where permission = 'FINANCE_EMPLOYEE_VIEW' and"
+                + " role_id = (select id from \"%s\".role where code = 'FINANCE')")
+            .formatted(w.schema(), w.schema()));
+    String noEmployee = userWithRole(w, "fin-ne", "FINANCE");
+    expect(create(w, noEmployee, trip.leg(), fuel(employee, "10"), null), 404, "ACCOUNT_NOT_FOUND");
     Map<String, Object> noKind = cash(w.fundA1(), "10");
     noKind.remove("kind");
     create(w, null, trip.leg(), noKind, null).andExpect(status().isBadRequest());

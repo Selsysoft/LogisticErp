@@ -2,7 +2,13 @@ package org.ece.blackrose.finance.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Optional;
+import java.util.TreeMap;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.common.money.MoneyRounding;
@@ -11,8 +17,7 @@ import org.ece.blackrose.finance.domain.ExchangeRate;
 import org.ece.blackrose.finance.domain.RateOrigin;
 import org.ece.blackrose.finance.repository.DailyRateOverrideRepository;
 import org.ece.blackrose.finance.repository.FinanceRepositories.ExchangeRateRepository;
-import org.ece.blackrose.tenant.TenantContext;
-import org.ece.blackrose.tenant.repository.TenantRepository;
+import org.ece.blackrose.tenant.TenantSettings;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -35,15 +40,15 @@ public class ExchangeRateService {
 
   private final ExchangeRateRepository rates;
   private final DailyRateOverrideRepository overrides;
-  private final TenantRepository tenants;
+  private final TenantSettings settings;
 
   public ExchangeRateService(
       ExchangeRateRepository rates,
       DailyRateOverrideRepository overrides,
-      TenantRepository tenants) {
+      TenantSettings settings) {
     this.rates = rates;
     this.overrides = overrides;
-    this.tenants = tenants;
+    this.settings = settings;
   }
 
   /**
@@ -100,6 +105,44 @@ public class ExchangeRateService {
     return tcmbRate(currency, date).map(ExchangeRate::getRate);
   }
 
+  /**
+   * {@link #findRate}'in toplu hâli (D-28): bir para biriminin verilen günlerindeki kurlar, gün
+   * sayısından bağımsız en çok üç sorguyla (aralıktaki elle kurlar, aralıktaki TCMB kurları ve
+   * aralık öncesindeki son TCMB kuru). Her gün için sonuç {@link #findRate} ile aynıdır.
+   */
+  public Map<LocalDate, Optional<BigDecimal>> findRates(
+      String currency, Collection<LocalDate> days) {
+    Map<LocalDate, Optional<BigDecimal>> result = new HashMap<>();
+    if (days.isEmpty()) {
+      return result;
+    }
+    if (LOCAL_CURRENCY.equals(currency)) {
+      days.forEach(day -> result.put(day, Optional.of(BigDecimal.ONE)));
+      return result;
+    }
+    LocalDate from = Collections.min(days);
+    LocalDate to = Collections.max(days);
+    Map<LocalDate, BigDecimal> daily = new HashMap<>();
+    overrides
+        .findByCurrencyAndRateDateBetween(currency, from, to)
+        .forEach(override -> daily.put(override.getRateDate(), override.getRate()));
+    NavigableMap<LocalDate, BigDecimal> tcmb = new TreeMap<>();
+    tcmbRate(currency, from).ifPresent(rate -> tcmb.put(rate.getRateDate(), rate.getRate()));
+    rates
+        .findByCurrencyAndRateDateBetween(currency, from, to)
+        .forEach(rate -> tcmb.put(rate.getRateDate(), rate.getRate()));
+    for (LocalDate day : days) {
+      BigDecimal manual = daily.get(day);
+      if (manual != null) {
+        result.put(day, Optional.of(manual));
+      } else {
+        Map.Entry<LocalDate, BigDecimal> last = tcmb.floorEntry(day);
+        result.put(day, last == null ? Optional.empty() : Optional.of(last.getValue()));
+      }
+    }
+    return result;
+  }
+
   /** TCMB kuru: tarih ya da öncesindeki son kur (elle kur dikkate alınmaz). */
   public Optional<ExchangeRate> tcmbRate(String currency, LocalDate date) {
     return rates.findFirstByCurrencyAndRateDateLessThanEqualOrderByRateDateDesc(currency, date);
@@ -118,17 +161,15 @@ public class ExchangeRateService {
   }
 
   /**
-   * Kiracının para yuvarlaması (her çağrıda kiracı kaydı okunur). Satır başına {@link #tlAt} yerine
-   * çok satırlı raporlar bunu bir kez alıp uygular (P6-B6: kur farkı raporunda N+1).
+   * Kiracının para yuvarlaması; kiracı kaydı istek/işlem başına bir kez okunur ({@link
+   * org.ece.blackrose.tenant.TenantSettings}, D-28). Çok satırlı raporlar bunu bir kez alıp uygular
+   * (P6-B6).
    */
   public MoneyRounding currentRounding() {
     return rounding();
   }
 
   private MoneyRounding rounding() {
-    return tenants
-        .findByCode(TenantContext.currentCode().orElseThrow())
-        .orElseThrow()
-        .moneyRounding();
+    return settings.current().rounding();
   }
 }

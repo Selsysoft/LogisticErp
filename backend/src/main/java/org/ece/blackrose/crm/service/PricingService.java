@@ -29,8 +29,7 @@ import org.ece.blackrose.crm.web.CrmDtos.PriceBreakdown;
 import org.ece.blackrose.crm.web.CrmDtos.PriceComponent;
 import org.ece.blackrose.crm.web.CrmDtos.PriceRequest;
 import org.ece.blackrose.organization.CompanyResolver;
-import org.ece.blackrose.tenant.TenantContext;
-import org.ece.blackrose.tenant.repository.TenantRepository;
+import org.ece.blackrose.tenant.TenantSettings;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,7 +57,7 @@ public class PricingService {
   private final TariffLineRepository lines;
   private final TaxRateRepository taxRates;
   private final ContractRepository contracts;
-  private final TenantRepository tenants;
+  private final TenantSettings settings;
   private final CompanyResolver companies;
   private final CrmProfileRepository profiles;
 
@@ -67,7 +66,7 @@ public class PricingService {
       TariffLineRepository lines,
       TaxRateRepository taxRates,
       ContractRepository contracts,
-      TenantRepository tenants,
+      TenantSettings settings,
       CompanyResolver companies,
       CrmProfileRepository profiles) {
     this.profiles = profiles;
@@ -76,7 +75,7 @@ public class PricingService {
     this.lines = lines;
     this.taxRates = taxRates;
     this.contracts = contracts;
-    this.tenants = tenants;
+    this.settings = settings;
   }
 
   @Transactional(readOnly = true)
@@ -399,14 +398,14 @@ public class PricingService {
   }
 
   private MoneyRounding rounding() {
-    return tenants
-        .findByCode(TenantContext.currentCode().orElseThrow())
-        .orElseThrow()
-        .moneyRounding();
+    return settings.current().rounding();
   }
 
   private static BusinessException noTariff() {
     return new BusinessException(
-        HttpStatus.UNPROCESSABLE_ENTITY, "NO_TARIFF", "Geçerli tarife bulunamadı.");
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        "NO_TARIFF",
+        "Bu müşteri için geçerli tarife yok; fiyat bölümüne elle net tutar girin ya da müşteriye"
+            + " tarife tanımlayın.");
   }
 }

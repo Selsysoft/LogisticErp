@@ -8762,6 +8762,10 @@
           "deduction" : {
             "$ref" : "#/components/schemas/Money"
           },
+          "deductionReversedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
           "driverId" : {
             "format" : "uuid",
             "type" : "string"
@@ -8801,6 +8805,21 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "FleetAssetDeductionReverseRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "date" ],
         "type" : "object"
       },
       "FleetAssetResponse" : {
@@ -40918,6 +40937,43 @@
         "tags" : [ "fleet-asset-controller" ]
       }
     },
+    "/api/v1/fleet/asset-assignments/{id}/deduction/reverse" : {
+      "post" : {
+        "operationId" : "reverseDeduction",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FleetAssetDeductionReverseRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FleetAssetAssignmentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-asset-controller" ]
+      }
+    },
     "/api/v1/fleet/asset-assignments/{id}/pdf" : {
       "get" : {
         "operationId" : "sheet",
@@ -49541,6 +49597,14 @@
             "default" : false,
             "type" : "boolean"
           }
+        }, {
+          "in" : "query",
+          "name" : "onlyIssues",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -49613,6 +49677,22 @@
           "required" : false,
           "schema" : {
             "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "includeEmpty",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "onlyIssues",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
           }
         } ],
         "responses" : {
@@ -53906,6 +53986,14 @@
           }
         }, {
           "in" : "query",
+          "name" : "invoiceState",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "INVOICED", "UNINVOICED", "PENDING" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
           "name" : "pageable",
           "required" : true,
           "schema" : {
@@ -54312,6 +54400,14 @@
             },
             "type" : "array",
             "uniqueItems" : true
+          }
+        }, {
+          "in" : "query",
+          "name" : "invoiceState",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "INVOICED", "UNINVOICED", "PENDING" ],
+            "type" : "string"
           }
         }, {
           "in" : "query",

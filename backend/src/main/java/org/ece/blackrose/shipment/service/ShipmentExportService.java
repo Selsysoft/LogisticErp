@@ -29,7 +29,8 @@ public class ShipmentExportService {
   /**
    * Sefer listesindeki fatura durumu süzgeci (ekranda {@code ?fatura=}): faturalı =
    * INVOICED/CLOSED, faturasız = teslim edilmiş, bekleyen = teslim öncesi; iptal edilmiş sefer
-   * hiçbirine girmez.
+   * hiçbirine girmez. Liste, toplam, süzgeç adedi ve dışa aktarım aynı koşulu {@link
+   * ShipmentListService.Filter#invoiceState()} üzerinden SQL'de uygular (P13-B2).
    */
   public enum InvoiceState {
     INVOICED(EnumSet.of(ShipmentStatus.INVOICED, ShipmentStatus.CLOSED)),
@@ -47,8 +48,8 @@ public class ShipmentExportService {
       this.statuses = statuses;
     }
 
-    public boolean matches(ShipmentStatus status) {
-      return statuses.contains(status);
+    public Set<ShipmentStatus> statuses() {
+      return EnumSet.copyOf(statuses);
     }
   }
 
@@ -66,14 +67,9 @@ public class ShipmentExportService {
     this.branding = branding;
   }
 
+  /** {@code filter.invoiceState()} boş değilse yalnız o fatura durumundaki seferler. */
   @Transactional(readOnly = true)
   public Table table(ShipmentListService.Filter filter) {
-    return table(filter, null);
-  }
-
-  /** {@code invoiceState} boş değilse yalnız o fatura durumundaki seferler (ekran süzgeci). */
-  @Transactional(readOnly = true)
-  public Table table(ShipmentListService.Filter filter, InvoiceState invoiceState) {
     Page<Shipment> first = list.list(filter, PageRequest.of(0, BATCH));
     TableDownload.requireWithinLimit((int) Math.min(first.getTotalElements(), Integer.MAX_VALUE));
     List<ShipmentSummary> all = new ArrayList<>(views.summaries(first.getContent()));
@@ -86,9 +82,6 @@ public class ShipmentExportService {
     BigDecimal net = BigDecimal.ZERO;
     BigDecimal total = BigDecimal.ZERO;
     for (ShipmentSummary s : all) {
-      if (invoiceState != null && !invoiceState.matches(s.status())) {
-        continue;
-      }
       List<Object> row = new ArrayList<>();
       row.add(s.number());
       row.add(s.accountName());
@@ -141,6 +134,6 @@ public class ShipmentExportService {
             "Bitiş",
             filter.to(),
             "Fatura durumu",
-            invoiceState));
+            filter.invoiceState()));
   }
 }

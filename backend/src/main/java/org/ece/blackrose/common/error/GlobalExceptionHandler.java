@@ -3,6 +3,7 @@ package org.ece.blackrose.common.error;
 import jakarta.persistence.LockTimeoutException;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.PessimisticLockException;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import org.hibernate.exception.ConstraintViolationException;
@@ -99,8 +100,43 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 "Kayıt aynı anda başka bir işlemle değişti; lütfen yeniden deneyin."));
   }
 
+  /** PostgreSQL "deyim iptal edildi" (statement_timeout) SQL durumu. */
+  private static final String QUERY_CANCELED = "57014";
+
+  /**
+   * Deyim süre sınırı (D-28, {@code statement_timeout}): uzun rapor sorgusu ya da 30 sn'yi aşan
+   * kilit beklemesi 500 değil 503 {@code QUERY_TIMEOUT}; kullanıcı süzgeci daraltır ya da dışa
+   * aktarımı (süre sınırı yok) kullanır.
+   */
+  @ExceptionHandler({
+    org.springframework.dao.QueryTimeoutException.class,
+    jakarta.persistence.QueryTimeoutException.class,
+    org.hibernate.QueryTimeoutException.class
+  })
+  ResponseEntity<ApiError> handleQueryTimeout(Exception ex) {
+    log.warn("Sorgu süre sınırını aştı: {}", ex.getMessage());
+    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        .body(
+            ApiError.of(
+                "QUERY_TIMEOUT",
+                "Sorgu çok uzun sürdü; süzgeci ya da tarih aralığını daraltın veya dışa aktarımı"
+                    + " kullanın."));
+  }
+
+  private static boolean isQueryCanceled(Throwable ex) {
+    for (Throwable t = ex; t != null; t = t.getCause()) {
+      if (t instanceof SQLException sql && QUERY_CANCELED.equals(sql.getSQLState())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   @ExceptionHandler(Exception.class)
   ResponseEntity<ApiError> handleUnexpected(Exception ex) {
+    if (isQueryCanceled(ex)) {
+      return handleQueryTimeout(ex);
+    }
     log.error("Beklenmeyen hata", ex);
     return ResponseEntity.internalServerError()
         .body(ApiError.of("INTERNAL_ERROR", "Beklenmeyen bir hata oluştu."));

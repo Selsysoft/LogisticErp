@@ -119,7 +119,15 @@ public class AccountFxConversionService {
           List.of("max=" + balance.abs().stripTrailingZeros().toPlainString()));
     }
     Money source = new Money(request.amount(), from);
-    Money target = new Money(targetAmount(request.amount(), request.rate()), to);
+    BigDecimal targetAmount = targetAmount(request.amount(), request.rate());
+    if (targetAmount.signum() <= 0) {
+      // R-BE ORTA-3: iki haneye yuvarlanınca sıfır olan tutar karşı kuru sıfıra böler (500) ya da
+      // tutar kısıtına takılırdı (genel 409).
+      throw unprocessable(
+          "FX_CONVERSION_AMOUNT_TOO_SMALL",
+          "Çevrilen tutar yeni dövizde 0,01'in altında kalıyor; tutarı ya da kuru büyütün.");
+    }
+    Money target = new Money(targetAmount, to);
     AccountFxConversion conversion =
         conversions.save(
             new AccountFxConversion(

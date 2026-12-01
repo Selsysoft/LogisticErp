@@ -19,6 +19,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.ece.blackrose.common.completeness.CompletenessTypes.Severity;
 import org.ece.blackrose.common.completeness.CompletenessTypes.Subject;
+import org.ece.blackrose.shipment.repository.ShipmentInvoiceSql;
 
 /**
  * Eksik kuralı kaydı (P5-B5). Kurallar yalnız burada, sabit SQL koşuluyla tanımlanır; firma ayarı
@@ -92,16 +93,17 @@ public final class CompletenessRules {
               "Fatura belgesi yok",
               // P6-B1: toplu faturada sefer başlıkta değil kalemdedir. P6-B2: seferde "fatura/fiş"
               // türünde dosya varsa fatura belgesi var sayılır.
-              "exists (select 1 from freight_invoice cr_i where (cr_i.shipment_id = s.id or"
-                  + " exists (select 1 from freight_invoice_line cr_il where cr_il.invoice_id ="
-                  + " cr_i.id and cr_il.shipment_id = s.id and cr_il.deleted = false)) and"
-                  + " cr_i.status = 'ISSUED' and cr_i.deleted = false and not exists (select 1 from"
-                  + " edocument cr_e where cr_e.source_type = 'FREIGHT_INVOICE' and cr_e.source_id"
-                  + " = cr_i.id and cr_e.deleted = false) and not exists (select 1 from stored_file"
-                  + " cr_rf where cr_rf.owner_type = 'SHIPMENT' and cr_rf.owner_id = s.id and"
-                  + " cr_rf.deleted = false and "
+              // D-28: başlık ve kalem bağı ayrı alt sorgu (OR biçimi her seferde tam tarıyordu).
+              ShipmentInvoiceSql.invoiceExists(
+                      "cr_i",
+                      "s.id",
+                      "cr_i.status = 'ISSUED' and cr_i.deleted = false and not exists (select 1"
+                          + " from edocument cr_e where cr_e.source_type = 'FREIGHT_INVOICE' and"
+                          + " cr_e.source_id = cr_i.id and cr_e.deleted = false)")
+                  + " and not exists (select 1 from stored_file cr_rf where cr_rf.owner_type ="
+                  + " 'SHIPMENT' and cr_rf.owner_id = s.id and cr_rf.deleted = false and "
                   + shipmentFileOfType("cr_rf", "INVOICE_RECEIPT")
-                  + "))"),
+                  + ")"),
           rule(
               "EXPENSE_DOCUMENT_MISSING",
               SHIPMENT,

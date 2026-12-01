@@ -17,8 +17,7 @@ import org.ece.blackrose.fleet.domain.FleetTypes.DriverStatus;
 import org.ece.blackrose.fleet.repository.DriverOverviewQuery;
 import org.ece.blackrose.fleet.repository.DriverOverviewQuery.CurrentVehicle;
 import org.ece.blackrose.tenant.TenantClock;
-import org.ece.blackrose.tenant.TenantContext;
-import org.ece.blackrose.tenant.repository.TenantRepository;
+import org.ece.blackrose.tenant.TenantSettings;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,18 +44,18 @@ public class DriverOverviewService {
 
   private final DriverOverviewQuery query;
   private final TenantClock clock;
-  private final TenantRepository tenants;
+  private final TenantSettings settings;
   private final CompletenessService completeness;
 
   public DriverOverviewService(
       DriverOverviewQuery query,
       TenantClock clock,
-      TenantRepository tenants,
+      TenantSettings settings,
       CompletenessService completeness) {
     this.completeness = completeness;
     this.query = query;
     this.clock = clock;
-    this.tenants = tenants;
+    this.settings = settings;
   }
 
   /** {@code month} boşsa firmanın bu ayı. */
@@ -118,7 +117,6 @@ public class DriverOverviewService {
   }
 
   private String zone() {
-    String code = TenantContext.currentCode().orElseThrow();
-    return tenants.findByCode(code).orElseThrow().getTimeZone();
+    return settings.current().timeZone();
   }
 }

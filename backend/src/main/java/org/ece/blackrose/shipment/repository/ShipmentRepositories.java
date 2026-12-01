@@ -450,13 +450,17 @@ public final class ShipmentRepositories {
                    s.status as "shipmentStatus", ca.name as "customerName",
                    (select min(sc.description) from shipment_cargo sc
                      where sc.shipment_id = s.id and sc.deleted = false) as "cargoDescription",
-                   (select fi.number from freight_invoice fi
-                     where (fi.shipment_id = s.id
-                            or exists (select 1 from freight_invoice_line fl
-                                        where fl.invoice_id = fi.id and fl.shipment_id = s.id
-                                          and fl.deleted = false))
-                       and fi.deleted = false and fi.status <> 'CANCELLED'
-                     order by fi.invoice_date desc, fi.created_at desc
+                   (select x.number from (
+                      select fi.number, fi.invoice_date, fi.created_at from freight_invoice fi
+                       where fi.shipment_id = s.id
+                         and fi.deleted = false and fi.status <> 'CANCELLED'
+                      union all
+                      select fi.number, fi.invoice_date, fi.created_at
+                        from freight_invoice_line fl
+                        join freight_invoice fi on fi.id = fl.invoice_id
+                       where fl.shipment_id = s.id and fl.deleted = false
+                         and fi.deleted = false and fi.status <> 'CANCELLED') x
+                     order by x.invoice_date desc, x.created_at desc
                      limit 1) as "freightInvoiceNumber",
                    s.branch_id as "branchId", b.name as "branchName",
                    co.short_name as "companyName", l.planned_start as "plannedStart",

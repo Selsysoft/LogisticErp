@@ -2,6 +2,7 @@ package org.ece.blackrose.fleet;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -420,6 +421,31 @@ class FuelEntryIT extends DriverAdvanceSupport {
     badAccount.put("name", "Başka");
     badAccount.put("accountId", java.util.UUID.randomUUID().toString());
     expect(owner(w.t(), post(FLEET + "/fuel-stations"), badAccount), 404, "ACCOUNT_NOT_FOUND");
+    // R-SEC YÜKSEK-1: istasyon carisi etkin tedarikçi olmalı (müşteri ya da personel carisi 422).
+    badAccount.put("accountId", w.customer());
+    expect(
+        owner(w.t(), post(FLEET + "/fuel-stations"), badAccount), 422, "FUEL_STATION_ACCOUNT_TYPE");
+    String passive = supplier(w, "IST4P");
+    owner(w.t(), patch("/api/v1/finance/accounts/" + passive + "/active"), Map.of("active", false))
+        .andExpect(status().isOk());
+    badAccount.put("accountId", passive);
+    expect(owner(w.t(), post(FLEET + "/fuel-stations"), badAccount), 422, "ACCOUNT_INACTIVE");
+    // Bağlandıktan sonra pasife alınan cariye ekstre ve veresiye masraf yazılmaz.
+    String later = supplier(w, "IST4L");
+    String laterStation = station(w, "Opet Pasif", later);
+    owner(w.t(), patch("/api/v1/finance/accounts/" + later + "/active"), Map.of("active", false))
+        .andExpect(status().isOk());
+    String vehicle = plainVehicle(w, "34ST01", w.branch(), null);
+    Map<String, Object> st0 = statement(w, laterStation, List.of(line("34ST01", TODAY, "1", "1")));
+    expect(owner(w.t(), post(FLEET + "/fuel-statements/preview"), st0), 422, "ACCOUNT_INACTIVE");
+    expect(owner(w.t(), post(FLEET + "/fuel-statements"), st0), 422, "ACCOUNT_INACTIVE");
+    Map<String, Object> onCredit = fuelBody(w, TODAY, "1000", "10", "100");
+    onCredit.put("paidBy", "SUPPLIER");
+    onCredit.put("fuelStationId", laterStation);
+    expect(
+        owner(w.t(), post(FLEET + "/vehicles/" + vehicle + "/expenses"), onCredit),
+        422,
+        "ACCOUNT_INACTIVE");
 
     String viewer = userWith(w.t(), "izleyici", Set.of("FLEET_VIEW"));
     as(w.t(), viewer, get(FLEET + "/fuel-stations"), null).andExpect(status().isOk());

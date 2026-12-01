@@ -45,8 +45,8 @@ export function isBlankRow(row: StatementRow): boolean {
 }
 
 /**
- * Excel/TR sayısını okur: `1.234,56` (binlik nokta + ondalık virgül), `45,5`, `12.5`. Yalnız nokta
- * varsa ondalık sayılır. Boş ya da bozuk metin `NaN`.
+ * Excel/TR sayısını okur: `1.234,56` (binlik nokta + ondalık virgül), `45,5`, `12.5`. Tek nokta
+ * üç haneli gruplarla (`1.200`) binlik ayraç, aksi hâlde ondalık sayılır (`12.5`). Boş ya da bozuk metin `NaN`.
  */
 export function parseDecimal(text: string): number {
   const value = text.trim().replace(/\s/g, "");
@@ -56,7 +56,10 @@ export function parseDecimal(text: string): number {
   let normalized: string;
   if (lastComma >= 0) {
     normalized = value.replace(/\./g, "").replace(",", ".");
-  } else if (lastDot >= 0 && value.indexOf(".") !== lastDot) {
+  } else if (
+    lastDot >= 0 &&
+    (value.indexOf(".") !== lastDot || /^-?\d{1,3}(\.\d{3})+$/.test(value))
+  ) {
     normalized = value.replace(/\./g, "");
   } else {
     normalized = value;

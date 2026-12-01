@@ -417,6 +417,18 @@ class PerformanceScoreIT extends DriverAdvanceSupport {
     as(w.t(), limited, get(THRESHOLDS), null)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.tripTarget").value(2));
+    // R-SEC ORTA-3: kiracı geneli ayar ve toplu yeniden hesaplama LIMITED düzenleyiciye kapalı.
+    String limitedEditor = limitedUser(w, "thrlimed", Set.of("FLEET_VIEW", "FLEET_EDIT"));
+    as(w.t(), limitedEditor, put(THRESHOLDS), next)
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("BRANCH_SCOPE_ALL_REQUIRED"));
+    as(w.t(), limitedEditor, put(WEIGHTS), Map.of("weights", List.of(weight("AGE", 10))))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("BRANCH_SCOPE_ALL_REQUIRED"));
+    as(w.t(), limitedEditor, post(FLEET + "/performance-score/recalculate"), null)
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("BRANCH_SCOPE_ALL_REQUIRED"));
+    assertThat(body(owner(w.t(), get(THRESHOLDS), null)).get("tripTarget").asInt()).isEqualTo(2);
   }
 
   @Test

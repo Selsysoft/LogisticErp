@@ -45,11 +45,16 @@ public class DocumentCalendarController {
       @RequestParam(required = false) UUID companyId,
       @RequestParam(required = false) UUID branchId,
       @RequestParam(required = false) String search,
-      @RequestParam(defaultValue = "false") boolean includeEmpty) {
+      @RequestParam(defaultValue = "false") boolean includeEmpty,
+      @RequestParam(defaultValue = "false") boolean onlyIssues) {
     return calendar.calendar(
-        new Filter(from, to, subjectType, companyId, branchId, search), includeEmpty);
+        new Filter(from, to, subjectType, companyId, branchId, search), includeEmpty, onlyIssues);
   }
 
+  /**
+   * Ekran ucuyla aynı süzgeç ve aynı hesap (P13-B2): {@code includeEmpty} eksik zorunlu belge ve
+   * belgesiz kayıt satırlarını, {@code onlyIssues} çizelgedeki "yalnız sorunlular" süzgecini ekler.
+   */
   @GetMapping("/export")
   @PreAuthorize(VIEW)
   ResponseEntity<byte[]> export(
@@ -59,10 +64,15 @@ public class DocumentCalendarController {
       @RequestParam(required = false) Subject subjectType,
       @RequestParam(required = false) UUID companyId,
       @RequestParam(required = false) UUID branchId,
-      @RequestParam(required = false) String search) {
+      @RequestParam(required = false) String search,
+      @RequestParam(defaultValue = "false") boolean includeEmpty,
+      @RequestParam(defaultValue = "false") boolean onlyIssues) {
     TableDownload.requireFormat(format);
     return TableDownload.respond(
-        calendar.table(new Filter(from, to, subjectType, companyId, branchId, search)),
+        calendar.table(
+            new Filter(from, to, subjectType, companyId, branchId, search),
+            includeEmpty,
+            onlyIssues),
         format,
         "belge-takvimi");
   }

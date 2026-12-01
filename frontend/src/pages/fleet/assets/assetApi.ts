@@ -48,6 +48,8 @@ export interface AssetAssignment {
   deduction?: Money | null;
   /** Kesinti sürücü carisine borç yazıldı mı. */
   chargeDriver?: boolean;
+  /** Kesinti iptal (ters kayıt) tarihi; iptal edilmemişse boş. */
+  deductionReversedOn?: string | null;
   notes: string | null;
   status: "ACTIVE" | "RETURNED" | "LOST" | "SCRAPPED";
   missing?: MissingItem[];

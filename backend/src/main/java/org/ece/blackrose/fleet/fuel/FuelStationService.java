@@ -7,7 +7,9 @@ import java.util.stream.Collectors;
 import org.ece.blackrose.common.ListFilters;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.finance.domain.Account;
+import org.ece.blackrose.finance.domain.FinanceTypes.AccountType;
 import org.ece.blackrose.finance.repository.FinanceRepositories.AccountRepository;
+import org.ece.blackrose.finance.service.AccountAccess;
 import org.ece.blackrose.fleet.fuel.FuelDtos.FuelStationResponse;
 import org.ece.blackrose.fleet.fuel.FuelDtos.SaveFuelStationRequest;
 import org.ece.blackrose.fleet.fuel.FuelRepositories.FuelStationRepository;
@@ -26,10 +28,13 @@ public class FuelStationService {
 
   private final FuelStationRepository stations;
   private final AccountRepository accounts;
+  private final AccountAccess access;
 
-  public FuelStationService(FuelStationRepository stations, AccountRepository accounts) {
+  public FuelStationService(
+      FuelStationRepository stations, AccountRepository accounts, AccountAccess access) {
     this.stations = stations;
     this.accounts = accounts;
+    this.access = access;
   }
 
   /** Aramalı liste (ad, marka, il, ilçe); pasifler yalnız istenirse. */
@@ -75,9 +80,16 @@ public class FuelStationService {
   }
 
   private void validate(SaveFuelStationRequest request, UUID selfId) {
-    if (request.accountId() != null && !accounts.existsById(request.accountId())) {
-      throw new BusinessException(
-          HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "İstasyonun carisi bulunamadı.");
+    if (request.accountId() != null) {
+      // R-SEC YÜKSEK-1: istasyon carisi etkin bir tedarikçi carisi olmalı (yakıt ekstresi bu
+      // cariye alacak yazar). Yoksa ya da izinsize personel carisiyse 404, pasifse 422.
+      Account account = access.usable(request.accountId());
+      if (account.getType() != AccountType.SUPPLIER) {
+        throw new BusinessException(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "FUEL_STATION_ACCOUNT_TYPE",
+            "İstasyonun carisi tedarikçi carisi olmalı.");
+      }
     }
     if (stations.nameTaken(
         request.name().trim(), trim(request.city()), trim(request.district()), selfId)) {

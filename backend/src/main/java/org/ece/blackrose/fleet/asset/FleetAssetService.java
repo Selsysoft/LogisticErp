@@ -22,6 +22,8 @@ import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.common.security.FinancialMask;
 import org.ece.blackrose.finance.domain.FinanceTypes.Direction;
+import org.ece.blackrose.finance.service.AccountAccess;
+import org.ece.blackrose.finance.service.CompanyIdentityRule;
 import org.ece.blackrose.finance.service.LedgerDescriptions;
 import org.ece.blackrose.finance.service.LedgerService;
 import org.ece.blackrose.finance.service.LedgerService.Posting;
@@ -29,6 +31,7 @@ import org.ece.blackrose.fleet.asset.AssetDtos.AssetResponse;
 import org.ece.blackrose.fleet.asset.AssetDtos.AssignAssetRequest;
 import org.ece.blackrose.fleet.asset.AssetDtos.AssignmentResponse;
 import org.ece.blackrose.fleet.asset.AssetDtos.CloseAssignmentRequest;
+import org.ece.blackrose.fleet.asset.AssetDtos.ReverseDeductionRequest;
 import org.ece.blackrose.fleet.asset.AssetDtos.SaveAssetRequest;
 import org.ece.blackrose.fleet.asset.AssetRepositories.FleetAssetAssignmentRepository;
 import org.ece.blackrose.fleet.asset.AssetRepositories.FleetAssetRepository;
@@ -127,6 +130,8 @@ public class FleetAssetService {
   private final AuditService audit;
   private final LedgerService ledger;
   private final CompanyIdentityService identities;
+  private final AccountAccess access;
+  private final CompanyIdentityRule identityRule;
 
   @SuppressWarnings("java:S107")
   public FleetAssetService(
@@ -139,7 +144,11 @@ public class FleetAssetService {
       CompletenessService completeness,
       AuditService audit,
       LedgerService ledger,
-      CompanyIdentityService identities) {
+      CompanyIdentityService identities,
+      AccountAccess access,
+      CompanyIdentityRule identityRule) {
+    this.access = access;
+    this.identityRule = identityRule;
     this.ledger = ledger;
     this.identities = identities;
     this.assets = assets;
@@ -348,6 +357,56 @@ public class FleetAssetService {
     return toResponses(List.of(assignment)).get(0);
   }
 
+  /**
+   * Sürücü carisine yazılmış kayıp kesintisinin iptali (Paket 13 R-BE ORTA-2): kesinti silinmez,
+   * {@link LedgerService#reverseSource} ters kaydı verilen tarihle yazılır; iptal tarihi ve gerekçe
+   * zimmette saklanır, denetim {@code ASSET_DEDUCTION_REVERSED}. Tekrar çağrı olduğu gibi döner.
+   * Sürücüye yazılmamış kesinti 409 {@code ASSET_DEDUCTION_NOT_CHARGED}; tarih kapanıştan önce 422.
+   */
+  @Transactional
+  public AssignmentResponse reverseDeduction(UUID id, ReverseDeductionRequest request) {
+    FleetAssetAssignment assignment = visibleAssignment(id, true);
+    requireFinancialView();
+    if (!assignment.isChargeDriver() || assignment.getDeduction() == null) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "ASSET_DEDUCTION_NOT_CHARGED",
+          "Bu zimmette sürücü carisine yazılmış kesinti yok.");
+    }
+    if (assignment.getDeductionReversedOn() == null) {
+      if (request.date().isBefore(assignment.getClosedOn())) {
+        throw new BusinessException(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "ASSET_DEDUCTION_REVERSE_DATE_INVALID",
+            "İptal tarihi kapanış tarihinden önce olamaz.");
+      }
+      String reason = blankToNull(request.reason());
+      ledger.reverseSource(
+          LOSS_SOURCE,
+          id,
+          request.date(),
+          LedgerDescriptions.fit(
+              "Zimmet kaybı kesintisi iptali" + (reason == null ? "" : ": " + reason)));
+      assignment.reverseDeduction(request.date(), reason);
+      Money deduction = assignment.getDeduction();
+      audit.record(
+          AuditEvent.ASSET_DEDUCTION_REVERSED,
+          "ASSET_ASSIGNMENT:" + id,
+          "date=" + request.date() + " " + deduction.amount() + " " + deduction.currency());
+      assignments.flush();
+    }
+    return toResponses(List.of(assignment)).get(0);
+  }
+
+  private static void requireFinancialView() {
+    if (!FinancialMask.visible()) {
+      throw new BusinessException(
+          HttpStatus.FORBIDDEN,
+          "FINANCIAL_VIEW_REQUIRED",
+          "Kesinti tutarı girmek için mali alanları görme izni gerekir.");
+    }
+  }
+
   /** Kesinti tutarı: yalnız kayıp/hurdada, mali izinle, sıfırdan büyük (iki hane). */
   private Money deductionOf(CloseAssignmentRequest request) {
     Money deduction = request.deduction();
@@ -363,12 +422,7 @@ public class FleetAssetService {
           "ASSET_DEDUCTION_OUTCOME_INVALID",
           "Kesinti yalnız kayıp ya da hurda kapanışında girilir.");
     }
-    if (!FinancialMask.visible()) {
-      throw new BusinessException(
-          HttpStatus.FORBIDDEN,
-          "FINANCIAL_VIEW_REQUIRED",
-          "Kesinti tutarı girmek için mali alanları görme izni gerekir.");
-    }
+    requireFinancialView();
     BigDecimal amount = deduction.amount().setScale(2, RoundingMode.HALF_UP);
     if (amount.signum() <= 0) {
       throw new BusinessException(
@@ -412,6 +466,9 @@ public class FleetAssetService {
           "DRIVER_COMPANY_MISMATCH",
           "Sürücü demirbaşın şirketinde çalışmıyor; kesinti sürücü carisine yazılamaz.");
     }
+    // İş yeri boş sürücüde de cari kartın şirket kuralı denetlenir (R-BE ORTA-2; SEC-12.1-04
+    // kilidi).
+    identityRule.require(access.lockShared(driver.getAccountId()), assignment.getCompanyId());
     return driver;
   }
 
@@ -696,6 +753,7 @@ public class FleetAssetService {
                   x.getClosureNote(),
                   FinancialMask.value(x.getDeduction()),
                   x.isChargeDriver(),
+                  x.getDeductionReversedOn(),
                   x.getCompanyId(),
                   x.getBranchId(),
                   missing.getOrDefault(x.getId(), List.of()));

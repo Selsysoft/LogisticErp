@@ -11,6 +11,7 @@ import org.ece.blackrose.fleet.score.PerformanceScoreDtos.SaveWeightsRequest;
 import org.ece.blackrose.fleet.score.PerformanceScoreDtos.ScoreResponse;
 import org.ece.blackrose.fleet.score.PerformanceScoreDtos.ThresholdsResponse;
 import org.ece.blackrose.fleet.score.PerformanceScoreDtos.WeightResponse;
+import org.ece.blackrose.organization.BranchScopeService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,10 +29,15 @@ public class PerformanceScoreController {
   private static final String VIEW = "hasAuthority('FLEET_VIEW')";
   private static final String EDIT = "hasAuthority('FLEET_EDIT')";
 
-  private final PerformanceScoreService scores;
+  /** Kiracı geneli ayar ve toplu hesaplama LIMITED kullanıcıya kapalı (R-SEC ORTA-3). */
+  private static final String SETTINGS = "FLEET_SETTINGS";
 
-  public PerformanceScoreController(PerformanceScoreService scores) {
+  private final PerformanceScoreService scores;
+  private final BranchScopeService scope;
+
+  public PerformanceScoreController(PerformanceScoreService scores, BranchScopeService scope) {
     this.scores = scores;
+    this.scope = scope;
   }
 
   @GetMapping("/drivers/{id}/score")
@@ -63,6 +69,7 @@ public class PerformanceScoreController {
   @PutMapping("/performance-score/weights")
   @PreAuthorize(EDIT)
   List<WeightResponse> saveWeights(@Valid @RequestBody SaveWeightsRequest request) {
+    scope.requireAll(SETTINGS);
     return scores.saveWeights(request);
   }
 
@@ -78,12 +85,14 @@ public class PerformanceScoreController {
   @PutMapping("/performance-score/thresholds")
   @PreAuthorize(EDIT)
   ThresholdsResponse saveThresholds(@Valid @RequestBody SaveThresholdsRequest request) {
+    scope.requireAll(SETTINGS);
     return scores.saveThresholds(request);
   }
 
   @PostMapping("/performance-score/recalculate")
   @PreAuthorize(EDIT)
   RecalculationResponse recalculate() {
+    scope.requireAll(SETTINGS);
     return scores.recalculateAll();
   }
 }

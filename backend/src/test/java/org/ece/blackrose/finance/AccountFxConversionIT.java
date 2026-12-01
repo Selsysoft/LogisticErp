@@ -131,6 +131,14 @@ class AccountFxConversionIT extends SettlementTestSupport {
         convert(w, null, customer, conversion(w.a1(), "USD", "USD", "10", "1"), null),
         422,
         "FX_CONVERSION_SAME_CURRENCY");
+    // R-BE ORTA-3: iki haneye yuvarlanınca sıfır olan hedef tutar 422 (genel 409/500 değil).
+    expect(
+        convert(w, null, customer, conversion(w.a1(), "USD", "TRY", "0.01", "0.1"), null),
+        422,
+        "FX_CONVERSION_AMOUNT_TOO_SMALL");
+    Map<String, Object> tiny = conversion(w.a1(), "USD", "EUR", "0.01", "0.1");
+    tiny.put("tlRate", "34");
+    expect(convert(w, null, customer, tiny, null), 422, "FX_CONVERSION_AMOUNT_TOO_SMALL");
     expect(
         convert(w, null, customer, conversion(w.a1(), "EUR", "TRY", "10", "36"), null),
         422,

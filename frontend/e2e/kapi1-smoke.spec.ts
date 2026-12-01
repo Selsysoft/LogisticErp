@@ -149,7 +149,11 @@ test("2) araç, dorse, sürücü kaydı ve sürücülerden personel üret", asyn
   await page.getByRole("textbox", { name: "Ara" }).fill(tractorPlate);
   await expect(page.getByRole("row").filter({ hasText: tractorPlate })).toHaveCount(1);
   // Varsayılan görünüm "Takımlar" dorseleri göstermez (DA-7.4); dorse "Dorseler" sekmesinde.
-  await page.getByRole("tab", { name: /Dorseler/ }).click();
+  const trailersTab = page.getByRole("tab", { name: /Dorseler/ });
+  await trailersTab.click();
+  // React Router 7 adres değişikliğini geçişle (startTransition) işler; sekme seçilmeden yazılan
+  // arama eski adresin üzerine yazar ve görünümü geri alır. Seçimi bekle.
+  await expect(trailersTab).toHaveAttribute("aria-selected", "true");
   await page.getByRole("textbox", { name: "Ara" }).fill(trailerPlate);
   await expect(page.getByRole("row").filter({ hasText: trailerPlate })).toHaveCount(1);
 

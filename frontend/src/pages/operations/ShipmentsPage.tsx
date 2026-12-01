@@ -88,9 +88,9 @@ const SIZES = [20, 50, 100, 200];
 /** Müşteriye e-posta gönderen durumlar (yola çıkış, teslim); listeden onayla ilerler. */
 const NOTIFYING_STEPS = new Set(["IN_TRANSIT", "DELIVERED"]);
 /**
- * P6-F1: fatura durumu süzgeci (`?fatura=`). Sunucuda parametresi yok: istemci kipinde yalnız
- * yüklenen sayfanın satırlarına uygulanır (teslim edilmiş = faturalanmadı, INVOICED/CLOSED =
- * faturalandı, diğerleri = teslim bekleniyor; iptal edilmiş sefer durumsuz).
+ * Fatura durumu süzgeci (`?fatura=`): sunucuya `invoiceState` olarak gider (liste, toplam, sayfalama,
+ * süzgeç adetleri ve dışa aktarım aynı süzgeci uygular). Sütundaki etiket: teslim edilmiş =
+ * faturalanmadı, INVOICED/CLOSED = faturalandı, diğerleri = teslim bekleniyor; iptal durumsuz.
  */
 const INVOICE_KEY = "fatura";
 type InvoiceState = "INVOICED" | "UNINVOICED" | "PENDING";
@@ -195,11 +195,12 @@ function useShipmentFilterConfig(): FacetFilterConfig {
  * Süzgeç değerleri; `status` (adresteki `asama`) eklenir. "Planlandı" grubu teklifleri de saydığı
  * için etiketi "Planlandı / teklif" olarak gösterilir (P4b-F1; sunucu etiketi değişmez).
  */
-function useFetchFacets(status: ShipmentStatus | null) {
+function useFetchFacets(status: ShipmentStatus | null, invoiceState: InvoiceState | null) {
   const { t } = useTranslation();
   return async (params: URLSearchParams) => {
     const query = new URLSearchParams(params);
     if (status) query.set("status", status);
+    if (invoiceState) query.set("invoiceState", invoiceState);
     const result = await apiGet<Facet[]>(
       `/shipment/shipments/facets${query.size > 0 ? `?${query}` : ""}`,
     );
@@ -565,10 +566,9 @@ export function ShipmentsPage() {
     INVOICE_STATES.find((state) => INVOICE_URL[state] === search.get(INVOICE_KEY)) ?? null;
   const filters = filterApiParams(search, config);
   if (statusFilter) filters.set("status", statusFilter);
-  // Fatura durumu listede istemci süzgecidir; dosya ucu aynı süzgeci tüm sayfalara uygular.
+  if (invoiceFilter) filters.set("invoiceState", invoiceFilter);
   const exportParams = new URLSearchParams(filters);
-  if (invoiceFilter) exportParams.set("invoiceState", invoiceFilter);
-  const fetchFacets = useFetchFacets(statusFilter);
+  const fetchFacets = useFetchFacets(statusFilter, invoiceFilter);
   const listEmpty = useListEmpty(config, [STATUS_KEY, INVOICE_KEY]);
   // `?yeni=1`: sevk yetkisinde diyalog açılır, parametre adresten silinir (yenilemede tekrar açılmaz).
   const wantsNew = search.get(NEW_KEY) === "1";
@@ -763,9 +763,7 @@ export function ShipmentsPage() {
       </Button>
     ) : undefined,
   });
-  const rows = (shipments.data?.content ?? []).filter(
-    (row) => invoiceFilter === null || invoiceStateOf(row.status) === invoiceFilter,
-  );
+  const rows = shipments.data?.content ?? [];
   const colSpan = columns.length + 3;
 
   return (
@@ -812,7 +810,6 @@ export function ShipmentsPage() {
                     : null,
                 })
               }
-              helperText={invoiceFilter ? t("bulkInvoice.invoiceStatus.filterHint") : undefined}
               slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
               sx={{ width: { xs: "100%", sm: 320 } }}
             >
@@ -851,7 +848,7 @@ export function ShipmentsPage() {
             <FacetFilterBar
               id="sefer-suzgec"
               config={config}
-              queryKey={["shipment", "list", statusFilter]}
+              queryKey={["shipment", "list", statusFilter, invoiceFilter]}
               fetchFacets={fetchFacets}
             />
           </Stack>

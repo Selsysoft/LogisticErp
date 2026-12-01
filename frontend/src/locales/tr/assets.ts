@@ -130,6 +130,17 @@ export default {
     sheet: "Tutanak",
     sheetFor: "{{name}} zimmet tutanağını indir (PDF)",
   },
+  reverseDeduction: {
+    action: "Kesintiyi iptal et",
+    for: "{{name}} kesintisini iptal et",
+    title: "Zimmet kesintisini iptal et",
+    intro: "{{name}} için sürücü carisine yazılan {{amount}} kesinti ters kayıtla geri alınır.",
+    date: "İptal tarihi",
+    reason: "Gerekçe",
+    reasonRequired: "Gerekçe zorunludur.",
+    submit: "Kesintiyi iptal et",
+    reversed: "Kesinti iptal edildi ({{date}})",
+  },
   policy: {
     title: "Poliçeler ve MTV",
     add: "Poliçe ekle",

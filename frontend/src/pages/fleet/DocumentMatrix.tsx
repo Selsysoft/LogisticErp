@@ -139,7 +139,13 @@ export function DocumentMatrix() {
       <SectionHeader title={t("fleet.docMatrix.title")}>
         <ExportButtons
           path="/reports/document-calendar/export"
-          params={{ subjectType: "VEHICLE", to, search: search.trim() || undefined }}
+          params={{
+            subjectType: "VEHICLE",
+            to,
+            search: search.trim() || undefined,
+            includeEmpty: "true",
+            onlyIssues: onlyIssues ? "true" : undefined,
+          }}
           fileBase="arac-belge-takibi"
           labelPrefix="fleet.docMatrix"
         />

@@ -48,6 +48,9 @@ function Flag({ value }: { value: boolean }) {
 /**
  * Personel belge tipi tanımı (DA-2 2.9). Yazma uçları sunucuda FLEET_EDIT + tüm iş yerleri ister;
  * LIMITED kullanıcıda düğmeler görünse de sunucu 403 döner ve hata gösterilir.
+ *
+ * Liste ilkesi muafiyeti (Paket 13): belge türü tanımları küçük, sınırlı bir tanım listesidir
+ * (birkaç düzine); aramalı süzgeç yerine "pasifleri göster" anahtarı yeterlidir.
  */
 export function DocumentTypesPage() {
   const { t } = useTranslation();

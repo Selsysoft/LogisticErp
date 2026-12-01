@@ -448,6 +448,49 @@ class FleetAssetIT extends SettlementTestSupport {
     assertThat(driverLoss.get("amountTl").decimalValue()).isEqualByComparingTo("400");
     assertThat(audits(w, "ASSET_WRITTEN_OFF", "ASSET_ASSIGNMENT:" + second)).isEqualTo(1);
 
+    // R-BE ORTA-2: yanlış kesinti silinmez, ters kayıtla iptal edilir (tek kez, denetimli).
+    String reverseUrl = ASSIGNMENTS + "/" + second + "/deduction/reverse";
+    expect(
+        sendJson(
+            w.t(),
+            null,
+            post(ASSIGNMENTS + "/" + first + "/deduction/reverse"),
+            Map.of("date", TODAY.toString())),
+        409,
+        "ASSET_DEDUCTION_NOT_CHARGED");
+    expect(
+        sendJson(w.t(), null, post(reverseUrl), Map.of("date", TODAY.minusDays(1).toString())),
+        422,
+        "ASSET_DEDUCTION_REVERSE_DATE_INVALID");
+    String warehouse = userWithRole(w, "depo5", "WAREHOUSE");
+    sendJson(w.t(), warehouse, post(reverseUrl), Map.of("date", TODAY.toString()))
+        .andExpect(status().isForbidden());
+    JsonNode reversed =
+        body(
+            sendJson(
+                    w.t(),
+                    null,
+                    post(reverseUrl),
+                    Map.of("date", TODAY.toString(), "reason", "Kayıp bulundu"))
+                .andExpect(status().isOk()));
+    assertThat(reversed.get("deductionReversedOn").asText()).isEqualTo(TODAY.toString());
+    // Tekrar çağrı olduğu gibi döner, ikinci ters kayıt yok.
+    sendJson(w.t(), null, post(reverseUrl), Map.of("date", TODAY.toString()))
+        .andExpect(status().isOk());
+    assertThat(
+            count(
+                w,
+                "select count(*) from %s.account_transaction r join %s.account_transaction o"
+                    + " on r.source_id = o.id where r.source_type = 'REVERSAL'"
+                    + " and o.source_type = 'ASSET_LOSS'"))
+        .isEqualTo(1);
+    assertThat(audits(w, "ASSET_DEDUCTION_REVERSED", "ASSET_ASSIGNMENT:" + second)).isEqualTo(1);
+    assertThat(
+            ofType(ledger(w, "/api/v1/fleet/drivers/" + driver + "/ledger"), "ASSET_LOSS")
+                .get("description")
+                .asText())
+        .contains("kesinti iptal edildi");
+
     // Demirbaş A şirketinde, sürücü B şirketinde: kesinti başka şirket adına yazılmaz (MX5).
     String foreign = driver(w, "AS5B", w.b1());
     String radio = id(sendJson(w.t(), null, post(ASSETS), asset(w, "Kamera", "Ekipman", null, 1)));

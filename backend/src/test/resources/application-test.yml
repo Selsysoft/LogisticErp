@@ -34,6 +34,10 @@ app:
       tracking-per-minute: 100000
       webhook-per-minute: 100000
 spring:
+  jpa:
+    properties:
+      # D-28: iş parçacığına özgü SQL sayacı (sorgu sayısı testleri); sayım başlatılmadıkça etkisiz.
+      hibernate.session_factory.statement_inspector: org.ece.blackrose.ThreadStatementCounter
   datasource:
     hikari:
       # Testler 3-4 ayrı Spring bağlamı açar; her biri varsayılan 10 bağlantı tutmasın.

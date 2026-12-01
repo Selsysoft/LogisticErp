@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const calls: string[] = [];
+let fleetCount = 0;
 const downloads: string[] = [];
 const grid = {
   report: "TRIP_PROFITABILITY",
@@ -32,7 +33,14 @@ vi.mock("../../../api/client", async (importOriginal) => ({
       return { content: [{ id: "a1", name: "Müşteri A" }] };
     }
     if (path.startsWith("/fleet/")) {
-      return { content: [] };
+      return {
+        content: Array.from({ length: fleetCount }, (_, i) => ({
+          id: `f${i}`,
+          plate: `34 ABC ${i}`,
+          name: `İstasyon ${i}`,
+          fullName: `Sürücü ${i}`,
+        })),
+      };
     }
     return grid;
   },
@@ -74,6 +82,7 @@ function renderPage(initial = "/") {
 
 beforeEach(() => {
   calls.length = 0;
+  fleetCount = 0;
   downloads.length = 0;
 });
 afterEach(cleanup);
@@ -113,6 +122,24 @@ describe("Yönetim raporları", () => {
     expect(screen.getByText("SF-1")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Ara"), { target: { value: "yok" } });
     expect(await screen.findByText("Bu süzgeçle kayıt yok.")).toBeTruthy();
+  });
+
+  it("arama adresten okunur ve satırları süzer", async () => {
+    login(["REPORT_VIEW", "SHIPMENT_VIEW"]);
+    renderPage("/?ara=sf-1");
+    await screen.findByText("SF-1", {}, { timeout: 4000 });
+    expect((screen.getByLabelText("Ara") as HTMLInputElement).value).toBe("sf-1");
+    expect(screen.queryByText("SF-2")).toBeNull();
+  });
+
+  it("seçim listesi 200 kayıtta kesilmişse uyarı gösterir", async () => {
+    login(["REPORT_VIEW", "SHIPMENT_VIEW", "FINANCIAL_VIEW"]);
+    fleetCount = 200;
+    renderPage();
+    expect(
+      (await screen.findAllByText("İlk 200 kayıt listeleniyor; diğerleri için aramayı kullanın."))
+        .length,
+    ).toBeGreaterThan(0);
   });
 
   it("izinsiz kullanıcıya erişim yok durumu gösterir", () => {

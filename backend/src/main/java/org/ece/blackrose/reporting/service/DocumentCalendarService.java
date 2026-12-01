@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -17,6 +19,9 @@ import java.util.Set;
 import java.util.UUID;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.fleet.domain.ComplianceDocument;
+import org.ece.blackrose.fleet.domain.FleetSettings;
+import org.ece.blackrose.fleet.domain.FleetTypes.DocumentType;
+import org.ece.blackrose.fleet.repository.FleetRepositories.FleetSettingsRepository;
 import org.ece.blackrose.organization.BranchFilter;
 import org.ece.blackrose.organization.BranchScopeService;
 import org.ece.blackrose.reporting.service.TableExporter.Table;
@@ -57,21 +62,24 @@ public class DocumentCalendarService {
 
   private final BranchScopeService scope;
   private final TenantClock clock;
+  private final FleetSettingsRepository settings;
 
-  public DocumentCalendarService(BranchScopeService scope, TenantClock clock) {
+  public DocumentCalendarService(
+      BranchScopeService scope, TenantClock clock, FleetSettingsRepository settings) {
     this.scope = scope;
     this.clock = clock;
-  }
-
-  public DocumentCalendarResponse calendar(Filter filter) {
-    return calendar(filter, false);
+    this.settings = settings;
   }
 
   /**
    * {@code includeEmpty}: süzgece uyan (kapsam, tür, arama) ama pencerede satırı olmayan araç ve
    * sürücüler {@code emptySubjects} listesine girer; hiç belgesi olmayan araç çizelgede görünür.
+   * {@code onlyIssues} (P13-B2, belge çizelgesindeki "yalnız sorunlular"): yalnız süresi geçmiş ya
+   * da yaklaşan belgesi olan veya filo ayarındaki zorunlu belgelerinden biri takvimde olmayan
+   * araç/sürücünün satırları ve belgesiz kayıtları kalır; sayaçlar kalan satırlardandır.
    */
-  public DocumentCalendarResponse calendar(Filter filter, boolean includeEmpty) {
+  public DocumentCalendarResponse calendar(
+      Filter filter, boolean includeEmpty, boolean onlyIssues) {
     LocalDate today = clock.today();
     LocalDate to = filter.to() == null ? today.plusDays(DEFAULT_DAYS) : filter.to();
     if (filter.from() != null && filter.from().isAfter(to)) {
@@ -118,10 +126,23 @@ public class DocumentCalendarService {
                     .thenComparing(DocumentCalendarRowResponse::subjectLabel)
                     .thenComparing(DocumentCalendarRowResponse::docType))
             .toList();
-    int expired = (int) shown.stream().filter(row -> row.status() == Status.EXPIRED).count();
-    int dueSoon = (int) shown.stream().filter(row -> row.status() == Status.DUE_SOON).count();
     List<DocumentCalendarEmptySubjectResponse> empty =
         includeEmpty ? emptySubjects(filter, branch, needle, shown) : List.of();
+    if (onlyIssues) {
+      Map<Subject, Set<String>> required = requiredDocuments();
+      Set<UUID> issues = new HashSet<>();
+      documentsBySubject(shown)
+          .forEach(
+              (id, held) -> {
+                if (held.issue || !missing(required, held.subject, held.codes).isEmpty()) {
+                  issues.add(id);
+                }
+              });
+      shown = shown.stream().filter(row -> issues.contains(row.subjectId())).toList();
+      empty = empty.stream().filter(e -> !required.get(e.subjectType()).isEmpty()).toList();
+    }
+    int expired = (int) shown.stream().filter(row -> row.status() == Status.EXPIRED).count();
+    int dueSoon = (int) shown.stream().filter(row -> row.status() == Status.DUE_SOON).count();
     return new DocumentCalendarResponse(
         filter.from(), to, shown.size(), expired, dueSoon, shown, empty);
   }
@@ -158,28 +179,130 @@ public class DocumentCalendarService {
     return result;
   }
 
-  /** Dışa aktarım tablosu; en çok {@value TableDownload#MAX_ROWS} satır (fazlası 422). */
-  public Table table(Filter filter) {
-    DocumentCalendarResponse report = calendar(filter);
-    TableDownload.requireWithinLimit(report.rows().size());
+  /**
+   * Dışa aktarım tablosu; ekran ucuyla aynı {@link #calendar(Filter, boolean, boolean)} sonucundan.
+   * {@code includeEmpty} ile çizelgedeki gibi takvimde olmayan zorunlu belge "Yok", belgesiz ve
+   * zorunlu belgesi tanımsız araç/sürücü "Belge yok" satırı olur. En çok {@value
+   * TableDownload#MAX_ROWS} satır (fazlası 422).
+   */
+  public Table table(Filter filter, boolean includeEmpty, boolean onlyIssues) {
+    DocumentCalendarResponse report = calendar(filter, includeEmpty, onlyIssues);
     List<List<Object>> rows = new ArrayList<>();
     for (DocumentCalendarRowResponse r : report.rows()) {
-      List<Object> line = new ArrayList<>();
-      line.add(r.subjectType() == Subject.VEHICLE ? "Araç" : "Sürücü");
-      line.add(r.subjectLabel());
-      line.add(r.docTypeName());
-      line.add(r.number() == null ? "" : r.number());
-      line.add(r.expiresOn().toString());
-      line.add(Long.valueOf(r.daysLeft()));
-      line.add(statusText(r.status()));
-      rows.add(line);
+      rows.add(
+          line(
+              r.subjectType(),
+              r.subjectLabel(),
+              r.docTypeName(),
+              r.number() == null ? "" : r.number(),
+              r.expiresOn().toString(),
+              Long.valueOf(r.daysLeft()),
+              statusText(r.status())));
     }
+    if (includeEmpty) {
+      rows.addAll(missingLines(report));
+    }
+    TableDownload.requireWithinLimit(rows.size());
     String from = report.from() == null ? "başlangıçsız" : report.from().toString();
     return new Table(
         "Belge takvimi",
         from + " - " + report.to(),
         List.of("Tür", "Araç / Sürücü", "Belge", "Belge no", "Bitiş", "Kalan gün", "Durum"),
         rows);
+  }
+
+  /** Takvimde olmayan zorunlu belgeler ("Yok") ve belgesiz kayıtlar ("Belge yok"), ada göre. */
+  private List<List<Object>> missingLines(DocumentCalendarResponse report) {
+    Map<Subject, Set<String>> required = requiredDocuments();
+    Map<UUID, Held> held = documentsBySubject(report.rows());
+    for (DocumentCalendarEmptySubjectResponse e : report.emptySubjects()) {
+      held.putIfAbsent(e.subjectId(), new Held(e.subjectType(), e.label()));
+    }
+    List<Held> subjects =
+        held.values().stream()
+            .sorted(Comparator.comparing((Held h) -> h.subject).thenComparing(h -> h.label))
+            .toList();
+    List<List<Object>> lines = new ArrayList<>();
+    for (Held h : subjects) {
+      List<String> absent = missing(required, h.subject, h.codes);
+      for (String code : absent) {
+        lines.add(line(h.subject, h.label, label(code), "", "", null, "Yok"));
+      }
+      if (absent.isEmpty() && h.codes.isEmpty()) {
+        lines.add(line(h.subject, h.label, "", "", "", null, "Belge yok"));
+      }
+    }
+    return lines;
+  }
+
+  @SuppressWarnings("java:S107")
+  private static List<Object> line(
+      Subject subject,
+      String label,
+      String document,
+      String number,
+      String expires,
+      Long daysLeft,
+      String status) {
+    List<Object> line = new ArrayList<>();
+    line.add(subject == Subject.VEHICLE ? "Araç" : "Sürücü");
+    line.add(label);
+    line.add(document);
+    line.add(number);
+    line.add(expires);
+    line.add(daysLeft);
+    line.add(status);
+    return line;
+  }
+
+  /**
+   * Bir araç/sürücünün takvimdeki belge türleri ve sorunlu (geçmiş/yaklaşan) belgesi olup olmadığı.
+   */
+  private static final class Held {
+    private final Subject subject;
+    private final String label;
+    private final Set<String> codes = new HashSet<>();
+    private boolean issue;
+
+    private Held(Subject subject, String label) {
+      this.subject = subject;
+      this.label = label;
+    }
+  }
+
+  private static Map<UUID, Held> documentsBySubject(List<DocumentCalendarRowResponse> rows) {
+    Map<UUID, Held> result = new LinkedHashMap<>();
+    for (DocumentCalendarRowResponse row : rows) {
+      Held h =
+          result.computeIfAbsent(
+              row.subjectId(), id -> new Held(row.subjectType(), row.subjectLabel()));
+      h.codes.add(row.docType());
+      h.issue |= row.status() != Status.VALID;
+    }
+    return result;
+  }
+
+  /** Filo ayarındaki zorunlu belge türlerinden takvimde olmayanlar (tür sırasıyla). */
+  private static List<String> missing(
+      Map<Subject, Set<String>> required, Subject subject, Set<String> codes) {
+    return required.get(subject).stream().filter(code -> !codes.contains(code)).toList();
+  }
+
+  /** Konu türüne göre zorunlu belge kodları (filo ayarı; ayar satırı yoksa boş). */
+  private Map<Subject, Set<String>> requiredDocuments() {
+    FleetSettings fleet = settings.findById(FleetSettings.SINGLETON_ID).orElse(null);
+    Map<Subject, Set<String>> result = new HashMap<>();
+    result.put(Subject.VEHICLE, codes(fleet == null ? null : fleet.getRequiredVehicleDocuments()));
+    result.put(Subject.DRIVER, codes(fleet == null ? null : fleet.getRequiredDriverDocuments()));
+    return result;
+  }
+
+  private static Set<String> codes(Set<DocumentType> types) {
+    Set<String> result = new LinkedHashSet<>();
+    if (types != null) {
+      types.stream().sorted().forEach(type -> result.add(type.name()));
+    }
+    return result;
   }
 
   static String statusText(Status status) {

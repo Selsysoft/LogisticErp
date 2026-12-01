@@ -81,12 +81,14 @@ public class SettlementService {
 
   /**
    * Sürücü avansı ({@code dar:}), sürücü ödemesi ({@code dpay:}), maaş ödemesi ({@code spay:},
-   * P8-B2) ve harcırah ödemesi ({@code pdiem:}, P8-B3) settlement anahtarları. Bu kayıtlar
-   * düzeltilemez: bağlı talep/tahakkuk/hak ediş eski kayda bağlı kalırdı. Ters kayıt serbesttir
-   * (olayla bağlı kayıtlar güncellenir).
+   * P8-B2), harcırah ödemesi ({@code pdiem:}, P8-B3), taşeron nakit avansı ({@code sca:}) ve onay
+   * kutusundan sürücü masrafı ödemesi ({@code pev:}) settlement anahtarları (Paket 13 R-BE ORTA-1).
+   * Bu kayıtlar düzeltilemez: bağlı talep/tahakkuk/hak ediş/avans/ödeme izi eski kayda bağlı
+   * kalırdı ve düzeltme {@link SettlementReversedEvent} yayımlamaz. Ters kayıt serbesttir (olayla
+   * bağlı kayıtlar güncellenir).
    */
   private static final List<String> DRIVER_KEY_PREFIXES =
-      List.of("dar:", "dpay:", "spay:", "pdiem:");
+      List.of("dar:", "dpay:", "spay:", "pdiem:", "sca:", "pev:");
 
   private final SettlementRepository settlements;
   private final AccountRepository accounts;
@@ -824,7 +826,7 @@ public class SettlementService {
       throw new BusinessException(
           HttpStatus.CONFLICT,
           "SETTLEMENT_SOURCE_MANAGED",
-          "Sürücü avansı ya da sürücü ödemesine bağlı kayıt düzenlenemez; iptal edip yeniden"
+          "Avans ya da sürücü ödemesine bağlı kayıt düzenlenemez; kaynağından iptal edip yeniden"
               + " ödeyin.",
           List.of("route=" + DRIVER_ROUTE));
     }

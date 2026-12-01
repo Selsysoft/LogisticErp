@@ -53,6 +53,19 @@ const assignment = (id: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+const kept = (id: string, extra: Record<string, unknown> = {}) =>
+  assignment(id, {
+    status: "LOST",
+    closedOn: "2026-07-01",
+    driverId: "d1",
+    driverName: "Ali Yılmaz",
+    deduction: { amount: "250.50", currency: "TRY" },
+    chargeDriver: true,
+    deductionReversedOn: null,
+    missing: [],
+    ...extra,
+  });
+
 vi.mock("../../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof import("../../../api/client")>();
   return {
@@ -290,5 +303,35 @@ describe("AssignmentsListPage", () => {
     renderPage(<AssignmentsListPage />);
     await screen.findByText("El telsizi");
     expect(screen.queryByRole("button", { name: /zimmetini kapat/ })).toBeNull();
+  });
+
+  it("kesintisi yazılmış zimmette iptal: tarih ve gerekçeyle POST eder", async () => {
+    assignments = [kept("z1")];
+    renderPage(<AssignmentsListPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "El telsizi kesintisini iptal et" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kesintiyi iptal et" }));
+    expect(await within(dialog).findByText("Gerekçe zorunludur.")).toBeTruthy();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    fireEvent.change(within(dialog).getByLabelText(/Gerekçe/), { target: { value: "Bulundu" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kesintiyi iptal et" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    const post = calls.find((c) => c.method === "POST")!;
+    expect(post.path).toBe("/fleet/asset-assignments/z1/deduction/reverse");
+    expect(post.body).toMatchObject({ reason: "Bulundu" });
+    expect((post.body as { date: string }).date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("iptal edilmiş kesintide düğme yerine etiket; mali izin yoksa düğme görünmez", async () => {
+    assignments = [kept("z1", { deductionReversedOn: "2026-07-05" })];
+    renderPage(<AssignmentsListPage />);
+    expect(await screen.findByText("Kesinti iptal edildi (05.07.2026)")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /kesintisini iptal et/ })).toBeNull();
+    cleanup();
+    signIn(["FLEET_VIEW", "FLEET_EDIT"]);
+    assignments = [kept("z1")];
+    renderPage(<AssignmentsListPage />);
+    await screen.findByText("El telsizi");
+    expect(screen.queryByRole("button", { name: /kesintisini iptal et/ })).toBeNull();
   });
 });

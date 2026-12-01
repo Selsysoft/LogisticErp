@@ -62,6 +62,12 @@ export function balanceOf(balances: readonly Balance[] | undefined, currency: st
     .reduce((sum, balance) => sum + Number(balance.balance), 0);
 }
 
+/** "1.234,56" ve "1234.56" girişlerini sayıya çevirir; virgül varsa noktalar binlik ayraçtır. */
+function parseInput(value: string | undefined): number {
+  const text = (value ?? "").trim();
+  return Number(text.includes(",") ? text.replace(/\./g, "").replace(",", ".") : text);
+}
+
 export interface ConversionPreview {
   fromOld: number;
   fromNew: number;
@@ -80,8 +86,8 @@ export function conversionPreview(
   amount: string | undefined,
   rate: string | undefined,
 ): ConversionPreview | null {
-  const value = Number((amount ?? "").replace(",", "."));
-  const factor = Number((rate ?? "").replace(",", "."));
+  const value = parseInput(amount);
+  const factor = parseInput(rate);
   if (!(value > 0) || !(factor > 0) || !from || !to || from === to) return null;
   const fromOld = balanceOf(balances, from);
   const toOld = balanceOf(balances, to);

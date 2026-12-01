@@ -158,4 +158,16 @@ describe("Ana pano grafikleri (P11-F3, D-27)", { timeout: 20_000 }, () => {
 
     expect((await screen.findByTestId("chart-doughnut")).textContent).toBe("M0|M1|M2|M3|M4|Diğer");
   });
+
+  it("yüklenirken durum metni, istek hatasında hata kutusu gösterir", async () => {
+    login(["REPORT_VIEW", "SHIPMENT_VIEW", "FINANCIAL_VIEW"]);
+    vi.mocked(apiGet).mockImplementation(() => new Promise(() => {}));
+    renderCharts();
+    expect(await screen.findByText("Grafikler yükleniyor…")).toBeTruthy();
+    cleanup();
+    vi.mocked(apiGet).mockRejectedValue(new Error("Sunucu yanıt vermedi"));
+    renderCharts();
+    expect(await screen.findByText("Sunucu yanıt vermedi")).toBeTruthy();
+    expect(screen.queryByText("Grafikler yükleniyor…")).toBeNull();
+  });
 });

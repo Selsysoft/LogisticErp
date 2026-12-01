@@ -42,6 +42,8 @@ public class FleetAssetAssignment extends AuditableEntity {
   private BigDecimal deductionAmount;
   private String deductionCurrency;
   private boolean chargeDriver;
+  private LocalDate deductionReversedOn;
+  private String deductionReversalReason;
 
   protected FleetAssetAssignment() {}
 
@@ -90,6 +92,20 @@ public class FleetAssetAssignment extends AuditableEntity {
 
   public boolean isChargeDriver() {
     return chargeDriver;
+  }
+
+  /** Sürücüye yazılmış kesintinin ters kayıtla iptali (Paket 13 R-BE ORTA-2); tek kez. */
+  public void reverseDeduction(LocalDate on, String reason) {
+    this.deductionReversedOn = on;
+    this.deductionReversalReason = reason;
+  }
+
+  public LocalDate getDeductionReversedOn() {
+    return deductionReversedOn;
+  }
+
+  public String getDeductionReversalReason() {
+    return deductionReversalReason;
   }
 
   public boolean isActive() {

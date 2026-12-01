@@ -574,7 +574,7 @@ describe("Sefer listesi P5-F2b yeni katman", { timeout: 30_000 }, () => {
 });
 
 describe("Sefer listesi fatura durumu (P6-F1)", { timeout: 30_000 }, () => {
-  it("fatura durumu sütunu ve süzgeci (istemci kipi, sunucuya parametre gitmez)", async () => {
+  it("fatura durumu sütunu ve süzgeci (sunucuya invoiceState gider)", async () => {
     extraRows = [
       { ...ROW, id: "s4", number: "SF-4", status: "INVOICED", nextSteps: [] },
       { ...ROW, id: "s5", number: "SF-5", status: "DELIVERED", nextSteps: [] },
@@ -593,13 +593,18 @@ describe("Sefer listesi fatura durumu (P6-F1)", { timeout: 30_000 }, () => {
     fireEvent.mouseDown(within(filters).getByRole("combobox", { name: "Fatura durumu" }));
     fireEvent.click(await screen.findByRole("option", { name: "Faturalanmadı" }));
     await waitFor(() => expect(location).toContain("fatura=faturasiz"));
-    const filtered = await screen.findByRole("table", { name: "Seferler" });
-    await waitFor(() => expect(within(filtered).queryByText("SF-4")).toBeNull());
-    expect(within(filtered).getByText("SF-5")).toBeTruthy();
-    expect(within(filtered).queryByText("SF-1")).toBeNull();
-    expect(screen.getByText("Yalnız bu sayfadaki seferlere uygulanır.")).toBeTruthy();
+    await waitFor(() => expect(lastList().get("invoiceState")).toBe("UNINVOICED"));
     expect(lastList().has("fatura")).toBe(false);
     expect(lastList().has("invoiceStatus")).toBe(false);
+    // Süzgeç adetleri de aynı süzgeçle istenir.
+    await waitFor(() => {
+      const facetCall = calls
+        .filter((c) => c.path.startsWith("/shipment/shipments/facets"))
+        .at(-1)!;
+      expect(new URLSearchParams(facetCall.path.split("?")[1]).get("invoiceState")).toBe(
+        "UNINVOICED",
+      );
+    });
 
     // Dosya ekrandaki fatura durumu süzgecini taşır (sunucu tüm sayfalara uygular).
     downloads.length = 0;
@@ -609,15 +614,9 @@ describe("Sefer listesi fatura durumu (P6-F1)", { timeout: 30_000 }, () => {
     expect(url.searchParams.get("invoiceState")).toBe("UNINVOICED");
   });
 
-  it("adresteki fatura=faturali yalnız faturalı seferleri gösterir", async () => {
-    extraRows = [
-      { ...ROW, id: "s4", number: "SF-4", status: "INVOICED", nextSteps: [] },
-      { ...ROW, id: "s6", number: "SF-6", status: "CLOSED", nextSteps: [] },
-    ];
+  it("adresteki fatura=faturali liste isteğine invoiceState=INVOICED olarak gider", async () => {
     renderPage("/operations?fatura=faturali");
-    const table = await screen.findByRole("table", { name: "Seferler" });
-    await within(table).findByText("SF-4");
-    expect(within(table).getByText("SF-6")).toBeTruthy();
-    expect(within(table).queryByText("SF-1")).toBeNull();
+    await screen.findByRole("table", { name: "Seferler" });
+    await waitFor(() => expect(lastList().get("invoiceState")).toBe("INVOICED"));
   });
 });

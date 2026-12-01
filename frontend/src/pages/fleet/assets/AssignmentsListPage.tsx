@@ -23,6 +23,7 @@ import { FleetBox } from "../vehicleForm";
 import { type AssetAssignment, useAssignmentList } from "./assetApi";
 import { AssignAssetDialog } from "./AssignAssetDialog";
 import { CloseAssignmentDialog } from "./CloseAssignmentDialog";
+import { DeductionReverseAction, ReverseDeductionDialog } from "./ReverseDeductionDialog";
 
 const S = "assets.assignments";
 const SEARCH_KEY = "ara";
@@ -59,6 +60,7 @@ export function AssignmentsListPage() {
   const canEdit = useCan("FLEET_EDIT");
   const [assigning, setAssigning] = useState(false);
   const [closing, setClosing] = useState<AssetAssignment | null>(null);
+  const [reversing, setReversing] = useState<AssetAssignment | null>(null);
   const assignments = useAssignmentList(params.get(SEARCH_KEY) ?? "");
   const config = useAssignmentFilter();
 
@@ -181,6 +183,7 @@ export function AssignmentsListPage() {
                           {t(`${S}.close`)}
                         </Button>
                       )}
+                      <DeductionReverseAction assignment={r} onReverse={setReversing} />
                     </>
                   ),
                 },
@@ -191,6 +194,9 @@ export function AssignmentsListPage() {
       </Stack>
       {assigning && <AssignAssetDialog onClose={() => setAssigning(false)} />}
       {closing && <CloseAssignmentDialog assignment={closing} onClose={() => setClosing(null)} />}
+      {reversing && (
+        <ReverseDeductionDialog assignment={reversing} onClose={() => setReversing(null)} />
+      )}
     </>
   );
 }

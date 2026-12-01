@@ -25,6 +25,7 @@ import {
 } from "./assetApi";
 import { AssignAssetDialog } from "./AssignAssetDialog";
 import { CloseAssignmentDialog } from "./CloseAssignmentDialog";
+import { DeductionReverseAction, ReverseDeductionDialog } from "./ReverseDeductionDialog";
 
 export const ASSET_PARAM = "demirbas";
 
@@ -75,6 +76,7 @@ function AssetCard({ asset }: { asset: FleetAsset }) {
   const [editing, setEditing] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const [closing, setClosing] = useState<AssetAssignment | null>(null);
+  const [reversing, setReversing] = useState<AssetAssignment | null>(null);
   const confirm = useConfirm({
     title: t(`${S}.deactivateTitle`),
     confirm: t(`${S}.deactivate`),
@@ -174,16 +176,20 @@ function AssetCard({ asset }: { asset: FleetAsset }) {
               {
                 id: "actions",
                 header: "",
-                render: (row) =>
-                  canEdit && row.status === "ACTIVE" ? (
-                    <Button
-                      size="small"
-                      aria-label={t("assets.assignments.closeFor", { name: target(row) })}
-                      onClick={() => setClosing(row)}
-                    >
-                      {t("assets.assignments.close")}
-                    </Button>
-                  ) : null,
+                render: (row) => (
+                  <>
+                    {canEdit && row.status === "ACTIVE" && (
+                      <Button
+                        size="small"
+                        aria-label={t("assets.assignments.closeFor", { name: target(row) })}
+                        onClick={() => setClosing(row)}
+                      >
+                        {t("assets.assignments.close")}
+                      </Button>
+                    )}
+                    <DeductionReverseAction assignment={row} onReverse={setReversing} />
+                  </>
+                ),
               },
             ]}
           />
@@ -198,6 +204,9 @@ function AssetCard({ asset }: { asset: FleetAsset }) {
       )}
       {assigning && <AssignAssetDialog asset={asset} onClose={() => setAssigning(false)} />}
       {closing && <CloseAssignmentDialog assignment={closing} onClose={() => setClosing(null)} />}
+      {reversing && (
+        <ReverseDeductionDialog assignment={reversing} onClose={() => setReversing(null)} />
+      )}
       {confirm.dialog}
     </Stack>
   );

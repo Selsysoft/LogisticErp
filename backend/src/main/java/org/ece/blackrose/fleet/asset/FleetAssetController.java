@@ -9,6 +9,7 @@ import org.ece.blackrose.fleet.asset.AssetDtos.AssetResponse;
 import org.ece.blackrose.fleet.asset.AssetDtos.AssignAssetRequest;
 import org.ece.blackrose.fleet.asset.AssetDtos.AssignmentResponse;
 import org.ece.blackrose.fleet.asset.AssetDtos.CloseAssignmentRequest;
+import org.ece.blackrose.fleet.asset.AssetDtos.ReverseDeductionRequest;
 import org.ece.blackrose.fleet.asset.AssetDtos.SaveAssetRequest;
 import org.ece.blackrose.fleet.asset.AssetTypes.AssetStatus;
 import org.ece.blackrose.fleet.asset.AssetTypes.AssignmentStatus;
@@ -137,6 +138,14 @@ public class FleetAssetController {
   AssignmentResponse close(
       @PathVariable UUID id, @Valid @RequestBody CloseAssignmentRequest request) {
     return service.close(id, request);
+  }
+
+  /** Sürücü carisine yazılmış kayıp kesintisinin iptali (ters kayıt; mali izin gerekir). */
+  @PostMapping("/asset-assignments/{id}/deduction/reverse")
+  @PreAuthorize(EDIT)
+  AssignmentResponse reverseDeduction(
+      @PathVariable UUID id, @Valid @RequestBody ReverseDeductionRequest request) {
+    return service.reverseDeduction(id, request);
   }
 
   /** Zimmet ve devir tutanağı (PDF, imza alanlı). */

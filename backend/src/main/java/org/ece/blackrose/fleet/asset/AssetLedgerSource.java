@@ -41,7 +41,7 @@ class AssetLedgerSource implements LedgerEntrySource {
       """
       select x.id, x.closed_on, x.vehicle_id, v.plate, x.driver_id, d.full_name,
              a.name, x.quantity, coalesce(a.serial_no, a.code), x.deduction_amount,
-             x.deduction_currency, x.charge_driver, x.status
+             x.deduction_currency, x.charge_driver, x.status, x.deduction_reversed_on
       from fleet_asset_assignment x
         join fleet_asset a on a.id = x.asset_id
         left join vehicle v on v.id = x.vehicle_id
@@ -108,6 +108,11 @@ class AssetLedgerSource implements LedgerEntrySource {
     }
     text.append(" · ").append(amount.toPlainString()).append(' ').append(currency);
     text.append(charged ? " · sürücü carisine borç yazıldı" : " · cariye yazılmadı");
+    // İptal edilmiş kesinti (Paket 13) satırda kalır ama tutarı toplamlara girmez.
+    boolean reversed = r.length > 13 && r[13] != null;
+    if (reversed) {
+      text.append(" · kesinti iptal edildi (").append(DATE_TR.format(date(r[13]))).append(')');
+    }
     return new LedgerEntry(
         date(r[1]),
         LedgerEntryType.ASSET_LOSS,
@@ -121,7 +126,7 @@ class AssetLedgerSource implements LedgerEntrySource {
         r[5] == null ? null : r[5].toString(),
         null,
         null,
-        "TRY".equals(currency) ? amount : null,
+        "TRY".equals(currency) && !reversed ? amount : null,
         status.name());
   }
 

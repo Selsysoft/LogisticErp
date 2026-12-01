@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -92,7 +93,47 @@ public class ShipmentListService {
       Collection<String> carrierPlates,
       Status completeness,
       Collection<String> missingCodes,
-      Set<TransportMode> transportModes) {
+      Set<TransportMode> transportModes,
+      ShipmentExportService.InvoiceState invoiceState) {
+
+    /** P6 süzgeçleri; fatura durumu (P13-B2) yok. */
+    @SuppressWarnings("java:S107")
+    public Filter(
+        ShipmentStatus status,
+        Set<StatusGroup> statusGroups,
+        String search,
+        Collection<UUID> accountIds,
+        Collection<UUID> vehicleIds,
+        Collection<UUID> driverIds,
+        Collection<UUID> branchIds,
+        LocalDate from,
+        LocalDate to,
+        Set<Ownership> ownership,
+        Set<ShipmentSource> sources,
+        Collection<String> createdBy,
+        Collection<String> carrierPlates,
+        Status completeness,
+        Collection<String> missingCodes,
+        Set<TransportMode> transportModes) {
+      this(
+          status,
+          statusGroups,
+          search,
+          accountIds,
+          vehicleIds,
+          driverIds,
+          branchIds,
+          from,
+          to,
+          ownership,
+          sources,
+          createdBy,
+          carrierPlates,
+          completeness,
+          missingCodes,
+          transportModes,
+          null);
+    }
 
     /** P5 süzgeçleri; taşıma şekli (P6-B4) yok. */
     @SuppressWarnings("java:S107")
@@ -238,17 +279,29 @@ public class ShipmentListService {
     ShipmentListQuery.Totals raw = query.totals(criteria(filter));
     BigDecimal revenue = raw.invoicedRevenueTl();
     long unpriced = 0;
-    Map<String, Optional<BigDecimal>> rateCache = new HashMap<>();
-    for (Estimate estimate : raw.estimates()) {
-      // TL seferde kur ve gün gerekmez; kiracı günü yalnız dövizde okunur (P5-B5: sorgu sayısı
-      // toplam sefer sayısıyla artmasın).
+    // TL seferde kur ve gün gerekmez. Döviz kurları para birimi başına toplu okunur (D-28: sorgu
+    // sayısı sefer günü sayısıyla artmasın).
+    List<Estimate> estimates = raw.estimates();
+    List<LocalDate> days = new ArrayList<>(estimates.size());
+    Map<String, Set<LocalDate>> daysByCurrency = new HashMap<>();
+    for (Estimate estimate : estimates) {
       LocalDate day =
           ExchangeRateService.LOCAL_CURRENCY.equals(estimate.currency())
               ? null
               : clock.dateOf(estimate.plannedPickup());
+      days.add(day);
+      if (day != null) {
+        daysByCurrency.computeIfAbsent(estimate.currency(), key -> new HashSet<>()).add(day);
+      }
+    }
+    Map<String, Map<LocalDate, Optional<BigDecimal>>> rateTable = new HashMap<>();
+    daysByCurrency.forEach(
+        (currency, set) -> rateTable.put(currency, rates.findRates(currency, set)));
+    for (int i = 0; i < estimates.size(); i++) {
+      Estimate estimate = estimates.get(i);
+      LocalDate day = days.get(i);
       Optional<BigDecimal> rate =
-          rateCache.computeIfAbsent(
-              estimate.currency() + "|" + day, key -> rates.findRate(estimate.currency(), day));
+          day == null ? Optional.of(BigDecimal.ONE) : rateTable.get(estimate.currency()).get(day);
       if (rate.isEmpty()) {
         unpriced++;
       } else {
@@ -342,7 +395,8 @@ public class ShipmentListService {
                 .map(FleetRegistryService::normalizePlate)
                 .toList(),
         completeness.criteria(Subject.SHIPMENT, f.completeness(), f.missingCodes()),
-        f.transportModes());
+        f.transportModes(),
+        f.invoiceState() == null ? null : f.invoiceState().statuses());
   }
 
   private static String searchTerm(FacetField field, String search) {

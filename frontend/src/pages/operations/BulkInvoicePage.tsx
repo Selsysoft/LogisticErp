@@ -286,6 +286,7 @@ export function BulkInvoicePage() {
       setFile(null);
       setForm((current) => ({ ...current, number: "" }));
       client.invalidateQueries({ queryKey: ["shipment"] });
+      client.invalidateQueries({ queryKey: ["finance"] });
     },
   });
 

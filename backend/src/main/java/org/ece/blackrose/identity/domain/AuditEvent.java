@@ -197,6 +197,11 @@ public enum AuditEvent {
    */
   ASSET_WRITTEN_OFF,
   /**
+   * Sürücü carisine yazılmış zimmet kaybı kesintisi ters kayıtla iptal edildi (Paket 13); hedef
+   * {@code ASSET_ASSIGNMENT:<id>}, ayrıntıda tarih ve tutar.
+   */
+  ASSET_DEDUCTION_REVERSED,
+  /**
    * Personelin maaş tanımı (Ana ödeme / Ek ödeme) girildi ya da değişti (P8-B1); hedef {@code
    * PERSONNEL:<id>}, ayrıntıda tutarlar maskeli ("official: ***") ve geçerlilik tarihleri.
    */

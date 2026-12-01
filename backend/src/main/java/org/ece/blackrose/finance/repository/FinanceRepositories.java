@@ -280,6 +280,10 @@ public final class FinanceRepositories {
     Optional<ExchangeRate> findFirstByCurrencyAndRateDateLessThanEqualOrderByRateDateDesc(
         String currency, LocalDate date);
 
+    /** Aralıktaki TCMB kurları (D-28 toplu kur çözümü). */
+    List<ExchangeRate> findByCurrencyAndRateDateBetween(
+        String currency, LocalDate from, LocalDate to);
+
     boolean existsByCurrencyAndRateDate(String currency, LocalDate date);
 
     @Query(

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -12,7 +13,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.ece.blackrose.common.completeness.CompletenessService;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.finance.service.ExchangeRateService;
@@ -57,8 +60,9 @@ class ShipmentListServiceTest {
                     new Estimate("EUR", new BigDecimal("10"), AT),
                     new Estimate("EUR", new BigDecimal("20"), AT),
                     new Estimate("USD", new BigDecimal("99"), AT))));
-    when(rates.findRate("EUR", DAY)).thenReturn(Optional.of(new BigDecimal("35")));
-    when(rates.findRate("USD", DAY)).thenReturn(Optional.empty());
+    when(rates.findRates("EUR", Set.of(DAY)))
+        .thenReturn(Map.of(DAY, Optional.of(new BigDecimal("35"))));
+    when(rates.findRates("USD", Set.of(DAY))).thenReturn(Map.of(DAY, Optional.empty()));
     when(rates.convert(any(Money.class), eq(DAY), eq(new BigDecimal("35"))))
         .thenAnswer(
             inv -> {
@@ -77,7 +81,8 @@ class ShipmentListServiceTest {
     assertThat(totals.costTl()).isEqualByComparingTo("300");
     assertThat(totals.marginTl()).isEqualByComparingTo("1250");
     assertThat(totals.unpricedShipments()).isEqualTo(1);
-    // Aynı para birimi ve gün için kur bir kez okunur.
-    verify(rates, times(1)).findRate("EUR", DAY);
+    // D-28: kur para birimi başına bir kez, toplu okunur; tekil okuma yok.
+    verify(rates, times(1)).findRates("EUR", Set.of(DAY));
+    verify(rates, never()).findRate(any(), any());
   }
 }

@@ -81,6 +81,7 @@ export default {
     charts: {
       title: "Grafikler",
       empty: "Bu dönem için veri yok.",
+      loading: "Grafikler yükleniyor…",
       other: "Diğer",
       netMargin: "Net kâr %",
       fill: "Doluluk %",

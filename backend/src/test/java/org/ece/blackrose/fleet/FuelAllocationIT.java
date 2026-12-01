@@ -8,7 +8,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -18,8 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
+import org.ece.blackrose.ThreadStatementCounter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -36,7 +34,6 @@ class FuelAllocationIT extends DriverAdvanceSupport {
   private static final LocalDate FROM = TODAY.minusDays(60);
 
   @Autowired JdbcTemplate jdbc;
-  @Autowired EntityManagerFactory emf;
 
   @Test
   void depoSeferlereKmOranindaPaylasilirToplamDepoyaEsitYuvarlamaSonPaya() throws Exception {
@@ -181,18 +178,17 @@ class FuelAllocationIT extends DriverAdvanceSupport {
       start = end.add(new BigDecimal("200"));
     }
     LocalDate yearAgo = TODAY.minusDays(365);
-    Statistics stats = emf.unwrap(SessionFactory.class).getStatistics();
-    stats.setStatisticsEnabled(true);
+    // D-28: iş parçacığına özgü sayaç; arka plan işleri sayıma karışmaz.
     ok(owner(w.t(), fuelAllocation(small, yearAgo), null)); // ısınma
-    stats.clear();
+    ThreadStatementCounter.start();
     ok(owner(w.t(), fuelAllocation(small, yearAgo), null));
-    long smallStatements = stats.getPrepareStatementCount();
+    long smallStatements = ThreadStatementCounter.stop().total();
 
-    stats.clear();
+    ThreadStatementCounter.start();
     long begin = System.nanoTime();
     JsonNode body = ok(owner(w.t(), fuelAllocation(big, yearAgo), null));
     long millis = (System.nanoTime() - begin) / 1_000_000;
-    long bigStatements = stats.getPrepareStatementCount();
+    long bigStatements = ThreadStatementCounter.stop().total();
 
     assertThat(body.get("trips")).hasSize(60);
     assertThat(body.get("tanks").size()).isGreaterThan(50);
@@ -207,15 +203,13 @@ class FuelAllocationIT extends DriverAdvanceSupport {
                 .add(summary.get("nonTripLiters").decimalValue()));
 
     // Sürücü listesi de sabit sorguyla (sayfa başına).
-    stats.clear();
+    ThreadStatementCounter.start();
     owner(w.t(), get(FLEET + "/drivers"), null).andExpect(status().isOk());
-    long listStatements = stats.getPrepareStatementCount();
-    stats.clear();
+    long listStatements = ThreadStatementCounter.stop().total();
     driverRecord(w.t(), "FC3", w.branch());
-    stats.clear();
+    ThreadStatementCounter.start();
     owner(w.t(), get(FLEET + "/drivers"), null).andExpect(status().isOk());
-    assertThat(stats.getPrepareStatementCount()).isEqualTo(listStatements);
-    stats.setStatisticsEnabled(false);
+    assertThat(ThreadStatementCounter.stop().total()).isEqualTo(listStatements);
   }
 
   @Test

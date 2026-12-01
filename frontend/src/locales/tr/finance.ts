@@ -302,6 +302,7 @@ export default {
     allowSelfApproval: "Kullanıcı kendi oluşturduğu ödeme planını onaylayabilsin",
     thresholds: "Yoğunluk eşikleri",
     expenses: "Gider kalemleri",
+    search: "Ara (kod, ad, açıklama)",
     rates: "Son kurlar",
     branchGroup: "Şube Grubu",
     company: "Şirket",

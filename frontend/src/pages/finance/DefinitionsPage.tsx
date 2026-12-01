@@ -2,7 +2,8 @@ import { Box, Button, Chip, FormControlLabel, Link, Stack, Switch } from "@mui/m
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink } from "react-router-dom";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
+import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
 import { ScoreSettingsSection } from "../fleet/score/ScoreSettingsSection";
@@ -264,10 +265,24 @@ function ExpenseSection() {
     queryFn: () => apiGet<ExpenseItem[]>("/finance/expense-items"),
   });
   const typeName = (id: string) => types.data?.find((type) => type.id === id)?.name ?? "—";
+  const [search] = useSearchParams();
+  const term = (search.get("ara") ?? "").trim().toLocaleLowerCase("tr-TR");
+  const shown = (items.data ?? []).filter(
+    (item) =>
+      !term ||
+      `${item.code} ${item.name} ${item.description ?? ""}`
+        .toLocaleLowerCase("tr-TR")
+        .includes(term),
+  );
 
   return (
     <Box>
       <SectionHeader title={t("finance.definitions.expenses")}>
+        <UrlSearchField
+          id="gider-kalemi-ara"
+          urlKey="ara"
+          label={t("finance.definitions.search")}
+        />
         {canManage && (
           <Button variant="contained" onClick={() => setAdding(true)}>
             {t("finance.action.add")}
@@ -277,7 +292,7 @@ function ExpenseSection() {
       <QueryState isPending={items.isPending} error={items.error} />
       {items.data && (
         <DataTable
-          rows={items.data}
+          rows={shown}
           rowKey={(item) => item.id}
           columns={[
             { header: t("finance.field.code"), render: (item) => item.code },

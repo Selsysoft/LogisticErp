@@ -90,10 +90,50 @@ public class ShipmentListQuery {
       Collection<String> createdBy,
       Collection<String> carrierPlates,
       CompletenessCriteria completeness,
-      Set<TransportMode> transportModes) {
+      Set<TransportMode> transportModes,
+      Set<ShipmentStatus> invoiceStatuses) {
 
     public Criteria {
       completeness = completeness == null ? CompletenessCriteria.none() : completeness;
+    }
+
+    /** Fatura durumu süzgeci (P13-B2) olmadan. */
+    @SuppressWarnings("java:S107")
+    public Criteria(
+        BranchFilter scope,
+        ShipmentStatus status,
+        Set<StatusGroup> statusGroups,
+        String search,
+        Collection<UUID> accountIds,
+        Collection<UUID> vehicleIds,
+        Collection<UUID> driverIds,
+        Collection<UUID> branchIds,
+        Instant from,
+        Instant to,
+        Set<Ownership> ownership,
+        Set<ShipmentSource> sources,
+        Collection<String> createdBy,
+        Collection<String> carrierPlates,
+        CompletenessCriteria completeness,
+        Set<TransportMode> transportModes) {
+      this(
+          scope,
+          status,
+          statusGroups,
+          search,
+          accountIds,
+          vehicleIds,
+          driverIds,
+          branchIds,
+          from,
+          to,
+          ownership,
+          sources,
+          createdBy,
+          carrierPlates,
+          completeness,
+          transportModes,
+          null);
     }
   }
 
@@ -439,6 +479,10 @@ public class ShipmentListQuery {
         w.add("s.status in (:groupStatuses)", "groupStatuses", names(statuses));
       }
     }
+    // Fatura durumu (P13-B2) durum kümesidir; durum grubu adetlerinde de uygulanır.
+    if (!isEmpty(c.invoiceStatuses())) {
+      w.add("s.status in (:invoiceStatuses)", "invoiceStatuses", names(c.invoiceStatuses()));
+    }
     if (c.search() != null && !c.search().isEmpty()) {
       w.add(
           "("
@@ -450,13 +494,10 @@ public class ShipmentListQuery {
               + TurkishText.sql("s.destination")
               + " like :search escape '\\'"
               // P4-B1b: fatura no, belge (irsaliye) no ve taşeron plakası da aranır.
-              + " or exists (select 1 from freight_invoice fi where (fi.shipment_id = s.id"
-              // P6-B1: toplu faturada sefer kalemdedir.
-              + " or exists (select 1 from freight_invoice_line fl where fl.invoice_id = fi.id"
-              + " and fl.shipment_id = s.id and fl.deleted = false))"
-              + " and "
-              + TurkishText.sql("fi.number")
-              + " like :search escape '\\')"
+              // P6-B1: toplu faturada sefer kalemdedir (D-28: başlık ve kalem ayrı alt sorgu).
+              + " or "
+              + ShipmentInvoiceSql.invoiceExists(
+                  "fi", "s.id", TurkishText.sql("fi.number") + " like :search escape '\\'")
               + " or exists (select 1 from shipment_document sd where sd.shipment_id = s.id"
               + " and sd.deleted = false and "
               + TurkishText.sql("sd.number")

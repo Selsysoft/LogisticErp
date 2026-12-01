@@ -4,22 +4,20 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import org.ece.blackrose.tenant.repository.TenantRepository;
 import org.springframework.stereotype.Component;
 
 /** Sunucu UTC çalışır; iş kurallarındaki "bugün" firmanın saat dilimine göredir. */
 @Component
 public class TenantClock {
 
-  private final TenantRepository tenants;
+  private final TenantSettings settings;
 
-  public TenantClock(TenantRepository tenants) {
-    this.tenants = tenants;
+  public TenantClock(TenantSettings settings) {
+    this.settings = settings;
   }
 
   public LocalDate today() {
-    String code = TenantContext.currentCode().orElseThrow();
-    return dateAt(Instant.now(), tenants.findByCode(code).orElseThrow().getTimeZone());
+    return dateAt(Instant.now(), settings.current().timeZone());
   }
 
   public LocalDateTime localNow() {
@@ -38,9 +36,11 @@ public class TenantClock {
     return local.atZone(zone()).toInstant();
   }
 
+  /**
+   * Saat dilimi istek/işlem başına bir kez okunur (D-28: satır başına kiracı kaydı sorgusu yok).
+   */
   private ZoneId zone() {
-    String code = TenantContext.currentCode().orElseThrow();
-    return ZoneId.of(tenants.findByCode(code).orElseThrow().getTimeZone());
+    return settings.current().zone();
   }
 
   static LocalDate dateAt(Instant instant, String timeZone) {

@@ -207,7 +207,76 @@ class DocumentCalendarIT extends SettlementTestSupport {
     assertThat(seenLabels).containsExactly("34DC03", "34DC04");
   }
 
+  /**
+   * P13-B2: çizelgedeki "yalnız sorunlular" (süresi geçmiş/yaklaşan belge ya da zorunlu belgesi
+   * eksik araç) ekran ve dışa aktarımda aynı; dışa aktarım includeEmpty ile eksik zorunlu belgeleri
+   * "Yok", belgesiz ve zorunlusu olmayan aracı "Belge yok" satırıyla verir.
+   */
+  @Test
+  void yalnizSorunlularVeBelgesizlerEkranVeDisaAktarimdaAyni() throws Exception {
+    Seed s = seed("dc5");
+    String v3 = vehicle(s.w(), "34DC03");
+    vehicle(s.w(), "34DC04");
+    // v3 zorunlu belgelerin (varsayılan muayene + trafik sigortası) ikisi de geçerli: sorunsuz.
+    compliance(s.w(), "VEHICLE", v3, "INSPECTION", TODAY.plusDays(100), "M-3");
+    compliance(s.w(), "VEHICLE", v3, "TRAFFIC_INSURANCE", TODAY.plusDays(120), "T-3");
+    Map<String, Object> matrix = new HashMap<>();
+    matrix.put("subjectType", "VEHICLE");
+    matrix.put("to", TODAY.plusDays(3650).toString());
+    matrix.put("includeEmpty", "true");
+
+    JsonNode all = call(s, null, matrix);
+    assertThat(labels(all.get("rows"), "subjectLabel")).contains("34DC03");
+    Map<String, Object> issues = new HashMap<>(matrix);
+    issues.put("onlyIssues", "true");
+    JsonNode only = call(s, null, issues);
+    // v1 süresi geçmiş/yaklaşan, v2 zorunluları eksik, v4 hiç belgesiz (zorunlular eksik).
+    assertThat(labels(only.get("rows"), "subjectLabel"))
+        .containsExactlyInAnyOrder("34DC01", "34DC01", "34DC01", "34DC02");
+    assertThat(labels(only.get("emptySubjects"), "label")).containsExactly("34DC04");
+    assertThat(only.get("total").asInt()).isEqualTo(4);
+    assertThat(only.get("expired").asInt()).isEqualTo(1);
+    assertThat(only.get("dueSoon").asInt()).isEqualTo(1);
+
+    String csv = new String(export(s, null, "csv", issues), StandardCharsets.UTF_8);
+    List<String> lines = List.of(csv.split("\r\n"));
+    // Başlık + v1 üç belge + v2 egzoz + v2/v4 için ikişer "Yok" satırı.
+    assertThat(lines).hasSize(1 + 3 + 1 + 4);
+    assertThat(csv).doesNotContain("34DC03");
+    assertThat(lines.stream().filter(l -> l.contains("34DC04") && l.contains("Yok"))).hasSize(2);
+    assertThat(lines.stream().filter(l -> l.contains("34DC02") && l.contains("Muayene")))
+        .singleElement()
+        .satisfies(l -> assertThat(l).contains("Yok"));
+    // includeEmpty olmadan dışa aktarım eskisi gibi yalnız belge satırları.
+    Map<String, Object> plain = new HashMap<>(matrix);
+    plain.remove("includeEmpty");
+    String rowsOnly = new String(export(s, null, "csv", plain), StandardCharsets.UTF_8);
+    assertThat(rowsOnly.split("\r\n")).hasSize(1 + 3 + 1 + 2);
+    assertThat(rowsOnly).doesNotContain("Yok");
+
+    // Zorunlu araç belgesi yoksa belgesiz araç sorunlu değildir; dışa aktarımda "Belge yok".
+    sendJson(
+            s.w().t(),
+            null,
+            put("/api/v1/fleet/settings"),
+            Map.of("requiredVehicleDocuments", List.of(), "reminderDays", 30))
+        .andExpect(status().isOk());
+    assertThat(call(s, null, issues).get("emptySubjects")).isEmpty();
+    assertThat(labels(call(s, null, issues).get("rows"), "subjectLabel")).containsOnly("34DC01");
+    String empty = new String(export(s, null, "csv", matrix), StandardCharsets.UTF_8);
+    assertThat(List.of(empty.split("\r\n")))
+        .filteredOn(l -> l.contains("34DC04"))
+        .singleElement()
+        .satisfies(l -> assertThat(l).contains("Belge yok"));
+  }
+
   // --- yardımcılar
+
+  private static List<String> labels(JsonNode array, String field) {
+    List<String> result = new ArrayList<>();
+    array.forEach(node -> result.add(node.get(field).asText()));
+    return result;
+  }
 
   private JsonNode call(Seed s, String token, Map<String, Object> params) throws Exception {
     var request = get(URL);

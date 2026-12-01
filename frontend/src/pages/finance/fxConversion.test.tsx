@@ -192,6 +192,13 @@ describe("kur önerisi ve önizleme", () => {
     expect(conversionPreview(rec, "USD", "TRY", "", "34")).toBeNull();
     expect(conversionPreview(rec, "USD", "TRY", "400", "0")).toBeNull();
   });
+
+  it("binlik ayraçlı ve virgüllü girişte önizleme kaybolmaz", () => {
+    const rec = [balance("USD", 5000), balance("TRY", 0)];
+    expect(conversionPreview(rec, "USD", "TRY", "1.234,56", "34,5")).toMatchObject({
+      fromNew: 3765.44,
+    });
+  });
 });
 
 describe("FxConversionDialog öneri", () => {

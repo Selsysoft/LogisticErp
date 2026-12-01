@@ -33,6 +33,8 @@ const page = <T,>(content: T[]) => ({
   totalPages: 1,
 });
 
+let reminders: unknown[] = [];
+
 function respond(path: string): unknown {
   // P6-F4: uygunluk sayfası araç operasyon durumunu araç listesinden alır.
   if (path.startsWith("/fleet/vehicles?")) {
@@ -74,7 +76,7 @@ function respond(path: string): unknown {
       { id: "d3", fullName: "Eski", status: "LEFT", missingDocumentTypes: ["SGK"] },
     ]);
   }
-  if (path === "/fleet/reminders") return [];
+  if (path === "/fleet/reminders") return reminders;
   if (path === "/fleet/settings") {
     return {
       blockOnExpired: false,
@@ -122,7 +124,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  reminders = [];
+});
 
 describe("Filo Özet eksik belge kartları (P4b-F2)", { timeout: 30_000 }, () => {
   it("araç ve sürücü sayıları süzgeçli listeye gider; ayrılmış sürücü sayılmaz", async () => {
@@ -150,5 +155,38 @@ describe("Uygunluk (P4b-F2)", { timeout: 30_000 }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Sürücüler" }));
     const driver = await screen.findByRole("link", { name: "Ayşe" });
     expect(driver.getAttribute("href")).toBe("/fleet/drivers?surucu=d2");
+  });
+});
+
+describe("Filo Özet hatırlatma araması (Paket 13)", { timeout: 30_000 }, () => {
+  const row = (id: string, name: string) => ({
+    type: "DOCUMENT",
+    subjectType: "VEHICLE",
+    subjectId: id,
+    subjectName: name,
+    docType: "INSPECTION",
+    dueDate: "2026-12-10",
+    dueKm: null,
+    currentKm: null,
+    overdue: false,
+  });
+
+  it("arama kutusu hatırlatmaları süzer ve adrese yazar; eşleşme yoksa boş durum", async () => {
+    reminders = [row("v1", "34 ABC 01"), row("v2", "06 XYZ 99")];
+    renderPage(<FleetDashboardPage />);
+    const search = await screen.findByLabelText("Hatırlatmalarda ara");
+    expect(await screen.findByText("06 XYZ 99")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "xyz" } });
+    await waitFor(() => expect(screen.queryByText("34 ABC 01")).toBeNull());
+    expect(screen.getByText("06 XYZ 99")).toBeTruthy();
+    expect(screen.getByTestId("adres").textContent).toContain("ara=xyz");
+    fireEvent.change(search, { target: { value: "zzz" } });
+    expect(await screen.findByText("Aramaya uyan hatırlatma yok.")).toBeTruthy();
+  });
+
+  it("hatırlatma yokken arama kutusu çizilmez", async () => {
+    renderPage(<FleetDashboardPage />);
+    await screen.findByText("Yaklaşan belge veya bakım hatırlatması yok.");
+    expect(screen.queryByLabelText("Hatırlatmalarda ara")).toBeNull();
   });
 });

@@ -16,7 +16,10 @@ import java.util.stream.Collectors;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.common.security.FinancialMask;
+import org.ece.blackrose.finance.domain.Account;
 import org.ece.blackrose.finance.domain.FinanceTypes.Direction;
+import org.ece.blackrose.finance.service.AccountAccess;
+import org.ece.blackrose.finance.service.CompanyIdentityRule;
 import org.ece.blackrose.finance.service.LedgerDescriptions;
 import org.ece.blackrose.finance.service.LedgerService;
 import org.ece.blackrose.finance.service.LedgerService.Posting;
@@ -64,6 +67,8 @@ public class FuelStatementService {
   private final LedgerService ledger;
   private final BranchScopeService scope;
   private final CompanyResolver companies;
+  private final AccountAccess access;
+  private final CompanyIdentityRule identityRule;
 
   @SuppressWarnings("java:S107")
   public FuelStatementService(
@@ -74,7 +79,11 @@ public class FuelStatementService {
       ExpenseReceiptGuard receipts,
       LedgerService ledger,
       BranchScopeService scope,
-      CompanyResolver companies) {
+      CompanyResolver companies,
+      AccountAccess access,
+      CompanyIdentityRule identityRule) {
+    this.access = access;
+    this.identityRule = identityRule;
     this.stations = stations;
     this.statements = statements;
     this.vehicles = vehicles;
@@ -99,7 +108,7 @@ public class FuelStatementService {
 
   @Transactional(readOnly = true)
   public FuelStatementPreviewResponse preview(SaveFuelStatementRequest request) {
-    Context context = context(request);
+    Context context = context(request, false);
     List<Checked> checked = check(request, context);
     List<FuelStatementLinePreviewResponse> lines =
         checked.stream()
@@ -123,7 +132,7 @@ public class FuelStatementService {
 
   @Transactional
   public FuelStatementResponse create(SaveFuelStatementRequest request) {
-    Context context = context(request);
+    Context context = context(request, true);
     List<Checked> checked = check(request, context);
     List<String> errors =
         checked.stream()
@@ -280,7 +289,12 @@ public class FuelStatementService {
     statements.flush();
   }
 
-  private Context context(SaveFuelStatementRequest request) {
+  /**
+   * İstasyon carisi kullanıcı girişli yol kurallarıyla okunur (R-SEC YÜKSEK-1): pasif 422, izinsize
+   * personel carisi 404, kart–şirket kuralı 422 {@code COMPANY_MISMATCH}. Kayıtta kart {@code FOR
+   * SHARE} kilitlenir; önizleme salt okunur işlemde kilitsiz okur.
+   */
+  private Context context(SaveFuelStatementRequest request, boolean lock) {
     scope.requireVisible(request.branchId());
     if (request.periodFrom().isAfter(request.periodTo())) {
       throw new BusinessException(
@@ -299,8 +313,12 @@ public class FuelStatementService {
           "FUEL_STATION_ACCOUNT_MISSING",
           "İstasyonun bağlı carisi yok; istasyon kartında cari seçin.");
     }
+    UUID companyId = companies.companyOf(request.branchId());
+    Account account =
+        lock ? access.usableLocked(station.getAccountId()) : access.usable(station.getAccountId());
+    identityRule.require(account, companyId);
     String currency = request.currency() == null ? LOCAL_CURRENCY : request.currency();
-    return new Context(station, companies.companyOf(request.branchId()), currency);
+    return new Context(station, companyId, currency);
   }
 
   /**

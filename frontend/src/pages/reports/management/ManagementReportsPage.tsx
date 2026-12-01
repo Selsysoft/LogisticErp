@@ -1,6 +1,6 @@
 import { Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField } from "@mui/material";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { apiDownload, apiGet } from "../../../api/client";
 import { hasPermission, useAuthStore } from "../../../auth/authStore";
@@ -8,6 +8,7 @@ import { EmptyState } from "../../../components/EmptyState";
 import { ErrorState } from "../../../components/ErrorState";
 import { PageHeader } from "../../../components/PageHeader";
 import { SectionBox } from "../../../components/SectionBox";
+import { UrlSearchField } from "../../../components/filters/UrlSearchField";
 import { ReportFilterBar, useReportFilters } from "../../../components/filters/ReportFilterBar";
 import { GridColumn, GridTable } from "../../../components/grid/GridTable";
 import { formatAmount, QueryState, useAccounts } from "../../finance/common";
@@ -18,6 +19,9 @@ import { ReportGrid } from "./types";
 type Cell = string | number | null;
 type Row = Cell[];
 type Page<T> = { content: T[] };
+
+/** Süzgeç seçim listelerinin sunucudan istenen en çok kaydı; dolarsa uyarı gösterilir. */
+const OPTION_LIMIT = 200;
 
 function formatDate(value: string) {
   const date = new Date(value);
@@ -63,26 +67,32 @@ export function ManagementReportsPage() {
   );
   const def: ManagementReportDef | undefined =
     allowed.find((item) => item.id === filters.get("report")) ?? allowed[0];
-  const [search, setSearch] = useState("");
+  // Arama kutusu adreste (`ara`): bağlantı paylaşılabilir, rapor değişince temizlenir.
+  const search = filters.get("ara");
   const has = (key: ManagementFilterKey) => !!def?.filters.includes(key);
   const accounts = useAccounts();
   const vehicles = useQuery({
     queryKey: ["reports", "management", "vehicles"],
     queryFn: () =>
-      apiGet<Page<{ id: string; plate: string }>>("/fleet/vehicles?size=200&sort=plate"),
+      apiGet<Page<{ id: string; plate: string }>>(
+        `/fleet/vehicles?size=${OPTION_LIMIT}&sort=plate`,
+      ),
     select: (page) => page.content,
     enabled: has("vehicle"),
   });
   const stations = useQuery({
     queryKey: ["reports", "management", "stations"],
-    queryFn: () => apiGet<Page<{ id: string; name: string }>>("/fleet/fuel-stations?size=200"),
+    queryFn: () =>
+      apiGet<Page<{ id: string; name: string }>>(`/fleet/fuel-stations?size=${OPTION_LIMIT}`),
     select: (page) => page.content,
     enabled: has("station"),
   });
   const drivers = useQuery({
     queryKey: ["reports", "management", "drivers"],
     queryFn: () =>
-      apiGet<Page<{ id: string; fullName: string }>>("/fleet/drivers?size=200&sort=fullName"),
+      apiGet<Page<{ id: string; fullName: string }>>(
+        `/fleet/drivers?size=${OPTION_LIMIT}&sort=fullName`,
+      ),
     select: (page) => page.content,
     enabled: has("driver"),
   });
@@ -171,8 +181,8 @@ export function ManagementReportsPage() {
       lossOnly: null,
       onlyInactive: null,
       inactiveDays: null,
+      ara: null,
     });
-    setSearch("");
   };
   const exportDisabled = download.isPending || allRows.length === 0;
   const select = (
@@ -188,6 +198,11 @@ export function ManagementReportsPage() {
       label={label}
       value={filters.get(key)}
       onChange={(event) => filters.set({ [key]: event.target.value || null })}
+      helperText={
+        options.length >= OPTION_LIMIT
+          ? t("managementReports.field.truncated", { count: OPTION_LIMIT })
+          : undefined
+      }
       sx={{ minWidth: 170 }}
       slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
     >
@@ -294,13 +309,10 @@ export function ManagementReportsPage() {
             {has("lossOnly") && toggle("lossOnly", t("managementReports.field.lossOnly"))}
             {has("onlyInactive") &&
               toggle("onlyInactive", t("managementReports.field.onlyInactive"))}
-            <TextField
-              size="small"
-              type="search"
+            <UrlSearchField
+              id="yonetim-rapor-ara"
+              urlKey="ara"
               label={t("managementReports.field.search")}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              sx={{ minWidth: 180 }}
             />
           </Stack>
         </SectionBox>

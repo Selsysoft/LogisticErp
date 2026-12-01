@@ -223,6 +223,7 @@ export function PerDiemSection({ shipment }: { shipment: Shipment }) {
   const refresh = () => {
     void client.invalidateQueries({ queryKey: shipmentPerDiemKey(shipment.id) });
     void client.invalidateQueries({ queryKey: ["personnel", "per-diems"] });
+    void client.invalidateQueries({ queryKey: ["shipment"] });
   };
   const unpay = useMutation({
     mutationFn: (row: PerDiemSuggestion) =>

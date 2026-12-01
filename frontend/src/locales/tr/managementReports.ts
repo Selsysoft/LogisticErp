@@ -5,6 +5,7 @@ export default {
   field: {
     report: "Rapor",
     search: "Ara",
+    truncated: "İlk {{count}} kayıt listeleniyor; diğerleri için aramayı kullanın.",
     account: "Müşteri",
     allAccounts: "Tüm müşteriler",
     vehicle: "Araç",

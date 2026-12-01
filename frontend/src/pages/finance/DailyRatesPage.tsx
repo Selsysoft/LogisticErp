@@ -33,10 +33,11 @@ import {
 
 const SEARCH_KEY = "ara";
 
-function formatStamp(iso: string | null) {
+export function formatStamp(iso: string | null) {
   if (!iso) return null;
   const date = new Date(iso);
-  return `${formatDate(iso.slice(0, 10))} ${date.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}`;
+  // Tarih de saat gibi yerel saatten alınır (UTC dilimi 00:00-03:00 arası önceki günü gösterirdi).
+  return `${date.toLocaleDateString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric" })} ${date.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}`;
 }
 
 /**

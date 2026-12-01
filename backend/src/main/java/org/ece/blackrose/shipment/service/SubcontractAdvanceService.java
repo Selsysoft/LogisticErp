@@ -20,6 +20,7 @@ import org.ece.blackrose.finance.domain.FundAccount;
 import org.ece.blackrose.finance.domain.Settlement;
 import org.ece.blackrose.finance.repository.FinanceRepositories.AccountRepository;
 import org.ece.blackrose.finance.repository.FinanceRepositories.FundAccountRepository;
+import org.ece.blackrose.finance.service.AccountAccess;
 import org.ece.blackrose.finance.service.CompanyIdentityRule;
 import org.ece.blackrose.finance.service.FundService;
 import org.ece.blackrose.finance.service.LedgerDescriptions;
@@ -88,6 +89,7 @@ public class SubcontractAdvanceService {
   private final LedgerService ledger;
   private final CompanyResolver companies;
   private final CompanyIdentityRule identityRule;
+  private final AccountAccess access;
   private final AuditService audit;
 
   @SuppressWarnings("java:S107")
@@ -102,6 +104,7 @@ public class SubcontractAdvanceService {
       LedgerService ledger,
       CompanyResolver companies,
       CompanyIdentityRule identityRule,
+      AccountAccess access,
       AuditService audit) {
     this.shipments = shipments;
     this.legs = legs;
@@ -113,6 +116,7 @@ public class SubcontractAdvanceService {
     this.ledger = ledger;
     this.companies = companies;
     this.identityRule = identityRule;
+    this.access = access;
     this.audit = audit;
   }
 
@@ -161,7 +165,9 @@ public class SubcontractAdvanceService {
             "STATION_IS_CARRIER",
             "Yakıt veren istasyon etabın taşeronu olamaz.");
       }
-      identityRule.require(existing(request.stationAccountId()), companyId);
+      // Kullanıcı girişli cari (R-SEC ORTA-2): pasif kart 422, izinsize personel carisi 404,
+      // kart–şirket kilidi (SEC-12.1-04).
+      identityRule.require(access.usableLocked(request.stationAccountId()), companyId);
     }
     SubcontractAdvance advance =
         insert(

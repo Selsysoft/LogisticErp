@@ -200,7 +200,8 @@ public class ShipmentController {
    * aksi 400 {@code SORT_INVALID}. P4-B1b: {@code createdBy} (açan kullanıcının e-postası) ve
    * {@code carrierPlate} (etaptaki taşeron plakası) süzgeçleri; arama fatura, irsaliye/CMR no ve
    * taşeron plakasını da kapsar; {@code FINANCE_VIEW} izninde yanıt süzgecin tamamının gelir/gider/
-   * marj alt toplamını ({@code totals}) taşır.
+   * marj alt toplamını ({@code totals}) taşır. P13-B2: {@code invoiceState} (INVOICED|UNINVOICED|
+   * PENDING) dışa aktarımla aynı fatura durumu süzgecidir; sayfa ve toplam süzülmüş kümedendir.
    */
   @GetMapping("/shipments")
   @PreAuthorize(VIEW)
@@ -222,6 +223,7 @@ public class ShipmentController {
       @RequestParam(required = false) CompletenessTypes.Status completeness,
       @RequestParam(required = false) List<String> missingCode,
       @RequestParam(required = false) Set<TransportMode> transportMode,
+      @RequestParam(required = false) ShipmentExportService.InvoiceState invoiceState,
       Pageable pageable) {
     ShipmentListService.Filter filter =
         new ShipmentListService.Filter(
@@ -240,7 +242,8 @@ public class ShipmentController {
             carrierPlate,
             completeness,
             missingCode,
-            transportMode);
+            transportMode,
+            invoiceState);
     Page<Shipment> page = shipmentList.list(filter, pageable);
     PageResponse<ShipmentSummary> body =
         PageResponse.from(
@@ -308,8 +311,8 @@ public class ShipmentController {
                 carrierPlate,
                 completeness,
                 missingCode,
-                transportMode),
-            invoiceState),
+                transportMode,
+                invoiceState)),
         format,
         "sefer-listesi");
   }
@@ -340,6 +343,7 @@ public class ShipmentController {
       @RequestParam(required = false) CompletenessTypes.Status completeness,
       @RequestParam(required = false) List<String> missingCode,
       @RequestParam(required = false) Set<TransportMode> transportMode,
+      @RequestParam(required = false) ShipmentExportService.InvoiceState invoiceState,
       @RequestParam(required = false) String facet,
       @RequestParam(required = false) String q) {
     return shipmentList
@@ -360,7 +364,8 @@ public class ShipmentController {
                 carrierPlate,
                 completeness,
                 missingCode,
-                transportMode),
+                transportMode,
+                invoiceState),
             facet,
             q)
         .stream()

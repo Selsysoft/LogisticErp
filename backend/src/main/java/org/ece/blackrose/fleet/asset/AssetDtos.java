@@ -60,6 +60,10 @@ public final class AssetDtos {
       @Valid Money deduction,
       Boolean chargeDriver) {}
 
+  /** Sürücüye yazılmış kesintinin iptali (ters kayıt); tarih kapanış tarihinden önce olamaz. */
+  @Schema(name = "FleetAssetDeductionReverseRequest")
+  public record ReverseDeductionRequest(@NotNull LocalDate date, @Size(max = 500) String reason) {}
+
   /**
    * Demirbaş kartı. {@code quantity} elde + zimmette toplam stok, {@code assignedQuantity} etkin
    * zimmetler, {@code availableQuantity} eldeki. {@code value} {@code FINANCIAL_VIEW} yoksa null.
@@ -84,7 +88,7 @@ public final class AssetDtos {
   /**
    * Zimmet; {@code missing} eksik durumu (kapanmış zimmette kapanış belgesi). {@code deduction}
    * kayıp/hurda kesintisi ({@code FINANCIAL_VIEW} yoksa null), {@code chargeDriver} sürücü carisine
-   * borç yazıldı mı.
+   * borç yazıldı mı, {@code deductionReversedOn} yazılan kesintinin iptal (ters kayıt) tarihi.
    */
   @Schema(name = "FleetAssetAssignmentResponse")
   public record AssignmentResponse(
@@ -105,6 +109,7 @@ public final class AssetDtos {
       String closureNote,
       Money deduction,
       boolean chargeDriver,
+      LocalDate deductionReversedOn,
       UUID companyId,
       UUID branchId,
       List<MissingItem> missing) {}

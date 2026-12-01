@@ -290,6 +290,65 @@ class ShipmentListFilterIT extends AbstractIntegrationTest {
     assertThat(limitedTotals.get("costTl").decimalValue()).isZero();
   }
 
+  /**
+   * P13-B2: fatura durumu süzgeci dışa aktarımla aynı anlamda (faturalı = INVOICED/CLOSED,
+   * faturasız = teslim edilmiş, bekleyen = teslim öncesi; iptal hiçbirine girmez); sayfalama,
+   * toplamlar ve süzgeç adetleri süzülmüş kümeden.
+   */
+  @Test
+  void invoiceStateFiltersListPagingTotalsAndFacets() throws Exception {
+    World w = world("slf-inv");
+    Instant end = DAY1.plus(1, ChronoUnit.DAYS);
+    String s6 = shipment(w.t, w.c1, w.branchA, DAY1, end);
+    assign(
+        w.t,
+        s6,
+        Map.of("vehicleId", vehicle(w.t, "34 LST 66", "TRUCK"), "driverId", driver(w.t, "D6")));
+    deliverAndInvoice(w, s6);
+    String s7 = shipment(w.t, w.c2, w.branchA, DAY1, end);
+    assign(
+        w.t,
+        s7,
+        Map.of("vehicleId", vehicle(w.t, "34 LST 67", "TRUCK"), "driverId", driver(w.t, "D7")));
+    deliver(w, s7);
+
+    assertThat(ids(w, null, "invoiceState=INVOICED")).containsExactly(s6);
+    assertThat(ids(w, null, "invoiceState=UNINVOICED")).containsExactly(s7);
+    assertThat(ids(w, null, "invoiceState=PENDING"))
+        .containsExactlyInAnyOrder(w.s1, w.s2, w.s3, w.s5);
+    assertThat(ids(w, null, "invoiceState=PENDING&accountId=" + w.c1))
+        .containsExactlyInAnyOrder(w.s1, w.s3);
+
+    // Sayfa sayısı süzülmüş kümeden.
+    JsonNode pending = page(w, null, "invoiceState=PENDING&size=3&page=1");
+    assertThat(pending.get("totalElements").asInt()).isEqualTo(4);
+    assertThat(pending.get("totalPages").asInt()).isEqualTo(2);
+    assertThat(pending.get("content")).hasSize(1);
+
+    // Toplamlar süzülmüş kümenin sefer kârıyla aynı.
+    for (Map.Entry<String, String> e : Map.of("INVOICED", s6, "UNINVOICED", s7).entrySet()) {
+      JsonNode totals = page(w, null, "invoiceState=" + e.getKey()).get("totals");
+      JsonNode profit =
+          body(
+              send(w.t, null, get(LIST + "/" + e.getValue() + "/profit"))
+                  .andExpect(status().isOk()));
+      assertThat(totals.get("revenueTl").decimalValue())
+          .isEqualByComparingTo(profit.get("revenueTl").decimalValue())
+          .isEqualByComparingTo("1000");
+      assertThat(totals.get("costTl").decimalValue())
+          .isEqualByComparingTo(profit.get("costTl").decimalValue());
+    }
+    JsonNode pendingTotals = page(w, null, "invoiceState=PENDING").get("totals");
+    assertThat(pendingTotals.get("revenueTl").decimalValue()).isEqualByComparingTo("4000");
+
+    // Süzgeç adetleri de fatura durumuna göre.
+    JsonNode facets = facets(w, null, "invoiceState=INVOICED");
+    assertThat(count(facets, "account", w.c1)).isEqualTo(1);
+    assertThat(count(facets, "account", w.c2)).isZero();
+
+    send(w.t, null, get(LIST + "?invoiceState=KESILDI")).andExpect(status().isBadRequest());
+  }
+
   // --- veri
 
   private World world(String t) throws Exception {
@@ -374,16 +433,7 @@ class ShipmentListFilterIT extends AbstractIntegrationTest {
   /** Seferi teslim eder ve navlun faturası keser; fatura numarasını döner. */
   private String deliverAndInvoice(World w, String shipment) throws Exception {
     String base = LIST + "/" + shipment;
-    for (String target : List.of("PLANNED", "LOADED", "IN_TRANSIT")) {
-      moveTo(w.t, shipment, target);
-    }
-    sendJson(
-            w.t,
-            null,
-            post(base + "/pod"),
-            Map.of("recipientName", "Teslim Alan", "deliveredAt", DAY1.toString()))
-        .andExpect(status().isOk());
-    moveTo(w.t, shipment, "DELIVERED");
+    deliver(w, shipment);
     LocalDate today = tenantToday();
     return body(sendJson(
                 w.t,
@@ -393,6 +443,20 @@ class ShipmentListFilterIT extends AbstractIntegrationTest {
             .andExpect(status().isCreated()))
         .get("number")
         .asText();
+  }
+
+  /** Seferi teslim edilmiş duruma getirir (faturasız). */
+  private void deliver(World w, String shipment) throws Exception {
+    for (String target : List.of("PLANNED", "LOADED", "IN_TRANSIT")) {
+      moveTo(w.t, shipment, target);
+    }
+    sendJson(
+            w.t,
+            null,
+            post(LIST + "/" + shipment + "/pod"),
+            Map.of("recipientName", "Teslim Alan", "deliveredAt", DAY1.toString()))
+        .andExpect(status().isOk());
+    moveTo(w.t, shipment, "DELIVERED");
   }
 
   private static JsonNode rowOf(JsonNode page, String id) {

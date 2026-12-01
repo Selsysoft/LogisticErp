@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.ece.blackrose.ThreadStatementCounter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -123,6 +124,32 @@ class VehicleDriverLedgerIT extends DriverAdvanceSupport {
             null)
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("PERIOD_INVALID"));
+  }
+
+  /** D-28: kiracı ayarı (saat dilimi, yuvarlama) satır başına değil, istek başına okunur. */
+  @Test
+  void aracDokumuKiraciKaydiSorgusuSatirSayisindanBagimsiz() throws Exception {
+    World w = world("vl-query");
+    String small = vehicle(w, "34VQ01");
+    String big = vehicle(w, "34VQ02");
+    String a = driverRecord(w.t(), "VQ1", w.branch());
+    fill(w, small, FROM.plusDays(1), "10000", "50", "1500");
+    for (int i = 0; i < 30; i++) {
+      fill(w, big, FROM.plusDays(1L + i), String.valueOf(10000 + i * 100), "50", "1500");
+      expense(w, big, a, "MAINTENANCE", FROM.plusDays(1L + i), "100");
+    }
+
+    ok(owner(w.t(), ledger(small, null), null)); // ısınma
+    ThreadStatementCounter.start();
+    ok(owner(w.t(), ledger(small, null).param("size", "100"), null));
+    ThreadStatementCounter.Counts one = ThreadStatementCounter.stop();
+    ThreadStatementCounter.start();
+    JsonNode body = ok(owner(w.t(), ledger(big, null).param("size", "100"), null));
+    ThreadStatementCounter.Counts many = ThreadStatementCounter.stop();
+
+    assertThat(body.get("content")).hasSize(60);
+    assertThat(many.tenantRows()).as("kiracı kaydı sorgusu").isEqualTo(one.tenantRows());
+    assertThat(many.tenantRows()).isLessThanOrEqualTo(2);
   }
 
   @Test

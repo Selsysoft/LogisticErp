@@ -20,6 +20,8 @@ import org.ece.blackrose.finance.domain.Settlement;
 import org.ece.blackrose.finance.repository.FinanceRepositories.AccountRepository;
 import org.ece.blackrose.finance.repository.FinanceRepositories.ExpenseItemRepository;
 import org.ece.blackrose.finance.repository.FinanceRepositories.FundAccountRepository;
+import org.ece.blackrose.finance.service.AccountAccess;
+import org.ece.blackrose.finance.service.CompanyIdentityRule;
 import org.ece.blackrose.finance.service.ExchangeRateService;
 import org.ece.blackrose.finance.service.LedgerDescriptions;
 import org.ece.blackrose.finance.service.LedgerService;
@@ -71,6 +73,8 @@ public class VehicleExpenseService {
   private final CostShareService costShares;
   private final OdometerService odometer;
   private final FuelStationService fuelStations;
+  private final AccountAccess access;
+  private final CompanyIdentityRule identityRule;
 
   @SuppressWarnings("java:S107")
   public VehicleExpenseService(
@@ -90,7 +94,11 @@ public class VehicleExpenseService {
       VehicleExpenseTripLink tripLink,
       CostShareService costShares,
       OdometerService odometer,
-      FuelStationService fuelStations) {
+      FuelStationService fuelStations,
+      AccountAccess access,
+      CompanyIdentityRule identityRule) {
+    this.access = access;
+    this.identityRule = identityRule;
     this.odometer = odometer;
     this.fuelStations = fuelStations;
     this.costShares = costShares;
@@ -163,6 +171,15 @@ public class VehicleExpenseService {
     validate(request);
     validateRebill(request);
     UUID companyId = companies.companyOf(request.branchId());
+    if (payer == ExpensePayer.SUPPLIER) {
+      // Kullanıcı girişli cari (R-SEC YÜKSEK-1): tedarikçi ya da istasyon carisi pasif olamaz,
+      // izinsize personel carisi 404, kart–şirket kuralı (SEC-12.1-04).
+      UUID supplierId =
+          request.supplierAccountId() != null
+              ? request.supplierAccountId()
+              : station.getAccountId();
+      identityRule.require(access.usableLocked(supplierId), companyId);
+    }
     Driver driver = request.driverId() == null ? null : driver(request.driverId(), companyId);
     if (payer == ExpensePayer.DRIVER && driver.getAccountId() == null) {
       throw new BusinessException(

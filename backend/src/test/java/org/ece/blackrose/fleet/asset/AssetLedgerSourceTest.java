@@ -135,5 +135,12 @@ class AssetLedgerSourceTest {
     assertThat(foreign.amountTl()).isNull();
     assertThat(foreign.description())
         .isEqualTo("Zimmet hurda kesintisi: Tüp · 10.00 USD · cariye yazılmadı");
+
+    // Paket 13: iptal edilmiş kesinti satırda kalır, tutarı toplamlara girmez.
+    Object[] reversed = java.util.Arrays.copyOf(tl, 14);
+    reversed[13] = java.sql.Date.valueOf("2026-11-07");
+    LedgerEntry cancelled = AssetLedgerSource.lossEntry(reversed);
+    assertThat(cancelled.amountTl()).isNull();
+    assertThat(cancelled.description()).endsWith(" · kesinti iptal edildi (07.11.2026)");
   }
 }

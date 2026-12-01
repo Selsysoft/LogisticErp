@@ -13,6 +13,8 @@ describe("parseDecimal", () => {
     expect(parseDecimal("1.234,56")).toBe(1234.56);
     expect(parseDecimal("45,5")).toBe(45.5);
     expect(parseDecimal("12.5")).toBe(12.5);
+    expect(parseDecimal("1.200")).toBe(1200);
+    expect(parseDecimal("345.678")).toBe(345678);
     expect(parseDecimal(" 100 ")).toBe(100);
   });
   it("boş ya da bozuk metin NaN olur", () => {
