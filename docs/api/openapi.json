@@ -2019,6 +2019,155 @@
         },
         "type" : "object"
       },
+      "AlertFacet" : {
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "values" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AlertFacetValue"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "AlertFacetValue" : {
+        "properties" : {
+          "count" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AlertGroup" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AlertItem"
+            },
+            "type" : "array"
+          },
+          "subjectId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "subjectName" : {
+            "type" : "string"
+          },
+          "subjectType" : {
+            "enum" : [ "VEHICLE", "TRAILER", "DRIVER", "PERSONNEL", "ASSET" ],
+            "type" : "string"
+          },
+          "worstSeverity" : {
+            "enum" : [ "MISSING", "OVERDUE", "CRITICAL", "UPCOMING" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AlertItem" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "category" : {
+            "enum" : [ "VEHICLE_DOCUMENT", "DRIVER_DOCUMENT", "PERSONNEL_DOCUMENT", "MAINTENANCE", "POLICY", "ASSET_ITEM" ],
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "daysLeft" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "dueKm" : {
+            "type" : "number"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "kmLeft" : {
+            "type" : "number"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "severity" : {
+            "enum" : [ "MISSING", "OVERDUE", "CRITICAL", "UPCOMING" ],
+            "type" : "string"
+          },
+          "subjectId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "subjectName" : {
+            "type" : "string"
+          },
+          "subjectType" : {
+            "enum" : [ "VEHICLE", "TRAILER", "DRIVER", "PERSONNEL", "ASSET" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AlertListResponse" : {
+        "properties" : {
+          "groups" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AlertGroup"
+            },
+            "type" : "array"
+          },
+          "itemCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "AlertSummaryResponse" : {
+        "properties" : {
+          "badgeCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "critical" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "missing" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "overdue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "upcoming" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "AllExpenseRowResponse" : {
         "properties" : {
           "branchId" : {
@@ -4516,7 +4665,7 @@
       "ComplianceDocumentResponse" : {
         "properties" : {
           "docType" : {
-            "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION" ],
+            "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION", "CMR_INSURANCE" ],
             "type" : "string"
           },
           "expiresOn" : {
@@ -5747,7 +5896,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "TRAFFIC_INSURANCE", "CASCO", "MTV" ],
+            "enum" : [ "TRAFFIC_INSURANCE", "CASCO", "CMR_INSURANCE", "MTV" ],
             "type" : "string"
           }
         },
@@ -6713,6 +6862,13 @@
           "total" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "trailerIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
           }
         },
         "type" : "object"
@@ -7384,6 +7540,10 @@
             "enum" : [ "ON_TRIP", "AVAILABLE", "ON_LEAVE" ],
             "type" : "string"
           },
+          "alertCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "branchId" : {
             "format" : "uuid",
             "type" : "string"
@@ -7480,6 +7640,10 @@
             "type" : "string"
           },
           "updatedByName" : {
+            "type" : "string"
+          },
+          "worstSeverity" : {
+            "enum" : [ "MISSING", "OVERDUE", "CRITICAL", "UPCOMING" ],
             "type" : "string"
           }
         },
@@ -9199,6 +9363,10 @@
           "blockOnExpired" : {
             "type" : "boolean"
           },
+          "criticalDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "documentPolicy" : {
             "enum" : [ "BLOCK", "WARN" ],
             "type" : "string"
@@ -9218,14 +9386,21 @@
           },
           "requiredDriverDocuments" : {
             "items" : {
-              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION" ],
+              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION", "CMR_INSURANCE" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "requiredTrailerDocuments" : {
+            "items" : {
+              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION", "CMR_INSURANCE" ],
               "type" : "string"
             },
             "type" : "array"
           },
           "requiredVehicleDocuments" : {
             "items" : {
-              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION" ],
+              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION", "CMR_INSURANCE" ],
               "type" : "string"
             },
             "type" : "array"
@@ -17317,7 +17492,7 @@
             "type" : "number"
           },
           "type" : {
-            "enum" : [ "TRAFFIC_INSURANCE", "CASCO", "MTV" ],
+            "enum" : [ "TRAFFIC_INSURANCE", "CASCO", "CMR_INSURANCE", "MTV" ],
             "type" : "string"
           }
         },
@@ -18606,7 +18781,7 @@
             "type" : "number"
           },
           "docType" : {
-            "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION" ],
+            "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION", "CMR_INSURANCE" ],
             "type" : "string"
           },
           "dueDate" : {
@@ -20481,7 +20656,7 @@
       "SaveDocumentRequest" : {
         "properties" : {
           "docType" : {
-            "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION" ],
+            "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION", "CMR_INSURANCE" ],
             "type" : "string"
           },
           "expiresOn" : {
@@ -20783,6 +20958,12 @@
           "blockOnExpired" : {
             "type" : "boolean"
           },
+          "criticalDays" : {
+            "format" : "int32",
+            "maximum" : 90,
+            "minimum" : 1,
+            "type" : "integer"
+          },
           "documentPolicy" : {
             "enum" : [ "BLOCK", "WARN" ],
             "type" : "string"
@@ -20805,7 +20986,16 @@
           },
           "requiredDriverDocuments" : {
             "items" : {
-              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION" ],
+              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION", "CMR_INSURANCE" ],
+              "type" : "string"
+            },
+            "maxItems" : 20,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "requiredTrailerDocuments" : {
+            "items" : {
+              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION", "CMR_INSURANCE" ],
               "type" : "string"
             },
             "maxItems" : 20,
@@ -20814,7 +21004,7 @@
           },
           "requiredVehicleDocuments" : {
             "items" : {
-              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION" ],
+              "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION", "CMR_INSURANCE" ],
               "type" : "string"
             },
             "maxItems" : 20,
@@ -21770,6 +21960,10 @@
       },
       "SaveVehicleRequest" : {
         "properties" : {
+          "authorityCompanyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "bodyType" : {
             "enum" : [ "TARPAULIN", "BOX", "REFRIGERATED", "FLATBED", "LOWBED", "TANKER", "TIPPER", "CONTAINER", "OTHER" ],
             "type" : "string"
@@ -21801,6 +21995,27 @@
             "maxLength" : 30,
             "minLength" : 0,
             "type" : "string"
+          },
+          "coolingUnitBrand" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "coolingUnitModel" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "coolingUnitSerial" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "coolingUnitYear" : {
+            "format" : "int32",
+            "maximum" : 2100,
+            "minimum" : 1950,
+            "type" : "integer"
           },
           "description" : {
             "maxLength" : 1000,
@@ -21853,12 +22068,21 @@
           "refrigerated" : {
             "type" : "boolean"
           },
+          "registeredCompanyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "registrationDate" : {
             "format" : "date",
             "type" : "string"
           },
           "registrationSerial" : {
             "maxLength" : 30,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "seyirInfo" : {
+            "maxLength" : 100,
             "minLength" : 0,
             "type" : "string"
           },
@@ -26955,6 +27179,10 @@
       },
       "VehicleListResponse" : {
         "properties" : {
+          "alertCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "bodyType" : {
             "enum" : [ "TARPAULIN", "BOX", "REFRIGERATED", "FLATBED", "LOWBED", "TANKER", "TIPPER", "CONTAINER", "OTHER" ],
             "type" : "string"
@@ -27074,6 +27302,10 @@
             "type" : "string"
           },
           "updatedByName" : {
+            "type" : "string"
+          },
+          "worstSeverity" : {
+            "enum" : [ "MISSING", "OVERDUE", "CRITICAL", "UPCOMING" ],
             "type" : "string"
           }
         },
@@ -27255,7 +27487,7 @@
             "type" : "number"
           },
           "type" : {
-            "enum" : [ "TRAFFIC_INSURANCE", "CASCO", "MTV" ],
+            "enum" : [ "TRAFFIC_INSURANCE", "CASCO", "CMR_INSURANCE", "MTV" ],
             "type" : "string"
           },
           "vehicleExpenseId" : {
@@ -27382,6 +27614,10 @@
       },
       "VehicleResponse" : {
         "properties" : {
+          "authorityCompanyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "bodyType" : {
             "enum" : [ "TARPAULIN", "BOX", "REFRIGERATED", "FLATBED", "LOWBED", "TANKER", "TIPPER", "CONTAINER", "OTHER" ],
             "type" : "string"
@@ -27415,6 +27651,19 @@
             "type" : "string"
           },
           "conditionRating" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "coolingUnitBrand" : {
+            "type" : "string"
+          },
+          "coolingUnitModel" : {
+            "type" : "string"
+          },
+          "coolingUnitSerial" : {
+            "type" : "string"
+          },
+          "coolingUnitYear" : {
             "format" : "int32",
             "type" : "integer"
           },
@@ -27483,11 +27732,18 @@
           "refrigerated" : {
             "type" : "boolean"
           },
+          "registeredCompanyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "registrationDate" : {
             "format" : "date",
             "type" : "string"
           },
           "registrationSerial" : {
+            "type" : "string"
+          },
+          "seyirInfo" : {
             "type" : "string"
           },
           "status" : {
@@ -28718,6 +28974,167 @@
           }
         },
         "tags" : [ "admin-saas-controller" ]
+      }
+    },
+    "/api/v1/alerts" : {
+      "get" : {
+        "operationId" : "list_26",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "severity",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "MISSING", "OVERDUE", "CRITICAL", "UPCOMING" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "category",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "VEHICLE_DOCUMENT", "DRIVER_DOCUMENT", "PERSONNEL_DOCUMENT", "MAINTENANCE", "POLICY", "ASSET_ITEM" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "subjectType",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "VEHICLE", "TRAILER", "DRIVER", "PERSONNEL", "ASSET" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AlertListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "alert-controller" ]
+      }
+    },
+    "/api/v1/alerts/facets" : {
+      "get" : {
+        "operationId" : "facets_8",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "severity",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "MISSING", "OVERDUE", "CRITICAL", "UPCOMING" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "category",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "VEHICLE_DOCUMENT", "DRIVER_DOCUMENT", "PERSONNEL_DOCUMENT", "MAINTENANCE", "POLICY", "ASSET_ITEM" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "subjectType",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "VEHICLE", "TRAILER", "DRIVER", "PERSONNEL", "ASSET" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/AlertFacet"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "alert-controller" ]
+      }
+    },
+    "/api/v1/alerts/summary" : {
+      "get" : {
+        "operationId" : "summary_5",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AlertSummaryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "alert-controller" ]
       }
     },
     "/api/v1/auth/2fa/disable" : {

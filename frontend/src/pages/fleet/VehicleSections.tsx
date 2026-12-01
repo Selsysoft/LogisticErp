@@ -4,6 +4,7 @@ import { ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
+import { useAuthStore } from "../../auth/authStore";
 import { ErrorState } from "../../components/ErrorState";
 import { orNull } from "../crm/common";
 import { FilesSection } from "../crm/FilesSection";
@@ -554,6 +555,10 @@ export function DeviceTab({ vehicle }: { vehicle: Vehicle }) {
   const { t } = useTranslation();
   const providers = useTrackingProviders().data ?? [];
   const provider = providers.find((p) => p.id === vehicle.trackingProviderId);
+  // Paket 15 K3: şirket adı oturumdaki şirketlerden; görünmeyen şirket "—".
+  const companies = useAuthStore((state) => state.me?.companies) ?? [];
+  const companyName = (id?: string | null) =>
+    id ? (companies.find((c) => c.id === id)?.shortName ?? "—") : "";
   return (
     <Box>
       <SectionHeader title={t("fleet.vehicleCard.device")} />
@@ -576,16 +581,46 @@ export function DeviceTab({ vehicle }: { vehicle: Vehicle }) {
         <SummaryRow label={t("fleet.vehicleField.registrationDate")}>
           {vehicle.registrationDate ? formatDate(vehicle.registrationDate) : ""}
         </SummaryRow>
+        <SummaryRow label={t("fleet.vehicleField.registeredCompany")}>
+          {companyName(vehicle.registeredCompanyId)}
+        </SummaryRow>
+        <SummaryRow label={t("fleet.vehicleField.authorityCompany")}>
+          {companyName(vehicle.authorityCompanyId)}
+        </SummaryRow>
+        <SummaryRow label={t("fleet.vehicleField.seyirInfo")}>{vehicle.seyirInfo}</SummaryRow>
+        {(vehicle.kind === "TRAILER" || vehicle.refrigerated) && (
+          <>
+            <SummaryRow label={t("fleet.vehicleField.coolingUnitBrand")}>
+              {vehicle.coolingUnitBrand}
+            </SummaryRow>
+            <SummaryRow label={t("fleet.vehicleField.coolingUnitModel")}>
+              {vehicle.coolingUnitModel}
+            </SummaryRow>
+            <SummaryRow label={t("fleet.vehicleField.coolingUnitYear")}>
+              {vehicle.coolingUnitYear?.toString()}
+            </SummaryRow>
+            <SummaryRow label={t("fleet.vehicleField.coolingUnitSerial")}>
+              {vehicle.coolingUnitSerial}
+            </SummaryRow>
+          </>
+        )}
       </Box>
     </Box>
   );
 }
 
 /** Belgeler: tür + bitiş tarihi + dosya (kalan gün), takvim kapamaları ve araç dosyaları. */
-export function VehicleDocumentsTab({ vehicleId }: { vehicleId: string }) {
+export function VehicleDocumentsTab({
+  vehicleId,
+  trailer = false,
+}: {
+  vehicleId: string;
+  /** Paket 15 K3: dorse kendi zorunlu belge kümesine bakar. */
+  trailer?: boolean;
+}) {
   return (
     <Stack spacing={3}>
-      <DocumentsSection subject="VEHICLE" id={vehicleId} />
+      <DocumentsSection subject="VEHICLE" id={vehicleId} trailer={trailer} />
       <BlocksSection subject="VEHICLE" id={vehicleId} />
       <FilesSection ownerType="VEHICLE" ownerId={vehicleId} editPermission="FLEET_EDIT" />
     </Stack>

@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// Zil sayacı (Paket 15) için uyarı özeti ucu; kabuk testleri başka ağ isteği yapmaz.
+vi.mock("../api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/client")>()),
+  apiGet: async () => ({ overdue: 0, critical: 0, missing: 0, upcoming: 0, badgeCount: 0 }),
+}));
+
 import "../i18n";
 import { Me, useAuthStore } from "../auth/authStore";
 import { TOKENS } from "../theme";
@@ -58,16 +65,19 @@ function emotionClass(element: Element): string {
 }
 
 function renderShell(path = "/dashboard") {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route element={<AppShell />}>
-          <Route path="/dashboard" element={<div>pano içeriği</div>} />
-          <Route path="/fleet" element={<div>filo içeriği</div>} />
-          <Route path="*" element={<div>diğer içerik</div>} />
-        </Route>
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="/dashboard" element={<div>pano içeriği</div>} />
+            <Route path="/fleet" element={<div>filo içeriği</div>} />
+            <Route path="*" element={<div>diğer içerik</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
@@ -360,5 +370,18 @@ describe("AppShell kabuk (DA-T T2)", () => {
     const nav = screen.getByRole("navigation", { name: "Ana menü" });
     expect(within(nav).getByRole("link", { name: "Finans" })).toBeTruthy();
     expect(within(nav).getByText("Mali işler")).toBeTruthy();
+  });
+});
+
+describe("AppShell uyarı zili (Paket 15)", () => {
+  it("FLEET_VIEW izni olan kullanıcıda zil görünür, izni olmayanda görünmez", async () => {
+    renderShell();
+    expect(
+      await screen.findByRole("button", { name: "Gecikmiş ya da kritik uyarı yok" }),
+    ).toBeTruthy();
+    cleanup();
+    useAuthStore.setState({ status: "authenticated", me: { ...me, permissions: ["USER_VIEW"] } });
+    renderShell();
+    expect(screen.queryByRole("button", { name: /uyarı/ })).toBeNull();
   });
 });

@@ -127,7 +127,7 @@ export function VehicleCard({
             {tab === "km" && <OdometerTab vehicleId={data.id} />}
             {tab === "belgeler" && (
               <Stack spacing={3}>
-                <VehicleDocumentsTab vehicleId={data.id} />
+                <VehicleDocumentsTab vehicleId={data.id} trailer={data.kind === "TRAILER"} />
                 <VehiclePolicySection vehicleId={data.id} branchId={data.branchId} />
               </Stack>
             )}

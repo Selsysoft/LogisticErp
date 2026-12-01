@@ -74,6 +74,19 @@ public class Vehicle extends AuditableEntity {
 
   private LocalDate conditionRatedOn;
 
+  /** Paket 15 K3 (V91): ruhsatın kayıtlı olduğu şirket ve L2 yetki belgesi sahibi şirket. */
+  private UUID registeredCompanyId;
+
+  private UUID authorityCompanyId;
+  private String seyirInfo;
+
+  /** Dorseye takılı soğutucu ünite (marka/tedarikçi, model, yıl, seri no). */
+  private String coolingUnitBrand;
+
+  private String coolingUnitModel;
+  private Integer coolingUnitYear;
+  private String coolingUnitSerial;
+
   /**
    * DA-2 araç kartı ayrıntıları: takip cihazı (2.3), şasi/motor/ruhsat (2.4), kasa tipi ve soğutma
    * (2.5), açıklama ve piyasa aracının nakliye firması carisi ile şoförü (2.8).
@@ -92,6 +105,20 @@ public class Vehicle extends AuditableEntity {
       UUID carrierAccountId,
       String marketDriverName,
       String marketDriverPhone) {}
+
+  /**
+   * Paket 15 K3 kart bilgileri: kayıtlı şirket ve L2 şirketi (tenant {@code company}), serbest
+   * seyir bilgisi ve soğutucu ünite.
+   */
+  @Schema(name = "VehicleCardInfo")
+  public record CardInfo(
+      UUID registeredCompanyId,
+      UUID authorityCompanyId,
+      String seyirInfo,
+      String coolingUnitBrand,
+      String coolingUnitModel,
+      Integer coolingUnitYear,
+      String coolingUnitSerial) {}
 
   protected Vehicle() {}
 
@@ -130,6 +157,16 @@ public class Vehicle extends AuditableEntity {
     this.carrierAccountId = details.carrierAccountId();
     this.marketDriverName = details.marketDriverName();
     this.marketDriverPhone = details.marketDriverPhone();
+  }
+
+  public void updateCardInfo(CardInfo info) {
+    this.registeredCompanyId = info.registeredCompanyId();
+    this.authorityCompanyId = info.authorityCompanyId();
+    this.seyirInfo = info.seyirInfo();
+    this.coolingUnitBrand = info.coolingUnitBrand();
+    this.coolingUnitModel = info.coolingUnitModel();
+    this.coolingUnitYear = info.coolingUnitYear();
+    this.coolingUnitSerial = info.coolingUnitSerial();
   }
 
   /** Geriye dönük girilen kayıt sayacı düşürmez. */
@@ -259,6 +296,34 @@ public class Vehicle extends AuditableEntity {
     }
     this.conditionRating = rating;
     this.conditionRatedOn = ratedOn;
+  }
+
+  public UUID getRegisteredCompanyId() {
+    return registeredCompanyId;
+  }
+
+  public UUID getAuthorityCompanyId() {
+    return authorityCompanyId;
+  }
+
+  public String getSeyirInfo() {
+    return seyirInfo;
+  }
+
+  public String getCoolingUnitBrand() {
+    return coolingUnitBrand;
+  }
+
+  public String getCoolingUnitModel() {
+    return coolingUnitModel;
+  }
+
+  public Integer getCoolingUnitYear() {
+    return coolingUnitYear;
+  }
+
+  public String getCoolingUnitSerial() {
+    return coolingUnitSerial;
   }
 
   public Integer getConditionRating() {

@@ -12,6 +12,7 @@ import {
   TrackingProvider,
   TrailerAssignment,
   Vehicle,
+  VehicleListRow,
 } from "./types";
 
 export const VEHICLE_KINDS = ["TRACTOR", "TRUCK", "VAN", "TRAILER"] as const;
@@ -40,16 +41,16 @@ export const VEHICLE_STATUS_COLORS: Record<string, "success" | "warning" | "erro
  * Araç listesi sorgu yolu (P4-UI1b): tek istekte en çok `CLIENT_LIMIT` kayıt; süzgeç ve adetler
  * istemcide. Serbest arama (plaka, marka, şasi…) sunucuda; boş arama gönderilmez.
  */
-export function vehicleListPath(search: string) {
-  const params = new URLSearchParams({ page: "0", size: String(CLIENT_LIMIT), sort: "plate" });
+export function vehicleListPath(search: string, sort = "plate") {
+  const params = new URLSearchParams({ page: "0", size: String(CLIENT_LIMIT), sort });
   if (search.trim()) params.set("search", search.trim());
   return `/fleet/vehicles?${params.toString()}`;
 }
 
-export function useVehicleList(search: string) {
+export function useVehicleList(search: string, sort = "plate") {
   return useQuery({
-    queryKey: ["fleet", "vehicles", "all", search],
-    queryFn: () => apiGet<Page<Vehicle>>(vehicleListPath(search)),
+    queryKey: ["fleet", "vehicles", "all", search, sort],
+    queryFn: () => apiGet<Page<VehicleListRow>>(vehicleListPath(search, sort)),
     placeholderData: keepPreviousData,
   });
 }

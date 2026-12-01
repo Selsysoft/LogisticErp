@@ -71,6 +71,17 @@ export function parseNumericText(text: string): number | null {
   return null;
 }
 
+const FORMULA_START = /^[=+\-@\t\r]/;
+
+/**
+ * Formül enjeksiyonu kaçışı (0.21): `= + - @ TAB CR` ile başlayan METİN hücresine `'` öneki. Yalnız
+ * metne uygulanır; sayı ve tarih hücresi (negatif sayı dahil) dokunulmaz. Sunucudaki
+ * `SpreadsheetSafe.safe` ile aynı kural.
+ */
+export function formulaSafe(text: string): string {
+  return FORMULA_START.test(text) ? `'${text}` : text;
+}
+
 /** Excel hücre değeri: sayı ve sayısal metin sayı, Date tarih, boş null. */
 export function toExcelValue(value: ExportCell): string | number | boolean | Date | null {
   if (value === null || value === undefined) return null;

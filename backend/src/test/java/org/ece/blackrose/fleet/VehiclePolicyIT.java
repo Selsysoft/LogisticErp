@@ -211,6 +211,45 @@ class VehiclePolicyIT extends SettlementTestSupport {
     assertThat(fundNet(w, w.fundA1())).isEqualByComparingTo("-1200");
   }
 
+  /** Paket 15 K3: CMR sigortası poliçesi dorsenin CMR belgesini yeniler. */
+  @Test
+  void cmrPolicesiDorseninCmrBelgesiniYeniler() throws Exception {
+    World w = world("pol4");
+    UUID insurer = account(w, AccountType.SUPPLIER, null);
+    String trailer =
+        id(
+            sendJson(
+                w.t(),
+                null,
+                post("/api/v1/fleet/vehicles"),
+                Map.of(
+                    "plate",
+                    "34PL04",
+                    "kind",
+                    "TRAILER",
+                    "ownership",
+                    "OWNED",
+                    "status",
+                    "ACTIVE")));
+    Map<String, Object> request = policy(w, "CMR_INSURANCE", "2026-01-01", "2026-12-31");
+    request.put("supplierAccountId", insurer.toString());
+    request.put("policyNo", "CMR-1");
+    JsonNode created =
+        body(
+            sendJson(w.t(), null, post(vehicles(trailer) + "/policies"), request)
+                .andExpect(status().isCreated()));
+    assertThat(created.get("type").asText()).isEqualTo("CMR_INSURANCE");
+    assertThat(created.get("complianceDocumentId").isNull()).isFalse();
+    JsonNode documents =
+        body(
+            send(w.t(), null, get("/api/v1/fleet/VEHICLE/" + trailer + "/documents"))
+                .andExpect(status().isOk()));
+    assertThat(documents).hasSize(1);
+    assertThat(documents.get(0).get("docType").asText()).isEqualTo("CMR_INSURANCE");
+    assertThat(documents.get(0).get("expiresOn").asText()).isEqualTo("2026-12-31");
+    assertThat(documents.get(0).get("number").asText()).isEqualTo("CMR-1");
+  }
+
   @Test
   void mtvBelgeUretmezYillaraBolunur() throws Exception {
     World w = world("pol3");

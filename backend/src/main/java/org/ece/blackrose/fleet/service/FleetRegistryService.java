@@ -45,6 +45,7 @@ import org.ece.blackrose.identity.domain.AuditEvent;
 import org.ece.blackrose.identity.security.PersonalDataProtector;
 import org.ece.blackrose.identity.service.AuditService;
 import org.ece.blackrose.organization.BranchScopeService;
+import org.ece.blackrose.organization.CompanyRepository;
 import org.ece.blackrose.organization.CompanyResolver;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -74,6 +75,7 @@ public class FleetRegistryService {
   private final AuditService audit;
   private final CompanyResolver companies;
   private final EntityChangeLogService changeLog;
+  private final CompanyRepository companyRepository;
 
   @SuppressWarnings("java:S107")
   public FleetRegistryService(
@@ -89,8 +91,10 @@ public class FleetRegistryService {
       PersonalDataProtector protector,
       AuditService audit,
       CompanyResolver companies,
-      EntityChangeLogService changeLog) {
+      EntityChangeLogService changeLog,
+      CompanyRepository companyRepository) {
     this.changeLog = changeLog;
+    this.companyRepository = companyRepository;
     this.companies = companies;
     this.scope = scope;
     this.trackingProviders = trackingProviders;
@@ -127,8 +131,10 @@ public class FleetRegistryService {
       throw new BusinessException(HttpStatus.CONFLICT, "PLATE_TAKEN", "Bu plaka zaten kayıtlı.");
     }
     Vehicle.Details details = details(request, null, null);
+    Vehicle.CardInfo cardInfo = cardInfo(request);
     Vehicle vehicle = new Vehicle(plate, request);
     vehicle.updateDetails(details);
+    vehicle.updateCardInfo(cardInfo);
     return vehicles.save(vehicle);
   }
 
@@ -147,9 +153,11 @@ public class FleetRegistryService {
                   HttpStatus.CONFLICT, "PLATE_TAKEN", "Bu plaka zaten kayıtlı.");
             });
     Vehicle.Details details = details(request, id, vehicle.getTrackingProviderId());
+    Vehicle.CardInfo cardInfo = cardInfo(request);
     FieldSnapshot before = vehicleSnapshot(vehicle);
     vehicle.update(plate, request);
     vehicle.updateDetails(details);
+    vehicle.updateCardInfo(cardInfo);
     changeLog.record(ChangeSubject.VEHICLE, id, before, vehicleSnapshot(vehicle));
     return vehicle;
   }
@@ -239,6 +247,30 @@ public class FleetRegistryService {
         request.carrierAccountId(),
         marketDriverName,
         marketDriverPhone);
+  }
+
+  /**
+   * Paket 15 K3: kayıtlı şirket ve L2 şirketi kiracının (silinmemiş) şirketi olmalı (422 {@code
+   * COMPANY_INVALID}); metin alanlarında boşluk boş sayılır.
+   */
+  private Vehicle.CardInfo cardInfo(SaveVehicleRequest request) {
+    requireCompany(request.registeredCompanyId(), "Kayıtlı şirket");
+    requireCompany(request.authorityCompanyId(), "L2 yetki belgesi şirketi");
+    return new Vehicle.CardInfo(
+        request.registeredCompanyId(),
+        request.authorityCompanyId(),
+        blankToNull(request.seyirInfo()),
+        blankToNull(request.coolingUnitBrand()),
+        blankToNull(request.coolingUnitModel()),
+        request.coolingUnitYear(),
+        blankToNull(request.coolingUnitSerial()));
+  }
+
+  private void requireCompany(UUID companyId, String label) {
+    if (companyId != null && !companyRepository.existsById(companyId)) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY, "COMPANY_INVALID", label + " bulunamadı.");
+    }
   }
 
   /** 11 haneli arama metni kimlik no sayılır ve hash ile aranır (2.10). */
@@ -363,6 +395,13 @@ public class FleetRegistryService {
         .put("refrigerated", v.isRefrigerated())
         .put("description", v.getDescription())
         .put("carrierAccountId", v.getCarrierAccountId())
+        .put("registeredCompanyId", v.getRegisteredCompanyId())
+        .put("authorityCompanyId", v.getAuthorityCompanyId())
+        .put("seyirInfo", v.getSeyirInfo())
+        .put("coolingUnitBrand", v.getCoolingUnitBrand())
+        .put("coolingUnitModel", v.getCoolingUnitModel())
+        .put("coolingUnitYear", v.getCoolingUnitYear())
+        .put("coolingUnitSerial", v.getCoolingUnitSerial())
         .personal("marketDriverName", v.getMarketDriverName())
         .personal("marketDriverPhone", v.getMarketDriverPhone());
   }
@@ -569,6 +608,11 @@ public class FleetRegistryService {
     if (request.fuelAnomalyPct() != null) {
       current.setFuelAnomalyPct(request.fuelAnomalyPct());
     }
+    current.updateTrailer(
+        request.requiredTrailerDocuments() != null
+            ? requireSubject(request.requiredTrailerDocuments(), SubjectType.VEHICLE)
+            : List.copyOf(current.getRequiredTrailerDocuments()),
+        request.criticalDays() != null ? request.criticalDays() : current.getCriticalDays());
     audit.record(
         AuditEvent.FLEET_SETTINGS_UPDATED,
         "FLEET_SETTINGS",
@@ -580,6 +624,10 @@ public class FleetRegistryService {
             + current.getRequiredDriverDocuments()
             + " personnel="
             + current.isPersonnelDocumentsRequired()
+            + " trailer="
+            + current.getRequiredTrailerDocuments()
+            + " criticalDays="
+            + current.getCriticalDays()
             + " fuelAnomalyPct="
             + current.getFuelAnomalyPct().toPlainString());
     return current;

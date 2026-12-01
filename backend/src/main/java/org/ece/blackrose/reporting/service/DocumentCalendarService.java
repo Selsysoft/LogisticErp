@@ -128,23 +128,31 @@ public class DocumentCalendarService {
             .toList();
     List<DocumentCalendarEmptySubjectResponse> empty =
         includeEmpty ? emptySubjects(filter, branch, needle, shown) : List.of();
+    Set<UUID> trailers = filter.subject() == Subject.DRIVER ? Set.of() : trailerIds();
     if (onlyIssues) {
-      Map<Subject, Set<String>> required = requiredDocuments();
+      Required required = requiredDocuments(trailers);
       Set<UUID> issues = new HashSet<>();
       documentsBySubject(shown)
           .forEach(
               (id, held) -> {
-                if (held.issue || !missing(required, held.subject, held.codes).isEmpty()) {
+                if (held.issue || !missing(required, held).isEmpty()) {
                   issues.add(id);
                 }
               });
       shown = shown.stream().filter(row -> issues.contains(row.subjectId())).toList();
-      empty = empty.stream().filter(e -> !required.get(e.subjectType()).isEmpty()).toList();
+      empty =
+          empty.stream()
+              .filter(e -> !required.of(e.subjectType(), e.subjectId()).isEmpty())
+              .toList();
     }
     int expired = (int) shown.stream().filter(row -> row.status() == Status.EXPIRED).count();
     int dueSoon = (int) shown.stream().filter(row -> row.status() == Status.DUE_SOON).count();
+    Set<UUID> listed = new HashSet<>();
+    shown.forEach(row -> listed.add(row.subjectId()));
+    empty.forEach(e -> listed.add(e.subjectId()));
+    List<UUID> listedTrailers = trailers.stream().filter(listed::contains).sorted().toList();
     return new DocumentCalendarResponse(
-        filter.from(), to, shown.size(), expired, dueSoon, shown, empty);
+        filter.from(), to, shown.size(), expired, dueSoon, shown, empty, listedTrailers);
   }
 
   @SuppressWarnings("unchecked")
@@ -213,10 +221,10 @@ public class DocumentCalendarService {
 
   /** Takvimde olmayan zorunlu belgeler ("Yok") ve belgesiz kayıtlar ("Belge yok"), ada göre. */
   private List<List<Object>> missingLines(DocumentCalendarResponse report) {
-    Map<Subject, Set<String>> required = requiredDocuments();
+    Required required = requiredDocuments(new HashSet<>(report.trailerIds()));
     Map<UUID, Held> held = documentsBySubject(report.rows());
     for (DocumentCalendarEmptySubjectResponse e : report.emptySubjects()) {
-      held.putIfAbsent(e.subjectId(), new Held(e.subjectType(), e.label()));
+      held.putIfAbsent(e.subjectId(), new Held(e.subjectId(), e.subjectType(), e.label()));
     }
     List<Held> subjects =
         held.values().stream()
@@ -224,7 +232,7 @@ public class DocumentCalendarService {
             .toList();
     List<List<Object>> lines = new ArrayList<>();
     for (Held h : subjects) {
-      List<String> absent = missing(required, h.subject, h.codes);
+      List<String> absent = missing(required, h);
       for (String code : absent) {
         lines.add(line(h.subject, h.label, label(code), "", "", null, "Yok"));
       }
@@ -259,12 +267,14 @@ public class DocumentCalendarService {
    * Bir araç/sürücünün takvimdeki belge türleri ve sorunlu (geçmiş/yaklaşan) belgesi olup olmadığı.
    */
   private static final class Held {
+    private final UUID id;
     private final Subject subject;
     private final String label;
     private final Set<String> codes = new HashSet<>();
     private boolean issue;
 
-    private Held(Subject subject, String label) {
+    private Held(UUID id, Subject subject, String label) {
+      this.id = id;
       this.subject = subject;
       this.label = label;
     }
@@ -275,7 +285,7 @@ public class DocumentCalendarService {
     for (DocumentCalendarRowResponse row : rows) {
       Held h =
           result.computeIfAbsent(
-              row.subjectId(), id -> new Held(row.subjectType(), row.subjectLabel()));
+              row.subjectId(), id -> new Held(id, row.subjectType(), row.subjectLabel()));
       h.codes.add(row.docType());
       h.issue |= row.status() != Status.VALID;
     }
@@ -283,18 +293,46 @@ public class DocumentCalendarService {
   }
 
   /** Filo ayarındaki zorunlu belge türlerinden takvimde olmayanlar (tür sırasıyla). */
-  private static List<String> missing(
-      Map<Subject, Set<String>> required, Subject subject, Set<String> codes) {
-    return required.get(subject).stream().filter(code -> !codes.contains(code)).toList();
+  private static List<String> missing(Required required, Held held) {
+    return required.of(held.subject, held.id).stream()
+        .filter(code -> !held.codes.contains(code))
+        .toList();
+  }
+
+  /** Silinmemiş dorselerin kimlikleri (dorse zorunlu belge kümesi ayrıdır, Paket 15 K3). */
+  @SuppressWarnings("unchecked")
+  private Set<UUID> trailerIds() {
+    Set<UUID> trailers = new HashSet<>();
+    ((List<Object>)
+            em.createNativeQuery(
+                    "select id from vehicle where kind = 'TRAILER' and deleted = false")
+                .getResultList())
+        .forEach(id -> trailers.add(uuid(id)));
+    return trailers;
+  }
+
+  /**
+   * Zorunlu belge kodları: araç, dorse (Paket 15 K3, kendi kümesi) ve sürücü; {@code trailers}
+   * dorse kimlikleri.
+   */
+  private record Required(
+      Set<String> vehicle, Set<String> trailer, Set<String> driver, Set<UUID> trailers) {
+    Set<String> of(Subject subject, UUID id) {
+      if (subject == Subject.DRIVER) {
+        return driver;
+      }
+      return trailers.contains(id) ? trailer : vehicle;
+    }
   }
 
   /** Konu türüne göre zorunlu belge kodları (filo ayarı; ayar satırı yoksa boş). */
-  private Map<Subject, Set<String>> requiredDocuments() {
+  private Required requiredDocuments(Set<UUID> trailers) {
     FleetSettings fleet = settings.findById(FleetSettings.SINGLETON_ID).orElse(null);
-    Map<Subject, Set<String>> result = new HashMap<>();
-    result.put(Subject.VEHICLE, codes(fleet == null ? null : fleet.getRequiredVehicleDocuments()));
-    result.put(Subject.DRIVER, codes(fleet == null ? null : fleet.getRequiredDriverDocuments()));
-    return result;
+    return new Required(
+        codes(fleet == null ? null : fleet.getRequiredVehicleDocuments()),
+        codes(fleet == null ? null : fleet.getRequiredTrailerDocuments()),
+        codes(fleet == null ? null : fleet.getRequiredDriverDocuments()),
+        trailers);
   }
 
   private static Set<String> codes(Set<DocumentType> types) {
@@ -328,6 +366,7 @@ public class DocumentCalendarService {
       case "PSYCHOTECHNIC" -> "Psikoteknik";
       case "DRIVER_ADR" -> "Sürücü ADR";
       case "HEALTH" -> "Sağlık raporu";
+      case "CMR_INSURANCE" -> "CMR sigortası";
       default -> code;
     };
   }

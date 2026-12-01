@@ -14,6 +14,7 @@ import {
   Radio,
   RadioGroup,
   Stack,
+  TextField,
   Typography,
 } from "@mui/material";
 import { useMutation } from "@tanstack/react-query";
@@ -33,6 +34,7 @@ const VEHICLE_DOCS = [
   "EXHAUST",
   "VEHICLE_ADR",
   "REGISTRATION",
+  "CMR_INSURANCE",
 ];
 const DRIVER_DOCS = ["LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH"];
 const POLICIES: DocumentPolicy[] = ["BLOCK", "WARN"];
@@ -104,9 +106,21 @@ export function RequiredDocumentsSection({
           useFlexGap
           sx={{ flexWrap: "wrap", alignItems: "center" }}
         >
+          <Typography component="span">{t("fleet.requiredDocs.trailer")}:</Typography>
+          {chips(settings.requiredTrailerDocuments ?? [])}
+        </Stack>
+        <Stack
+          direction="row"
+          spacing={1}
+          useFlexGap
+          sx={{ flexWrap: "wrap", alignItems: "center" }}
+        >
           <Typography component="span">{t("fleet.requiredDocs.driver")}:</Typography>
           {chips(settings.requiredDriverDocuments)}
         </Stack>
+        <div>
+          {t("fleet.requiredDocs.criticalDaysValue", { count: settings.criticalDays ?? 7 })}
+        </div>
         <div>
           {settings.personnelDocumentsRequired
             ? t("fleet.requiredDocs.personnelOn")
@@ -141,7 +155,11 @@ function RequiredDocumentsDialog({
   const [policy, setPolicy] = useState<DocumentPolicy>(settings.documentPolicy);
   const [vehicle, setVehicle] = useState(settings.requiredVehicleDocuments);
   const [driver, setDriver] = useState(settings.requiredDriverDocuments);
+  const [trailer, setTrailer] = useState(settings.requiredTrailerDocuments ?? []);
+  const [criticalDays, setCriticalDays] = useState(String(settings.criticalDays ?? 7));
   const [personnel, setPersonnel] = useState(settings.personnelDocumentsRequired);
+  const criticalValue = Number(criticalDays);
+  const criticalInvalid = !/^\d+$/.test(criticalDays) || criticalValue < 1 || criticalValue > 90;
 
   const save = useMutation({
     mutationFn: () =>
@@ -149,6 +167,8 @@ function RequiredDocumentsDialog({
         documentPolicy: policy,
         requiredVehicleDocuments: vehicle,
         requiredDriverDocuments: driver,
+        requiredTrailerDocuments: trailer,
+        criticalDays: criticalValue,
         personnelDocumentsRequired: personnel,
         reminderDays: settings.reminderDays,
       }),
@@ -157,6 +177,9 @@ function RequiredDocumentsDialog({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (criticalInvalid) {
+      return;
+    }
     save.mutate();
   };
 
@@ -165,6 +188,7 @@ function RequiredDocumentsDialog({
     all: string[],
     selected: string[],
     set: (values: string[]) => void,
+    prefix?: string,
   ) => (
     <FormControl component="fieldset" variant="standard">
       <FormLabel component="legend">{label}</FormLabel>
@@ -176,6 +200,12 @@ function RequiredDocumentsDialog({
               <Checkbox
                 checked={selected.includes(value)}
                 onChange={() => set(toggle(all, selected, value))}
+                // Aynı belge adı iki grupta olunca ayrışık erişilebilir ad (05 §8-12).
+                slotProps={
+                  prefix
+                    ? { input: { "aria-label": `${prefix} · ${t(`fleet.docType.${value}`)}` } }
+                    : undefined
+                }
               />
             }
             label={t(`fleet.docType.${value}`)}
@@ -210,7 +240,22 @@ function RequiredDocumentsDialog({
               </RadioGroup>
             </FormControl>
             {group(t("fleet.requiredDocs.vehicle"), VEHICLE_DOCS, vehicle, setVehicle)}
+            {group(
+              t("fleet.requiredDocs.trailer"),
+              VEHICLE_DOCS,
+              trailer,
+              setTrailer,
+              t("fleet.requiredDocs.trailer"),
+            )}
             {group(t("fleet.requiredDocs.driver"), DRIVER_DOCS, driver, setDriver)}
+            <TextField
+              label={t("fleet.requiredDocs.criticalDays")}
+              value={criticalDays}
+              onChange={(event) => setCriticalDays(event.target.value)}
+              error={criticalInvalid}
+              helperText={t("fleet.requiredDocs.criticalDaysHint")}
+              slotProps={{ htmlInput: { inputMode: "numeric" } }}
+            />
             <FormControlLabel
               control={
                 <Checkbox

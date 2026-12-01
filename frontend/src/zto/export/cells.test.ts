@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import "../../i18n";
 import { formatNumber } from "../format";
 import {
+  formulaSafe,
   cellText,
   excelColumnWidth,
   formatDateTr,
@@ -100,5 +101,17 @@ describe("excelColumnWidth (Buttons _excelColWidth)", () => {
 
   it("40 karakteri aşan sütun 54", () => {
     expect(excelColumnWidth("A", ["x".repeat(41)])).toBe(54);
+  });
+});
+
+describe("formulaSafe (0.21)", () => {
+  it("formül başlangıcı olan metne ' öneki koyar", () => {
+    for (const text of ["=1+1", "+1", "-1", "@a", "\ta", "\ra"]) {
+      expect(formulaSafe(text)).toBe(`'${text}`);
+    }
+  });
+  it("düz ve boş metne dokunmaz", () => {
+    expect(formulaSafe("düz = metin")).toBe("düz = metin");
+    expect(formulaSafe("")).toBe("");
   });
 });

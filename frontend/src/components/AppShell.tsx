@@ -56,6 +56,7 @@ import { hasPermission, useAuthStore } from "../auth/authStore";
 import { TOKENS } from "../theme";
 import { SELF_SERVICE_PATH } from "../pages/selfservice/access";
 import { visuallyHidden } from "./a11y";
+import { AlertBell } from "../pages/fleet/alerts/AlertBell";
 import { ActiveCompanySwitcher } from "./ActiveCompanySwitcher";
 import { BrandLogo } from "./BrandLogo";
 
@@ -524,6 +525,7 @@ export function AppShell() {
             </>
           )}
           <Box sx={{ flexGrow: 1 }} />
+          {hasPermission(me, "FLEET_VIEW") && <AlertBell />}
           <ActiveCompanySwitcher />
           <Button
             id="user-menu-button"

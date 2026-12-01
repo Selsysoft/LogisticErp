@@ -7,6 +7,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.xml.XMLConstants;
@@ -106,6 +108,36 @@ class IisWebConfigTest {
           .isEqualTo(e.getValue());
     }
     assertThat(str("//customHeaders/remove[@name='X-Powered-By']/@name")).isEqualTo("X-Powered-By");
+  }
+
+  /**
+   * 0.13/0.18: iki küme de aynı başlık adlarını taşır (fazladan/eksik yok) ve zorunlu altısı
+   * vardır.
+   */
+  @Test
+  void securityHeaderSetsAreIdenticalAndComplete() throws Exception {
+    assumeTrue(Files.exists(NGINX), "nginx başlık dosyası bu çalışma kopyasında yok");
+    Set<String> nginx = new TreeSet<>();
+    Matcher m = Pattern.compile("(?m)^add_header (\\S+) ").matcher(Files.readString(NGINX));
+    while (m.find()) {
+      nginx.add(m.group(1));
+    }
+    Set<String> iis = new TreeSet<>();
+    NodeList adds = (NodeList) xp.evaluate("//customHeaders/add", doc, XPathConstants.NODESET);
+    for (int i = 0; i < adds.getLength(); i++) {
+      iis.add(adds.item(i).getAttributes().getNamedItem("name").getNodeValue());
+    }
+    assertThat(iis).isEqualTo(nginx);
+    assertThat(nginx)
+        .contains(
+            "Content-Security-Policy",
+            "Strict-Transport-Security",
+            "X-Content-Type-Options",
+            "Referrer-Policy",
+            "Permissions-Policy",
+            "X-Frame-Options");
+    assertThat(str("//customHeaders/add[@name='Content-Security-Policy']/@value"))
+        .contains("frame-ancestors 'none'");
   }
 
   @Test

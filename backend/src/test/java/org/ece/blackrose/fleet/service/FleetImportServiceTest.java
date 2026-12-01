@@ -35,4 +35,24 @@ class FleetImportServiceTest {
   void plakaBoslukluVeKucukHarfliYazimdaAynidir() {
     assertThat(FleetImportService.plate("34 ab 123")).isEqualTo("34AB123");
   }
+
+  /** Paket 15 K3: müşteri Excel başlıkları şablon sütunlarına takma adla eşlenir. */
+  @Test
+  void musteriBasliklariSablonSutununaEslenir() {
+    assertThat(FleetImportService.vehicleHeaderKey("TAKILAN EMTİA (MOTOR)"))
+        .isEqualTo("SOGUTUCU_MODEL");
+    assertThat(FleetImportService.vehicleHeaderKey("Thermoking kimde takıldığı"))
+        .isEqualTo("SOGUTUCU_MARKA");
+    assertThat(FleetImportService.vehicleHeaderKey("Firma")).isEqualTo("KAYITLI_FIRMA");
+    assertThat(FleetImportService.vehicleHeaderKey("l2 firma")).isEqualTo("L2_FIRMASI");
+    assertThat(FleetImportService.vehicleHeaderKey("Şase no")).isEqualTo("SASI_NO");
+    assertThat(FleetImportService.vehicleHeaderKey("Seri no")).isEqualTo("RUHSAT_SERI_NO");
+    assertThat(FleetImportService.vehicleHeaderKey("Muayene tarihi")).isEqualTo("MUAYENE_BITIS");
+    assertThat(FleetImportService.vehicleHeaderKey("Trafik bitiş tarihi"))
+        .isEqualTo("TRAFIK_SIGORTASI_BITIS");
+    assertThat(FleetImportService.vehicleHeaderKey("Kasko bitiş tarihi")).isEqualTo("KASKO_BITIS");
+    assertThat(FleetImportService.vehicleHeaderKey("CMR")).isEqualTo("CMR_SIGORTACISI");
+    // Takma adı olmayan başlık olduğu gibi anahtarlanır.
+    assertThat(FleetImportService.vehicleHeaderKey("Plaka*")).isEqualTo("PLAKA");
+  }
 }

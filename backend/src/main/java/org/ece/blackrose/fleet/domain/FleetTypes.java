@@ -85,7 +85,9 @@ public final class FleetTypes {
     DRIVER_ADR,
     HEALTH,
     /** Araç ruhsatı (P4-B1b, karar 43); süresiz olabilir. */
-    REGISTRATION
+    REGISTRATION,
+    /** CMR sigortası (Paket 15 K3); dorsenin varsayılan zorunlu belgesi. */
+    CMR_INSURANCE
   }
 
   /** Araca ait belge tipleri; diğerleri sürücüye aittir. */
@@ -98,7 +100,8 @@ public final class FleetTypes {
           DocumentType.U_ETT,
           DocumentType.EXHAUST,
           DocumentType.VEHICLE_ADR,
-          DocumentType.REGISTRATION);
+          DocumentType.REGISTRATION,
+          DocumentType.CMR_INSURANCE);
 
   /** Bitiş tarihi boş bırakılabilen (süresiz) belge tipleri. */
   public static final Set<DocumentType> OPEN_ENDED_DOCUMENTS = Set.of(DocumentType.REGISTRATION);

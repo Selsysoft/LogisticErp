@@ -47,7 +47,11 @@ public final class DocumentCalendarDtos {
       int expired,
       int dueSoon,
       List<DocumentCalendarRowResponse> rows,
-      List<DocumentCalendarEmptySubjectResponse> emptySubjects) {}
+      List<DocumentCalendarEmptySubjectResponse> emptySubjects,
+      /**
+       * Listelenen araçlardan dorse olanlar (Paket 15 K3): dorsenin zorunlu belge kümesi ayrıdır.
+       */
+      List<UUID> trailerIds) {}
 
   /** Takvimde hiç satırı olmayan araç/sürücü ({@code includeEmpty=true}); boşsa hiçbiri. */
   @Schema(name = "DocumentCalendarEmptySubjectResponse")

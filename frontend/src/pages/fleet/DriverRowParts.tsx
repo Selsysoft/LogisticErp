@@ -14,6 +14,7 @@ import {
   DriverPaymentDialog,
   LeaveRequestDialog,
 } from "./driverDialogs";
+import { AlertBadge } from "./alerts/AlertParts";
 import { pendingCounts } from "./driverList";
 import { documentTypeNames, useDocumentTypes } from "./personnelApi";
 import { Driver } from "./types";
@@ -110,7 +111,15 @@ export function DriverSignals({
           icon={<EventBusyIcon fontSize="small" />}
         />
       )}
-      {documents.length > 0 && (
+      {driver.worstSeverity && (driver.alertCount ?? 0) > 0 && (
+        <AlertBadge
+          severity={driver.worstSeverity}
+          count={driver.alertCount ?? 0}
+          name={driver.fullName}
+          detail={documents.join(", ")}
+        />
+      )}
+      {documents.length > 0 && !driver.worstSeverity && (
         <Signal
           label={t(`${D}.signal.documents`, { names: documents.join(", ") })}
           icon={<WarningAmberIcon fontSize="small" color="error" />}

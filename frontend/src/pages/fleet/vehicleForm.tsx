@@ -1,6 +1,8 @@
 import { Chip, Paper } from "@mui/material";
 import { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { activeCompanies } from "../../auth/companyStore";
+import { useAuthStore } from "../../auth/authStore";
 import { TOKENS } from "../../theme";
 import { orNull } from "../crm/common";
 import { FieldDef, useBranchOptions } from "../finance/common";
@@ -67,6 +69,17 @@ export function useVehicleFields(vehicle?: Vehicle): { fields: FieldDef[]; ready
   if (vehicle?.carrierAccountId && !carriers.some((c) => c.id === vehicle.carrierAccountId)) {
     carrierOptions.push({ value: vehicle.carrierAccountId, label: "—" });
   }
+  const companies = activeCompanies(useAuthStore((state) => state.me?.companies));
+  const companyOptions = (keepId?: string | null) => {
+    const options = companies.map((c) => ({ value: c.id, label: c.shortName }));
+    if (keepId && !companies.some((c) => c.id === keepId)) {
+      options.push({ value: keepId, label: "—" });
+    }
+    return options;
+  };
+  // Paket 15 K3: soğutucu ünite dorsede ya da soğutmalı araçta girilir.
+  const cooling = (values: Record<string, string | boolean>) =>
+    values.kind === "TRAILER" || values.refrigerated === true;
   const field = (name: string, value: string | null | undefined, helperText?: string) => ({
     name,
     label: t(`fleet.vehicleField.${name}`),
@@ -182,6 +195,31 @@ export function useVehicleFields(vehicle?: Vehicle): { fields: FieldDef[]; ready
     field("engineNo", vehicle?.engineNo),
     field("registrationSerial", vehicle?.registrationSerial),
     { ...field("registrationDate", vehicle?.registrationDate), type: "date" },
+    {
+      name: "registeredCompanyId",
+      label: t("fleet.vehicleField.registeredCompany"),
+      type: "select",
+      defaultValue: vehicle?.registeredCompanyId ?? "",
+      options: companyOptions(vehicle?.registeredCompanyId),
+      helperText: t("fleet.vehicleCard.registeredCompanyHint"),
+    },
+    {
+      name: "authorityCompanyId",
+      label: t("fleet.vehicleField.authorityCompany"),
+      type: "select",
+      defaultValue: vehicle?.authorityCompanyId ?? "",
+      options: companyOptions(vehicle?.authorityCompanyId),
+      helperText: t("fleet.vehicleCard.authorityCompanyHint"),
+    },
+    field("seyirInfo", vehicle?.seyirInfo, t("fleet.vehicleCard.seyirHint")),
+    { ...field("coolingUnitBrand", vehicle?.coolingUnitBrand), visibleWhen: cooling },
+    { ...field("coolingUnitModel", vehicle?.coolingUnitModel), visibleWhen: cooling },
+    {
+      ...field("coolingUnitYear", vehicle?.coolingUnitYear?.toString()),
+      type: "integer",
+      visibleWhen: cooling,
+    },
+    { ...field("coolingUnitSerial", vehicle?.coolingUnitSerial), visibleWhen: cooling },
     field("description", vehicle?.description),
     {
       name: "carrierAccountId",
@@ -204,6 +242,7 @@ export function useVehicleFields(vehicle?: Vehicle): { fields: FieldDef[]; ready
 export function vehiclePayload(values: Record<string, string>, flags: Record<string, boolean>) {
   const market = values.ownership === "SUBCONTRACTED";
   const providerId = orNull(values.trackingProviderId);
+  const cooling = values.kind === "TRAILER" || flags.refrigerated === true;
   return {
     plate: values.plate,
     kind: values.kind,
@@ -230,5 +269,12 @@ export function vehiclePayload(values: Record<string, string>, flags: Record<str
     carrierAccountId: market ? orNull(values.carrierAccountId) : null,
     marketDriverName: market ? orNull(values.marketDriverName) : null,
     marketDriverPhone: market ? orNull(values.marketDriverPhone) : null,
+    registeredCompanyId: orNull(values.registeredCompanyId),
+    authorityCompanyId: orNull(values.authorityCompanyId),
+    seyirInfo: orNull(values.seyirInfo),
+    coolingUnitBrand: cooling ? orNull(values.coolingUnitBrand) : null,
+    coolingUnitModel: cooling ? orNull(values.coolingUnitModel) : null,
+    coolingUnitYear: cooling ? orNull(values.coolingUnitYear) : null,
+    coolingUnitSerial: cooling ? orNull(values.coolingUnitSerial) : null,
   };
 }

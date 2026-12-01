@@ -7,10 +7,15 @@ public final class PolicyTypes {
 
   private PolicyTypes() {}
 
-  /** Kayıt türü; trafik sigortası ve kasko aracın ilgili belgesini yeniler, MTV belge üretmez. */
+  /**
+   * Kayıt türü; trafik sigortası, kasko ve CMR sigortası aracın ilgili belgesini yeniler, MTV belge
+   * üretmez.
+   */
   public enum PolicyType {
     TRAFFIC_INSURANCE("Trafik sigortası", DocumentType.TRAFFIC_INSURANCE),
     CASCO("Kasko", DocumentType.KASKO),
+    /** Paket 15 K3: CMR sigortası dorsenin CMR belgesini yeniler. */
+    CMR_INSURANCE("CMR sigortası", DocumentType.CMR_INSURANCE),
     MTV("MTV", null);
 
     private final String label;

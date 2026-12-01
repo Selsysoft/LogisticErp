@@ -263,6 +263,19 @@ describe("vehicleListPath", () => {
   });
 });
 
+describe("VehiclesPage sorunluları öne getir (Paket 15)", { timeout: 30_000 }, () => {
+  it("düğme adrese sira=sorun yazar ve istek sort=issue ile gider; bilgi metni görünür", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "34ABC01" });
+    expect(calls.some((c) => c.includes("sort=issue"))).toBe(false);
+    expect(screen.queryByText(/Sorunlu kayıtlar öne alındı/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sorunluları öne getir" }));
+    await waitFor(() => expect(address()).toContain("sira=sorun"));
+    await waitFor(() => expect(calls).toContain("/fleet/vehicles?page=0&size=200&sort=issue"));
+    expect(screen.getByText(/Sorunlu kayıtlar öne alındı/)).toBeTruthy();
+  });
+});
+
 describe("VehiclesPage eksik durumu (P5-F4)", { timeout: 30_000 }, () => {
   it("eksiği olan satırda ikon, tam satırda yok; Durum süzgeci eksik olanı ayırır; çekmece başlığında ikon", async () => {
     renderPage();
@@ -386,6 +399,11 @@ describe("VehiclesPage süzgeç (P4-UI1b)", { timeout: 30_000 }, () => {
     expect(within(dialog).getByLabelText(/Şasi no/)).toBeTruthy();
     expect(within(dialog).queryByLabelText(/Takip sağlayıcısı/)).toBeNull();
     expect(within(dialog).queryByLabelText(/Cihaz seri no/)).toBeNull();
+    // Paket 15 K3: soğutucu alanları yalnız dorsede ya da soğutmalı araçta.
+    expect(within(dialog).getByLabelText(/Seyir/)).toBeTruthy();
+    expect(within(dialog).queryByLabelText(/Soğutucu marka/)).toBeNull();
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Frigorifik" }));
+    expect(await within(dialog).findByLabelText(/Soğutucu marka/)).toBeTruthy();
   });
 
   it("etkin sağlayıcı varsa cihaz alanları görünür ve kayıtta gönderilir", async () => {
@@ -528,6 +546,38 @@ describe("vehiclePayload", () => {
       marketDriverName: "Ali",
       marketDriverPhone: "555",
       refrigerated: false,
+    });
+  });
+  const cooling = {
+    coolingUnitBrand: "Thermo King",
+    coolingUnitModel: "SLX E300",
+    coolingUnitYear: "2019",
+    coolingUnitSerial: "TK-1",
+    registeredCompanyId: "co1",
+    seyirInfo: "Avrupa",
+  };
+  it("soğutucu ünite dorsede ve soğutmalı araçta gönderilir (Paket 15 K3)", () => {
+    expect(vehiclePayload({ ...values, ...cooling, kind: "TRAILER" }, {})).toMatchObject({
+      coolingUnitBrand: "Thermo King",
+      coolingUnitModel: "SLX E300",
+      coolingUnitYear: "2019",
+      coolingUnitSerial: "TK-1",
+      registeredCompanyId: "co1",
+      authorityCompanyId: null,
+      seyirInfo: "Avrupa",
+    });
+    expect(vehiclePayload({ ...values, ...cooling }, { refrigerated: true })).toMatchObject({
+      coolingUnitBrand: "Thermo King",
+    });
+  });
+  it("soğutmasız çekicide soğutucu alanları boş gider; şirket ve seyir kalır", () => {
+    expect(vehiclePayload({ ...values, ...cooling }, { refrigerated: false })).toMatchObject({
+      coolingUnitBrand: null,
+      coolingUnitModel: null,
+      coolingUnitYear: null,
+      coolingUnitSerial: null,
+      registeredCompanyId: "co1",
+      seyirInfo: "Avrupa",
     });
   });
 });

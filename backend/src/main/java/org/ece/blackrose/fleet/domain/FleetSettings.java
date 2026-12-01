@@ -13,7 +13,7 @@ import java.util.Set;
 import org.ece.blackrose.common.audit.AuditableEntity;
 import org.ece.blackrose.fleet.domain.FleetTypes.DocumentPolicy;
 import org.ece.blackrose.fleet.domain.FleetTypes.DocumentType;
-import org.ece.blackrose.fleet.domain.FleetTypes.SubjectType;
+import org.ece.blackrose.fleet.domain.FleetTypes.VehicleKind;
 
 /** Firma başına tek satırlık filo ayarları. */
 @Entity
@@ -32,6 +32,13 @@ public class FleetSettings extends AuditableEntity {
 
   @Convert(converter = DocumentTypeSetConverter.class)
   private Set<DocumentType> requiredDriverDocuments;
+
+  /** Dorsenin zorunlu belge kümesi (Paket 15 K3, V91); varsayılan muayene, kasko, CMR. */
+  @Convert(converter = DocumentTypeSetConverter.class)
+  private Set<DocumentType> requiredTrailerDocuments;
+
+  /** Kritik eşik (gün, V91): bitişe bu kadar ya da daha az gün kalan belge kırmızıdır. */
+  private int criticalDays = 7;
 
   private boolean personnelDocumentsRequired;
   private int reminderDays;
@@ -65,15 +72,31 @@ public class FleetSettings extends AuditableEntity {
     this.reminderEmail = reminderEmail;
   }
 
+  /** Dorse kümesi ve kritik eşik (Paket 15 K3); ayrı tutulur, eski çağrılar etkilenmez. */
+  public void updateTrailer(Collection<DocumentType> requiredTrailerDocuments, int criticalDays) {
+    this.requiredTrailerDocuments = copy(requiredTrailerDocuments);
+    this.criticalDays = criticalDays;
+  }
+
   private static Set<DocumentType> copy(Collection<DocumentType> types) {
     return types.isEmpty() ? EnumSet.noneOf(DocumentType.class) : EnumSet.copyOf(types);
   }
 
-  /** Konu için zorunlu belge kümesi (sıralı). */
-  public Set<DocumentType> requiredFor(SubjectType subject) {
-    return subject == SubjectType.VEHICLE
-        ? getRequiredVehicleDocuments()
-        : getRequiredDriverDocuments();
+  /** Aracın türüne göre zorunlu belge kümesi: dorse ayrı kümeyi, diğerleri araç kümesini alır. */
+  public Set<DocumentType> requiredForVehicle(VehicleKind kind) {
+    return kind == VehicleKind.TRAILER
+        ? getRequiredTrailerDocuments()
+        : getRequiredVehicleDocuments();
+  }
+
+  public Set<DocumentType> getRequiredTrailerDocuments() {
+    return requiredTrailerDocuments == null
+        ? EnumSet.noneOf(DocumentType.class)
+        : copy(requiredTrailerDocuments);
+  }
+
+  public int getCriticalDays() {
+    return criticalDays;
   }
 
   public DocumentPolicy getDocumentPolicy() {

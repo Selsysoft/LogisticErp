@@ -1,4 +1,5 @@
 import type { MissingItem } from "../../components/completeness/MissingStatusIcon";
+import type { AlertSeverity } from "./alerts/alertTypes";
 import { Money } from "../finance/types";
 
 export interface Vehicle {
@@ -44,6 +45,16 @@ export interface Vehicle {
   carrierAccountId: string | null;
   marketDriverName: string | null;
   marketDriverPhone: string | null;
+  /** Paket 15 K3: ruhsatın kayıtlı olduğu şirket ve L2 yetki belgesi sahibi şirket (yalnız detay). */
+  registeredCompanyId?: string | null;
+  authorityCompanyId?: string | null;
+  /** Serbest "seyir" bilgisi. */
+  seyirInfo?: string | null;
+  /** Dorseye takılı soğutucu ünite (dorseler arasında yer değiştirmez). */
+  coolingUnitBrand?: string | null;
+  coolingUnitModel?: string | null;
+  coolingUnitYear?: number | null;
+  coolingUnitSerial?: string | null;
   /** P6-B10: operasyon durumu. */
   operation?: VehicleOperation | null;
   /** Liste satırında güncel çekici–dorse ve sürücü eşlemesi (Takımlar görünümü). */
@@ -104,6 +115,13 @@ export interface OdometerReading {
   note: string | null;
 }
 
+/** Araç liste satırı (`VehicleListResponse`): Paket 15 uyarı özeti. */
+export type VehicleListRow = Vehicle & {
+  /** En kötü uyarı seviyesi (yoksa null) ve uyarı adedi. */
+  worstSeverity?: AlertSeverity | null;
+  alertCount?: number;
+};
+
 export interface Driver {
   id: string;
   /** P6-B2: kayıt izi. */
@@ -113,6 +131,8 @@ export interface Driver {
   updatedAt?: string | null;
   /** P5-B5: etkin kurallara göre eksikler. */
   missing?: MissingItem[];
+  worstSeverity?: AlertSeverity | null;
+  alertCount?: number;
   code: string;
   fullName: string;
   phone: string | null;
@@ -255,6 +275,10 @@ export interface FleetSettings {
   personnelDocumentsRequired: boolean;
   reminderDays: number;
   reminderEmail: boolean;
+  /** Paket 15 K3: dorsenin zorunlu belge kümesi (diğer araçlar `requiredVehicleDocuments`). */
+  requiredTrailerDocuments: string[];
+  /** Kritik eşik (gün): bitişe bu kadar ya da daha az gün kalan belge kırmızıdır. */
+  criticalDays: number;
 }
 
 /** P6-B10: aracın operasyon durumu (müsait/yolda/boş dönüşte/garajda…); `VehicleOperationResponse`. */

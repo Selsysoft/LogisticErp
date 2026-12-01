@@ -680,6 +680,7 @@ public class DispatchService implements ResourceBusyProvider {
       case "VEHICLE_ADR" -> "araç ADR";
       case "DRIVER_ADR" -> "sürücü ADR";
       case "REGISTRATION" -> "ruhsat";
+      case "CMR_INSURANCE" -> "CMR sigortası";
       default -> code;
     };
   }

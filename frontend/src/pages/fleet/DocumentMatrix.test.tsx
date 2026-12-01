@@ -19,7 +19,10 @@ vi.mock("../../api/client", async (importOriginal) => {
     apiGet: async (path: string) => {
       calls.push(path);
       if (path === "/fleet/settings") {
-        return { requiredVehicleDocuments: ["INSPECTION", "KASKO"] };
+        return {
+          requiredVehicleDocuments: ["INSPECTION", "KASKO"],
+          requiredTrailerDocuments: ["INSPECTION", "CMR_INSURANCE"],
+        };
       }
       return {
         rows: [
@@ -29,9 +32,12 @@ vi.mock("../../api/client", async (importOriginal) => {
           row("v3", "34 CCC 03", "INSPECTION", 90),
           row("v3", "34 CCC 03", "KASKO", 90),
           row("v3", "34 CCC 03", "EXHAUST", 400),
+          row("v5", "34 EEE 05", "INSPECTION", 300),
         ],
         // Hiç belgesi olmayan araç: sunucu includeEmpty=true ile ayrıca verir.
         emptySubjects: [{ subjectType: "VEHICLE", subjectId: "v4", label: "34 DDD 04" }],
+        // Paket 15 K3: dorse kendi zorunlu kümesine (muayene + CMR) bakar.
+        trailerIds: ["v5"],
       };
     },
   };
@@ -68,7 +74,8 @@ describe("Araç belge takip çizelgesi (P11-F2)", { timeout: 30_000 }, () => {
     expect(screen.getByLabelText("Muayene: 12 gün kaldı")).toBeTruthy();
     expect(screen.getByLabelText("Muayene: 5 gün geçti")).toBeTruthy();
     // 34 BBB 02'nin zorunlu kaskosu yok; belgesiz 34 DDD 04'ün iki zorunlu belgesi de yok.
-    expect(screen.getAllByText("Yok").length).toBe(3);
+    // Dorse 34 EEE 05'in kaskosu zorunlu değil, CMR'si yok.
+    expect(screen.getAllByText("Yok").length).toBe(4);
     expect(
       calls.some((path) => path.startsWith("/reports/document-calendar?subjectType=VEHICLE")),
     ).toBe(true);
@@ -84,6 +91,14 @@ describe("Araç belge takip çizelgesi (P11-F2)", { timeout: 30_000 }, () => {
     expect(Array.from(cells).filter((cell) => cell.textContent === "Yok").length).toBe(2);
     fireEvent.click(screen.getByRole("checkbox", { name: "Yalnız sorunlu araçlar" }));
     expect(screen.getByText("34 DDD 04")).toBeTruthy();
+  });
+
+  it("dorse kendi zorunlu kümesine bakar: CMR yoksa Yok, kasko eksik sayılmaz", async () => {
+    renderMatrix();
+    const label = await screen.findByText("34 EEE 05");
+    const cells = Array.from(label.closest("tr")!.querySelectorAll("td"));
+    expect(cells.filter((cell) => cell.textContent === "Yok").length).toBe(1);
+    expect(screen.getByRole("columnheader", { name: "CMR sigortası" })).toBeTruthy();
   });
 
   it("arama ve yalnız sorunlu araç süzgeci satırları daraltır", async () => {

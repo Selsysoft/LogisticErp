@@ -29,6 +29,8 @@ const SETTINGS: FleetSettings = {
   personnelDocumentsRequired: false,
   reminderDays: 30,
   reminderEmail: true,
+  requiredTrailerDocuments: ["INSPECTION", "KASKO", "CMR_INSURANCE"],
+  criticalDays: 7,
 };
 
 function renderSection(canEdit = true, onSaved = vi.fn()) {
@@ -52,7 +54,7 @@ describe("Zorunlu belgeler (DA-1 1.7)", { timeout: 30_000 }, () => {
     renderSection(false);
     expect(screen.getByRole("heading", { name: "Zorunlu belgeler" })).toBeTruthy();
     expect(screen.getByText(/Atamayı engelle/)).toBeTruthy();
-    expect(screen.getByText("Muayene")).toBeTruthy();
+    expect(screen.getAllByText("Muayene")).toHaveLength(2);
     expect(screen.getByText("Psikoteknik")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Zorunlu belgeler Düzenle" })).toBeNull();
   });
@@ -79,6 +81,8 @@ describe("Zorunlu belgeler (DA-1 1.7)", { timeout: 30_000 }, () => {
           documentPolicy: "WARN",
           requiredVehicleDocuments: ["INSPECTION", "TRAFFIC_INSURANCE", "K_CERTIFICATE"],
           requiredDriverDocuments: ["LICENSE", "PSYCHOTECHNIC"],
+          requiredTrailerDocuments: ["INSPECTION", "KASKO", "CMR_INSURANCE"],
+          criticalDays: 7,
           personnelDocumentsRequired: true,
           reminderDays: 30,
         },
@@ -97,6 +101,32 @@ describe("Zorunlu belgeler (DA-1 1.7)", { timeout: 30_000 }, () => {
     expect(calls[0].body).toMatchObject({
       requiredVehicleDocuments: ["INSPECTION", "TRAFFIC_INSURANCE", "REGISTRATION"],
       requiredDriverDocuments: ["LICENSE", "SRC", "PSYCHOTECHNIC"],
+    });
+  });
+
+  it("dorse kümesi ve kritik eşik ayrı düzenlenir (Paket 15 K3)", async () => {
+    const onSaved = renderSection();
+    expect(screen.getByText("Dorse belgeleri:")).toBeTruthy();
+    expect(screen.getByText("Kritik eşik: 7 gün")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Zorunlu belgeler Düzenle" }));
+    const dialog = await screen.findByRole("dialog", { name: "Zorunlu belgeler" });
+    // Dorse grubundaki kutular araç grubundakilerden ayrışık adlıdır.
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Dorse belgeleri · Kasko" }));
+    expect(within(dialog).getByRole("checkbox", { name: "CMR sigortası" })).toHaveProperty(
+      "checked",
+      false,
+    );
+    const critical = within(dialog).getByRole("textbox", { name: "Kritik eşik (gün)" });
+    fireEvent.change(critical, { target: { value: "0" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    expect(calls).toHaveLength(0);
+    fireEvent.change(critical, { target: { value: "10" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(calls[0].body).toMatchObject({
+      requiredVehicleDocuments: ["INSPECTION", "TRAFFIC_INSURANCE"],
+      requiredTrailerDocuments: ["INSPECTION", "CMR_INSURANCE"],
+      criticalDays: 10,
     });
   });
 });

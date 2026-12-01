@@ -1,6 +1,7 @@
 // "translation" (varsayılan) ad alanı: modül parçaları tek anahtar ağacında birleşir.
 // Anahtar ağacı eski tek dosya i18n.ts ile birebir aynıdır; t("finance.title") gibi çağrılar değişmez.
 import account from "./account";
+import alerts from "./alerts";
 import approvals from "./approvals";
 import assets from "./assets";
 import audit from "./audit";
@@ -105,4 +106,6 @@ export default {
   reportsExt,
   // P11-B56: yönetim raporları (R.11 … R.74).
   managementReports,
+  // Paket 15: uyarı merkezi.
+  alerts,
 };

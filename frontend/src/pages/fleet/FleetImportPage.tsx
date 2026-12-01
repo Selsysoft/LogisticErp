@@ -70,6 +70,9 @@ export function FleetImportPage() {
       <FleetBox>
         <Stack spacing={2}>
           <Typography variant="body2">{t(`${K}.intro`)}</Typography>
+          <Typography variant="body2" color="text.secondary">
+            {t(`${K}.aliasHint`)}
+          </Typography>
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
             <Button
               variant="outlined"

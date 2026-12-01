@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -48,6 +49,7 @@ class FleetImportIT extends AbstractIntegrationTest {
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
   @Autowired TenantRepository tenants;
+  @Autowired JdbcTemplate jdbc;
 
   private static final List<String> VEHICLE_HEADER =
       List.of(
@@ -652,6 +654,203 @@ class FleetImportIT extends AbstractIntegrationTest {
         .contains("S001")
         .contains("34XYZ01")
         .contains("34XYZ02");
+  }
+
+  /**
+   * Paket 15 K3: müşterinin dorse ve çekici Excel başlıkları (Türkçe karakterli, farklı yazımlı)
+   * takma adla eşlenir; şirket ad ya da kodla bulunur, bulunamazsa satır hatasıdır; soğutucu ünite,
+   * L2, seyir, CMR ve takip cihazı alanları yazılır.
+   */
+  @Test
+  void musteriBasliklariylaDorseVeCekiciAktarilir() throws Exception {
+    Ctx c = ctx("cus");
+    JsonNode company =
+        body(send(c.t(), null, get("/api/v1/organization/companies"))).get("content").get(0);
+    String companyId = company.get("id").asText();
+    String companyName = company.get("shortName").asText();
+    String schema = tenants.findByCode(c.t()).orElseThrow().getSchemaName();
+    jdbc.update(
+        ("insert into \"%s\".tracking_provider (id, name, enabled, created_by, created_at,"
+                + " updated_by, updated_at) values (gen_random_uuid(), 'Arvento', true, 'test',"
+                + " now(), 'test', now())")
+            .formatted(schema));
+
+    List<String> trailerHeader =
+        List.of(
+            "KAYITLI FİRMA",
+            "Plaka",
+            "Tür",
+            "Sahiplik",
+            "İş yeri kodu",
+            "Marka",
+            "Model yılı",
+            "Şase no",
+            "Thermoking kimde takıldığı",
+            "TAKILAN EMTİA (MOTOR)",
+            "L2 firma",
+            "Kasko bitiş",
+            "Muayene tarihi",
+            "CMR",
+            "CMR bitiş",
+            "Takip sağlayıcı",
+            "Takip cihaz no");
+    List<List<Object>> trailers =
+        List.of(
+            List.of(
+                companyName.toLowerCase(Locale.forLanguageTag("tr")),
+                "34 MD 001",
+                "Dorse",
+                "Özmal",
+                c.branchCode(),
+                "Krone",
+                2012,
+                "WKESD000000123456",
+                "Thermo King",
+                "SLX E300",
+                "SIRKET1",
+                TODAY.plusMonths(4),
+                TODAY.plusMonths(6),
+                "Allianz",
+                TODAY.plusMonths(8),
+                "arvento",
+                "AR-1"),
+            List.of(
+                "SIRKET1",
+                "34 MD 002",
+                "Dorse",
+                "Özmal",
+                c.branchCode(),
+                "Tırsan",
+                2014,
+                "",
+                "Carrier",
+                "VECTOR 1850 2012",
+                "",
+                "",
+                "",
+                "Anadolu Sigorta",
+                "",
+                "",
+                ""));
+    byte[] file = workbook(trailerHeader, trailers, DRIVER_HEADER, List.of());
+    JsonNode preview = body(upload(c.t(), null, "/preview", file).andExpect(status().isOk()));
+    assertThat(preview.get("valid").asBoolean()).as(preview.toString()).isTrue();
+    // Bitişsiz CMR sigortacısı yalnız bilgidir: açıklamaya yazılır, satır uyarı taşır.
+    assertThat(preview.get("rows").get(1).get("warning").asText()).contains("CMR");
+    JsonNode applied = body(upload(c.t(), null, "", file).andExpect(status().isOk()));
+    assertThat(applied.get("vehicles").asInt()).isEqualTo(2);
+
+    String first = find(c.t(), "/vehicles", "plate", "34MD001").get("id").asText();
+    JsonNode detail = body(send(c.t(), null, get(FLEET + "/vehicles/" + first)));
+    assertThat(detail.get("registeredCompanyId").asText()).isEqualTo(companyId);
+    assertThat(detail.get("authorityCompanyId").asText()).isEqualTo(companyId);
+    assertThat(detail.get("chassisNo").asText()).isEqualTo("WKESD000000123456");
+    assertThat(detail.get("coolingUnitBrand").asText()).isEqualTo("Thermo King");
+    assertThat(detail.get("coolingUnitModel").asText()).isEqualTo("SLX E300");
+    assertThat(detail.get("trackingDeviceSerial").asText()).isEqualTo("AR-1");
+    assertThat(detail.get("trackingProviderId").isNull()).isFalse();
+    Map<String, JsonNode> docs = new HashMap<>();
+    body(send(c.t(), null, get(FLEET + "/VEHICLE/" + first + "/documents")))
+        .forEach(d -> docs.put(d.get("docType").asText(), d));
+    assertThat(docs).containsOnlyKeys("KASKO", "INSPECTION", "CMR_INSURANCE");
+    assertThat(docs.get("CMR_INSURANCE").get("number").asText()).isEqualTo("Allianz");
+    assertThat(docs.get("CMR_INSURANCE").get("expiresOn").asText())
+        .isEqualTo(TODAY.plusMonths(8).toString());
+    String second = find(c.t(), "/vehicles", "plate", "34MD002").get("id").asText();
+    JsonNode secondDetail = body(send(c.t(), null, get(FLEET + "/vehicles/" + second)));
+    assertThat(secondDetail.get("description").asText()).contains("Anadolu Sigorta");
+    assertThat(secondDetail.get("coolingUnitModel").asText()).isEqualTo("VECTOR 1850 2012");
+
+    // Çekici başlıkları; bilinmeyen firma ve sağlayıcı satır hatası, aynı cihaz iki kez olamaz.
+    List<String> tractorHeader =
+        List.of(
+            "Firma",
+            "Plaka",
+            "Tür",
+            "Sahiplik",
+            "İş yeri kodu",
+            "Marka",
+            "Şase no",
+            "Motor no",
+            "Model yılı",
+            "Seri no",
+            "Seyir",
+            "L2 firması",
+            "Muayene bitiş",
+            "Trafik bitiş tarihi",
+            "Kasko bitiş tarihi",
+            "Takip sağlayıcı",
+            "Takip cihaz no");
+    List<Object> good =
+        List.of(
+            "SIRKET1",
+            "34 MC 001",
+            "Çekici",
+            "Özmal",
+            c.branchCode(),
+            "Volvo",
+            "YV2RT40A0KB123456",
+            "D13K-1",
+            2019,
+            "AB 123456",
+            "Avrupa",
+            companyName,
+            TODAY.plusMonths(3),
+            TODAY.plusMonths(5),
+            TODAY.plusMonths(7),
+            "",
+            "");
+    List<Object> badCompany = new ArrayList<>(good);
+    badCompany.set(0, "Olmayan Firma");
+    badCompany.set(1, "34 MC 002");
+    List<Object> badProvider = new ArrayList<>(good);
+    badProvider.set(1, "34 MC 003");
+    badProvider.set(15, "Yok Sağlayıcı");
+    badProvider.set(16, "X-1");
+    List<Object> takenDevice = new ArrayList<>(good);
+    takenDevice.set(1, "34 MC 004");
+    takenDevice.set(15, "Arvento");
+    takenDevice.set(16, "AR-1");
+    byte[] tractors =
+        workbook(
+            tractorHeader,
+            List.of(good, badCompany, badProvider, takenDevice),
+            DRIVER_HEADER,
+            List.of());
+    JsonNode checked = body(upload(c.t(), null, "/preview", tractors).andExpect(status().isOk()));
+    List<String> errors = errors(checked);
+    assertThat(errors.get(0)).isEmpty();
+    assertThat(errors.get(1)).contains("Kayıtlı firma bulunamadı");
+    assertThat(errors.get(2)).contains("Takip sağlayıcı bulunamadı");
+    assertThat(errors.get(3)).contains("Takip cihazı");
+
+    byte[] onlyGood = workbook(tractorHeader, List.of(good), DRIVER_HEADER, List.of());
+    upload(c.t(), null, "", onlyGood).andExpect(status().isOk());
+    String tractor = find(c.t(), "/vehicles", "plate", "34MC001").get("id").asText();
+    JsonNode tractorDetail = body(send(c.t(), null, get(FLEET + "/vehicles/" + tractor)));
+    assertThat(tractorDetail.get("seyirInfo").asText()).isEqualTo("Avrupa");
+    assertThat(tractorDetail.get("registrationSerial").asText()).isEqualTo("AB 123456");
+    assertThat(tractorDetail.get("engineNo").asText()).isEqualTo("D13K-1");
+    assertThat(tractorDetail.get("authorityCompanyId").asText()).isEqualTo(companyId);
+    List<String> types = new ArrayList<>();
+    body(send(c.t(), null, get(FLEET + "/VEHICLE/" + tractor + "/documents")))
+        .forEach(d -> types.add(d.get("docType").asText()));
+    assertThat(types).containsExactlyInAnyOrder("INSPECTION", "TRAFFIC_INSURANCE", "KASKO");
+
+    // "Eşleşirse güncelle": yeni alanlar da güncellenir, boş hücre mevcut değeri korur.
+    List<Object> changed = new ArrayList<>(good);
+    changed.set(10, "Yurt içi");
+    changed.set(11, "");
+    upload(
+            c.t(),
+            null,
+            "",
+            workbook(tractorHeader, List.of(changed), DRIVER_HEADER, List.of()),
+            true)
+        .andExpect(status().isOk());
+    JsonNode afterUpdate = body(send(c.t(), null, get(FLEET + "/vehicles/" + tractor)));
+    assertThat(afterUpdate.get("seyirInfo").asText()).isEqualTo("Yurt içi");
+    assertThat(afterUpdate.get("authorityCompanyId").asText()).isEqualTo(companyId);
   }
 
   private static final List<String> UPDATE_VEHICLE_HEADER =

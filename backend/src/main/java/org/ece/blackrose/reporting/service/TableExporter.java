@@ -26,6 +26,7 @@ import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.ece.blackrose.common.web.SpreadsheetSafe;
 import org.ece.blackrose.organization.CompanyIdentityService.CompanyIdentity;
 import org.ece.blackrose.organization.CompanyPdfHeader;
 
@@ -192,18 +193,7 @@ public final class TableExporter {
    * tek tırnak konur; Excel/Sheets hücreyi formül yerine metin sayar. Sayı hücresine uygulanmaz.
    */
   public static String safe(String text) {
-    if (text == null || text.isEmpty()) {
-      return "";
-    }
-    char first = text.charAt(0);
-    boolean formula =
-        first == '='
-            || first == '+'
-            || first == '-'
-            || first == '@'
-            || first == '\t'
-            || first == '\r';
-    return formula ? "'" + text : text;
+    return SpreadsheetSafe.safe(text);
   }
 
   /**

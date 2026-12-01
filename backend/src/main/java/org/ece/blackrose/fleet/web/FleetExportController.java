@@ -126,7 +126,7 @@ public class FleetExportController {
     var ops = operations.resolve(all);
     List<List<Object>> rows = new ArrayList<>();
     for (Vehicle v : all) {
-      var response = mapper.toListResponse(v, List.of(), ops.get(v.getId()), null);
+      var response = mapper.toListResponse(v, List.of(), ops.get(v.getId()), null, null);
       var op = response.operation();
       rows.add(
           row(

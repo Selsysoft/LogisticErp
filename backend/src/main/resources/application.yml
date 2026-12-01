@@ -81,6 +81,9 @@ app:
       url: ${TCMB_URL:https://www.tcmb.gov.tr/kurlar/today.xml}
   reporting:
     dashboard-cache-ttl: ${DASHBOARD_CACHE_TTL:30s}
+  # Paket 15 K4: uyarı merkezi önbelleği (kiracı + kullanıcı kapsamı anahtarlı).
+  alerts:
+    cache-ttl: ${ALERT_CACHE_TTL:60s}
   database:
     # D-28: HTTP isteğinden gelen tek kiracı SQL deyiminin üst süresi (statement_timeout); istemci
     # vazgeçince sorgu sunucuda da kesilir. 0 kapatır. Dışa aktarım/PDF yolları, zamanlanmış işler
@@ -115,3 +118,5 @@ app:
       tracking-per-minute: ${RATE_LIMIT_TRACKING:60}
       # E-posta sağlayıcısının teslim bildirimleri; aşılırsa 429 alır ve sonra yeniden dener.
       webhook-per-minute: ${RATE_LIMIT_WEBHOOK:600}
+      # 0.20: ağır uçlar (dışa aktarım, PDF, raporlar) için kullanıcı başına dakikalık sınır.
+      heavy-per-minute: ${RATE_LIMIT_HEAVY:30}

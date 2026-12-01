@@ -8,8 +8,10 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -17,6 +19,7 @@ import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import javax.sql.DataSource;
+import org.ece.blackrose.common.web.SpreadsheetSafe;
 import org.ece.blackrose.tenant.domain.Tenant;
 import org.springframework.stereotype.Service;
 
@@ -143,12 +146,14 @@ public class TenantDataExporter {
     try (Statement statement = connection.createStatement()) {
       statement.setFetchSize(FETCH_SIZE);
       try (ResultSet rows = statement.executeQuery(select)) {
+        boolean[] textColumns = textColumns(rows.getMetaData(), columns.size());
         while (rows.next()) {
           for (int i = 1; i <= columns.size(); i++) {
             if (i > 1) {
               writer.write(',');
             }
-            writer.write(csv(rows.getString(i)));
+            // 0.21: yalnız METİN sütunları formül kaçışı alır; sayı/tarih olduğu gibi kalır.
+            writer.write(csv(cell(rows.getString(i), textColumns[i - 1])));
           }
           writer.write("\r\n");
         }
@@ -156,6 +161,26 @@ public class TenantDataExporter {
     }
     writer.flush();
     zip.closeEntry();
+  }
+
+  private static boolean[] textColumns(ResultSetMetaData meta, int count) throws SQLException {
+    boolean[] text = new boolean[count];
+    for (int i = 0; i < count; i++) {
+      int type = meta.getColumnType(i + 1);
+      text[i] =
+          type == Types.CHAR
+              || type == Types.VARCHAR
+              || type == Types.LONGVARCHAR
+              || type == Types.NCHAR
+              || type == Types.NVARCHAR
+              || type == Types.LONGNVARCHAR
+              || type == Types.CLOB;
+    }
+    return text;
+  }
+
+  static String cell(String value, boolean text) {
+    return text ? SpreadsheetSafe.safe(value) : value;
   }
 
   static String csv(String value) {

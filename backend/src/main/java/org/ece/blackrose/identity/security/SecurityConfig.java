@@ -50,7 +50,8 @@ public class SecurityConfig {
       JwtPrincipalConverter converter,
       AuthenticationEntryPoint entryPoint,
       AccessDeniedHandler deniedHandler,
-      ApiErrorWriter errors)
+      ApiErrorWriter errors,
+      RateLimitProperties rateLimits)
       throws Exception {
     return http.csrf(AbstractHttpConfigurer::disable)
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -89,6 +90,9 @@ public class SecurityConfig {
                     .accessDeniedHandler(deniedHandler))
         // DA 3.14: şifresini değiştirmesi gereken kullanıcı yalnız kimlik uçlarına erişir.
         .addFilterAfter(new PasswordChangeGateFilter(errors), BearerTokenAuthenticationFilter.class)
+        // 0.20: ağır uçlar kullanıcı başına sınırlanır (kimlik doğrulandıktan sonra).
+        .addFilterAfter(
+            new HeavyEndpointRateLimitFilter(rateLimits, errors), PasswordChangeGateFilter.class)
         .exceptionHandling(
             handling ->
                 handling.authenticationEntryPoint(entryPoint).accessDeniedHandler(deniedHandler))

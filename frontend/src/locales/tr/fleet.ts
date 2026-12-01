@@ -9,6 +9,7 @@ export default {
   score,
   tabs: {
     dashboard: "Özet",
+    alerts: "Yaklaşanlar",
     vehicles: "Araçlar",
     drivers: "Sürücüler",
     expenses: "Giderler",
@@ -108,6 +109,10 @@ export default {
     policyWARN: "Uyararak ata",
     vehicle: "Araç belgeleri",
     driver: "Sürücü belgeleri",
+    trailer: "Dorse belgeleri",
+    criticalDays: "Kritik eşik (gün)",
+    criticalDaysHint: "Bitişine bu kadar ya da daha az gün kalan belge kırmızı görünür (1–90).",
+    criticalDaysValue: "Kritik eşik: {{count}} gün",
     personnel: "Zorunlu personel belge tiplerini de sürücü atamasında ara",
     personnelOn: "Zorunlu personel belge tipleri de aranır.",
     personnelOff: "Personel belge tipleri atamada aranmaz.",
@@ -195,6 +200,13 @@ export default {
         carrierAccountId: "Taşeron",
         marketDriverName: "Piyasa sürücüsü adı",
         marketDriverPhone: "Piyasa sürücüsü telefonu",
+        registeredCompanyId: "Kayıtlı firma",
+        authorityCompanyId: "L2 firması",
+        seyirInfo: "Seyir",
+        coolingUnitBrand: "Soğutucu marka",
+        coolingUnitModel: "Soğutucu model",
+        coolingUnitYear: "Soğutucu yılı",
+        coolingUnitSerial: "Soğutucu seri no",
       },
       driver: {
         fullName: "Ad soyad",
@@ -260,6 +272,10 @@ export default {
     all: "Tümü",
     marketHint: "Yalnız taşeron (piyasa) araçta kaydedilir.",
     serialHint: "Seri numarası için takip sağlayıcısı seçin.",
+    // Paket 15 K3: kayıtlı şirket, L2 şirketi ve seyir.
+    registeredCompanyHint: "Ruhsatın kayıtlı olduğu şirket.",
+    authorityCompanyHint: "L2 yetki belgesi sahibi şirket.",
+    seyirHint: "Serbest bilgi (en çok 100 karakter).",
   },
   vehicleField: {
     driver: "Sürücü",
@@ -283,6 +299,13 @@ export default {
     carrierAccount: "Nakliye firması (cari)",
     marketDriverName: "Piyasa şoförü",
     marketDriverPhone: "Piyasa şoförü telefonu",
+    registeredCompany: "Kayıtlı firma",
+    authorityCompany: "L2 firması",
+    seyirInfo: "Seyir",
+    coolingUnitBrand: "Soğutucu marka",
+    coolingUnitModel: "Soğutucu model",
+    coolingUnitYear: "Soğutucu yılı",
+    coolingUnitSerial: "Soğutucu seri no",
   },
   bodyType: {
     TARPAULIN: "Tenteli",
@@ -318,6 +341,8 @@ export default {
     HEALTH: "Sağlık raporu",
     // P4-UI2a (karar 43): ruhsat; süresiz olabilir.
     REGISTRATION: "Ruhsat",
+    // Paket 15 K3: CMR sigortası (dorsenin varsayılan zorunlu belgesi).
+    CMR_INSURANCE: "CMR sigortası",
   },
   // P4-UI2a: süresiz belge (ruhsat) gösterimi.
   openEnded: {

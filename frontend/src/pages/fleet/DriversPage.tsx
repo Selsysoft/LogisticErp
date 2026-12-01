@@ -50,6 +50,7 @@ import {
   useDriverDrawer,
   useDriverFields,
 } from "./DriverDrawer";
+import { SortIssueToggle, useIssueSort } from "./alerts/SortIssueToggle";
 import { DRIVER_TABS, useUrlTab, withoutDrawerKeys } from "./fleetDrawerParams";
 import { useDocumentIssues } from "./vehicleApi";
 import { ScoreButton } from "./score/ScoreBreakdownDialog";
@@ -152,11 +153,12 @@ export function DriversPage() {
   const month = isMonth(requestedMonth) ? requestedMonth : monthOf(today());
   // Serbest arama sunucuda (11 hane = T.C. no, şifreli alan); süzgeç ve adetler istemcide.
   const search = driverSearchTerm(params.get(SEARCH_KEY) ?? "");
+  const issueSort = useIssueSort("fullName");
   const drivers = useQuery({
-    queryKey: ["fleet", "drivers", "all", search, month],
+    queryKey: ["fleet", "drivers", "all", search, month, issueSort.sort],
     queryFn: () =>
       apiGet<Page<Driver>>(
-        `/fleet/drivers?page=0&size=${CLIENT_LIMIT}&sort=fullName&month=${month}&search=${encodeURIComponent(search)}`,
+        `/fleet/drivers?page=0&size=${CLIENT_LIMIT}&sort=${issueSort.sort}&month=${month}&search=${encodeURIComponent(search)}`,
       ),
     placeholderData: keepPreviousData,
   });
@@ -207,6 +209,7 @@ export function DriversPage() {
           label={t("finance.field.search")}
           helperText={t(`${P}.field.searchHelp`)}
         />
+        <SortIssueToggle />
         <MonthSelect value={month} />
         <ExportButtons
           path="/fleet/drivers/export"

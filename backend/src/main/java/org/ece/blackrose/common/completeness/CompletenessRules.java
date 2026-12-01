@@ -170,9 +170,13 @@ public final class CompletenessRules {
               VEHICLE,
               CRITICAL,
               "Zorunlu belge eksik ya da süresi dolmuş",
+              // Paket 15 K3: dorse kendi kümesine (required_trailer_documents) bakar.
               OWN_VEHICLE
-                  + " and "
-                  + requiredCompliance("required_vehicle_documents", "VEHICLE", "v")),
+                  + " and ((v.kind <> 'TRAILER' and "
+                  + requiredCompliance("required_vehicle_documents", "VEHICLE", "v")
+                  + ") or (v.kind = 'TRAILER' and "
+                  + requiredCompliance("required_trailer_documents", "VEHICLE", "v")
+                  + "))"),
           rule(
               "REGISTRATION_IMAGE_MISSING",
               VEHICLE,

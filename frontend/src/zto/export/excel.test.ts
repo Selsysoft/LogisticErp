@@ -90,6 +90,28 @@ describe("buildWorkbook", () => {
     expect(ws.getCell("A2").numFmt).toBe("0.000");
   });
 
+  it("formül enjeksiyonu: metin hücresi, başlık ve başlık satırı kaçışlı; sayı/tarih dokunulmaz", () => {
+    const ws = buildWorkbook(ExcelJS, {
+      title: "=BAŞLIK",
+      headers: ["@Ad", "Tutar", "Tarih"],
+      rows: [
+        ["=1+1", "-12,5", new Date(2026, 10, 13)],
+        ["-abc", -7.5, null],
+        ["+90 532", "@x", "düz"],
+      ],
+    }).worksheets[0];
+    expect(ws.getCell("A1").value).toBe("'=BAŞLIK");
+    expect(ws.getCell("A2").value).toBe("'@Ad");
+    expect(ws.getCell("A3").value).toBe("'=1+1");
+    expect(ws.getCell("B3").value).toBe(-12.5);
+    expect(ws.getCell("C3").value).toBeInstanceOf(Date);
+    expect(ws.getCell("A4").value).toBe("'-abc");
+    expect(ws.getCell("B4").value).toBe(-7.5);
+    expect(ws.getCell("A5").value).toBe("'+90 532");
+    expect(ws.getCell("B5").value).toBe("'@x");
+    expect(ws.getCell("C5").value).toBe("düz");
+  });
+
   it("tek sütunda başlık birleştirilmez", () => {
     const ws = buildWorkbook(ExcelJS, { title: "T", headers: ["A"], rows: [] }).worksheets[0];
     expect(ws.getCell("A1").isMerged).toBe(false);

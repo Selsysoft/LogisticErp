@@ -2,7 +2,7 @@
 // (dinamik import; ana pakete girmez). SheetJS/xlsx kullanılmaz.
 import i18next from "i18next";
 import type { Workbook } from "exceljs";
-import { excelColumnWidth, toExcelValue, type ExportCell } from "./cells";
+import { excelColumnWidth, formulaSafe, toExcelValue, type ExportCell } from "./cells";
 import { buildFileName, downloadBlob } from "./download";
 
 export const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -62,16 +62,22 @@ function addSheet(workbook: Workbook, sheetName: string, options: SheetOptions):
   const columnCount = Math.max(headers.length, 1);
 
   if (title) {
-    const titleRow = sheet.addRow([title]);
+    const titleRow = sheet.addRow([formulaSafe(title)]);
     titleRow.font = { bold: true, size: 14 };
     titleRow.alignment = { horizontal: "center" };
     if (columnCount > 1) sheet.mergeCells(1, 1, 1, columnCount);
   }
 
-  const headerRow = sheet.addRow(headers);
+  const headerRow = sheet.addRow(headers.map(formulaSafe));
   headerRow.font = { bold: true };
 
-  const values = rows.map((row) => headers.map((_, c) => toExcelValue(row[c])));
+  // Metin hücresi formül kaçışı alır (0.21); sayı/tarih olduğu gibi kalır.
+  const values = rows.map((row) =>
+    headers.map((_, c) => {
+      const value = toExcelValue(row[c]);
+      return typeof value === "string" ? formulaSafe(value) : value;
+    }),
+  );
   for (const row of values) sheet.addRow(row);
 
   headers.forEach((header, c) => {

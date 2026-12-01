@@ -4,10 +4,15 @@ import jakarta.validation.Valid;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.ece.blackrose.alert.AlertDtos.AlertBadge;
+import org.ece.blackrose.alert.AlertService;
+import org.ece.blackrose.alert.AlertTypes.AlertSubjectType;
+import org.ece.blackrose.alert.IssueOrder;
 import org.ece.blackrose.common.changelog.EntityChangeLogDtos.EntityChangeLogResponse;
 import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
 import org.ece.blackrose.common.security.FinancialMask;
@@ -140,6 +145,11 @@ public class FleetController {
   private final DriverLedgerService driverLedger;
   private final VehiclePairingQuery pairingQuery;
   private final PerformanceScoreService scores;
+  private final AlertService alerts;
+
+  private static final Set<AlertSubjectType> VEHICLE_SUBJECTS =
+      EnumSet.of(AlertSubjectType.VEHICLE, AlertSubjectType.TRAILER);
+  private static final Set<AlertSubjectType> DRIVER_SUBJECTS = EnumSet.of(AlertSubjectType.DRIVER);
 
   @SuppressWarnings("java:S107")
   public FleetController(
@@ -161,7 +171,9 @@ public class FleetController {
       VehicleLedgerService vehicleLedger,
       DriverLedgerService driverLedger,
       VehiclePairingQuery pairingQuery,
-      PerformanceScoreService scores) {
+      PerformanceScoreService scores,
+      AlertService alerts) {
+    this.alerts = alerts;
     this.scores = scores;
     this.pairingQuery = pairingQuery;
     this.vehicleLedger = vehicleLedger;
@@ -193,8 +205,19 @@ public class FleetController {
       @RequestParam(required = false) VehicleStatus status,
       @RequestParam(required = false) Set<OperationStatus> operationStatus,
       Pageable pageable) {
-    OperationPage result = operations.list(search, kind, status, operationStatus, pageable);
-    Page<Vehicle> page = result.page();
+    Map<UUID, AlertBadge> badges = alerts.badges(VEHICLE_SUBJECTS);
+    OperationPage result;
+    Page<Vehicle> page;
+    if (IssueOrder.requested(pageable)) {
+      // Paket 15 K4: süzülmüş tüm araçlar uyarıya göre sıralanır, sayfa sonra dilimlenir.
+      result = operations.list(search, kind, status, operationStatus, IssueOrder.all("plate"));
+      page =
+          IssueOrder.page(
+              result.page().getContent(), Vehicle::getId, Vehicle::getPlate, badges, pageable);
+    } else {
+      result = operations.list(search, kind, status, operationStatus, pageable);
+      page = result.page();
+    }
     Map<UUID, List<MissingItem>> missing = insights.vehicleMissing(page.getContent());
     Map<UUID, VehiclePairing> pairings = pairingQuery.of(page.getContent());
     return PageResponse.from(
@@ -204,7 +227,8 @@ public class FleetController {
                 vehicle,
                 missing.getOrDefault(vehicle.getId(), List.of()),
                 result.operations().get(vehicle.getId()),
-                pairings.get(vehicle.getId())));
+                pairings.get(vehicle.getId()),
+                badges.get(vehicle.getId())));
   }
 
   /** Araç kartının alan düzeyi değişiklik günlüğü (P9-B1); kişisel alanda değer yok. */
@@ -265,7 +289,20 @@ public class FleetController {
       @RequestParam(required = false) String search,
       @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
       Pageable pageable) {
-    Page<Driver> page = registry.listDrivers(search, pageable);
+    Map<UUID, AlertBadge> badges = alerts.badges(DRIVER_SUBJECTS);
+    Page<Driver> page;
+    if (IssueOrder.requested(pageable)) {
+      // Paket 15 K4: süzülmüş tüm sürücüler uyarıya göre sıralanır, sayfa sonra dilimlenir.
+      page =
+          IssueOrder.page(
+              registry.listDrivers(search, IssueOrder.all("fullName")).getContent(),
+              Driver::getId,
+              Driver::getFullName,
+              badges,
+              pageable);
+    } else {
+      page = registry.listDrivers(search, pageable);
+    }
     Map<UUID, List<String>> missing = personnelDocuments.missingFor(page.getContent());
     Map<UUID, DriverStats> stats = overview.stats(page.getContent(), month);
     List<UUID> driverIds = page.getContent().stream().map(Driver::getId).toList();
@@ -279,7 +316,8 @@ public class FleetController {
                 missing.getOrDefault(driver.getId(), List.of()),
                 stats.getOrDefault(driver.getId(), DriverOverviewService.empty()),
                 fuel.get(driver.getId()),
-                score.get(driver.getId())));
+                score.get(driver.getId()),
+                badges.get(driver.getId())));
   }
 
   /** Sürücü kartının alan düzeyi değişiklik günlüğü (P9-B1); T.C. no/telefon/adres değeri yok. */
@@ -704,7 +742,8 @@ public class FleetController {
         personnelDocuments.missingFor(List.of(driver)).getOrDefault(driver.getId(), List.of()),
         overview.stats(List.of(driver), null).get(driver.getId()),
         fuelAllocation.driverAverages(List.of(driver.getId())).get(driver.getId()),
-        scores.storedScores(ScoreSubject.DRIVER, List.of(driver.getId())).get(driver.getId()));
+        scores.storedScores(ScoreSubject.DRIVER, List.of(driver.getId())).get(driver.getId()),
+        alerts.badges(DRIVER_SUBJECTS).get(driver.getId()));
   }
 
   private static FleetSettingsResponse toResponse(FleetSettings settings) {
@@ -716,7 +755,9 @@ public class FleetController {
         settings.isPersonnelDocumentsRequired(),
         settings.getReminderDays(),
         settings.isReminderEmail(),
-        settings.getFuelAnomalyPct());
+        settings.getFuelAnomalyPct(),
+        List.copyOf(settings.getRequiredTrailerDocuments()),
+        settings.getCriticalDays());
   }
 
   /** P5-B1: {@code FINANCIAL_VIEW} yoksa masraf tutarları (tutar, TL, net) boş. */

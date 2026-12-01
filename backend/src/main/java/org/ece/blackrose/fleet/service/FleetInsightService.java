@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.ece.blackrose.alert.AlertService;
 import org.ece.blackrose.common.completeness.CompletenessService;
 import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
 import org.ece.blackrose.common.completeness.CompletenessTypes.Subject;
@@ -29,7 +30,6 @@ import org.ece.blackrose.fleet.domain.FleetTypes.Availability;
 import org.ece.blackrose.fleet.domain.FleetTypes.DocumentType;
 import org.ece.blackrose.fleet.domain.FleetTypes.DriverStatus;
 import org.ece.blackrose.fleet.domain.FleetTypes.ExpenseKind;
-import org.ece.blackrose.fleet.domain.FleetTypes.ReminderType;
 import org.ece.blackrose.fleet.domain.FleetTypes.SubjectType;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleStatus;
 import org.ece.blackrose.fleet.domain.PersonnelDocumentType;
@@ -66,7 +66,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class FleetInsightService {
 
   private static final BigDecimal HUNDRED = new BigDecimal("100");
-  private static final BigDecimal KM_REMINDER_WINDOW = new BigDecimal("1000");
   private static final int RATIO_SCALE = 2;
 
   private final VehicleRepository vehicles;
@@ -82,6 +81,7 @@ public class FleetInsightService {
   private final DriverDocumentRepository driverDocuments;
   private final VehicleCostQuery costQuery;
   private final CompletenessService completeness;
+  private final AlertService alerts;
 
   public FleetInsightService(
       VehicleRepository vehicles,
@@ -96,7 +96,9 @@ public class FleetInsightService {
       PersonnelDocumentTypeRepository personnelTypes,
       DriverDocumentRepository driverDocuments,
       VehicleCostQuery costQuery,
-      CompletenessService completeness) {
+      CompletenessService completeness,
+      @Lazy AlertService alerts) {
+    this.alerts = alerts;
     this.completeness = completeness;
     this.costQuery = costQuery;
     this.generalExpenses = generalExpenses;
@@ -119,92 +121,14 @@ public class FleetInsightService {
   }
 
   /**
+   * Filo hatırlatmaları; tek kaynak uyarı merkezidir (Paket 15 K4, {@link AlertService#reminders}).
+   *
    * @param allowed izinli iş yerleri; {@code null} tüm iş yerleri (şubesiz araç/sürücü her zaman
    *     dahil)
    */
   @Transactional(readOnly = true)
   public List<ReminderResponse> reminders(LocalDate today, Integer days, Set<UUID> allowed) {
-    int window = days != null ? days : settings.findById(1).orElseThrow().getReminderDays();
-    LocalDate until = today.plusDays(window);
-    Map<UUID, Vehicle> vehicleById =
-        byId(
-            vehicles.findAll().stream()
-                .filter(vehicle -> visible(vehicle.getBranchId(), allowed))
-                .toList(),
-            Vehicle::getId);
-    Map<UUID, Driver> driverById =
-        byId(
-            drivers.findAll().stream()
-                .filter(driver -> visible(driver.getBranchId(), allowed))
-                .toList(),
-            Driver::getId);
-
-    List<ReminderResponse> reminders = new ArrayList<>();
-    for (ComplianceDocument document : documents.latestExpiringBy(until)) {
-      String name = nameOf(document, vehicleById, driverById);
-      if (name != null) {
-        reminders.add(
-            new ReminderResponse(
-                ReminderType.DOCUMENT,
-                document.getSubjectType(),
-                document.getSubjectId(),
-                name,
-                document.getDocType(),
-                document.getExpiresOn(),
-                null,
-                null,
-                document.getExpiresOn().isBefore(today)));
-      }
-    }
-    for (VehicleExpense plan : expenses.latestMaintenancePlans()) {
-      Vehicle vehicle = vehicleById.get(plan.getVehicleId());
-      if (vehicle != null) {
-        addMaintenanceReminders(reminders, plan, vehicle, today, until);
-      }
-    }
-    reminders.sort(
-        Comparator.comparing(ReminderResponse::overdue)
-            .reversed()
-            .thenComparing(
-                ReminderResponse::dueDate, Comparator.nullsLast(Comparator.naturalOrder())));
-    return reminders;
-  }
-
-  private static void addMaintenanceReminders(
-      List<ReminderResponse> reminders,
-      VehicleExpense plan,
-      Vehicle vehicle,
-      LocalDate today,
-      LocalDate until) {
-    if (plan.getNextDueDate() != null && !plan.getNextDueDate().isAfter(until)) {
-      reminders.add(
-          new ReminderResponse(
-              ReminderType.MAINTENANCE_DATE,
-              SubjectType.VEHICLE,
-              vehicle.getId(),
-              vehicle.getPlate(),
-              null,
-              plan.getNextDueDate(),
-              null,
-              null,
-              plan.getNextDueDate().isBefore(today)));
-    }
-    BigDecimal current = vehicle.getOdometerKm();
-    if (plan.getNextDueKm() != null
-        && current != null
-        && plan.getNextDueKm().subtract(current).compareTo(KM_REMINDER_WINDOW) <= 0) {
-      reminders.add(
-          new ReminderResponse(
-              ReminderType.MAINTENANCE_KM,
-              SubjectType.VEHICLE,
-              vehicle.getId(),
-              vehicle.getPlate(),
-              null,
-              null,
-              plan.getNextDueKm(),
-              current,
-              current.compareTo(plan.getNextDueKm()) >= 0));
-    }
+    return alerts.reminders(today, days, allowed);
   }
 
   /**
@@ -283,15 +207,14 @@ public class FleetInsightService {
                 hard.add("BUSY");
               }
               return evaluate(
-                  SubjectType.VEHICLE,
-                  vehicle.getId(),
-                  vehicle.getPlate(),
+                  new Candidate(SubjectType.VEHICLE, vehicle.getId(), vehicle.getPlate()),
                   hard,
                   docs.getOrDefault(vehicle.getId(), List.of()),
                   List.of(),
                   blocked,
                   to,
-                  policy);
+                  policy,
+                  policy.requiredForVehicle(vehicle.getKind()));
             })
         .toList();
   }
@@ -323,15 +246,14 @@ public class FleetInsightService {
                 hard.add("BUSY");
               }
               return evaluate(
-                  SubjectType.DRIVER,
-                  driver.getId(),
-                  driver.getFullName(),
+                  new Candidate(SubjectType.DRIVER, driver.getId(), driver.getFullName()),
                   hard,
                   docs.getOrDefault(driver.getId(), List.of()),
                   personnel.getOrDefault(driver.getId(), List.of()),
                   blocked,
                   to,
-                  policy);
+                  policy,
+                  policy.getRequiredDriverDocuments());
             })
         .toList();
   }
@@ -382,16 +304,21 @@ public class FleetInsightService {
     return blockOnExpired();
   }
 
+  /** Uygunluk satırının konusu. */
+  private record Candidate(SubjectType type, UUID id, String name) {}
+
+  /** {@code required}: konunun zorunlu belge kümesi (dorse kendi kümesini alır, Paket 15 K3). */
   private static AvailabilityResponse evaluate(
-      SubjectType type,
-      UUID id,
-      String name,
+      Candidate subject,
       List<String> hardIssues,
       List<ComplianceDocument> docs,
       List<String> personnelIssues,
       Set<UUID> blocked,
       LocalDate validThrough,
-      FleetSettings policy) {
+      FleetSettings policy,
+      Set<DocumentType> required) {
+    SubjectType type = subject.type();
+    UUID id = subject.id();
     List<String> hard = new ArrayList<>(hardIssues);
     if (blocked.contains(id)) {
       hard.add("CALENDAR");
@@ -401,15 +328,15 @@ public class FleetInsightService {
     for (ComplianceDocument document : docs) {
       latest.merge(document.getDocType(), document.getExpiresOn(), (a, b) -> a.isAfter(b) ? a : b);
     }
-    policy.requiredFor(type).stream()
+    required.stream()
         .sorted()
         .forEach(
-            required -> {
-              LocalDate expires = latest.get(required);
+            docType -> {
+              LocalDate expires = latest.get(docType);
               if (expires == null) {
-                documentIssues.add("MISSING:" + required);
+                documentIssues.add("MISSING:" + docType);
               } else if (expires.isBefore(validThrough)) {
-                documentIssues.add("EXPIRED:" + required);
+                documentIssues.add("EXPIRED:" + docType);
               }
             });
     documentIssues.addAll(personnelIssues);
@@ -421,7 +348,7 @@ public class FleetInsightService {
     } else {
       availability = documentIssues.isEmpty() ? Availability.AVAILABLE : Availability.WARNING;
     }
-    return new AvailabilityResponse(type, id, name, availability, issues);
+    return new AvailabilityResponse(type, id, subject.name(), availability, issues);
   }
 
   /**
@@ -679,17 +606,6 @@ public class FleetInsightService {
     return blocks.overlapping(type, from, to).stream()
         .map(ResourceBlock::getSubjectId)
         .collect(Collectors.toSet());
-  }
-
-  private static String nameOf(
-      ComplianceDocument document, Map<UUID, Vehicle> vehicles, Map<UUID, Driver> drivers) {
-    return document.getSubjectType() == SubjectType.VEHICLE
-        ? Optional.ofNullable(vehicles.get(document.getSubjectId()))
-            .map(Vehicle::getPlate)
-            .orElse(null)
-        : Optional.ofNullable(drivers.get(document.getSubjectId()))
-            .map(Driver::getFullName)
-            .orElse(null);
   }
 
   /** Şubesiz kayıt her kullanıcıya görünür; {@code allowed == null} tüm iş yerleri. */

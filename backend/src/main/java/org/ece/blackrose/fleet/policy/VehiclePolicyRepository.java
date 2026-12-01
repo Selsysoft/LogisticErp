@@ -1,6 +1,7 @@
 package org.ece.blackrose.fleet.policy;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.ece.blackrose.fleet.policy.PolicyTypes.PolicyStatus;
@@ -48,4 +49,7 @@ public interface VehiclePolicyRepository extends JpaRepository<VehiclePolicy, UU
       @Param("to") LocalDate to);
 
   boolean existsByVehicleExpenseIdAndStatus(UUID vehicleExpenseId, PolicyStatus status);
+
+  /** Uyarı merkezi (Paket 15 K4): verilen durum ve türlerdeki tüm kayıtlar, tek sorgu. */
+  List<VehiclePolicy> findByStatusAndTypeIn(PolicyStatus status, Collection<PolicyType> types);
 }

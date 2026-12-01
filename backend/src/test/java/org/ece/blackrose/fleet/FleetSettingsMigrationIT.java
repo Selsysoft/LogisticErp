@@ -66,6 +66,49 @@ class FleetSettingsMigrationIT extends AbstractIntegrationTest {
         .isEqualTo("BLOCK");
   }
 
+  /** Tenant V91 (Paket 15 K3): dolu şemada dorse kümesi ve kritik gün varsayılanı, CMR poliçesi. */
+  @Test
+  void v91AddsTrailerSetCriticalDaysAndCmrPolicyType() {
+    String schema = "fsmig_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+    flyway(schema, "90").migrate();
+    jdbc.update(
+        "update \"%s\".fleet_settings set required_vehicle_documents = 'INSPECTION,EXHAUST'"
+            .formatted(schema));
+
+    flyway(schema, "91").migrate();
+
+    Map<String, Object> row =
+        jdbc.queryForMap(
+            ("select required_vehicle_documents, required_trailer_documents, critical_days"
+                    + " from \"%s\".fleet_settings")
+                .formatted(schema));
+    assertThat(row)
+        .containsEntry("required_vehicle_documents", "INSPECTION,EXHAUST")
+        .containsEntry("required_trailer_documents", "INSPECTION,KASKO,CMR_INSURANCE")
+        .containsEntry("critical_days", 7);
+    assertThat(
+            jdbc.queryForObject(
+                "select pg_get_constraintdef(oid) from pg_constraint where conname ="
+                    + " 'vehicle_policy_type_ck' and connamespace = ?::regnamespace",
+                String.class,
+                schema))
+        .contains("CMR_INSURANCE");
+    assertThatThrownBy(
+            () ->
+                jdbc.update("update \"%s\".fleet_settings set critical_days = 0".formatted(schema)))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("fleet_settings_critical_days_ck");
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from information_schema.columns where table_schema = ?"
+                    + " and table_name = 'vehicle' and column_name in ('registered_company_id',"
+                    + " 'authority_company_id', 'seyir_info', 'cooling_unit_brand',"
+                    + " 'cooling_unit_model', 'cooling_unit_year', 'cooling_unit_serial')",
+                Integer.class,
+                schema))
+        .isEqualTo(7);
+  }
+
   private Flyway flyway(String schema, String target) {
     return Flyway.configure()
         .dataSource(dataSource)

@@ -50,6 +50,7 @@ import org.ece.blackrose.fleet.repository.FleetRepositories.ComplianceDocumentRe
 import org.ece.blackrose.fleet.repository.FleetRepositories.DriverDocumentRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.PersonnelDocumentTypeRepository;
+import org.ece.blackrose.fleet.repository.FleetRepositories.TrackingProviderRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.TractorTrailerAssignmentRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleDriverAssignmentRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleOdometerReadingRepository;
@@ -67,6 +68,8 @@ import org.ece.blackrose.integration.service.CsvRows;
 import org.ece.blackrose.organization.Branch;
 import org.ece.blackrose.organization.BranchRepository;
 import org.ece.blackrose.organization.BranchScopeService;
+import org.ece.blackrose.organization.Company;
+import org.ece.blackrose.organization.CompanyRepository;
 import org.ece.blackrose.tenant.TenantClock;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -161,6 +164,9 @@ public class FleetImportService {
           new Column("Sahiplik*", "Özmal, Kiralık, Taşeron"),
           new Column("Durum", "Aktif (boşsa), Bakımda, Hizmet dışı"),
           new Column("İş yeri kodu", "İş yeri kartındaki kod"),
+          new Column(
+              "Kayıtlı firma",
+              "Ruhsatın kayıtlı olduğu şirketin kodu ya da adı (başlık \"Firma\" da olur)"),
           new Column("Marka", ""),
           new Column("Model", ""),
           new Column("Model yılı", "2021"),
@@ -168,21 +174,41 @@ public class FleetImportService {
           new Column("Kapasite m3", ""),
           new Column("Kapasite palet", ""),
           new Column("Yakıt", ""),
-          new Column("Şasi no", ""),
+          new Column("Şasi no", "Başlık \"Şase no\" da olur"),
           new Column("Motor no", ""),
-          new Column("Ruhsat seri no", ""),
+          new Column("Ruhsat seri no", "Başlık \"Seri no\" da olur"),
           new Column("Ruhsat tarihi", "gg.aa.yyyy"),
+          new Column(
+              "L2 firması",
+              "L2 yetki belgesi sahibi şirketin kodu ya da adı (başlık \"L2 firma\" da olur)"),
+          new Column("Seyir", "Serbest bilgi"),
           new Column(
               "Kasa tipi",
               "Tenteli, Kapalı kasa, Frigorifik, Açık kasa, Lowbed, Tanker, Damperli, Konteyner,"
                   + " Diğer"),
           new Column("Soğutmalı", "Evet, Hayır"),
+          new Column(
+              "Soğutucu marka",
+              "Dorsedeki soğutucu ünitenin markası (başlık \"Thermoking kimde takıldığı\" da olur)"),
+          new Column(
+              "Soğutucu model",
+              "Ünite modeli, ör. SLX E300 (başlık \"Takılan emtia (motor)\" da olur)"),
+          new Column("Soğutucu yıl", "2019"),
+          new Column("Soğutucu seri", "Ünite seri no"),
           new Column("Güncel km", ""),
-          new Column("Muayene bitiş", "gg.aa.yyyy"),
-          new Column("Trafik sigortası bitiş", "gg.aa.yyyy"),
-          new Column("Kasko bitiş", "gg.aa.yyyy"),
+          new Column("Muayene bitiş", "gg.aa.yyyy (başlık \"Muayene tarihi\" da olur)"),
+          new Column(
+              "Trafik sigortası bitiş", "gg.aa.yyyy (başlık \"Trafik bitiş tarihi\" da olur)"),
+          new Column("Kasko bitiş", "gg.aa.yyyy (başlık \"Kasko bitiş tarihi\" da olur)"),
           new Column("K belgesi bitiş", "gg.aa.yyyy"),
           new Column("Egzoz bitiş", "gg.aa.yyyy"),
+          new Column("CMR bitiş", "gg.aa.yyyy; CMR sigortası"),
+          new Column(
+              "CMR sigortacısı",
+              "Sigorta şirketi (başlık \"CMR\" da olur); bitiş varsa belge no olur, yoksa"
+                  + " açıklamaya yazılır"),
+          new Column("Takip sağlayıcı", "Takip sağlayıcısının adı (ör. Arvento)"),
+          new Column("Takip cihaz no", "Aynı sağlayıcıda tekil"),
           new Column("Sürücü kodu", "Sorumlu sürücü (Sürücüler sayfasından ya da kayıtlı)"),
           new Column("Dorse plaka", "Çekicinin çektiği dorse"),
           new Column("Açıklama", ""));
@@ -212,7 +238,28 @@ public class FleetImportService {
           "Trafik sigortası bitiş", DocumentType.TRAFFIC_INSURANCE,
           "Kasko bitiş", DocumentType.KASKO,
           "K belgesi bitiş", DocumentType.K_CERTIFICATE,
-          "Egzoz bitiş", DocumentType.EXHAUST);
+          "Egzoz bitiş", DocumentType.EXHAUST,
+          "CMR bitiş", DocumentType.CMR_INSURANCE);
+
+  /**
+   * Müşteri Excel başlıklarının şablon sütunu karşılığı (Paket 15 K3); büyük/küçük harf ve Türkçe
+   * karakter duyarsız ({@link #columnKey}).
+   */
+  private static final Map<String, String> VEHICLE_ALIASES =
+      aliases(
+          "Firma", "Kayıtlı firma",
+          "L2 firma", "L2 firması",
+          "Şase no", "Şasi no",
+          "Seri no", "Ruhsat seri no",
+          "Muayene tarihi", "Muayene bitiş",
+          "Muayene bitiş tarihi", "Muayene bitiş",
+          "Trafik bitiş", "Trafik sigortası bitiş",
+          "Trafik bitiş tarihi", "Trafik sigortası bitiş",
+          "Kasko bitiş tarihi", "Kasko bitiş",
+          "Thermoking kimde takıldığı", "Soğutucu marka",
+          "Takılan emtia (motor)", "Soğutucu model",
+          "CMR", "CMR sigortacısı",
+          "CMR bitiş tarihi", "CMR bitiş");
 
   private static final Map<String, DocumentType> DRIVER_DOCUMENTS =
       orderedMap(
@@ -269,6 +316,7 @@ public class FleetImportService {
 
   // --- İç modeller
 
+  /** {@code cmrInsurer}: CMR bitişi varsa belgenin numarası olarak yazılan sigortacı. */
   private record VehicleLine(
       ImportRow row,
       SaveVehicleRequest request,
@@ -276,7 +324,15 @@ public class FleetImportService {
       Map<DocumentType, LocalDate> documents,
       String driverCode,
       String trailerPlate,
-      UUID existingId) {}
+      UUID existingId,
+      String cmrInsurer) {}
+
+  /**
+   * Araç satırlarının ortak aramaları: şirket (kod/kısa ad/unvan anahtarı → kimlik), etkin takip
+   * sağlayıcısı (ad anahtarı → kimlik) ve dosyada görülen sağlayıcı + cihaz no çiftleri.
+   */
+  private record VehicleLookups(
+      Map<String, UUID> companies, Map<String, UUID> providers, Set<String> devices) {}
 
   /** Satırdaki kullanıcı tanımlı personel belgesi (tür + no + bitiş). */
   private record PersonnelDoc(UUID typeId, String number, LocalDate expiresOn) {}
@@ -315,6 +371,8 @@ public class FleetImportService {
   private final PersonnelDocumentTypeRepository personnelTypes;
   private final PersonnelDocumentTypeService personnelDocuments;
   private final DriverDocumentRepository driverDocuments;
+  private final CompanyRepository companies;
+  private final TrackingProviderRepository trackingProviders;
 
   @SuppressWarnings("java:S107")
   public FleetImportService(
@@ -335,7 +393,11 @@ public class FleetImportService {
       TractorTrailerAssignmentRepository trailerAssignments,
       PersonnelDocumentTypeRepository personnelTypes,
       PersonnelDocumentTypeService personnelDocuments,
-      DriverDocumentRepository driverDocuments) {
+      DriverDocumentRepository driverDocuments,
+      CompanyRepository companies,
+      TrackingProviderRepository trackingProviders) {
+    this.companies = companies;
+    this.trackingProviders = trackingProviders;
     this.personnelTypes = personnelTypes;
     this.personnelDocuments = personnelDocuments;
     this.driverDocuments = driverDocuments;
@@ -418,7 +480,11 @@ public class FleetImportService {
       driverIds.put(driver.getCode(), driver.getId());
       driverIds.put(line.request().code(), driver.getId());
       saveDocuments(
-          SubjectType.DRIVER, driver.getId(), line.documents(), line.existingId() != null);
+          SubjectType.DRIVER,
+          driver.getId(),
+          line.documents(),
+          Map.of(),
+          line.existingId() != null);
       savePersonnelDoc(line, driver.getId());
     }
     Map<String, UUID> vehicleIds = new HashMap<>();
@@ -437,7 +503,13 @@ public class FleetImportService {
               });
       vehicleIds.put(vehicle.getPlate(), vehicle.getId());
       saveDocuments(
-          SubjectType.VEHICLE, vehicle.getId(), line.documents(), line.existingId() != null);
+          SubjectType.VEHICLE,
+          vehicle.getId(),
+          line.documents(),
+          line.cmrInsurer() == null
+              ? Map.of()
+              : Map.of(DocumentType.CMR_INSURANCE, line.cmrInsurer()),
+          line.existingId() != null);
       if (line.km() != null) {
         readings.save(
             new VehicleOdometerReading(
@@ -511,9 +583,9 @@ public class FleetImportService {
       for (Sheet sheet : workbook) {
         String key = columnKey(sheet.getSheetName());
         if ("ARACLAR".equals(key)) {
-          sheets.put(ImportSheet.VEHICLE, rows(sheet));
+          sheets.put(ImportSheet.VEHICLE, rows(sheet, VEHICLE_ALIASES));
         } else if ("SURUCULER".equals(key)) {
-          sheets.put(ImportSheet.DRIVER, rows(sheet));
+          sheets.put(ImportSheet.DRIVER, rows(sheet, Map.of()));
         }
       }
     } catch (IOException | RuntimeException ex) {
@@ -563,13 +635,14 @@ public class FleetImportService {
     }
   }
 
-  private static SheetRows rows(Sheet sheet) {
+  private static SheetRows rows(Sheet sheet, Map<String, String> aliases) {
     Row first = sheet.getRow(sheet.getFirstRowNum());
     List<String> header = new ArrayList<>();
     if (first != null) {
       for (int i = 0; i < first.getLastCellNum(); i++) {
         Object value = first.getCell(i) == null ? null : value(first.getCell(i));
-        header.add(value == null ? "" : columnKey(value.toString()));
+        String key = value == null ? "" : columnKey(value.toString());
+        header.add(aliases.getOrDefault(key, key));
       }
     }
     List<Cells> rows = new ArrayList<>();
@@ -659,9 +732,11 @@ public class FleetImportService {
     List<VehicleLine> vehicleLines = new ArrayList<>();
     Map<String, VehicleKind> filePlates = new HashMap<>();
     SheetRows vehicleSheet = sheets.get(ImportSheet.VEHICLE);
+    VehicleLookups lookups = vehicleSheet == null ? null : vehicleLookups();
     for (Cells c : vehicleSheet == null ? List.<Cells>of() : vehicleSheet.rows()) {
       vehicleCells.add(c);
-      vehicleLines.add(vehicleLine(c, branchesByCode, allowed, filePlates, updateExisting));
+      vehicleLines.add(
+          vehicleLine(c, branchesByCode, allowed, filePlates, updateExisting, lookups));
     }
     // Sürücü ve dorse başvuruları tüm satırlar okunduktan sonra (dorse dosyada sonra gelebilir).
     Set<String> usedDrivers = new HashSet<>();
@@ -685,9 +760,30 @@ public class FleetImportService {
               line.documents(),
               line.driverCode(),
               line.trailerPlate(),
-              line.existingId()));
+              line.existingId(),
+              line.cmrInsurer()));
     }
     return new Checked(driverLines, resolved);
+  }
+
+  /**
+   * Şirket kodu, kısa adı ve unvanı ile etkin takip sağlayıcısı adı anahtarlanır; aynı anahtar iki
+   * şirkette varsa kod önce gelir (kod tekildir).
+   */
+  private VehicleLookups vehicleLookups() {
+    Map<String, UUID> byKey = new HashMap<>();
+    List<Company> all = companies.findAll();
+    all.forEach(company -> byKey.put(columnKey(company.getCode()), company.getId()));
+    all.forEach(
+        company -> {
+          byKey.putIfAbsent(columnKey(company.getShortName()), company.getId());
+          byKey.putIfAbsent(columnKey(company.getTitle()), company.getId());
+        });
+    Map<String, UUID> providers = new HashMap<>();
+    trackingProviders
+        .findByEnabledTrueOrderByNameAsc()
+        .forEach(provider -> providers.put(columnKey(provider.getName()), provider.getId()));
+    return new VehicleLookups(byKey, providers, new HashSet<>());
   }
 
   private DriverLine driverLine(
@@ -836,7 +932,8 @@ public class FleetImportService {
       Map<String, Branch> branchesByCode,
       Set<UUID> allowed,
       Map<String, VehicleKind> filePlates,
-      boolean updateExisting) {
+      boolean updateExisting,
+      VehicleLookups lookups) {
     String rawPlate = c.text("PLAKA", "Plaka", 20, true);
     String plate = rawPlate == null ? null : plate(rawPlate);
     VehicleKind kind = c.required(c.choice("TUR", "Tür", KINDS, null), "TUR", "Tür");
@@ -884,6 +981,20 @@ public class FleetImportService {
     String driverCode = c.text("SURUCU_KODU", "Sürücü kodu", 50, false);
     String trailer = c.text("DORSE_PLAKA", "Dorse plaka", 20, false);
     String description = c.text("ACIKLAMA", "Açıklama", 1000, false);
+    UUID registeredCompany = company(c, lookups, "KAYITLI_FIRMA", "Kayıtlı firma");
+    UUID authorityCompany = company(c, lookups, "L2_FIRMASI", "L2 firması");
+    String seyir = c.text("SEYIR", "Seyir", 100, false);
+    String coolingBrand = c.text("SOGUTUCU_MARKA", "Soğutucu marka", 100, false);
+    String coolingModel = c.text("SOGUTUCU_MODEL", "Soğutucu model", 100, false);
+    Integer coolingYear =
+        c.integer("SOGUTUCU_YIL", "Soğutucu yıl", 1950, clock.today().getYear() + 1);
+    String coolingSerial = c.text("SOGUTUCU_SERI", "Soğutucu seri", 100, false);
+    Tracking tracking = tracking(c, lookups, match);
+    String cmrInsurer = c.text("CMR_SIGORTACISI", "CMR sigortacısı", 100, false);
+    if (cmrInsurer != null && !docs.containsKey(DocumentType.CMR_INSURANCE)) {
+      description = cmrNote(c, cmrInsurer, pick(description, match, Vehicle::getDescription));
+      cmrInsurer = null;
+    }
     // Güncellemede boş hücre mevcut değeri korur; dosyada olmayan alanlar (takip, taşeron, depo)
     // da.
     SaveVehicleRequest request =
@@ -902,8 +1013,8 @@ public class FleetImportService {
                 ? statusCell
                 : match != null ? match.getStatus() : VehicleStatus.ACTIVE,
             pick(branchCell, match, Vehicle::getBranchId),
-            pick(null, match, Vehicle::getTrackingProviderId),
-            pick(null, match, Vehicle::getTrackingDeviceSerial),
+            pick(tracking.providerId(), match, Vehicle::getTrackingProviderId),
+            pick(tracking.serial(), match, Vehicle::getTrackingDeviceSerial),
             pick(chassis, match, Vehicle::getChassisNo),
             pick(engine, match, Vehicle::getEngineNo),
             pick(registrationSerial, match, Vehicle::getRegistrationSerial),
@@ -914,7 +1025,14 @@ public class FleetImportService {
             pick(null, match, Vehicle::getCarrierAccountId),
             pick(null, match, Vehicle::getMarketDriverName),
             pick(null, match, Vehicle::getMarketDriverPhone),
-            pick(null, match, Vehicle::getTankCapacityLiters));
+            pick(null, match, Vehicle::getTankCapacityLiters),
+            pick(registeredCompany, match, Vehicle::getRegisteredCompanyId),
+            pick(authorityCompany, match, Vehicle::getAuthorityCompanyId),
+            pick(seyir, match, Vehicle::getSeyirInfo),
+            pick(coolingBrand, match, Vehicle::getCoolingUnitBrand),
+            pick(coolingModel, match, Vehicle::getCoolingUnitModel),
+            pick(coolingYear, match, Vehicle::getCoolingUnitYear),
+            pick(coolingSerial, match, Vehicle::getCoolingUnitSerial));
     return new VehicleLine(
         c.row(ImportSheet.VEHICLE, plate, brand),
         request,
@@ -922,7 +1040,83 @@ public class FleetImportService {
         docs,
         driverCode,
         trailer == null ? null : plate(trailer),
-        match == null ? null : match.getId());
+        match == null ? null : match.getId(),
+        cmrInsurer);
+  }
+
+  /**
+   * Bitişsiz CMR sigortacısı yalnız bilgidir: açıklamaya bir kez eklenir (yeniden yüklemede
+   * çoğalmaz), satır uyarı taşır; açıklama 1000 karakteri aşacaksa yazılmaz.
+   */
+  private static String cmrNote(Cells c, String insurer, String description) {
+    String note = "CMR sigortacısı: " + insurer;
+    if (description != null && description.contains(note)) {
+      return description;
+    }
+    String joined = description == null ? note : description + " · " + note;
+    if (joined.length() > 1000) {
+      c.warning("CMR bitiş tarihi yok; açıklama dolu olduğundan sigortacı yazılmadı.");
+      return description;
+    }
+    c.warning("CMR bitiş tarihi yok; sigortacı açıklamaya yazıldı.");
+    return joined;
+  }
+
+  /**
+   * Şirket kodu ya da adı (büyük/küçük harf, Türkçe karakter duyarsız); bulunamazsa satır hatası.
+   */
+  private static UUID company(Cells c, VehicleLookups lookups, String key, String label) {
+    String text = c.text(key, label, 300, false);
+    if (text == null) {
+      return null;
+    }
+    UUID id = lookups.companies().get(columnKey(text));
+    if (id == null) {
+      c.error(label + " bulunamadı: " + text + " (şirket kodu ya da adı).");
+    }
+    return id;
+  }
+
+  /** Satırdaki takip sağlayıcısı ve cihaz no; ikisi de boşsa boş. */
+  private record Tracking(UUID providerId, String serial) {}
+
+  /**
+   * Takip sağlayıcısı ada göre (etkin olanlar) bulunur; cihaz no sağlayıcı ister (hücre boşsa
+   * güncellenen aracın sağlayıcısı) ve aynı sağlayıcıda tekildir: dosyada iki kez ya da başka
+   * kayıtlı araçta olamaz.
+   */
+  private Tracking tracking(Cells c, VehicleLookups lookups, Vehicle match) {
+    String providerText = c.text("TAKIP_SAGLAYICI", "Takip sağlayıcı", 100, false);
+    String serial = c.text("TAKIP_CIHAZ_NO", "Takip cihaz no", 60, false);
+    UUID providerId = null;
+    if (providerText != null) {
+      providerId = lookups.providers().get(columnKey(providerText));
+      if (providerId == null) {
+        c.error("Takip sağlayıcı bulunamadı ya da etkin değil: " + providerText + ".");
+        return new Tracking(null, null);
+      }
+    }
+    if (serial == null) {
+      return new Tracking(providerId, null);
+    }
+    UUID effective = providerId;
+    if (effective == null && match != null) {
+      effective = match.getTrackingProviderId();
+    }
+    if (effective == null) {
+      c.error("Takip cihaz no için takip sağlayıcı girilmelidir.");
+      return new Tracking(null, null);
+    }
+    UUID own = match == null ? null : match.getId();
+    if (!lookups.devices().add(effective + "|" + serial)) {
+      c.error("Takip cihazı dosyada iki kez var: " + serial + ".");
+    } else if (vehicles
+        .findFirstByTrackingProviderIdAndTrackingDeviceSerial(effective, serial)
+        .filter(other -> !other.getId().equals(own))
+        .isPresent()) {
+      c.error("Takip cihazı başka bir araçta kayıtlı: " + serial + ".");
+    }
+    return new Tracking(effective, serial);
   }
 
   /** Hücre doluysa hücre, değilse (güncellemede) mevcut kaydın değeri. */
@@ -1082,7 +1276,11 @@ public class FleetImportService {
    * belge tekrar yazılmaz.
    */
   private void saveDocuments(
-      SubjectType type, UUID subjectId, Map<DocumentType, LocalDate> docs, boolean existing) {
+      SubjectType type,
+      UUID subjectId,
+      Map<DocumentType, LocalDate> docs,
+      Map<DocumentType, String> numbers,
+      boolean existing) {
     List<ComplianceDocument> current =
         existing ? registry.listDocuments(type, subjectId) : List.of();
     docs.forEach(
@@ -1091,7 +1289,9 @@ public class FleetImportService {
               current.stream()
                   .anyMatch(d -> d.getDocType() == docType && expiresOn.equals(d.getExpiresOn()));
           if (!same) {
-            documents.save(new ComplianceDocument(type, subjectId, docType, null, null, expiresOn));
+            documents.save(
+                new ComplianceDocument(
+                    type, subjectId, docType, numbers.get(docType), null, expiresOn));
           }
         });
   }
@@ -1192,6 +1392,12 @@ public class FleetImportService {
     return CsvRows.normalize(value.replace("*", "").replace(".", "").replaceAll("\\s+", " "));
   }
 
+  /** Araç sayfası başlığının anahtarı; müşteri başlığı takma adla şablon sütununa eşlenir. */
+  static String vehicleHeaderKey(String header) {
+    String key = columnKey(header);
+    return VEHICLE_ALIASES.getOrDefault(key, key);
+  }
+
   static String plate(String value) {
     return FleetRegistryService.normalizePlate(value);
   }
@@ -1200,6 +1406,14 @@ public class FleetImportService {
     Map<String, E> map = new HashMap<>(labels);
     for (E value : values) {
       map.put(value.name(), value);
+    }
+    return Map.copyOf(map);
+  }
+
+  private static Map<String, String> aliases(String... pairs) {
+    Map<String, String> map = new HashMap<>();
+    for (int i = 0; i < pairs.length; i += 2) {
+      map.put(columnKey(pairs[i]), columnKey(pairs[i + 1]));
     }
     return Map.copyOf(map);
   }

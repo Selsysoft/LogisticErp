@@ -134,6 +134,7 @@ const FleetDashboardPage = lazyPage(
   () => import("./pages/fleet/FleetDashboardPage"),
   "FleetDashboardPage",
 );
+const AlertsPage = lazyPage(() => import("./pages/fleet/alerts/AlertsPage"), "AlertsPage");
 const FleetReportsPage = lazyPage(
   () => import("./pages/fleet/FleetReportsPage"),
   "FleetReportsPage",
@@ -994,6 +995,7 @@ export function App() {
               }
             >
               <Route index element={<FleetDashboardPage />} />
+              <Route path="alerts" element={<AlertsPage />} />
               <Route path="vehicles" element={<VehiclesPage />} />
               <Route
                 path="vehicles/import"

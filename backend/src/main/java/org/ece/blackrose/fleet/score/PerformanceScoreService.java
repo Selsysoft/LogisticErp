@@ -373,8 +373,7 @@ public class PerformanceScoreService {
     List<UUID> ids = targets.stream().map(Vehicle::getId).toList();
     Map<UUID, BigDecimal> repair = query.repairTl(ids, period.from(), period.to());
     Map<UUID, BigDecimal> km = query.tripKm(ids, period.from());
-    Map<UUID, List<String>> documents =
-        documentIssues(SubjectType.VEHICLE, ids, requiredDocuments(SubjectType.VEHICLE));
+    Map<UUID, List<String>> documents = vehicleDocumentIssues(targets);
     FuelRates rates = fuelRates(fleet, period);
     int year = clock.today().getYear();
     for (Vehicle vehicle : targets) {
@@ -469,14 +468,45 @@ public class PerformanceScoreService {
 
   private Set<DocumentType> requiredDocuments(SubjectType subject) {
     FleetSettings current = settings.findById(FleetSettings.SINGLETON_ID).orElseThrow();
-    Set<DocumentType> required = EnumSet.noneOf(DocumentType.class);
-    required.addAll(
+    return expiring(
         subject == SubjectType.VEHICLE
             ? current.getRequiredVehicleDocuments()
             : current.getRequiredDriverDocuments());
-    // Süresiz belgenin (ruhsat) bitişi yoktur; süre sapması aranmaz.
+  }
+
+  /** Süresiz belgenin (ruhsat) bitişi yoktur; süre sapması aranmaz. */
+  private static Set<DocumentType> expiring(Set<DocumentType> types) {
+    Set<DocumentType> required = EnumSet.noneOf(DocumentType.class);
+    required.addAll(types);
     required.removeAll(FleetTypes.OPEN_ENDED_DOCUMENTS);
     return required;
+  }
+
+  /** Araç belge sorunları; dorse kendi zorunlu kümesine bakar (Paket 15 K3). */
+  private Map<UUID, List<String>> vehicleDocumentIssues(List<Vehicle> targets) {
+    FleetSettings current = settings.findById(FleetSettings.SINGLETON_ID).orElseThrow();
+    List<UUID> trailers =
+        targets.stream()
+            .filter(v -> v.getKind() == VehicleKind.TRAILER)
+            .map(Vehicle::getId)
+            .toList();
+    List<UUID> others =
+        targets.stream()
+            .filter(v -> v.getKind() != VehicleKind.TRAILER)
+            .map(Vehicle::getId)
+            .toList();
+    Map<UUID, List<String>> result = new HashMap<>();
+    if (!others.isEmpty()) {
+      result.putAll(
+          documentIssues(
+              SubjectType.VEHICLE, others, expiring(current.getRequiredVehicleDocuments())));
+    }
+    if (!trailers.isEmpty()) {
+      result.putAll(
+          documentIssues(
+              SubjectType.VEHICLE, trailers, expiring(current.getRequiredTrailerDocuments())));
+    }
+    return result;
   }
 
   /** Zorunlu belgelerden süresi geçmiş ya da eksik olanlar (ör. {@code EXPIRED:LICENSE}). */

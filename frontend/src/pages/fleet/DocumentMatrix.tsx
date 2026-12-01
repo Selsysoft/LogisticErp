@@ -42,6 +42,8 @@ interface EmptySubject {
 interface Calendar {
   rows: CalendarRow[];
   emptySubjects?: EmptySubject[];
+  /** Paket 15 K3: listelenen dorseler; dorsenin zorunlu belge kümesi ayrıdır. */
+  trailerIds?: string[];
 }
 
 /** Takvim ucu `to` boşsa yalnız 60 günü getirir; çizelge tüm geçerli belgeleri ister. */
@@ -75,6 +77,8 @@ export function DocumentMatrix() {
     queryFn: () => apiGet<FleetSettings>("/fleet/settings"),
   });
   const required = new Set(settings.data?.requiredVehicleDocuments ?? []);
+  const requiredTrailer = new Set(settings.data?.requiredTrailerDocuments ?? []);
+  const trailers = new Set(calendar.data?.trailerIds ?? []);
 
   const byVehicle = new Map<string, { label: string; cells: Map<string, number> }>();
   (calendar.data?.rows ?? []).forEach((row) => {
@@ -89,10 +93,11 @@ export function DocumentMatrix() {
     }
   });
 
-  const cellOf = (cells: Map<string, number>, type: string): Cell => {
+  const cellOf = (id: string, cells: Map<string, number>, type: string): Cell => {
     const days = cells.get(type);
     if (days !== undefined) return { kind: "doc", days };
-    return { kind: required.has(type) ? "missing" : "none" };
+    const requiredSet = trailers.has(id) ? requiredTrailer : required;
+    return { kind: requiredSet.has(type) ? "missing" : "none" };
   };
   const problem = (cell: Cell) =>
     cell.kind === "missing" || (cell.kind === "doc" && cell.days <= DOCUMENT_WARN_DAYS);
@@ -102,7 +107,7 @@ export function DocumentMatrix() {
     .map(([id, entry]) => ({
       id,
       label: entry.label,
-      cells: VEHICLE_DOC_TYPES.map((type) => cellOf(entry.cells, type)),
+      cells: VEHICLE_DOC_TYPES.map((type) => cellOf(id, entry.cells, type)),
     }))
     .filter((row) => !needle || row.label.toLocaleLowerCase("tr").includes(needle))
     .filter((row) => !onlyIssues || row.cells.some(problem))

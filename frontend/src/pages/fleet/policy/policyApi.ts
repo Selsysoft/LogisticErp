@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "../../../api/client";
 import type { Money } from "../../finance/types";
 
-export const POLICY_TYPES = ["TRAFFIC_INSURANCE", "CASCO", "MTV"] as const;
+export const POLICY_TYPES = ["TRAFFIC_INSURANCE", "CASCO", "CMR_INSURANCE", "MTV"] as const;
 export type PolicyType = (typeof POLICY_TYPES)[number];
 
 /** Şema `VehiclePolicyResponse`. `money`/`tlAmount` FINANCIAL_VIEW yoksa null. */

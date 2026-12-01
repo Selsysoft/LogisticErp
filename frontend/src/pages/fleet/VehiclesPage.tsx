@@ -28,8 +28,11 @@ import {
   useBranches,
   useCan,
 } from "../finance/common";
+import { AlertBadge } from "./alerts/AlertParts";
+import { SortIssueToggle, useIssueSort } from "./alerts/SortIssueToggle";
+import type { AlertSeverity } from "./alerts/alertTypes";
 import { withoutDrawerKeys } from "./fleetDrawerParams";
-import { Vehicle } from "./types";
+import { VehicleListRow } from "./types";
 import {
   DOCS_COMPLETE,
   DOCS_MISSING,
@@ -54,14 +57,14 @@ const VIEWS = ["takimlar", "dorseler", "tumu"] as const;
 type VehicleView = (typeof VIEWS)[number];
 
 /** Görünüme giren satırlar: Takımlar'da dorseler kendi satırında değil, çekici satırında görünür. */
-function inView(view: VehicleView, vehicle: Vehicle) {
+function inView(view: VehicleView, vehicle: VehicleListRow) {
   if (view === "dorseler") return vehicle.kind === "TRAILER";
   if (view === "takimlar") return vehicle.kind !== "TRAILER";
   return true;
 }
 
 /** Çekici + bağlı dorse eksikleri (Takımlar görünümünde dorse uyarısı kaybolmasın); aynı kod bir kez. */
-function teamMissing(vehicle: Vehicle, all: Vehicle[] | undefined) {
+function teamMissing(vehicle: VehicleListRow, all: VehicleListRow[] | undefined) {
   const trailerId = vehicle.pairing?.trailerId;
   const trailer = trailerId ? all?.find((row) => row.id === trailerId) : undefined;
   const items = [...(vehicle.missing ?? []), ...(trailer?.missing ?? [])];
@@ -114,8 +117,31 @@ function useVehicleFilter(): FacetFilterConfig {
 }
 
 /** Araç belge rozeti: zorunlu belgesi eksik/süresi dolmuşsa sayı; ipucunda tür adları. */
-export function VehicleDocumentsBadge({ issues }: { issues: string[] | undefined }) {
+export function VehicleDocumentsBadge({
+  issues,
+  alert,
+}: {
+  issues: string[] | undefined;
+  /** Paket 15: sunucunun en kötü seviye + adedi; doluysa tek birleşik rozet çizilir. */
+  alert?: { severity: AlertSeverity | null | undefined; count: number | undefined; name: string };
+}) {
   const { t } = useTranslation();
+  if (alert?.severity && (alert.count ?? 0) > 0) {
+    const names = (issues ?? [])
+      .map((issue) => {
+        const [kind, code] = issue.split(":");
+        return `${t(`fleet.docType.${code}`)} (${t(`fleet.issue.${kind}`)})`;
+      })
+      .join(", ");
+    return (
+      <AlertBadge
+        severity={alert.severity}
+        count={alert.count ?? 0}
+        name={alert.name}
+        detail={names}
+      />
+    );
+  }
   if (issues === undefined) return null;
   if (issues.length === 0) {
     return <Chip size="small" color="success" variant="outlined" label={t("fleet.card.docsOk")} />;
@@ -153,14 +179,15 @@ export function VehiclesPage() {
   const issues = useDocumentIssues("VEHICLE");
 
   // Serbest arama sunucuda; liste tek istekte (en çok 200) gelir, süzgeç ve adetler istemcide.
-  const vehicles = useVehicleList(params.get(SEARCH_KEY) ?? "");
+  const issueSort = useIssueSort("plate");
+  const vehicles = useVehicleList(params.get(SEARCH_KEY) ?? "", issueSort.sort);
   const config = useVehicleFilter();
   const branchName = (id: string) => branches.data?.find((b) => b.id === id)?.name ?? "—";
   // Güncel sürücü: sürücü listesi (tek istek) güncel aracı taşır; araç başına istek atılmaz.
   const drivers = useDriverOptions(true);
   const driverOf = (vehicleId: string) =>
     drivers.data?.find((driver) => driver.currentVehicleId === vehicleId);
-  const accessors: ClientFacetAccessors<Vehicle> = {
+  const accessors: ClientFacetAccessors<VehicleListRow> = {
     fields: {
       status: {
         value: (r) => r.status,
@@ -192,8 +219,8 @@ export function VehiclesPage() {
         label: (v) => t(`fleet.card.docsFacet.${v}`),
         options: [DOCS_MISSING, DOCS_COMPLETE],
       },
-      completeness: completenessStatusField<Vehicle>((r) => r.missing, t),
-      missingCode: missingTypeField<Vehicle>((r) => r.missing, t),
+      completeness: completenessStatusField<VehicleListRow>((r) => r.missing, t),
+      missingCode: missingTypeField<VehicleListRow>((r) => r.missing, t),
     },
   };
   const content = vehicles.data?.content;
@@ -225,6 +252,7 @@ export function VehiclesPage() {
     <Stack spacing={2}>
       <SectionHeader title={t("fleet.tabs.vehicles")}>
         <UrlSearchField id="arac-ara" urlKey={SEARCH_KEY} label={t("finance.field.search")} />
+        <SortIssueToggle />
         <ExportButtons
           path="/fleet/vehicles/export"
           params={{ search: params.get(SEARCH_KEY) ?? undefined }}
@@ -403,7 +431,12 @@ export function VehiclesPage() {
               {
                 id: "documents",
                 header: t("fleet.card.documents"),
-                render: (r) => <VehicleDocumentsBadge issues={issues.data?.get(r.id)} />,
+                render: (r) => (
+                  <VehicleDocumentsBadge
+                    issues={issues.data?.get(r.id)}
+                    alert={{ severity: r.worstSeverity, count: r.alertCount, name: r.plate }}
+                  />
+                ),
               },
               {
                 id: "completeness",

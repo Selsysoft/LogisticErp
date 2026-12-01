@@ -6,6 +6,7 @@ import { ModuleTabs } from "../../components/ModuleTabs";
 
 const TABS = [
   { path: "/fleet", label: "fleet.tabs.dashboard" },
+  { path: "/fleet/alerts", label: "fleet.tabs.alerts" },
   { path: "/fleet/vehicles", label: "fleet.tabs.vehicles" },
   { path: "/fleet/drivers", label: "fleet.tabs.drivers" },
   { path: "/fleet/document-types", label: "fleet.personnel.tabs.documentTypes" },

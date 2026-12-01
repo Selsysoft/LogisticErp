@@ -43,6 +43,7 @@ const DOC_TYPES: Record<Subject, string[]> = {
     "EXHAUST",
     "VEHICLE_ADR",
     "REGISTRATION",
+    "CMR_INSURANCE",
   ],
   DRIVER: ["LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH"],
 };
@@ -277,7 +278,16 @@ function DocumentDialog({
 }
 
 /** Uyum belgeleri (araç/sürücü): tür, bitiş, kalan gün ve ekli dosya (P4-UI1b). */
-export function DocumentsSection({ subject, id }: { subject: Subject; id: string }) {
+export function DocumentsSection({
+  subject,
+  id,
+  trailer = false,
+}: {
+  subject: Subject;
+  id: string;
+  /** Paket 15 K3: dorsede zorunlu küme `requiredTrailerDocuments`. */
+  trailer?: boolean;
+}) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canEdit = useCan("FLEET_EDIT");
@@ -293,9 +303,11 @@ export function DocumentsSection({ subject, id }: { subject: Subject; id: string
     queryFn: () => apiGet<FleetSettings>("/fleet/settings"),
   });
   const required =
-    (subject === "VEHICLE"
-      ? settings.data?.requiredVehicleDocuments
-      : settings.data?.requiredDriverDocuments) ?? [];
+    (subject === "DRIVER"
+      ? settings.data?.requiredDriverDocuments
+      : trailer
+        ? settings.data?.requiredTrailerDocuments
+        : settings.data?.requiredVehicleDocuments) ?? [];
   const present = new Set((documents.data ?? []).map((row) => row.docType));
   const missingRequired = documents.data ? required.filter((type) => !present.has(type)) : [];
   const refresh = () => client.invalidateQueries({ queryKey: ["fleet"] });

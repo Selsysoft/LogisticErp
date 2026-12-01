@@ -16,6 +16,8 @@ app:
       enabled: false
   reporting:
     dashboard-cache-ttl: 0s
+  alerts:
+    cache-ttl: 0s
   tenancy:
     base-domain: blackrose.test
   security:
@@ -33,6 +35,7 @@ app:
       refresh-per-minute: 100000
       tracking-per-minute: 100000
       webhook-per-minute: 100000
+      heavy-per-minute: 100000
 spring:
   jpa:
     properties:

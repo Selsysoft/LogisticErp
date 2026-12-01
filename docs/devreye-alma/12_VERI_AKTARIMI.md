@@ -55,29 +55,34 @@ Prova: her dosya önce yerelde ya da deneme kiracısında yüklenir, sonra temiz
 
 ## 4. Sizin Excel'leriniz ile şablon karşılaştırması (çekici ve dorse)
 
-Gönderdiğiniz "Tüm firmalar çekici listesi" ve dorse listesi şu şekilde eşlenir:
+Gönderdiğiniz "Tüm firmalar çekici listesi" ve dorse listesi şu şekilde eşlenir. Sol sütundaki başlıklar dosyanızda **olduğu gibi** kalabilir: içe aktarma bu başlıkları şablon sütununa kendisi eşler (büyük/küçük harf ve Türkçe karakter fark etmez; ör. "TAKILAN EMTİA (MOTOR)" da olur). Şablonun "Kodlar" sayfası her sütunu ve kabul edilen başlığı anlatır.
 
 | Sizin sütun | Şablon sütunu | Durum |
 |---|---|---|
 | Plaka | Plaka* | var |
 | Marka | Marka | var |
 | Model yılı | Model yılı | var |
-| Şase no | Şasi no | var |
+| Şase no | Şasi no | var (başlık olduğu gibi tanınır) |
 | Motor no | Motor no | var |
-| Seri no | Ruhsat seri no | var (ruhsat seri no ise) |
+| Seri no | Ruhsat seri no | var (başlık olduğu gibi tanınır) |
 | Muayene bitiş / Muayene tarihi | Muayene bitiş | var |
 | Trafik bitiş tarihi | Trafik sigortası bitiş | var |
-| Kasko bitiş tarihi | Kasko bitiş | var |
-| Firma / Kayıtlı firma | İş yeri kodu (iş yeri → şirket) | var; firma adı yerine iş yeri kodu yazılır |
+| Kasko bitiş / Kasko bitiş tarihi | Kasko bitiş | var |
+| Firma / Kayıtlı firma | Kayıtlı firma | var; şirket **kodu ya da adı** (kısa ad/unvan) yazılır; bulunamazsa satır hatası |
+| L2 firması / L2 firma | L2 firması | var; L2 yetki belgesi sahibi şirket, kod ya da adla; bulunamazsa satır hatası |
+| Seyir | Seyir | var; serbest bilgi (en çok 100 karakter) |
+| Thermoking kimde takıldığı | Soğutucu marka | var; dorseye takılı soğutucu ünitenin markası/tedarikçisi |
+| Takılan emtia (motor) | Soğutucu model | var; ör. "VECTOR 1850 2012", "SLX E300" |
+| — | Soğutucu yıl, Soğutucu seri | var; isteğe bağlı (ünite dorseler arasında yer değiştirmez, dorse kartında durur) |
+| CMR (sigortalayan şirket) | CMR sigortacısı | var; "CMR bitiş" doluysa CMR sigortası belgesinin **numarası** olarak yazılır, bitiş yoksa aracın **açıklamasına** "CMR sigortacısı: …" diye eklenir ve satır uyarı taşır |
+| CMR bitiş tarihi | CMR bitiş | var; CMR sigortası belgesi (dorsenin varsayılan zorunlu belgesi) |
+| Takip cihazı sağlayıcısı | Takip sağlayıcı | var; sağlayıcı adıyla (etkin sağlayıcılardan) |
+| Takip cihazı no | Takip cihaz no | var; aynı sağlayıcıda tekil (dosyada iki kez ya da başka araçta olamaz) |
 | Tür (çekici/dorse) | Tür* | sizin dosyada sütun yok; "Çekici" ya da "Dorse" eklenmeli |
 | Sahiplik | Sahiplik* | sizin dosyada yok; çoğu "Özmal" |
-| **L2 firması** | — | **eksik**, uyarı merkezi işinde eklenecek |
-| **CMR** (sigortalayan şirket) | — | **eksik**; CMR sigortası belge türü ve bitiş tarihi eklenecek |
-| **Thermoking kimde takıldığı / Takılan emtia (motor)** | Soğutmalı (Evet/Hayır) | kısmen; soğutucu ünite marka/model/seri alanı eklenecek |
-| **Seyir** | — | anlamı size sorulacak (durum mu, takograf mı?) |
-| Takip cihazı no | — | şablonda sütun yok; araç kartında var (sağlayıcı + cihaz seri no, çekici ve dorse ayrı ayrı, aynı sağlayıcıda cihaz no tekil). Şablona eklenecek (2.6-b); sağlayıcı ekleme ekranı araç takip paketinde. |
+| — | İş yeri kodu | araç hangi iş yerine bağlıysa onun kodu (kayıtlı firmadan ayrıdır) |
 
-Eksik sütunlar bir sonraki iş grubunda (uyarı merkezi + dorse belgeleri) şablona eklenecek. O zamana kadar mevcut sütunlarla yükleme yapılabilir; eksik alanlar sonradan "Var olanı güncelle" ile ikinci dosyadan eklenir.
+"Eşleşirse güncelle" açıkken yeni sütunlar da güncellenir; boş hücre kayıtlı değeri korur. Dorsenin zorunlu belgeleri araçlardan ayrıdır (varsayılan muayene, kasko, CMR; Filo → Zorunlu belgeler); egzoz gibi yalnız motorlu araca ait bir belge araç kümesinde zorunlu olsa da dorse eksik sayılmaz.
 
 ## 5. Sizden gerekenler
 
@@ -102,7 +107,7 @@ Excel'leriniz şablondan farklı sütun adları ve düzenle geliyor (birleştiri
 
 | İş | Paket | Not |
 |---|---|---|
-| Şablona takip sağlayıcı/cihaz no, L2 firması, CMR, soğutucu ünite sütunları | Uyarı merkezi (şimdiki tur) | dorse belgeleri ile birlikte |
+| Şablona takip sağlayıcı/cihaz no, L2 firması, CMR, soğutucu ünite sütunları | Paket 15 (K3) | **yapıldı** (V91; dorse zorunlu belge kümesi ve kritik eşik ile) |
 | Muhasebe programına fiş aktarımı + hesap planı eşlemesi (13.1, 13.10) | P3-6 | Program adı gerekli; eşleme tablosunu müşavir doldurur |
 | Toplu ödeme talimatı dosyası (13.4) | P3-6 | Banka dosya biçimi gerekli |
 | HGS/yakıt kartı gerçek dosya biçimleri (13.5) | P3-6 | Gerçek örnek dosya gerekli |

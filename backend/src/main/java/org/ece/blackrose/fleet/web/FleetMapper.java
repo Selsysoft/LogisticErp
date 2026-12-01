@@ -2,6 +2,7 @@ package org.ece.blackrose.fleet.web;
 
 import java.math.BigDecimal;
 import java.util.List;
+import org.ece.blackrose.alert.AlertDtos.AlertBadge;
 import org.ece.blackrose.common.audit.AuditNames;
 import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
 import org.ece.blackrose.fleet.domain.ComplianceDocument;
@@ -62,11 +63,14 @@ public interface FleetMapper {
   @Mapping(target = "status", source = "vehicle.status")
   @Mapping(target = "createdByName", ignore = true)
   @Mapping(target = "updatedByName", ignore = true)
+  @Mapping(target = "worstSeverity", source = "alert.worstSeverity")
+  @Mapping(target = "alertCount", source = "alert.alertCount")
   VehicleListResponse toListResponse(
       Vehicle vehicle,
       List<MissingItem> missing,
       VehicleOperationResponse operation,
-      VehiclePairing pairing);
+      VehiclePairing pairing,
+      AlertBadge alert);
 
   /** Kimlik no yalnız maskeli; adres yalnız "var" bayrağı (2.10). */
   @Mapping(target = "hasAddress", expression = "java(driver.getAddressEnc() != null)")
@@ -83,12 +87,15 @@ public interface FleetMapper {
   @Mapping(target = "updatedByName", ignore = true)
   @Mapping(target = "fuelLitersPer100Km", source = "fuelLitersPer100Km")
   @Mapping(target = "score", source = "score")
+  @Mapping(target = "worstSeverity", source = "alert.worstSeverity")
+  @Mapping(target = "alertCount", source = "alert.alertCount")
   DriverResponse toResponse(
       Driver driver,
       List<String> missingDocumentTypes,
       DriverStats stats,
       BigDecimal fuelLitersPer100Km,
-      BigDecimal score);
+      BigDecimal score,
+      AlertBadge alert);
 
   /** Tek kayıt: kayıt izi adları çözülür (P6-B2). */
   @Mapping(target = "hasAddress", expression = "java(driver.getAddressEnc() != null)")
@@ -111,12 +118,15 @@ public interface FleetMapper {
       qualifiedByName = AuditNames.QUALIFIER)
   @Mapping(target = "fuelLitersPer100Km", source = "fuelLitersPer100Km")
   @Mapping(target = "score", source = "score")
+  @Mapping(target = "worstSeverity", source = "alert.worstSeverity")
+  @Mapping(target = "alertCount", source = "alert.alertCount")
   DriverResponse toDetailResponse(
       Driver driver,
       List<String> missingDocumentTypes,
       DriverStats stats,
       BigDecimal fuelLitersPer100Km,
-      BigDecimal score);
+      BigDecimal score,
+      AlertBadge alert);
 
   PersonnelDocumentTypeResponse toResponse(PersonnelDocumentType type);
 

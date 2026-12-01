@@ -678,7 +678,13 @@ class FleetAssignmentIT extends AbstractIntegrationTest {
   private String compliantVehicle(Ctx c, String plate, String kind) throws Exception {
     String id = vehicle(c, plate, kind, c.branch());
     document(c, "VEHICLE", id, "INSPECTION");
-    document(c, "VEHICLE", id, "TRAFFIC_INSURANCE");
+    if ("TRAILER".equals(kind)) {
+      // V91: dorsenin zorunlu kümesi ayrı (muayene, kasko, CMR).
+      document(c, "VEHICLE", id, "KASKO");
+      document(c, "VEHICLE", id, "CMR_INSURANCE");
+    } else {
+      document(c, "VEHICLE", id, "TRAFFIC_INSURANCE");
+    }
     return id;
   }
 

@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.ece.blackrose.alert.AlertTypes.AlertSeverity;
 import org.ece.blackrose.common.completeness.CompletenessTypes.MissingItem;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.common.money.RebillOwner;
@@ -70,7 +71,17 @@ public final class FleetDtos {
       @Size(max = 200) String marketDriverName,
       @Size(max = 30) String marketDriverPhone,
       /** Depo kapasitesi (L, P7-B1); aşan yakıt girişi uyarı verir, engellemez. */
-      @Positive @Digits(integer = 7, fraction = 1) BigDecimal tankCapacityLiters) {}
+      @Positive @Digits(integer = 7, fraction = 1) BigDecimal tankCapacityLiters,
+      /** Paket 15 K3: ruhsatın kayıtlı olduğu şirket ve L2 yetki belgesi sahibi şirket. */
+      UUID registeredCompanyId,
+      UUID authorityCompanyId,
+      /** Serbest "seyir" bilgisi (müşteri Excel'indeki sütun). */
+      @Size(max = 100) String seyirInfo,
+      /** Dorseye takılı soğutucu ünite; ünite dorseler arasında yer değiştirmez. */
+      @Size(max = 100) String coolingUnitBrand,
+      @Size(max = 100) String coolingUnitModel,
+      @Min(1950) @Max(2100) Integer coolingUnitYear,
+      @Size(max = 100) String coolingUnitSerial) {}
 
   /**
    * Liste satırındaki güncel eşleme (Araçlar "Takımlar" görünümü): çekicide bağlı dorse, dorsede
@@ -113,6 +124,14 @@ public final class FleetDtos {
       String marketDriverName,
       String marketDriverPhone,
       BigDecimal tankCapacityLiters,
+      // Paket 15 K3: kayıtlı şirket, L2 şirketi, seyir ve soğutucu ünite (yalnız tek kayıt).
+      UUID registeredCompanyId,
+      UUID authorityCompanyId,
+      String seyirInfo,
+      String coolingUnitBrand,
+      String coolingUnitModel,
+      Integer coolingUnitYear,
+      String coolingUnitSerial,
       // P10-B6: elle fiziki durum değerlendirmesi (1–5) ve tarihi.
       Integer conditionRating,
       LocalDate conditionRatedOn,
@@ -170,7 +189,10 @@ public final class FleetDtos {
       Instant createdAt,
       String updatedBy,
       String updatedByName,
-      Instant updatedAt) {}
+      Instant updatedAt,
+      // Paket 15 K4: uyarı merkezinden en kötü seviye (uyarısızsa boş) ve uyarı sayısı.
+      AlertSeverity worstSeverity,
+      int alertCount) {}
 
   /**
    * Araç operasyon durumu (P6-B10). {@code location}: boşaltıldı - müsaitte son teslim yeri, boş
@@ -266,7 +288,10 @@ public final class FleetDtos {
       // boş).
       BigDecimal fuelLitersPer100Km,
       // P10-B6: son hesaplanan performans puanı (0–100; hesaplanmamış ya da verisizse boş).
-      BigDecimal score) {}
+      BigDecimal score,
+      // Paket 15 K4: uyarı merkezinden en kötü seviye (uyarısızsa boş) ve uyarı sayısı.
+      AlertSeverity worstSeverity,
+      int alertCount) {}
 
   /** Düz kişisel veri; yalnız FLEET_EDIT ile ve denetim olayıyla okunur. */
   public record DriverPersonalDataResponse(UUID driverId, String nationalId, String address) {}
@@ -548,7 +573,11 @@ public final class FleetDtos {
       int reminderDays,
       boolean reminderEmail,
       /** Anormal tüketim eşiği (%, P7-B1). */
-      BigDecimal fuelAnomalyPct) {}
+      BigDecimal fuelAnomalyPct,
+      /** Dorsenin zorunlu belge kümesi (Paket 15 K3); diğer araçlar araç kümesini kullanır. */
+      List<DocumentType> requiredTrailerDocuments,
+      /** Kritik eşik (gün): bitişe bu kadar ya da daha az gün kalan belge kırmızıdır. */
+      int criticalDays) {}
 
   /**
    * Boş alan mevcut değeri korur. {@code documentPolicy} verilmezse {@code blockOnExpired} (eski
@@ -564,7 +593,11 @@ public final class FleetDtos {
       @NotNull @Min(1) Integer reminderDays,
       Boolean reminderEmail,
       /** Anormal tüketim eşiği (%); boşsa mevcut değer korunur. */
-      @DecimalMin("1") @DecimalMax("500") BigDecimal fuelAnomalyPct) {}
+      @DecimalMin("1") @DecimalMax("500") BigDecimal fuelAnomalyPct,
+      /** Dorse kümesi (yalnız araç belge tipleri); boşsa mevcut değer korunur. */
+      @Size(max = 20) List<@NotNull DocumentType> requiredTrailerDocuments,
+      /** Kritik eşik (gün, 1–90); boşsa mevcut değer korunur. */
+      @Min(1) @Max(90) Integer criticalDays) {}
 
   public record Option(UUID id, String label) {}
 

@@ -99,9 +99,15 @@ public class FleetAssetService {
       Boolean assigned,
       String search) {}
 
-  /** Tarihi yaklaşan ya da geçen demirbaş kalemi (günlük hatırlatma). */
+  /** Tarihi yaklaşan ya da geçen demirbaş kalemi (günlük hatırlatma, uyarı merkezi). */
   public record AssetReminder(
-      String name, String category, String serialNo, LocalDate endDate, boolean overdue) {}
+      UUID id,
+      UUID branchId,
+      String name,
+      String category,
+      String serialNo,
+      LocalDate endDate,
+      boolean overdue) {}
 
   /** Kesintinin cari kaynak türü (zimmet başına tek kayıt). */
   static final String LOSS_SOURCE = "ASSET_LOSS";
@@ -492,6 +498,8 @@ public class FleetAssetService {
         .map(
             a ->
                 new AssetReminder(
+                    a.getId(),
+                    a.getBranchId(),
                     a.getName(),
                     a.getCategory(),
                     a.getSerialNo(),

@@ -5,6 +5,9 @@ export default {
   back: "Araç listesine dön",
   intro:
     "Araç, dorse ve sürücüleri Excel şablonuyla toplu açın. Şablonun “Araçlar” ve “Sürücüler” sayfalarını doldurun; belge bitiş tarihleri ve güncel km aynı satırda girilir. Önce önizleyin: hatalı satır varsa hiçbir kayıt yazılmaz.",
+  // Paket 15 K3: müşterinin kendi Excel başlıkları da tanınır.
+  aliasHint:
+    "Kendi çekici/dorse listenizin başlıkları da tanınır (ör. Firma, Şase no, Seri no, Muayene tarihi, Trafik bitiş tarihi, L2 firma, Thermoking kimde takıldığı, Takılan emtia (motor), CMR); Tür ve Sahiplik sütunları eklenmelidir. Firma şirket kodu ya da adıyla eşlenir.",
   template: "Şablonu indir",
   pick: "Dosya seç (.xlsx)",
   fileLabel: "Seçilen dosya: {{name}}",
