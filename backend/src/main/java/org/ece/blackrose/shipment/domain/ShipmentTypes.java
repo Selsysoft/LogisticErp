@@ -1,5 +1,6 @@
 package org.ece.blackrose.shipment.domain;
 
+import java.math.BigDecimal;
 import java.util.EnumSet;
 import java.util.Set;
 
@@ -47,7 +48,9 @@ public final class ShipmentTypes {
     BORDER_FEE,
     OTHER,
     /** Aracı komisyonu (P9-B3, 1.20). */
-    COMMISSION
+    COMMISSION,
+    /** AdBlue (Paket 16b); şirketin sefer kârından düşer, depo hesabına girmez. */
+    ADBLUE
   }
 
   /** Sefer giderinin cari durumu: OPEN yazılmadı, POSTED cariye yazıldı, REVERSED ters çevrildi. */
@@ -199,6 +202,25 @@ public final class ShipmentTypes {
     PAYMENT,
     DRIVER_ADVANCE,
     COST_SHARE
+  }
+
+  /**
+   * Teslim sorunu (P3 K6, DA 1.33): teslim kanıtından türetilir, saklanmaz. Eksik = eksik miktar
+   * &gt; 0; hasarlı = hasar işareti. Teslim kanıtı yoksa ya da ikisi de yoksa {@code NONE}.
+   */
+  public enum DeliveryIssue {
+    NONE,
+    SHORT,
+    DAMAGED,
+    SHORT_AND_DAMAGED;
+
+    public static DeliveryIssue of(BigDecimal missingQuantity, boolean damaged) {
+      boolean shortage = missingQuantity != null && missingQuantity.signum() > 0;
+      if (shortage) {
+        return damaged ? SHORT_AND_DAMAGED : SHORT;
+      }
+      return damaged ? DAMAGED : NONE;
+    }
   }
 
   /** Hareketin kâra etkisi: gelir, gider ya da yok (tahsilat, avans, pay bilgisi). */

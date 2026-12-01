@@ -21,10 +21,11 @@ import org.springframework.stereotype.Repository;
 
 /**
  * Birleşik onay kutusu sorgusu (P6-B5). Avans talebi, sürücü masrafı ve elle girilen ödeme planı
- * (ödeme talebi) tek {@code union all} ile toplanır; durum kaynağın kendi durumundan ve ödeme
- * izinden (talimat, ilk onay, ödeme) türetilir. Türetilmiş plan satırları ({@code manual = false})
- * ve iptaller kutuda yoktur. SQL sabit parçalardan kurulur, her değer bağlı parametredir; sıralama
- * ifadesi çağıranın beyaz listesinden. Süzgeç adedi kendi alanı hariç diğer süzgeçlerle sayılır.
+ * (ödeme talebi) ve risk limiti onayı (P3 K7) tek {@code union all} ile toplanır; durum kaynağın
+ * kendi durumundan ve ödeme izinden (talimat, ilk onay, ödeme) türetilir. Türetilmiş plan satırları
+ * ({@code manual = false}) ve iptaller kutuda yoktur. SQL sabit parçalardan kurulur, her değer
+ * bağlı parametredir; sıralama ifadesi çağıranın beyaz listesinden. Süzgeç adedi kendi alanı hariç
+ * diğer süzgeçlerle sayılır.
  */
 @Repository
 public class ApprovalInboxQuery {
@@ -164,6 +165,18 @@ public class ApprovalInboxQuery {
           + " and pe.source_id = p.id and pe.deleted = false"
           + " where p.deleted = false and p.manual = true and p.status <> 'CANCELLED'";
 
+  // P3 K7: risk limiti onayı. Ödeme adımı yoktur: onay "Tamamlandı", ret "Reddedildi" görünür.
+  private static final String RISK =
+      "select 'RISK_LIMIT', k.id, k.reference_no, k.company_id, k.branch_id, k.requested_at,"
+          + " k.operation_amount, k.operation_currency, ku.full_name, a.name, k.description,"
+          + " case when k.status = 'APPROVED' then 'COMPLETED'"
+          + " when k.status = 'REJECTED' then 'REJECTED' else 'AWAITING_APPROVAL' end,"
+          + " case when k.status = 'APPROVED' then k.decided_by end, cast(null as uuid),"
+          + " cast(null as uuid)"
+          + " from risk_limit_approval k join account a on a.id = k.account_id"
+          + " left join app_user ku on ku.id = k.requested_by"
+          + " where k.deleted = false";
+
   private static final String FROM =
       " from ("
           + ADVANCE
@@ -171,6 +184,8 @@ public class ApprovalInboxQuery {
           + EXPENSE
           + " union all "
           + REQUEST
+          + " union all "
+          + RISK
           + ") x join branch b on b.id = x.branch_id join company c on c.id = x.company_id where ";
 
   private static final String COLUMNS =

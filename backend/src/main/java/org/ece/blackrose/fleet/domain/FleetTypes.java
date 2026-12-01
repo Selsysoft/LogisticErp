@@ -129,6 +129,8 @@ public final class FleetTypes {
     FINE,
     WASH,
     PARKING,
+    /** AdBlue (Paket 16b): litreli; depo, km ve L/100 km hesabına girmez. */
+    ADBLUE,
     OTHER
   }
 

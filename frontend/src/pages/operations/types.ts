@@ -2,6 +2,7 @@ import type { MissingItem } from "../../components/completeness/MissingStatusIco
 import { Money } from "../finance/types";
 import { PriceBreakdown } from "../crm/types";
 import { AvailabilityRow } from "../fleet/types";
+import type { RiskLimitSummary } from "../finance/riskLimitApi";
 
 export type ShipmentStatus =
   | "QUOTED"
@@ -153,6 +154,8 @@ export interface ShipmentListRow extends ShipmentSummary {
   vehiclePlates: string[];
   trailerPlates: string[];
   driverNames: string[];
+  /** P16 (1.33): teslim sorunu; teslim kanıtı yoksa NONE. */
+  deliveryIssue: DeliveryIssue;
   /** DA-1 1.14: kalemlerin net ağırlığından tonaj; kalem ağırlığı yoksa null. */
   tonnage: number | null;
   /** DA-1 1.14: sıradaki adımlar (toplu hesaplanır); satırda yalnız birincil adım düğmesi. */
@@ -235,6 +238,8 @@ export interface Shipment extends ShipmentSummary {
   stopCharges?: Money | null;
   /** Sefer alacağı = navlun net + bekleme + durak masrafları. */
   receivable?: Money | null;
+  /** P16 (1.33): teslim özeti; teslim kanıtı yoksa null. */
+  delivery?: ShipmentDeliverySummary | null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -414,12 +419,34 @@ export interface BoardRow {
   leg: Leg;
 }
 
+/** Şema `DeliveryIssue` (P16, 1.33). */
+export type DeliveryIssue = "NONE" | "SHORT" | "DAMAGED" | "SHORT_AND_DAMAGED";
+
 export interface Pod {
   id: string;
   recipientName: string;
   deliveredAt: string;
   note: string | null;
   createdBy: string;
+  deliveredQuantity: number | null;
+  missingQuantity: number | null;
+  deliveredWeightKg: number | null;
+  damaged: boolean;
+  damageNote: string | null;
+  deliveryIssue: DeliveryIssue;
+}
+
+/** Sefer yanıtındaki teslim özeti (şema `ShipmentDeliverySummary`); teslim kanıtı yoksa null. */
+export interface ShipmentDeliverySummary {
+  issue: DeliveryIssue;
+  recipientName: string | null;
+  deliveredAt: string | null;
+  loadQuantity: number | null;
+  deliveredQuantity: number | null;
+  missingQuantity: number | null;
+  deliveredWeightKg: number | null;
+  damaged: boolean;
+  damageNote: string | null;
 }
 
 export interface ShipmentDocument {
@@ -441,6 +468,8 @@ export interface FreightInvoice {
   withholding: Money;
   total: Money;
   status: "ISSUED" | "CANCELLED";
+  /** K7: kesim sonrası risk limiti aşımı ya da kur eksiği (aksi hâlde yok). */
+  riskWarning?: RiskLimitSummary | null;
   /** P4-B1a: navlun ya da müşteri iptal bedeli faturası; P6-B1: toplu (çok seferli) fatura. */
   kind: "FREIGHT" | "CANCELLATION_FEE" | "BULK";
 }

@@ -216,5 +216,9 @@ public enum AuditEvent {
   /** Sefere ya da başka kayda bağlı dosya/belge silindi (P9-B1); hedef {@code FILE:<id>}. */
   FILE_DELETED,
   /** Güzergâh/mesafe satırı pasife alındı (P9-B1, silinmez); hedef {@code ROUTE_DISTANCE:<id>}. */
-  ROUTE_DISTANCE_DEACTIVATED
+  ROUTE_DISTANCE_DEACTIVATED,
+  /** Cari mutabakat formu e-postayla gönderildi (P3 K8); hedef {@code ACCOUNT:<id>}. */
+  ACCOUNT_RECONCILIATION_SENT,
+  /** Cari mutabakat yanıtı (mutabık / değil) işaretlendi (P3 K8); hedef {@code ACCOUNT:<id>}. */
+  ACCOUNT_RECONCILIATION_ANSWERED
 }

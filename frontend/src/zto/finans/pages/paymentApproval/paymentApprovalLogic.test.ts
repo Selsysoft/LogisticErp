@@ -78,6 +78,7 @@ describe("durum sekmeleri (ZTO statusFilter)", () => {
       "ADVANCE_REQUEST",
       "DRIVER_EXPENSE",
       "PAYMENT_REQUEST",
+      "RISK_LIMIT",
     ]);
   });
 });

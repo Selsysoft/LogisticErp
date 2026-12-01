@@ -24,6 +24,7 @@ export const VEHICLE_REPORTS: ExtReportDef[] = [
       col("policyTl", "money", MONEY),
       col("fineTl", "money", MONEY),
       col("otherTl", "money", MONEY),
+      col("recoveredTl", "money", MONEY),
       col("expenseTl", "money", MONEY),
       col("netProfitTl", "money", MONEY),
     ],

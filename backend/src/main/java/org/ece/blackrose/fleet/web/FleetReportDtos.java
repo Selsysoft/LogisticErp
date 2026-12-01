@@ -53,7 +53,11 @@ public final class FleetReportDtos {
 
   // ------------------------------------------------------------------------------- R.24
 
-  /** Aracın dönem geliri, gider türü sütunları ve net kârı. */
+  /**
+   * Aracın dönem geliri, gider türü sütunları ve net kârı. {@code fuelTl} yakıt + AdBlue; {@code
+   * recoveredTl} sürücü/taşeron masraf payı (geri kazanım, Paket 16b): {@code expenseTl} = gider
+   * sütunları − geri kazanım.
+   */
   @Schema(name = "VehicleProfitRowResponse")
   public record VehicleProfitRowResponse(
       UUID vehicleId,
@@ -71,7 +75,8 @@ public final class FleetReportDtos {
       BigDecimal fineTl,
       BigDecimal otherTl,
       BigDecimal expenseTl,
-      BigDecimal netProfitTl) {}
+      BigDecimal netProfitTl,
+      BigDecimal recoveredTl) {}
 
   /**
    * R.24 birleşik araç kârlılığı; {@code policyTl} poliçelerin gün oranıyla aylara dağılan payı.
@@ -92,7 +97,8 @@ public final class FleetReportDtos {
       BigDecimal fineTl,
       BigDecimal otherTl,
       BigDecimal expenseTl,
-      BigDecimal netProfitTl) {}
+      BigDecimal netProfitTl,
+      BigDecimal recoveredTl) {}
 
   // ------------------------------------------------------------------------------- R.27
 

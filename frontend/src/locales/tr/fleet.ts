@@ -152,6 +152,7 @@ export default {
     FINE: "Trafik cezası",
     WASH: "Yıkama",
     PARKING: "Otopark",
+    ADBLUE: "AdBlue",
     OTHER: "Diğer araç gideri",
   },
   // P9-F2: araç, sürücü ve tarife kartlarının "Günlük" sekmesi (alan düzeyi değişiklik günlüğü).

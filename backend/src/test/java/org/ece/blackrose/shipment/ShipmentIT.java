@@ -1184,7 +1184,12 @@ class ShipmentIT extends AbstractIntegrationTest {
   private String compliantVehicle(String t, String plate, String kind) throws Exception {
     String id = vehicle(t, plate, kind);
     document(t, "VEHICLE", id, "INSPECTION", FAR);
-    document(t, "VEHICLE", id, "TRAFFIC_INSURANCE", FAR);
+    if ("TRAILER".equals(kind)) {
+      document(t, "VEHICLE", id, "KASKO", FAR);
+      document(t, "VEHICLE", id, "CMR_INSURANCE", FAR);
+    } else {
+      document(t, "VEHICLE", id, "TRAFFIC_INSURANCE", FAR);
+    }
     return id;
   }
 

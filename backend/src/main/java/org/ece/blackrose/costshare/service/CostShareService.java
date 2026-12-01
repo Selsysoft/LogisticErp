@@ -502,9 +502,13 @@ public class CostShareService {
     }
   }
 
-  /** Sefere bağlı yeni müşteri payı: faturası kesilmiş/kapanmış ya da iptal edilmiş sefer 422. */
+  /**
+   * Sefer giderine bağlı yeni müşteri payı (navlun faturasına kalem): faturası kesilmiş/kapanmış ya
+   * da iptal edilmiş sefer 422. Sefer bağlamlı kayıtlı masrafın müşteri payı yansıtma faturasıyla
+   * kesildiği için sefer durumundan bağımsızdır (Paket 16b).
+   */
   private void requireTripOpen(Source source, List<Planned> planned) {
-    if (source.shipmentId() == null
+    if (source.tripCostId() == null
         || planned.stream().noneMatch(p -> p.party() == Party.CUSTOMER)) {
       return;
     }

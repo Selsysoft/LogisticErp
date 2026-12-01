@@ -63,23 +63,29 @@ public class TripManagementReports {
   private static final List<String> COST_KINDS =
       List.of(
           "FUEL",
+          "FUEL_ALLOCATED",
+          "ADBLUE",
           "TOLL",
           "PER_DIEM",
           "SUBCONTRACTOR",
           "BORDER_FEE",
           "COMMISSION",
           "OTHER",
-          "EXPENSE");
+          "EXPENSE",
+          "RECOVERED");
   private static final List<String> COST_LABELS =
       List.of(
           "Yakıt",
+          "Yakıt payı (km oranlı)",
+          "AdBlue",
           "Geçiş",
           "Harcırah",
           "Taşeron",
           "Sınır masrafı",
           "Komisyon",
           "Diğer sefer gideri",
-          "Kayıtlı masraf");
+          "Kayıtlı masraf",
+          "Geri kazanım (sürücü/taşeron)");
 
   private final ManagementReportSupport support;
   private final ProfitBasis profitBasis;
@@ -208,6 +214,9 @@ public class TripManagementReports {
     g.note(
         "Faturasız seferin geliri tahminidir (sefer alacağı); 'Gelir türü' sütununda işaretlidir.");
     g.note("Gider KDV hariç tek tabandır; harcırah ve poliçe payı ProfitBasis kuralıyla sayılır.");
+    g.note(
+        "Sürücü/taşeron payı geri kazanımdır, giderden düşülür; km oranlı yakıt payına sefere"
+            + " doğrudan bağlı yakıt alımı girmez (çift sayım yok).");
     if (f.lossOnly() && !money) {
       g.note("Zararına süzgeci mali yetki gerektirir; uygulanmadı.");
     }
@@ -725,7 +734,10 @@ public class TripManagementReports {
                  and p.delivered_at <= s.planned_delivery),
               avg(s.waiting_hours) filter (where s.waiting_hours is not null),
               avg(extract(epoch from (p.created_at - p.delivered_at)) / 3600)
-                 filter (where p.id is not null and p.delivered_at is not null)
+                 filter (where p.id is not null and p.delivered_at is not null),
+              count(*) filter (where p.missing_quantity > 0 or p.damaged),
+              count(*) filter (where p.missing_quantity > 0),
+              count(*) filter (where p.damaged)
             from shipment s join account a on a.id = s.account_id
               join branch b on b.id = s.branch_id
               left join proof_of_delivery p on p.shipment_id = s.id and p.deleted = false
@@ -751,7 +763,11 @@ public class TripManagementReports {
             .number("damageCount", "Hasar adet")
             .money("damageAmount", "Hasar tutar (TL)")
             .number("waiting", "Ort. bekleme (saat)")
-            .number("pod", "Ort. POD süresi (saat)");
+            .number("pod", "Ort. POD süresi (saat)")
+            .number("deliveryIssues", "Teslim sorunlu sefer")
+            .percent("deliveryIssueRate", "Teslim sorunlu %")
+            .number("shortDeliveries", "Eksik teslim")
+            .number("damagedDeliveries", "Hasarlı teslim");
     for (Object[] r : rows) {
       UUID id = uuid(r[0]);
       long measured = lng(r[3]);
@@ -766,11 +782,20 @@ public class TripManagementReports {
           dc == null ? 0L : dc[0],
           money(damageAmount.getOrDefault(id, BigDecimal.ZERO)),
           oneDecimal(dec(r[5])),
-          oneDecimal(dec(r[6])));
+          oneDecimal(dec(r[6])),
+          lng(r[7]),
+          lng(r[2]) == 0
+              ? null
+              : percent(BigDecimal.valueOf(lng(r[7])), BigDecimal.valueOf(lng(r[2]))),
+          lng(r[8]),
+          lng(r[9]));
     }
     g.note("Veri olmayan göstergeler boş bırakılır (POD kaydı, planlanan teslim, bekleme saati).");
     g.note("Hasar: seferin etap aracına, etap tarihleri içinde işlenen kaza/hasar kayıtları.");
     g.note("POD süresi: teslim anından POD kaydının girilmesine kadar geçen saat.");
+    g.note(
+        "Teslim sorunlu: teslim kanıtında eksik miktar ya da hasar işareti olan sefer;"
+            + " oran sefer sayısına göre.");
     return g.build(
         ManagementReportKind.CUSTOMER_SCORECARD, "Müşteri hizmet karnesi", periodText(f));
   }

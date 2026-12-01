@@ -47,21 +47,28 @@ export interface ShipmentFile {
 
 const KILOBYTE = 1024;
 
-function UploadDialog({
+export function UploadDialog({
   shipmentId,
   onClose,
   onSaved,
+  presetTypeCode,
 }: {
   shipmentId: string;
   onClose: () => void;
   onSaved: () => void;
+  /** Dosya türü kodu (ör. DAMAGE_PHOTO): tür listesi gelince kodla seçilir. */
+  presetTypeCode?: string;
 }) {
   const { t } = useTranslation();
   const types = useQuery({
     queryKey: ["shipment", "file-types", "active"],
     queryFn: () => apiGet<ShipmentFileType[]>("/shipment/file-types?activeOnly=true"),
   });
-  const [typeId, setTypeId] = useState("");
+  const [pickedTypeId, setTypeId] = useState("");
+  const presetId = presetTypeCode
+    ? (types.data ?? []).find((type) => type.code === presetTypeCode)?.id
+    : undefined;
+  const typeId = pickedTypeId || presetId || "";
   const [documentNo, setDocumentNo] = useState("");
   const [description, setDescription] = useState("");
   const [file, setFile] = useState<File | null>(null);

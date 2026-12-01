@@ -216,6 +216,8 @@ export default {
     ASSET_DEACTIVATED: "Demirbaş pasife alındı",
     ASSET_WRITTEN_OFF: "Zimmet kayıp/hurda olarak kapandı",
     ASSET_DEDUCTION_REVERSED: "Zimmet kayıp kesintisi iptal edildi",
+    ACCOUNT_RECONCILIATION_SENT: "Cari mutabakat formu gönderildi",
+    ACCOUNT_RECONCILIATION_ANSWERED: "Cari mutabakat yanıtı işaretlendi",
     SALARY_DEFINITION_CHANGED: "Maaş tanımı (Ana/Ek ödeme) değişti",
   },
 };

@@ -164,6 +164,14 @@ function facets() {
       truncated: false,
       values: [{ value: "06TS123", label: "06TS123", count: 1 }],
     },
+    {
+      field: "deliveryIssue",
+      truncated: false,
+      values: [
+        { value: "SHORT", label: "SHORT", count: 2 },
+        { value: "DAMAGED", label: "DAMAGED", count: 1 },
+      ],
+    },
   ];
 }
 
@@ -618,5 +626,51 @@ describe("Sefer listesi fatura durumu (P6-F1)", { timeout: 30_000 }, () => {
     renderPage("/operations?fatura=faturali");
     await screen.findByRole("table", { name: "Seferler" });
     await waitFor(() => expect(lastList().get("invoiceState")).toBe("INVOICED"));
+  });
+});
+
+describe("Sefer listesi eksik/hasarlı teslim (P16, 1.33)", { timeout: 30_000 }, () => {
+  it("yalnız sorunlu teslimde rozet; sorunsuzda rozet yok", async () => {
+    extraRows = [
+      { ...ROW, id: "s6", number: "SF-6", deliveryIssue: "SHORT_AND_DAMAGED", nextSteps: [] },
+      { ...ROW, id: "s7", number: "SF-7", deliveryIssue: "NONE", nextSteps: [] },
+    ] as unknown as typeof extraRows;
+    renderPage();
+    const table = await screen.findByRole("table", { name: "Seferler" });
+    expect(table.querySelector("th[data-column-id='deliveryIssue']")?.textContent).toBe(
+      "Teslim sorunu",
+    );
+    const chips = within(table).getAllByTestId("delivery-issue-chip");
+    expect(chips).toHaveLength(1);
+    expect(chips[0].textContent).toBe("Eksik ve hasarlı");
+  });
+
+  it("adresteki teslim= değerleri liste, süzgeç adedi ve dışa aktarıma deliveryIssue olarak gider", async () => {
+    downloads.length = 0;
+    renderPage("/operations?teslim=SHORT&teslim=DAMAGED");
+    await screen.findByRole("table", { name: "Seferler" });
+    await waitFor(() => expect(lastList().getAll("deliveryIssue")).toEqual(["SHORT", "DAMAGED"]));
+    expect(lastList().has("teslim")).toBe(false);
+    await waitFor(() => {
+      const facetCall = calls
+        .filter((c) => c.path.startsWith("/shipment/shipments/facets"))
+        .at(-1)!;
+      expect(new URLSearchParams(facetCall.path.split("?")[1]).getAll("deliveryIssue")).toEqual([
+        "SHORT",
+        "DAMAGED",
+      ]);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Excel" }));
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    const url = new URL(downloads[0].split("|")[0], "http://x");
+    expect(url.searchParams.getAll("deliveryIssue")).toEqual(["SHORT", "DAMAGED"]);
+  });
+
+  it("Teslim durumu kartı değerleri Türkçe etiketle gösterir ve seçim adrese teslim= yazar", async () => {
+    renderPage();
+    await screen.findByRole("table", { name: "Seferler" });
+    fireEvent.click(await facetOption(/^Eksik/));
+    await waitFor(() => expect(location).toContain("teslim=SHORT"));
+    await waitFor(() => expect(lastList().getAll("deliveryIssue")).toEqual(["SHORT"]));
   });
 });

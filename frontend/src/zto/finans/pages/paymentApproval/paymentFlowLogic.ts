@@ -20,6 +20,8 @@ export type FlowPermissions = {
 
 /** Satır düğmeleri: Talimat Ver, Ödemeyi Kaydet, Talimat Detayı. */
 export function followUpActions(item: ApprovalItem, perms: FlowPermissions) {
+  // Risk limiti onayı para hareketi değildir: talimat, ödeme ve talimat detayı yok.
+  if (item.sourceType === "RISK_LIMIT") return { instruct: false, pay: false, detail: false };
   const approved = item.status === "APPROVED";
   return {
     instruct: approved && perms.approve,

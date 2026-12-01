@@ -19,6 +19,8 @@ import { apiGet, apiRequest } from "../../api/client";
 import { DateField } from "../../components/DateField";
 import { ErrorState } from "../../components/ErrorState";
 import { DataTable, formatMoney, normalizeAmount, shiftDays, today } from "../finance/common";
+import { RiskLimitNotice } from "../finance/RiskLimitNotice";
+import { hasRiskNotice, type RiskLimitSummary } from "../finance/riskLimitApi";
 import { Page } from "../finance/types";
 import { useShipmentOptions } from "./common";
 import { issueInvoiceBody } from "./rebill";
@@ -84,9 +86,23 @@ export function IssueInvoiceDialog({
       ),
     onSuccess: setPreview,
   });
+  // K7: fatura kesildikten sonra risk limiti aşımı/kur eksiği varsa kullanıcı görüp "Tamam" der.
+  const [warned, setWarned] = useState<RiskLimitSummary | null>(null);
   const save = useMutation({
-    mutationFn: () => apiRequest("POST", `/shipment/shipments/${shipment.id}/invoice`, body()),
-    onSuccess: onSaved,
+    mutationFn: () =>
+      apiRequest<{ riskWarning?: RiskLimitSummary | null } | undefined>(
+        "POST",
+        `/shipment/shipments/${shipment.id}/invoice`,
+        body(),
+      ),
+    onSuccess: (response) => {
+      const warning = response?.riskWarning;
+      if (warning && hasRiskNotice(warning)) {
+        setWarned(warning);
+        return;
+      }
+      onSaved();
+    },
   });
   const set = (name: keyof typeof values) => (event: { target: { value: string } }) =>
     setValues((current) => ({ ...current, [name]: event.target.value }));
@@ -117,8 +133,9 @@ export function IssueInvoiceDialog({
           {preview ? t("operations.invoicePreview.title") : t("operations.action.issueInvoice")}
         </DialogTitle>
         <DialogContent>
-          {preview && <InvoicePreviewBody preview={preview} />}
-          <Stack spacing={2} sx={{ pt: 1, display: preview ? "none" : undefined }}>
+          {warned && <RiskLimitNotice summary={warned} />}
+          {preview && !warned && <InvoicePreviewBody preview={preview} />}
+          <Stack spacing={2} sx={{ pt: 1, display: preview || warned ? "none" : undefined }}>
             {save.isError && <ErrorState error={save.error} />}
             {previewCall.isError && <ErrorState error={previewCall.error} />}
             {/* P4b-F4: tarih biçimi tarayıcı dilinden bağımsız GG.AA.YYYY; değer ISO. */}
@@ -205,21 +222,31 @@ export function IssueInvoiceDialog({
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button type="button" onClick={onClose}>
-            {t("common.cancel")}
-          </Button>
-          {preview && (
-            <Button type="button" onClick={() => setPreview(null)}>
-              {t("operations.invoicePreview.back")}
+          {warned ? (
+            <Button type="button" variant="contained" onClick={onSaved}>
+              {t("finance.riskLimit.continue")}
             </Button>
+          ) : (
+            <>
+              <Button type="button" onClick={onClose}>
+                {t("common.cancel")}
+              </Button>
+              {preview && (
+                <Button type="button" onClick={() => setPreview(null)}>
+                  {t("operations.invoicePreview.back")}
+                </Button>
+              )}
+              <Button
+                type="submit"
+                variant="contained"
+                disabled={save.isPending || previewCall.isPending}
+              >
+                {preview
+                  ? t("operations.invoicePreview.confirm")
+                  : t("operations.invoicePreview.show")}
+              </Button>
+            </>
           )}
-          <Button
-            type="submit"
-            variant="contained"
-            disabled={save.isPending || previewCall.isPending}
-          >
-            {preview ? t("operations.invoicePreview.confirm") : t("operations.invoicePreview.show")}
-          </Button>
         </DialogActions>
       </form>
     </Dialog>

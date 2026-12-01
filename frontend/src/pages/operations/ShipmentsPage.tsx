@@ -56,6 +56,7 @@ import {
   hasCancelStep,
 } from "./CancelShipmentDialog";
 import { formatDateTime, STATUS_COLORS, STATUSES } from "./common";
+import { DeliveryIssueChip } from "./DeliveryIssueChip";
 import { useListEmpty } from "./listTools";
 import { NewShipmentDialog } from "./NewShipmentDialog";
 import { ShipmentDrawer } from "./ShipmentDrawer";
@@ -173,6 +174,13 @@ function useShipmentFilterConfig(): FacetFilterConfig {
         label: t("operations.listExtra.carrierPlate"),
         searchable: true,
       },
+      // P16 (1.33): teslim durumu (eksik / hasarlı).
+      {
+        field: "deliveryIssue",
+        urlKey: "teslim",
+        apiParam: "deliveryIssue",
+        label: t("operations.delivery.filter"),
+      },
       // P5-F4: eksik durumu ve eksik türü (sunucu süzgeci).
       completenessStatusDef(t),
       missingTypeDef(t),
@@ -213,16 +221,24 @@ function useFetchFacets(status: ShipmentStatus | null, invoiceState: InvoiceStat
               label: t(`legTransport.modes.${value.value}`, { defaultValue: value.label }),
             })),
           }
-        : facet.field === "statusGroup"
+        : facet.field === "deliveryIssue"
           ? {
               ...facet,
-              values: facet.values.map((value) =>
-                value.value === "PLANNED"
-                  ? { ...value, label: t("operations.lists.shipments.plannedGroup") }
-                  : value,
-              ),
+              values: facet.values.map((value) => ({
+                ...value,
+                label: t(`operations.delivery.issue.${value.value}`, { defaultValue: value.label }),
+              })),
             }
-          : facet,
+          : facet.field === "statusGroup"
+            ? {
+                ...facet,
+                values: facet.values.map((value) =>
+                  value.value === "PLANNED"
+                    ? { ...value, label: t("operations.lists.shipments.plannedGroup") }
+                    : value,
+                ),
+              }
+            : facet,
     );
   };
 }
@@ -713,6 +729,11 @@ export function ShipmentsPage() {
           label={t(`operations.status.${r.status}`)}
         />
       ),
+    },
+    {
+      id: "deliveryIssue",
+      header: t("operations.delivery.column"),
+      render: (r) => <DeliveryIssueChip issue={r.deliveryIssue} />,
     },
     {
       id: "invoiceStatus",

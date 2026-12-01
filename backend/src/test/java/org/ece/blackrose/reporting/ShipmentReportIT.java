@@ -162,8 +162,9 @@ class ShipmentReportIT extends SettlementTestSupport {
     JsonNode report = report(s, null, "/trips", Map.of());
     assertThat(report.get("rows")).hasSize(4);
     assertThat(report.get("revenueTl").decimalValue()).isEqualByComparingTo("14500");
-    assertThat(report.get("costTl").decimalValue()).isEqualByComparingTo("2500");
-    assertThat(report.get("marginTl").decimalValue()).isEqualByComparingTo("12000");
+    // P16b: s1 etabına km oranlı yakıt payı (bağsız dolum, 1000 TL) da gider.
+    assertThat(report.get("costTl").decimalValue()).isEqualByComparingTo("3500");
+    assertThat(report.get("marginTl").decimalValue()).isEqualByComparingTo("11000");
     assertThat(report.get("tonnage").decimalValue()).isEqualByComparingTo("20");
     JsonNode closed = row(report, "shipmentId", s.s1());
     assertThat(closed.get("vehicle").asText()).isEqualTo("34SR01");
@@ -171,7 +172,7 @@ class ShipmentReportIT extends SettlementTestSupport {
     assertThat(closed.get("route").asText()).isEqualTo("İstanbul → Ankara");
     assertThat(closed.get("cargo").asText()).isEqualTo("Yük");
     assertThat(closed.get("revenueTl").decimalValue()).isEqualByComparingTo("10000");
-    assertThat(closed.get("marginTl").decimalValue()).isEqualByComparingTo("7500");
+    assertThat(closed.get("marginTl").decimalValue()).isEqualByComparingTo("6500");
 
     // Süzgeçler: iş yeri, şirket, durum, araç.
     assertThat(report(s, null, "/trips", Map.of("branchId", s.w().b1())).get("rows")).hasSize(1);
@@ -188,11 +189,11 @@ class ShipmentReportIT extends SettlementTestSupport {
     for (String group : List.of("CUSTOMER", "ROUTE", "MONTH", "VEHICLE", "DRIVER")) {
       JsonNode report = report(s, null, "/profit-tonnage", Map.of("group", group));
       assertThat(report.get("revenueTl").decimalValue()).as(group).isEqualByComparingTo("14500");
-      assertThat(report.get("costTl").decimalValue()).as(group).isEqualByComparingTo("2500");
+      assertThat(report.get("costTl").decimalValue()).as(group).isEqualByComparingTo("3500");
       assertThat(report.get("tonnage").decimalValue()).as(group).isEqualByComparingTo("15");
       assertThat(report.get("marginPercent").decimalValue())
           .as(group)
-          .isEqualByComparingTo("82.76");
+          .isEqualByComparingTo("75.86");
     }
     JsonNode customer = report(s, null, "/profit-tonnage", Map.of("group", "CUSTOMER"));
     assertThat(customer.get("rows")).hasSize(1);
@@ -203,7 +204,7 @@ class ShipmentReportIT extends SettlementTestSupport {
     vehicle.get("rows").forEach(r -> labels.add(r.get("label").asText()));
     assertThat(labels).containsExactlyInAnyOrder("34SR01", "34SR02", "Atanmamış");
     assertThat(row(vehicle, "label", "34SR01").get("marginTl").decimalValue())
-        .isEqualByComparingTo("7500");
+        .isEqualByComparingTo("6500");
   }
 
   @Test
@@ -214,7 +215,7 @@ class ShipmentReportIT extends SettlementTestSupport {
       JsonNode report = report(s, null, "/profit-tonnage", Map.of("group", group));
       // Kırılım toplamları sefer tabanıyla (CUSTOMER) eşit.
       assertThat(report.get("revenueTl").decimalValue()).as(group).isEqualByComparingTo("14500");
-      assertThat(report.get("costTl").decimalValue()).as(group).isEqualByComparingTo("2500");
+      assertThat(report.get("costTl").decimalValue()).as(group).isEqualByComparingTo("3500");
       assertThat(report.get("tonnage").decimalValue()).as(group).isEqualByComparingTo("15");
       BigDecimal rowRevenue = BigDecimal.ZERO;
       long rowShipments = 0;
@@ -357,7 +358,7 @@ class ShipmentReportIT extends SettlementTestSupport {
     assertThat(row(company, "key", s.w().companyA()).get("revenueTl").decimalValue())
         .isEqualByComparingTo("10500");
     assertThat(row(company, "key", s.w().companyA()).get("costTl").decimalValue())
-        .isEqualByComparingTo("2500");
+        .isEqualByComparingTo("3500");
     assertThat(row(company, "key", s.w().companyB()).get("marginTl").decimalValue())
         .isEqualByComparingTo("4000");
     JsonNode branch = report(s, null, "/org-profitability", Map.of("group", "BRANCH"));
@@ -419,7 +420,7 @@ class ShipmentReportIT extends SettlementTestSupport {
     JsonNode row = report.get("rows").get(0);
     assertThat(row.get("shipments").asLong()).isEqualTo(3);
     assertThat(row.get("revenueTl").decimalValue()).isEqualByComparingTo("14500");
-    assertThat(row.get("marginTl").decimalValue()).isEqualByComparingTo("12000");
+    assertThat(row.get("marginTl").decimalValue()).isEqualByComparingTo("11000");
     assertThat(row.get("invoices").asLong()).isEqualTo(2);
     assertThat(row.get("invoicedTl").decimalValue()).isEqualByComparingTo("14000");
     assertThat(row.get("collectedTl").decimalValue()).isEqualByComparingTo("10000");

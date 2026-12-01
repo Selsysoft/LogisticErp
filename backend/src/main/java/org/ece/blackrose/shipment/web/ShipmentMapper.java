@@ -9,6 +9,7 @@ import org.ece.blackrose.shipment.web.ShipmentDtos.EventResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.InvoiceResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.PodResponse;
 import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
 
 @Mapper
 public interface ShipmentMapper {
@@ -17,6 +18,9 @@ public interface ShipmentMapper {
 
   PodResponse toResponse(ProofOfDelivery pod);
 
+  @Mapping(target = "riskWarning", ignore = true)
+  // Record'daki withRiskWarning wither'ını MapStruct akıcı ayarlayıcı sanır.
+  @Mapping(target = "withRiskWarning", ignore = true)
   InvoiceResponse toResponse(FreightInvoice invoice);
 
   ChangeLogResponse toResponse(ShipmentChangeLog log);

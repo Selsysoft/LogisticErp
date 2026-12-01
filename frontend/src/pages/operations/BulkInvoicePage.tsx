@@ -40,6 +40,8 @@ import {
   today,
   useCan,
 } from "../finance/common";
+import { RiskLimitNotice } from "../finance/RiskLimitNotice";
+import { hasRiskNotice, type RiskLimitSummary } from "../finance/riskLimitApi";
 import { Money, Page } from "../finance/types";
 import { formatDateTime, useShipmentOptions } from "./common";
 import { FreightInvoice } from "./types";
@@ -148,6 +150,8 @@ export function BulkInvoicePage() {
   const [selectionError, setSelectionError] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  // K7: kesimden dönen risk limiti uyarısı (aşım ya da kur eksiği).
+  const [riskWarning, setRiskWarning] = useState<RiskLimitSummary | null>(null);
   const [issuedStatus, setIssuedStatus] = useState<"" | FreightInvoice["status"]>("");
   const [cancelling, setCancelling] = useState<FreightInvoice | null>(null);
 
@@ -279,8 +283,11 @@ export function BulkInvoicePage() {
         } as Notice,
       };
     },
-    onSuccess: ({ notice: result }) => {
+    onSuccess: ({ invoice, notice: result }) => {
       setNotice(result);
+      setRiskWarning(
+        invoice.riskWarning && hasRiskNotice(invoice.riskWarning) ? invoice.riskWarning : null,
+      );
       setPickedShipments(new Set());
       setPickedRebills(new Set());
       setFile(null);
@@ -293,6 +300,7 @@ export function BulkInvoicePage() {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setNotice(null);
+    setRiskWarning(null);
     const missingNumber = form.number.trim() === "";
     setNumberError(missingNumber ? t("bulkInvoice.numberRequired") : null);
     setSelectionError(chosenCount === 0 ? t("bulkInvoice.selectionRequired") : null);
@@ -623,6 +631,7 @@ export function BulkInvoicePage() {
               {notice.text}
             </Alert>
           )}
+          {riskWarning && <RiskLimitNotice summary={riskWarning} />}
           <TextField
             id="toplu-fatura-no"
             required

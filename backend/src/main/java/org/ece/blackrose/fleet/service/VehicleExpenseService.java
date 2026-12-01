@@ -484,6 +484,7 @@ public class VehicleExpenseService {
           case FINE -> "FINE";
           case WASH -> "WASH";
           case PARKING -> "PARKING";
+          case ADBLUE -> "ADBLUE";
           case OTHER -> "VEHICLE_OTHER";
         };
     return expenseItems

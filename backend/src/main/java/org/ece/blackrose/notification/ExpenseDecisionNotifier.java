@@ -23,6 +23,7 @@ public class ExpenseDecisionNotifier {
   private static final Map<CostKind, String> KINDS =
       Map.of(
           CostKind.FUEL, "Yakıt",
+          CostKind.ADBLUE, "AdBlue",
           CostKind.TOLL, "Geçiş",
           CostKind.PER_DIEM, "Harcırah",
           CostKind.SUBCONTRACTOR, "Taşeron",

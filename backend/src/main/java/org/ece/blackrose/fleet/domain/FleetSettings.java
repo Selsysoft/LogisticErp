@@ -47,7 +47,21 @@ public class FleetSettings extends AuditableEntity {
   /** Anormal tüketim eşiği (%, P7-B1): ortalamanın bu oran üstü anomali; varsayılan 25. */
   private BigDecimal fuelAnomalyPct = new BigDecimal("25");
 
+  /**
+   * Km oranlı yakıt payı sefer kârına girer mi (Paket 16b, V95); varsayılan açık. Kapalıyken sefer
+   * kârında yalnız sefere doğrudan bağlı yakıt sayılır.
+   */
+  private boolean fuelAllocationToTrips = true;
+
   protected FleetSettings() {}
+
+  public boolean isFuelAllocationToTrips() {
+    return fuelAllocationToTrips;
+  }
+
+  public void setFuelAllocationToTrips(boolean fuelAllocationToTrips) {
+    this.fuelAllocationToTrips = fuelAllocationToTrips;
+  }
 
   public BigDecimal getFuelAnomalyPct() {
     return fuelAnomalyPct;

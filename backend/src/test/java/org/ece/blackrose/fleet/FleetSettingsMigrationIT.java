@@ -109,6 +109,49 @@ class FleetSettingsMigrationIT extends AbstractIntegrationTest {
         .isEqualTo(7);
   }
 
+  /**
+   * Tenant V91 göç güvenliği: dorsesi olan kiracıda dorse kümesi araç kümesiyle başlar (mevcut
+   * dorse atamaları birden engellenmez); yalnız silinmiş dorsesi olan şema yeni varsayılanı alır.
+   */
+  @Test
+  void v91KeepsVehicleSetForTenantsThatAlreadyHaveTrailers() {
+    String withTrailer = "fsmig_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+    flyway(withTrailer, "90").migrate();
+    jdbc.update(
+        "update \"%s\".fleet_settings set required_vehicle_documents = 'INSPECTION,EXHAUST'"
+            .formatted(withTrailer));
+    insertVehicle(withTrailer, "34MG01", "TRACTOR", false);
+    insertVehicle(withTrailer, "34MG02", "TRAILER", false);
+
+    String deletedOnly = "fsmig_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+    flyway(deletedOnly, "90").migrate();
+    insertVehicle(deletedOnly, "34MG03", "TRAILER", true);
+
+    flyway(withTrailer, "91").migrate();
+    flyway(deletedOnly, "91").migrate();
+
+    assertThat(trailerSet(withTrailer)).isEqualTo("INSPECTION,EXHAUST");
+    assertThat(trailerSet(deletedOnly)).isEqualTo("INSPECTION,KASKO,CMR_INSURANCE");
+  }
+
+  private void insertVehicle(String schema, String plate, String kind, boolean deleted) {
+    jdbc.update(
+        ("insert into \"%s\".vehicle (id, plate, kind, ownership, status, created_by, created_at,"
+                + " updated_by, updated_at, deleted) values (?, ?, ?, 'OWNED', 'ACTIVE', 't',"
+                + " now(), 't', now(), ?)")
+            .formatted(schema),
+        UUID.randomUUID(),
+        plate,
+        kind,
+        deleted);
+  }
+
+  private String trailerSet(String schema) {
+    return jdbc.queryForObject(
+        "select required_trailer_documents from \"%s\".fleet_settings".formatted(schema),
+        String.class);
+  }
+
   private Flyway flyway(String schema, String target) {
     return Flyway.configure()
         .dataSource(dataSource)

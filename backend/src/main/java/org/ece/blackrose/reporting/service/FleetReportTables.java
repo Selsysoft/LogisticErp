@@ -38,12 +38,13 @@ public final class FleetReportTables {
             List.of("Plaka", "Tür", "Sefer", "Km", "Litre", "L/100 km"),
             List.of(
                 "Gelir (TL)",
-                "Yakıt (TL)",
+                "Yakıt + AdBlue (TL)",
                 "Bakım-onarım (TL)",
                 "Lastik (TL)",
                 "Poliçe (TL)",
                 "Ceza/hasar (TL)",
                 "Diğer (TL)",
+                "Geri kazanım (TL)",
                 "Gider (TL)",
                 "Net kâr (TL)"));
     List<List<Object>> rows = new ArrayList<>();
@@ -60,6 +61,7 @@ public final class FleetReportTables {
                 r.policyTl(),
                 r.fineTl(),
                 r.otherTl(),
+                r.recoveredTl(),
                 r.expenseTl(),
                 r.netProfitTl()));
       }
@@ -77,6 +79,7 @@ public final class FleetReportTables {
               report.policyTl(),
               report.fineTl(),
               report.otherTl(),
+              report.recoveredTl(),
               report.expenseTl(),
               report.netProfitTl()));
     }

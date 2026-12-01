@@ -196,6 +196,49 @@ public class FuelAllocationService {
     return legTotals(all);
   }
 
+  /**
+   * Sefer kârına girecek km oranlı yakıt payı (Paket 16b): etap kimliği → KDV hariç TL. Depolar ve
+   * km payları {@link #legFuel} ile aynıdır (litre ve L/100 km değişmez); yalnız TL havuzundan
+   * sefere doğrudan bağlı yakıt alımları (sefer giderine dönüşmüş araç masrafı) çıkarılır: o tutar
+   * bağlı seferin gideri olarak zaten sayılır, paylaştırma onu ikinci kez dağıtmaz (çift sayım
+   * kuralının tek yeri). {@code [from, to]} içinde kapanan depolar; araç başına sorgu yok, toplam
+   * iki sorgu.
+   */
+  @Transactional(readOnly = true)
+  public Map<UUID, BigDecimal> tripFuelTl(
+      Collection<UUID> vehicleIds, LocalDate from, LocalDate to) {
+    if (vehicleIds.isEmpty() || to.isBefore(from)) {
+      return Map.of();
+    }
+    List<LegOdometer> legs = trips.odometerLegs(vehicleIds, lower(from), upper(to));
+    if (legs.isEmpty()) {
+      return Map.of();
+    }
+    Map<UUID, List<LegOdometer>> legsByVehicle =
+        legs.stream().collect(Collectors.groupingBy(LegOdometer::vehicleId));
+    Map<UUID, List<Fill>> fillsByVehicle =
+        poolFills(legsByVehicle.keySet(), from, to).stream()
+            .collect(Collectors.groupingBy(Fill::vehicleId));
+    List<Tank> all = new ArrayList<>();
+    legsByVehicle.forEach(
+        (vehicleId, own) ->
+            all.addAll(tanks(fillsByVehicle.getOrDefault(vehicleId, List.of()), own, from, to)));
+    return legTl(all);
+  }
+
+  /** Depo TL paylarını etap başına toplar; sefer dışı pay atlanır. */
+  static Map<UUID, BigDecimal> legTl(List<Tank> tanks) {
+    Map<UUID, BigDecimal> result = new HashMap<>();
+    for (Tank tank : tanks) {
+      for (Share share : tank.shares()) {
+        if (share.leg() != null && share.tl().signum() != 0) {
+          result.merge(share.leg().legId(), share.tl(), BigDecimal::add);
+        }
+      }
+    }
+    return result;
+  }
+
   /** Depo paylarını etap başına toplar; sefer dışı pay atlanır. */
   static Map<UUID, LegFuel> legTotals(List<Tank> tanks) {
     Map<UUID, BigDecimal[]> sums = new HashMap<>();
@@ -466,6 +509,59 @@ public class FuelAllocationService {
                     (Boolean) row[5],
                     netTl((BigDecimal) row[6], (BigDecimal) row[7], (BigDecimal) row[8])))
         .toList();
+  }
+
+  /**
+   * {@link #fills} ile aynı dolumlar; sefer giderine bağlı (sefere doğrudan yazılmış) alımın TL'si
+   * sıfırdır (litre ve km aynen kalır, depo sınırları değişmez).
+   */
+  private List<Fill> poolFills(Collection<UUID> vehicleIds, LocalDate from, LocalDate to) {
+    @SuppressWarnings("unchecked")
+    List<Object[]> rows =
+        em.createNativeQuery(
+                """
+                select e.vehicle_id, e.id, e.expense_date, e.odometer_km, e.liters, e.partial_fill,
+                       e.tl_amount, e.net_amount, e.amount,
+                       exists (select 1 from trip_cost tc
+                               where tc.vehicle_expense_id = e.id and tc.deleted = false)
+                from vehicle_expense e
+                where e.vehicle_id in (:ids) and e.kind = 'FUEL' and e.deleted = false
+                  and e.odometer_km is not null and e.liters is not null
+                  and e.expense_date between :from and :to
+                order by e.vehicle_id, e.odometer_km, e.expense_date
+                """)
+            .setParameter("ids", vehicleIds)
+            .setParameter("from", from.minusDays(LOOKBACK_DAYS))
+            .setParameter("to", to)
+            .getResultList();
+    return rows.stream()
+        .map(
+            row ->
+                new Fill(
+                    toUuid(row[0]),
+                    toUuid(row[1]),
+                    toDate(row[2]),
+                    (BigDecimal) row[3],
+                    (BigDecimal) row[4],
+                    Boolean.TRUE.equals(row[5]),
+                    Boolean.TRUE.equals(row[9])
+                        ? BigDecimal.ZERO
+                        : netTl((BigDecimal) row[6], (BigDecimal) row[7], (BigDecimal) row[8])))
+        .toList();
+  }
+
+  private static UUID toUuid(Object value) {
+    return value instanceof UUID id ? id : UUID.fromString(value.toString());
+  }
+
+  private static LocalDate toDate(Object value) {
+    if (value instanceof LocalDate date) {
+      return date;
+    }
+    if (value instanceof java.sql.Date date) {
+      return date.toLocalDate();
+    }
+    return LocalDate.parse(value.toString().substring(0, 10));
   }
 
   /** {@link FleetInsightService#netTl} ile aynı: KDV ayrıştırıldıysa net oranında TL. */

@@ -29,11 +29,13 @@ import org.ece.blackrose.fleet.domain.Driver;
 import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
+import org.ece.blackrose.shipment.domain.ProofOfDelivery;
 import org.ece.blackrose.shipment.domain.Shipment;
 import org.ece.blackrose.shipment.domain.ShipmentCargo;
 import org.ece.blackrose.shipment.domain.ShipmentLeg;
 import org.ece.blackrose.shipment.domain.ShipmentStop;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.DeliveryIssue;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.StopKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.StopStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.TripCostStatus;
@@ -44,6 +46,7 @@ import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentLegRep
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentStopRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.TripCostRepository;
 import org.ece.blackrose.shipment.web.ShipmentDtos.CargoResponse;
+import org.ece.blackrose.shipment.web.ShipmentDtos.DeliverySummary;
 import org.ece.blackrose.shipment.web.ShipmentDtos.LegResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.NextStep;
 import org.ece.blackrose.shipment.web.ShipmentDtos.RouteSummary;
@@ -164,7 +167,31 @@ public class ShipmentViews {
         shipment.getCreatedAt(),
         shipment.getUpdatedBy(),
         trail.get(shipment.getUpdatedBy()),
-        shipment.getUpdatedAt());
+        shipment.getUpdatedAt(),
+        delivery(shipment.getId(), items),
+        null);
+  }
+
+  /** Teslim özeti (P3 K6): teslim kanıtı yoksa boş; yük miktarı kalemlerin toplamı. */
+  private DeliverySummary delivery(UUID shipmentId, List<ShipmentCargo> items) {
+    return pods.findByShipmentId(shipmentId)
+        .map(
+            pod ->
+                new DeliverySummary(
+                    pod.getDeliveryIssue(),
+                    pod.getRecipientName(),
+                    pod.getDeliveredAt(),
+                    items.stream()
+                        .map(ShipmentCargo::getQuantity)
+                        .filter(Objects::nonNull)
+                        .reduce(BigDecimal::add)
+                        .orElse(null),
+                    pod.getDeliveredQuantity(),
+                    pod.getMissingQuantity(),
+                    pod.getDeliveredWeightKg(),
+                    pod.isDamaged(),
+                    pod.getDamageNote()))
+        .orElse(null);
   }
 
   /** Durak yanıtları; cari adları tek sorguda. */
@@ -260,13 +287,12 @@ public class ShipmentViews {
 
   /** Liste satırları için sonraki adımlar; koşullar toplu okunur (satır başına sorgu yok). */
   private Map<UUID, List<NextStep>> nextSteps(
-      List<Shipment> list, Map<UUID, List<ShipmentLeg>> legsOf) {
+      List<Shipment> list, Map<UUID, List<ShipmentLeg>> legsOf, Map<UUID, ProofOfDelivery> podsOf) {
     if (list.isEmpty()) {
       return Map.of();
     }
     List<UUID> ids = list.stream().map(Shipment::getId).toList();
-    Set<UUID> delivered = new HashSet<>();
-    pods.findByShipmentIdIn(ids).forEach(pod -> delivered.add(pod.getShipmentId()));
+    Set<UUID> delivered = podsOf.keySet();
     Set<UUID> posted = new HashSet<>();
     Set<UUID> openCosts = new HashSet<>();
     for (TripCost cost : costs.findByShipmentIdIn(ids)) {
@@ -329,7 +355,15 @@ public class ShipmentViews {
             ? Map.of()
             : drivers.findAllById(driverIds).stream()
                 .collect(Collectors.toMap(Driver::getId, Driver::getFullName));
-    Map<UUID, List<NextStep>> steps = nextSteps(shipments, legsByShipment);
+    // Teslim kanıtları tek sorguda: sonraki adım ve teslim sorunu (P3 K6) aynı okumadan.
+    Map<UUID, ProofOfDelivery> podsOf =
+        shipments.isEmpty()
+            ? Map.of()
+            : pods.findByShipmentIdIn(shipments.stream().map(Shipment::getId).toList()).stream()
+                .collect(
+                    Collectors.toMap(
+                        ProofOfDelivery::getShipmentId, Function.identity(), (a, b) -> a));
+    Map<UUID, List<NextStep>> steps = nextSteps(shipments, legsByShipment, podsOf);
     // P5-B5: eksikler sayfa kimlikleri için tek sorguda.
     Map<UUID, List<MissingItem>> missing =
         completeness.missing(Subject.SHIPMENT, shipments.stream().map(Shipment::getId).toList());
@@ -370,7 +404,10 @@ public class ShipmentViews {
                     steps.get(shipment.getId()),
                     shipment.getVehicleType(),
                     carrierPlates(legsByShipment.get(shipment.getId())),
-                    missing.getOrDefault(shipment.getId(), List.of())))
+                    missing.getOrDefault(shipment.getId(), List.of()),
+                    podsOf.containsKey(shipment.getId())
+                        ? podsOf.get(shipment.getId()).getDeliveryIssue()
+                        : DeliveryIssue.NONE))
         .toList();
   }
 

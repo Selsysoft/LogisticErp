@@ -27,10 +27,12 @@ import org.ece.blackrose.finance.domain.FinanceTypes.SettlementChannel;
 import org.ece.blackrose.finance.domain.FinanceTypes.SettlementMethod;
 import org.ece.blackrose.finance.web.FinanceDtos.AllocationRequest;
 import org.ece.blackrose.finance.web.FinanceDtos.NewInstrument;
+import org.ece.blackrose.finance.web.RiskLimitDtos.RiskLimitSummary;
 import org.ece.blackrose.fleet.web.FleetDtos.AvailabilityResponse;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ChangeEntity;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ChargeKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.DeliveryIssue;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentType;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.EventType;
@@ -364,7 +366,9 @@ public final class ShipmentDtos {
       String vehicleType,
       List<String> carrierPlates,
       // P5-B5: etkin kurallara göre eksikler (kod + ciddiyet); eksik yoksa boş.
-      List<MissingItem> missing) {}
+      List<MissingItem> missing,
+      // P3 K6: teslim kanıtından türetilen teslim sorunu (kanıt yoksa NONE).
+      DeliveryIssue deliveryIssue) {}
 
   /**
    * Sefer listesi sayfası (P4-B1b): {@code PageResponse} alanları + süzgecin tamamının mali alt
@@ -450,7 +454,70 @@ public final class ShipmentDtos {
       Instant createdAt,
       String updatedBy,
       String updatedByName,
-      Instant updatedAt) {}
+      Instant updatedAt,
+      /** Teslim özeti (P3 K6, DA 1.33): teslim kanıtı yoksa boş. */
+      @NullableInSchema DeliverySummary delivery,
+      /**
+       * Risk limiti uyarısı (P3 K7, DA 11.7/11.33): yalnız sefer açılışının yanıtında ve limit
+       * aşıldığında (ya da kur yokken "bilinmiyor") dolar; işlem engellenmez.
+       */
+      @NullableInSchema RiskLimitSummary riskWarning) {
+
+    /** Aynı yanıt, risk uyarısıyla (P3 K7). */
+    public ShipmentResponse withRiskWarning(RiskLimitSummary warning) {
+      return new ShipmentResponse(
+          id,
+          number,
+          accountId,
+          accountName,
+          branchId,
+          status,
+          shipperName,
+          shipperAddress,
+          consigneeName,
+          consigneeAddress,
+          origin,
+          destination,
+          plannedPickup,
+          plannedDelivery,
+          vehicleType,
+          distanceKm,
+          net,
+          vat,
+          withholding,
+          total,
+          breakdown,
+          notes,
+          cargo,
+          legs,
+          international,
+          originCountry,
+          destinationCountry,
+          incoterm,
+          liabilityPolicy,
+          senderInstructions,
+          attachedDocuments,
+          totalWeightKg,
+          tonnage,
+          nextSteps,
+          stops,
+          routeSummary,
+          unbilledRebill,
+          waitingHours,
+          waitingHourlyRate,
+          waitingAmount,
+          stopCharges,
+          receivable,
+          createdBy,
+          createdByName,
+          createdAt,
+          updatedBy,
+          updatedByName,
+          updatedAt,
+          delivery,
+          warning);
+    }
+  }
 
   public record SaveInternationalRequest(
       @NotBlank @Size(min = 2, max = 2) String originCountry,
@@ -542,12 +609,34 @@ public final class ShipmentDtos {
   public record BoardRow(
       UUID shipmentId, String shipmentNumber, ShipmentStatus status, LegResponse leg) {}
 
+  /**
+   * Teslim kanıtı. P3 K6 (DA 1.33): teslim edilen/eksik miktar, teslim edilen ağırlık, hasar
+   * işareti ve notu. Negatif miktar 422 {@code POD_QUANTITY_INVALID}; eksik miktar yükün toplam
+   * miktarını aşamaz (aynı kod). {@code damaged} boşsa (sürücü uygulaması) mevcut teslim sorunu
+   * bilgisi korunur; web formu {@code damaged}'ı her zaman gönderir ve grup bütün olarak değişir.
+   */
   public record SavePodRequest(
       @NotBlank @Size(max = 200) String recipientName,
       @NotNull Instant deliveredAt,
       BigDecimal latitude,
       BigDecimal longitude,
-      @Size(max = 500) String note) {}
+      @Size(max = 500) String note,
+      @Digits(integer = 11, fraction = 3) BigDecimal deliveredQuantity,
+      @Digits(integer = 11, fraction = 3) BigDecimal missingQuantity,
+      @Digits(integer = 11, fraction = 3) BigDecimal deliveredWeightKg,
+      Boolean damaged,
+      @Size(max = 1000) String damageNote) {
+
+    /** Teslim sorunu bilgisi olmadan (sürücü uygulaması): mevcut bilgi korunur. */
+    public SavePodRequest(
+        String recipientName,
+        Instant deliveredAt,
+        BigDecimal latitude,
+        BigDecimal longitude,
+        String note) {
+      this(recipientName, deliveredAt, latitude, longitude, note, null, null, null, null, null);
+    }
+  }
 
   public record PodResponse(
       UUID id,
@@ -557,7 +646,29 @@ public final class ShipmentDtos {
       BigDecimal latitude,
       BigDecimal longitude,
       String note,
-      String createdBy) {}
+      String createdBy,
+      @NullableInSchema BigDecimal deliveredQuantity,
+      @NullableInSchema BigDecimal missingQuantity,
+      @NullableInSchema BigDecimal deliveredWeightKg,
+      boolean damaged,
+      @NullableInSchema String damageNote,
+      DeliveryIssue deliveryIssue) {}
+
+  /**
+   * Sefer detayındaki teslim özeti (P3 K6): teslim kanıtından; {@code loadQuantity} yük
+   * kalemlerinin toplam miktarıdır (miktar girilmemişse boş). Teslim kanıtı yoksa alan boştur.
+   */
+  @Schema(name = "ShipmentDeliverySummary")
+  public record DeliverySummary(
+      DeliveryIssue issue,
+      String recipientName,
+      Instant deliveredAt,
+      @NullableInSchema BigDecimal loadQuantity,
+      @NullableInSchema BigDecimal deliveredQuantity,
+      @NullableInSchema BigDecimal missingQuantity,
+      @NullableInSchema BigDecimal deliveredWeightKg,
+      boolean damaged,
+      @NullableInSchema String damageNote) {}
 
   /** CMR ve irsaliyenin alanları; belge düzenlendiği andaki bilgiyi saklar. */
   public record DocumentContent(
@@ -718,7 +829,31 @@ public final class ShipmentDtos {
       Money withholding,
       Money total,
       InvoiceStatus status,
-      InvoiceKind kind) {}
+      InvoiceKind kind,
+      /**
+       * Risk limiti uyarısı (P3 K7): yalnız fatura kesiminin yanıtında, limit aşıldığında dolar.
+       */
+      @NullableInSchema RiskLimitSummary riskWarning) {
+
+    /** Aynı fatura, risk uyarısıyla (P3 K7). */
+    public InvoiceResponse withRiskWarning(RiskLimitSummary warning) {
+      return new InvoiceResponse(
+          id,
+          number,
+          shipmentId,
+          accountId,
+          companyId,
+          invoiceDate,
+          dueDate,
+          net,
+          vat,
+          withholding,
+          total,
+          status,
+          kind,
+          warning);
+    }
+  }
 
   /**
    * Cari seçilirse kapanışta borç yazılır; araç gideri seçilirse yalnız kârlılıkta sayılır. {@code
@@ -950,11 +1085,22 @@ public final class ShipmentDtos {
       /** P8-B5: faturası kesilmemiş seferin tahmini geliri; fatura kesilince 0, kur yoksa boş. */
       BigDecimal estimatedRevenueTl,
       /** P9-B3: gider türü kırılımı (toplamı = {@code costTl}); mali izin yoksa boş. */
-      List<ProfitCostKindResponse> costBreakdown) {}
+      List<ProfitCostKindResponse> costBreakdown,
+      /**
+       * Paket 16b: sürücü/taşeron masraf payı (geri kazanım); {@code costTl}'den düşülmüştür
+       * (kırılımda {@code RECOVERED} eksi satırı). Mali izin yoksa boş.
+       */
+      BigDecimal recoveredTl,
+      /**
+       * Paket 16b: km oranlı yakıt payı (kırılımda {@code FUEL_ALLOCATED}); {@code costTl}'e
+       * dahildir. Mali izin yoksa boş.
+       */
+      BigDecimal fuelAllocatedTl) {}
 
   /**
    * Kâr kartında gider türü payı (P9-B3): sefer gideri türü ({@code CostKind} adı), {@code EXPENSE}
-   * (sefer bağlamlı kayıtlı masraf) ya da {@code PER_DIEM} (onaylı harcırah dahil).
+   * (sefer bağlamlı kayıtlı masraf), {@code PER_DIEM} (onaylı harcırah dahil), {@code
+   * FUEL_ALLOCATED} (km oranlı yakıt payı) ya da {@code RECOVERED} (sürücü/taşeron payı, eksi).
    */
   @Schema(name = "ProfitCostKindResponse")
   public record ProfitCostKindResponse(String kind, BigDecimal costTl) {}

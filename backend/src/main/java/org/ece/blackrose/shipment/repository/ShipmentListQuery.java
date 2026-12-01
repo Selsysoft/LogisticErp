@@ -20,6 +20,7 @@ import java.util.UUID;
 import org.ece.blackrose.common.TurkishText;
 import org.ece.blackrose.common.completeness.CompletenessCriteria;
 import org.ece.blackrose.organization.BranchFilter;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.DeliveryIssue;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.Ownership;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentSource;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
@@ -51,7 +52,9 @@ public class ShipmentListQuery {
     /** P5-B5: eksik türü (kural kodu). */
     MISSING_CODE("missingCode"),
     /** P6-B4: etap taşıma şekli (karayolu, deniz, demiryolu, hava). */
-    TRANSPORT_MODE("transportMode");
+    TRANSPORT_MODE("transportMode"),
+    /** P3 K6: teslim sorunu (eksik, hasarlı, ikisi, yok). */
+    DELIVERY_ISSUE("deliveryIssue");
 
     private final String key;
 
@@ -91,10 +94,52 @@ public class ShipmentListQuery {
       Collection<String> carrierPlates,
       CompletenessCriteria completeness,
       Set<TransportMode> transportModes,
-      Set<ShipmentStatus> invoiceStatuses) {
+      Set<ShipmentStatus> invoiceStatuses,
+      Set<DeliveryIssue> deliveryIssues) {
 
     public Criteria {
       completeness = completeness == null ? CompletenessCriteria.none() : completeness;
+    }
+
+    /** Teslim sorunu süzgeci (P3 K6) olmadan. */
+    @SuppressWarnings("java:S107")
+    public Criteria(
+        BranchFilter scope,
+        ShipmentStatus status,
+        Set<StatusGroup> statusGroups,
+        String search,
+        Collection<UUID> accountIds,
+        Collection<UUID> vehicleIds,
+        Collection<UUID> driverIds,
+        Collection<UUID> branchIds,
+        Instant from,
+        Instant to,
+        Set<Ownership> ownership,
+        Set<ShipmentSource> sources,
+        Collection<String> createdBy,
+        Collection<String> carrierPlates,
+        CompletenessCriteria completeness,
+        Set<TransportMode> transportModes,
+        Set<ShipmentStatus> invoiceStatuses) {
+      this(
+          scope,
+          status,
+          statusGroups,
+          search,
+          accountIds,
+          vehicleIds,
+          driverIds,
+          branchIds,
+          from,
+          to,
+          ownership,
+          sources,
+          createdBy,
+          carrierPlates,
+          completeness,
+          transportModes,
+          invoiceStatuses,
+          null);
     }
 
     /** Fatura durumu süzgeci (P13-B2) olmadan. */
@@ -133,6 +178,7 @@ public class ShipmentListQuery {
           carrierPlates,
           completeness,
           transportModes,
+          null,
           null);
     }
   }
@@ -156,6 +202,23 @@ public class ShipmentListQuery {
   private static final String LEG_EXISTS =
       "exists (select 1 from shipment_leg l where l.shipment_id = s.id and l.deleted = false and ";
   private static final String CARRIER_LEG = LEG_EXISTS + "l.carrier_account_id is not null)";
+
+  /**
+   * Seferin teslim sorunu (P3 K6): teslim kanıtındaki eksik miktar ve hasar işaretinden türetilir;
+   * kanıt yoksa {@code NONE}. Sabit metindir, değer içermez.
+   */
+  static final String DELIVERY_ISSUE_SQL =
+      "coalesce((select case when p.missing_quantity > 0 and p.damaged then 'SHORT_AND_DAMAGED'"
+          + " when p.missing_quantity > 0 then 'SHORT' when p.damaged then 'DAMAGED' end"
+          + " from proof_of_delivery p where p.shipment_id = s.id and p.deleted = false), 'NONE')";
+
+  private static final Map<String, String> DELIVERY_ISSUE_LABELS =
+      Map.of(
+          DeliveryIssue.NONE.name(), "Sorunsuz",
+          DeliveryIssue.SHORT.name(), "Eksik",
+          DeliveryIssue.DAMAGED.name(), "Hasarlı",
+          DeliveryIssue.SHORT_AND_DAMAGED.name(), "Eksik ve hasarlı");
+
   private static final String USER_JOIN =
       " left join app_user u on lower(u.email) = lower(s.created_by)";
 
@@ -266,6 +329,7 @@ public class ShipmentListQuery {
     Where where = where(criteria, field);
     return switch (field) {
       case STATUS_GROUP -> statusGroups(where);
+      case DELIVERY_ISSUE -> deliveryIssues(where);
       case COMPLETENESS ->
           completenessCounts(
               where,
@@ -394,6 +458,15 @@ public class ShipmentListQuery {
             StatusGroup.NOT_DELIVERED.name(), "Teslim edilmedi",
             StatusGroup.DELIVERED.name(), "Teslim edildi",
             StatusGroup.CANCELLED.name(), "İptal"));
+  }
+
+  /** Teslim sorunu adetleri, enum sırasıyla tek sorguda (koşullar sabit metin). */
+  private List<FacetRow> deliveryIssues(Where where) {
+    Map<String, String> conditions = new LinkedHashMap<>();
+    for (DeliveryIssue issue : DeliveryIssue.values()) {
+      conditions.put(issue.name(), DELIVERY_ISSUE_SQL + " = '" + issue.name() + "'");
+    }
+    return counted(where, conditions, DELIVERY_ISSUE_LABELS);
   }
 
   /** Eksik süzgeç adetleri: koşullar kural kaydından (sabit metin); kural yoksa boş. */
@@ -550,6 +623,12 @@ public class ShipmentListQuery {
           LEG_EXISTS + "l.transport_mode in (:transportModes))",
           "transportModes",
           c.transportModes().stream().map(Enum::name).toList());
+    }
+    if (except != FacetField.DELIVERY_ISSUE && !isEmpty(c.deliveryIssues())) {
+      w.add(
+          DELIVERY_ISSUE_SQL + " in (:deliveryIssues)",
+          "deliveryIssues",
+          c.deliveryIssues().stream().map(Enum::name).toList());
     }
     CompletenessCriteria completeness = c.completeness();
     if (except != FacetField.COMPLETENESS) {

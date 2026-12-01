@@ -229,7 +229,8 @@ class AssignmentSuggestionIT extends AbstractIntegrationTest {
     trailerBody.put("bodyType", "BOX");
     String trailer = created(post(t, "/api/v1/fleet/vehicles", trailerBody));
     document(t, "VEHICLE", trailer, "INSPECTION", FAR);
-    document(t, "VEHICLE", trailer, "TRAFFIC_INSURANCE", FAR);
+    document(t, "VEHICLE", trailer, "KASKO", FAR);
+    document(t, "VEHICLE", trailer, "CMR_INSURANCE", FAR);
     post(
             t,
             "/api/v1/fleet/vehicles/" + tractor + "/trailers",

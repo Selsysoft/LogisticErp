@@ -27,6 +27,7 @@ export const LEDGER_ENTRY_TYPES = [
   "FINE",
   "WASH",
   "PARKING",
+  "ADBLUE",
   "OTHER",
   "TRIP_COST",
   "DRIVER_EXPENSE",

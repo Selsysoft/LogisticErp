@@ -5,11 +5,35 @@ public final class ApprovalTypes {
 
   private ApprovalTypes() {}
 
-  /** Kutudaki talebin kaynağı; işlem bu kaynağın kendi servisine gider. */
+  /**
+   * Kutudaki talebin kaynağı; işlem bu kaynağın kendi servisine gider. {@code RISK_LIMIT} (P3 K7,
+   * DA 11.7/11.33): risk limitini aşan sefer ya da faturanın yönetici onayı; ödenmez, talimat
+   * almaz.
+   */
   public enum ApprovalSource {
     ADVANCE_REQUEST,
     DRIVER_EXPENSE,
-    PAYMENT_REQUEST
+    PAYMENT_REQUEST,
+    RISK_LIMIT
+  }
+
+  /** Risk limiti onayının kaynağı (işlem engellenmez; kayıt sonradan onaylanır/reddedilir). */
+  public enum RiskSubject {
+    SHIPMENT,
+    FREIGHT_INVOICE
+  }
+
+  /** Limitin kapsamı: carinin tüm şirketlerdeki toplamı ya da tek şirketin bakiyesi. */
+  public enum RiskScope {
+    TOTAL,
+    COMPANY
+  }
+
+  /** Risk limiti onay kaydının durumu; ret işlemi geri almaz, yalnız kayıt düşer. */
+  public enum RiskApprovalStatus {
+    PENDING,
+    APPROVED,
+    REJECTED
   }
 
   /**

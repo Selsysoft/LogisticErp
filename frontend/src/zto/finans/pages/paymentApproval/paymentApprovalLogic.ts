@@ -13,7 +13,8 @@ import { addMonthsIso } from "../fundTransactions/fundTransactionsLogic";
  */
 
 /** Şema `ApprovalItemResponse` kaynak türü; karar 8: ödeme PLANI satırı yok. */
-export type ApprovalSource = "ADVANCE_REQUEST" | "DRIVER_EXPENSE" | "PAYMENT_REQUEST";
+export type ApprovalSource =
+  "ADVANCE_REQUEST" | "DRIVER_EXPENSE" | "PAYMENT_REQUEST" | "RISK_LIMIT";
 
 /** ZTO durum adları: Beklemede → Onay Bekliyor → Onaylandı → Talimat Verildi → Tamamlandı / Reddedildi. */
 export type ApprovalStatus =
@@ -78,6 +79,7 @@ export const SOURCES: readonly ApprovalSource[] = [
   "ADVANCE_REQUEST",
   "DRIVER_EXPENSE",
   "PAYMENT_REQUEST",
+  "RISK_LIMIT",
 ];
 
 export type StatusCard = {
@@ -160,6 +162,7 @@ export const SOURCE_BADGE: Record<ApprovalSource, string> = {
   ADVANCE_REQUEST: "badge-info",
   DRIVER_EXPENSE: "badge-warning",
   PAYMENT_REQUEST: "badge-primary",
+  RISK_LIMIT: "badge-danger",
 };
 
 export type ApprovalFilters = {

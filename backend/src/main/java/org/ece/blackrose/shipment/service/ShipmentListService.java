@@ -27,6 +27,7 @@ import org.ece.blackrose.fleet.service.FleetRegistryService;
 import org.ece.blackrose.organization.BranchFilter;
 import org.ece.blackrose.organization.BranchScopeService;
 import org.ece.blackrose.shipment.domain.Shipment;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.DeliveryIssue;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.Ownership;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentSource;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
@@ -94,7 +95,49 @@ public class ShipmentListService {
       Status completeness,
       Collection<String> missingCodes,
       Set<TransportMode> transportModes,
-      ShipmentExportService.InvoiceState invoiceState) {
+      ShipmentExportService.InvoiceState invoiceState,
+      Set<DeliveryIssue> deliveryIssues) {
+
+    /** P13 süzgeçleri; teslim sorunu (P3 K6) yok. */
+    @SuppressWarnings("java:S107")
+    public Filter(
+        ShipmentStatus status,
+        Set<StatusGroup> statusGroups,
+        String search,
+        Collection<UUID> accountIds,
+        Collection<UUID> vehicleIds,
+        Collection<UUID> driverIds,
+        Collection<UUID> branchIds,
+        LocalDate from,
+        LocalDate to,
+        Set<Ownership> ownership,
+        Set<ShipmentSource> sources,
+        Collection<String> createdBy,
+        Collection<String> carrierPlates,
+        Status completeness,
+        Collection<String> missingCodes,
+        Set<TransportMode> transportModes,
+        ShipmentExportService.InvoiceState invoiceState) {
+      this(
+          status,
+          statusGroups,
+          search,
+          accountIds,
+          vehicleIds,
+          driverIds,
+          branchIds,
+          from,
+          to,
+          ownership,
+          sources,
+          createdBy,
+          carrierPlates,
+          completeness,
+          missingCodes,
+          transportModes,
+          invoiceState,
+          null);
+    }
 
     /** P6 süzgeçleri; fatura durumu (P13-B2) yok. */
     @SuppressWarnings("java:S107")
@@ -132,6 +175,7 @@ public class ShipmentListService {
           completeness,
           missingCodes,
           transportModes,
+          null,
           null);
     }
 
@@ -396,7 +440,8 @@ public class ShipmentListService {
                 .toList(),
         completeness.criteria(Subject.SHIPMENT, f.completeness(), f.missingCodes()),
         f.transportModes(),
-        f.invoiceState() == null ? null : f.invoiceState().statuses());
+        f.invoiceState() == null ? null : f.invoiceState().statuses(),
+        f.deliveryIssues());
   }
 
   private static String searchTerm(FacetField field, String search) {

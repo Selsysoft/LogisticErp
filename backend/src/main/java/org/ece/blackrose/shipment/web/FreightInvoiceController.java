@@ -5,9 +5,11 @@ import java.time.LocalDate;
 import java.util.UUID;
 import org.ece.blackrose.common.security.FinancialMask;
 import org.ece.blackrose.common.web.PageResponse;
+import org.ece.blackrose.shipment.domain.FreightInvoice;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceStatus;
 import org.ece.blackrose.shipment.service.BulkFreightInvoiceService;
+import org.ece.blackrose.shipment.service.ShipmentRiskGate;
 import org.ece.blackrose.shipment.web.ShipmentDtos.BulkInvoiceRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.InvoiceResponse;
 import org.ece.blackrose.shipment.web.ShipmentDtos.Uninvoiced;
@@ -38,10 +40,13 @@ public class FreightInvoiceController {
 
   private final BulkFreightInvoiceService bulk;
   private final ShipmentMapper mapper;
+  private final ShipmentRiskGate risk;
 
-  public FreightInvoiceController(BulkFreightInvoiceService bulk, ShipmentMapper mapper) {
+  public FreightInvoiceController(
+      BulkFreightInvoiceService bulk, ShipmentMapper mapper, ShipmentRiskGate risk) {
     this.bulk = bulk;
     this.mapper = mapper;
+    this.risk = risk;
   }
 
   /**
@@ -120,6 +125,9 @@ public class FreightInvoiceController {
   @ResponseStatus(HttpStatus.CREATED)
   @PreAuthorize(INVOICE)
   InvoiceResponse issue(@Valid @RequestBody BulkInvoiceRequest request) {
-    return ShipmentController.masked(mapper.toResponse(bulk.issue(request)));
+    // P3 K7: risk limiti aşılsa da fatura kesilir; yanıtta uyarı, onay kutusunda RISK_LIMIT kaydı.
+    ShipmentRiskGate.Guarded<FreightInvoice> issued = risk.issueBulk(request);
+    return ShipmentController.masked(
+        mapper.toResponse(issued.value()).withRiskWarning(issued.warning()));
   }
 }

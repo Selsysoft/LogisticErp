@@ -20,7 +20,7 @@ export {
 const D = "fleet.driverOps";
 
 /** Ofisten girilen sürücü masrafı türleri (`CostKind`; taşeron hariç). */
-const DRIVER_EXPENSE_KINDS = ["FUEL", "TOLL", "PER_DIEM", "BORDER_FEE", "OTHER"] as const;
+const DRIVER_EXPENSE_KINDS = ["FUEL", "ADBLUE", "TOLL", "PER_DIEM", "BORDER_FEE", "OTHER"] as const;
 
 type DialogProps = { driver: Driver; onClose: () => void };
 

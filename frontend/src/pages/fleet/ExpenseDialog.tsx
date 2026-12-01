@@ -33,6 +33,7 @@ export const ALL_EXPENSE_KINDS = [
   "FINE",
   "WASH",
   "PARKING",
+  "ADBLUE",
   "OTHER",
 ] as const;
 

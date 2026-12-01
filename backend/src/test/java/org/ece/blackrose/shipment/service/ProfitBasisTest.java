@@ -136,6 +136,58 @@ class ProfitBasisTest {
   }
 
   @Test
+  void geriKazanimVeYakitPayiKirilimdanOkunur() {
+    ShipmentProfit profit =
+        new ShipmentProfit(
+            UUID.randomUUID(),
+            "S3",
+            null,
+            "A",
+            "B",
+            null,
+            d("1000"),
+            d("0"),
+            d("250.00"),
+            true,
+            false,
+            List.of(),
+            List.of(
+                new ProfitBasis.CostKindShare("FUEL", d("300.00")),
+                new ProfitBasis.CostKindShare(ProfitBasis.FUEL_ALLOCATED_KIND, d("50.00")),
+                new ProfitBasis.CostKindShare(ProfitBasis.RECOVERED_KIND, d("-100.00"))));
+    assertThat(profit.recoveredTl()).isEqualByComparingTo("100");
+    assertThat(profit.fuelAllocatedTl()).isEqualByComparingTo("50");
+    assertThat(profit.marginTl()).isEqualByComparingTo("750");
+    ShipmentProfit plain =
+        new ShipmentProfit(
+            UUID.randomUUID(),
+            "S4",
+            null,
+            "A",
+            "B",
+            null,
+            d("1"),
+            d("0"),
+            d("0"),
+            false,
+            false,
+            List.of());
+    assertThat(plain.recoveredTl()).isEqualByComparingTo("0");
+    assertThat(plain.fuelAllocatedTl()).isEqualByComparingTo("0");
+  }
+
+  @Test
+  void kirilimEksiGeriKazanimlaToplamGidereEsit() {
+    java.util.Map<String, BigDecimal> raw = new java.util.LinkedHashMap<>();
+    raw.put("FUEL", d("400"));
+    raw.put(ProfitBasis.RECOVERED_KIND, d("-400"));
+    raw.put("TOLL", d("100"));
+    List<ProfitBasis.CostKindShare> shares = ProfitBasis.breakdown(raw, d("100.00"));
+    assertThat(shares).hasSize(3);
+    assertThat(shares.get(1).costTl()).isEqualByComparingTo("-400");
+  }
+
+  @Test
   void kirilimSifirKalemleriAtlarBosGiderBosListe() {
     java.util.Map<String, BigDecimal> raw = new java.util.LinkedHashMap<>();
     raw.put("TOLL", d("0"));

@@ -27,6 +27,8 @@ import { orNull } from "../crm/common";
 import { companyOfBranch, fundsOfCompany } from "../finance/branchOptions";
 import { normalizeAmount, useBranchOptions, useCan, useCurrencies } from "../finance/common";
 import { Page } from "../finance/types";
+import { RiskLimitNotice } from "../finance/RiskLimitNotice";
+import { hasRiskNotice, useRiskSummary, type RiskLimitSummary } from "../finance/riskLimitApi";
 import { Vehicle } from "../fleet/types";
 import { localDateTime, toInstant, useShipmentOptions } from "./common";
 import {
@@ -223,7 +225,20 @@ export function NewShipmentDialog({
   const [stopRows, setStopRows] = useState<StopRow[]>([]);
   const [waitingRate, setWaitingRate] = useState("");
   const [stopProblem, setStopProblem] = useState<{ error: string; index: number } | null>(null);
+  // K7: kayıt sonrası risk uyarısı varsa kullanıcı görüp "Tamam" der, sonra çekmece açılır.
+  const [riskAfter, setRiskAfter] = useState<{
+    id: string;
+    tab: DrawerTab;
+    warning: RiskLimitSummary;
+  } | null>(null);
   const vehicles = useVehicleSearch(plateQuery, canSeeFleet);
+  const riskCompanyId = companyOfBranch(branches.data, values.branchId ?? "");
+  const risk = useRiskSummary(
+    values.accountId,
+    riskCompanyId,
+    orNull(normalizeAmount(values.manualNet ?? "")),
+    values.currency,
+  );
   const defaults = useQuery({
     queryKey: ["fleet", "current-assignment", vehicle?.id, values.plannedPickup?.slice(0, 10)],
     queryFn: () =>
@@ -240,6 +255,14 @@ export function NewShipmentDialog({
         : t(
             `operations.field.${name === "accountId" ? "customer" : name === "quoteLineId" ? "quoteLine" : name === "tariffId" ? "tariff" : name === "taxRateId" ? "taxRate" : name === "notes" ? "note" : name}`,
           );
+
+  const openCreated = (id: string, tab: DrawerTab) => {
+    if (onCreated) {
+      onCreated(id, tab);
+    } else {
+      navigate(`/operations/shipments?sefer=${id}&sekme=${tab}`);
+    }
+  };
 
   const create = useMutation({
     // P9-B5: başka iş yerindeki mükerrer sefer uyarısı onaylanınca istek confirmDuplicate ile yinelenir.
@@ -317,16 +340,18 @@ export function NewShipmentDialog({
           assignFailed = true;
         }
       }
-      return { id: created.id, assignFailed, waitingFailed };
+      const riskWarning =
+        (created as { riskWarning?: RiskLimitSummary | null }).riskWarning ?? null;
+      return { id: created.id, assignFailed, waitingFailed, riskWarning };
     },
-    onSuccess: ({ id, assignFailed, waitingFailed }) => {
+    onSuccess: ({ id, assignFailed, waitingFailed, riskWarning }) => {
       void client.invalidateQueries({ queryKey: ["shipment"] });
       const tab: DrawerTab = assignFailed ? "etaplar" : waitingFailed ? "duraklar" : "genel";
-      if (onCreated) {
-        onCreated(id, tab);
-      } else {
-        navigate(`/operations/shipments?sefer=${id}&sekme=${tab}`);
+      if (riskWarning && hasRiskNotice(riskWarning)) {
+        setRiskAfter({ id, tab, warning: riskWarning });
+        return;
       }
+      openCreated(id, tab);
     },
   });
 
@@ -474,6 +499,14 @@ export function NewShipmentDialog({
         <DialogContent>
           <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ pt: 1 }}>
             <Stack spacing={2} sx={{ flex: 1, minWidth: 0 }}>
+              {riskAfter && (
+                <Stack spacing={1}>
+                  <Alert severity="success" role="status">
+                    {t("finance.riskLimit.saved")}
+                  </Alert>
+                  <RiskLimitNotice summary={riskAfter.warning} />
+                </Stack>
+              )}
               {create.isError && duplicate === null && <ErrorState error={create.error} />}
               {duplicate !== null && (
                 <Alert
@@ -497,6 +530,7 @@ export function NewShipmentDialog({
               <FieldGroup first title={t("operations.newShipment.groups.party")}>
                 {input("accountId", "select")}
                 {input("branchId", "select")}
+                {!riskAfter && <RiskLimitNotice summary={risk.data} />}
               </FieldGroup>
               <FieldGroup title={t("operations.newShipment.groups.route")}>
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
@@ -616,12 +650,24 @@ export function NewShipmentDialog({
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button type="button" onClick={onClose}>
-            {t("common.cancel")}
-          </Button>
-          <Button type="submit" variant="contained" disabled={create.isPending}>
-            {t("common.save")}
-          </Button>
+          {riskAfter ? (
+            <Button
+              type="button"
+              variant="contained"
+              onClick={() => openCreated(riskAfter.id, riskAfter.tab)}
+            >
+              {t("finance.riskLimit.continue")}
+            </Button>
+          ) : (
+            <>
+              <Button type="button" onClick={onClose}>
+                {t("common.cancel")}
+              </Button>
+              <Button type="submit" variant="contained" disabled={create.isPending}>
+                {t("common.save")}
+              </Button>
+            </>
+          )}
         </DialogActions>
       </form>
     </Dialog>

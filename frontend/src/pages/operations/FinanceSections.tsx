@@ -27,7 +27,7 @@ import { InvoiceLinesTable, IssueInvoiceDialog } from "./InvoiceDialogs";
 import { rebillSummaryText } from "./rebill";
 import { FreightInvoice, LinkableExpense, Profit, Shipment, TripCost } from "./types";
 
-const COST_KINDS = ["FUEL", "TOLL", "PER_DIEM", "COMMISSION", "OTHER"];
+const COST_KINDS = ["FUEL", "ADBLUE", "TOLL", "PER_DIEM", "COMMISSION", "OTHER"];
 
 /** P9-B3: net + KDV oranından brüt; giriş geçersizse boş. */
 function grossOf(net: unknown, rate: unknown): number | null {

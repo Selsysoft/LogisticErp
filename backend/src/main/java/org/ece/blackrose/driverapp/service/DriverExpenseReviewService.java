@@ -85,7 +85,12 @@ public class DriverExpenseReviewService {
   private static final String SOURCE = "DRIVER_EXPENSE";
   private static final Set<CostKind> OFFICE_KINDS =
       EnumSet.of(
-          CostKind.FUEL, CostKind.TOLL, CostKind.PER_DIEM, CostKind.BORDER_FEE, CostKind.OTHER);
+          CostKind.FUEL,
+          CostKind.ADBLUE,
+          CostKind.TOLL,
+          CostKind.PER_DIEM,
+          CostKind.BORDER_FEE,
+          CostKind.OTHER);
   private static final Set<AdvanceChannel> OFFICE_CHANNELS =
       EnumSet.of(AdvanceChannel.OFFICE, AdvanceChannel.PHONE);
 

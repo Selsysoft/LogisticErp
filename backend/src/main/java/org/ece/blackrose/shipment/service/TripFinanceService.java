@@ -1330,6 +1330,7 @@ public class TripFinanceService {
       case BORDER_FEE -> "sınır geçiş ücreti";
       case OTHER -> "diğer gider";
       case COMMISSION -> "aracı komisyonu";
+      case ADBLUE -> "AdBlue";
     };
   }
 
@@ -1396,7 +1397,9 @@ public class TripFinanceService {
               basis.estimatedRevenueTl(),
               basis.costBreakdown().stream()
                   .map(share -> new ProfitCostKindResponse(share.kind(), share.costTl()))
-                  .toList()));
+                  .toList(),
+              basis.recoveredTl(),
+              basis.fuelAllocatedTl()));
     }
     return rows;
   }

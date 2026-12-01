@@ -261,6 +261,7 @@ export default {
       policyTl: "Poliçe (TL)",
       fineTl: "Ceza (TL)",
       otherTl: "Diğer (TL)",
+      recoveredTl: "Geri kazanım (TL)",
       expenseTl: "Gider (TL)",
       netProfitTl: "Net kâr (TL)",
       date: "Tarih",

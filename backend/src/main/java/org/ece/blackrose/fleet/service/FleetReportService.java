@@ -156,7 +156,8 @@ public class FleetReportService {
         FinancialMask.value(total.fine),
         FinancialMask.value(total.other),
         FinancialMask.value(total.expense()),
-        FinancialMask.value(total.net()));
+        FinancialMask.value(total.net()),
+        FinancialMask.value(total.recovered));
   }
 
   /**
@@ -179,12 +180,19 @@ public class FleetReportService {
     tripsOut.put(vehicleId, trips);
     Set<UUID> policyExpenses = policyExpenseIds(vehicleId);
     for (LedgerEntry e : all) {
+      // Sürücü/taşeron payı gideri azaltan geri kazanımdır (Paket 16b, HATA 2); müşteri payı
+      // gelirde.
+      if (LedgerSources.CostShareSource.recovers(e) && e.amountTl() != null) {
+        t.recovered = t.recovered.add(e.amountTl());
+        continue;
+      }
       // Poliçe/MTV ödemesi tek seferde değil, gün oranıyla aylara dağılan pay olarak sayılır.
       if (!e.type().isExpense() || e.amountTl() == null || policyExpenses.contains(e.id())) {
         continue;
       }
       switch (e.type()) {
-        case FUEL -> t.fuel = t.fuel.add(e.amountTl());
+        // AdBlue yakıt sütununda ("Yakıt + AdBlue"); depo/km hesabına girmez.
+        case FUEL, ADBLUE -> t.fuel = t.fuel.add(e.amountTl());
         case MAINTENANCE, REPAIR -> t.maintenance = t.maintenance.add(e.amountTl());
         case TIRE -> t.tyre = t.tyre.add(e.amountTl());
         case FINE, INCIDENT -> t.fine = t.fine.add(e.amountTl());
@@ -225,9 +233,11 @@ public class FleetReportService {
     private BigDecimal policy = BigDecimal.ZERO;
     private BigDecimal fine = BigDecimal.ZERO;
     private BigDecimal other = BigDecimal.ZERO;
+    private BigDecimal recovered = BigDecimal.ZERO;
 
+    /** Gider sütunları toplamı eksi sürücü/taşeron geri kazanımı. */
     BigDecimal expense() {
-      return fuel.add(maintenance).add(tyre).add(policy).add(fine).add(other);
+      return fuel.add(maintenance).add(tyre).add(policy).add(fine).add(other).subtract(recovered);
     }
 
     BigDecimal net() {
@@ -239,7 +249,8 @@ public class FleetReportService {
           && km.signum() == 0
           && liters.signum() == 0
           && revenue.signum() == 0
-          && expense().signum() == 0;
+          && expense().signum() == 0
+          && recovered.signum() == 0;
     }
 
     void add(Totals o) {
@@ -253,6 +264,7 @@ public class FleetReportService {
       policy = policy.add(o.policy);
       fine = fine.add(o.fine);
       other = other.add(o.other);
+      recovered = recovered.add(o.recovered);
     }
 
     VehicleProfitRowResponse toRow(VehicleRef v) {
@@ -272,7 +284,8 @@ public class FleetReportService {
           FinancialMask.value(fine),
           FinancialMask.value(other),
           FinancialMask.value(expense()),
-          FinancialMask.value(net()));
+          FinancialMask.value(net()),
+          FinancialMask.value(recovered));
     }
   }
 

@@ -4,6 +4,8 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -18,11 +20,16 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.money.Money;
+import org.ece.blackrose.costshare.domain.CostShareTypes.Party;
 import org.ece.blackrose.costshare.repository.CostShareQuery;
+import org.ece.blackrose.costshare.repository.CostShareQuery.ShipmentShare;
 import org.ece.blackrose.finance.repository.ExpenseRepositories.ExpenseRepository;
 import org.ece.blackrose.finance.service.ExchangeRateService;
+import org.ece.blackrose.fleet.domain.FleetSettings;
 import org.ece.blackrose.fleet.domain.VehicleExpense;
+import org.ece.blackrose.fleet.repository.FleetRepositories.FleetSettingsRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleExpenseRepository;
+import org.ece.blackrose.fleet.service.FuelAllocationService;
 import org.ece.blackrose.shipment.domain.FreightInvoice;
 import org.ece.blackrose.shipment.domain.FreightInvoiceLine;
 import org.ece.blackrose.shipment.domain.Shipment;
@@ -64,6 +71,19 @@ import org.springframework.transaction.annotation.Transactional;
  *       farkı en büyük paya yazılır, toplam gidere eşittir. Taban değişmez, kırılım ek alandır.
  *   <li><b>İptal (O-33):</b> iptal edilen seferin geliri yalnız iptal bedeli faturası, gideri
  *       gerçekleşen.
+ *   <li><b>Geri kazanım (Paket 16b, HATA 2):</b> sefere bağlı masrafın sürücü ve taşeron payı (KDV
+ *       hariç) giderden düşülür ({@code RECOVERED}, eksi): şirket o tutarı geri alır. Müşteri payı
+ *       gelirdir (yukarıda), "bize ait" pay giderde kalır.
+ *   <li><b>Kayıtlı masrafın müşteri payı (HATA 1):</b> sefer bağlamlı kayıtlı masrafın müşteri payı
+ *       (KDV hariç) yansıtma faturası kesilmemişse tahmini gelir (sefer faturalı olsa da),
+ *       kesilmişse faturalı gelirdir; iptal edilen seferde tahmini sayılmaz. Navlun faturasına
+ *       kalem olmadığı için çift sayım yoktur.
+ *   <li><b>Km oranlı yakıt payı (Paket 16b):</b> firma ayarı açıksa ({@code
+ *       fleet_settings.fuel_allocation_to_trips}, varsayılan açık) etapların depo paylarının TL'si
+ *       ({@link FuelAllocationService#tripFuelTl}) {@code FUEL_ALLOCATED} olarak gidere girer. Çift
+ *       sayım kuralı tek yerdedir: sefere doğrudan bağlı yakıt alımı paylaştırma TL havuzundan
+ *       çıkarılır ve yalnız bağlı seferde doğrudan gider sayılır; sefer gideri/sürücü masrafı
+ *       olarak girilen yakıt zaten havuzda değildir.
  *   <li><b>Etap payı:</b> gelir ve gider etaplara km oranında (gerçek km, yoksa sayaç farkı)
  *       dağıtılır; bir etabın km'si yoksa eşit. Yuvarlama farkı son etaba yazılır, paylar toplamı
  *       sefer toplamına eşittir. Etapsız sefer tek "atanmamış" pay taşır.
@@ -77,6 +97,8 @@ public class ProfitBasis {
   static final int SCALE = 2;
   private static final int CHUNK = 1000;
   static final String EXPENSE_KIND = "EXPENSE";
+  static final String RECOVERED_KIND = "RECOVERED";
+  static final String FUEL_ALLOCATED_KIND = "FUEL_ALLOCATED";
   private static final String PER_DIEM_KIND = CostKind.PER_DIEM.name();
 
   /** Gider türü payı (P9-B3). */
@@ -148,6 +170,23 @@ public class ProfitBasis {
       BigDecimal revenue = revenueTl();
       return revenue == null ? null : revenue.subtract(costTl);
     }
+
+    /** Sürücü/taşeron payı (geri kazanım; artı tutar), giderden düşülmüştür. */
+    public BigDecimal recoveredTl() {
+      return kindTotal(RECOVERED_KIND).negate();
+    }
+
+    /** Km oranlı yakıt payı; gidere dahildir. */
+    public BigDecimal fuelAllocatedTl() {
+      return kindTotal(FUEL_ALLOCATED_KIND);
+    }
+
+    private BigDecimal kindTotal(String kind) {
+      return costBreakdown.stream()
+          .filter(share -> share.kind().equals(kind))
+          .map(CostKindShare::costTl)
+          .reduce(BigDecimal.ZERO.setScale(SCALE), BigDecimal::add);
+    }
   }
 
   private final ShipmentRepository shipments;
@@ -161,9 +200,12 @@ public class ProfitBasis {
   private final ExchangeRateService rates;
   private final TenantClock clock;
   private final TripCharges tripCharges;
+  private final FuelAllocationService fuel;
+  private final FleetSettingsRepository fleetSettings;
 
   @PersistenceContext private EntityManager entityManager;
 
+  @SuppressWarnings("java:S107")
   public ProfitBasis(
       ShipmentRepository shipments,
       ShipmentLegRepository legs,
@@ -175,7 +217,11 @@ public class ProfitBasis {
       CostShareQuery costShares,
       ExchangeRateService rates,
       TenantClock clock,
-      TripCharges tripCharges) {
+      TripCharges tripCharges,
+      FuelAllocationService fuel,
+      FleetSettingsRepository fleetSettings) {
+    this.fuel = fuel;
+    this.fleetSettings = fleetSettings;
     this.shipments = shipments;
     this.legs = legs;
     this.costs = costs;
@@ -216,8 +262,23 @@ public class ProfitBasis {
     }
     List<UUID> ids = list.stream().map(Shipment::getId).toList();
     List<TripCost> allCosts = costs.findByShipmentIdIn(ids);
-    Map<UUID, Map<String, BigDecimal>> costByKind = costTotals(ids, allCosts);
+    Map<UUID, List<ShipmentLeg>> legsByShipment =
+        legs.findByShipmentIdIn(ids).stream()
+            .sorted(Comparator.comparingInt(ShipmentLeg::getSequenceNo))
+            .collect(Collectors.groupingBy(ShipmentLeg::getShipmentId));
+    List<ShipmentShare> shares = costShares.sharesByShipment(ids);
+    Map<UUID, Map<String, BigDecimal>> costByKind =
+        costTotals(ids, allCosts, shares, fuelAllocated(list, legsByShipment));
     Map<UUID, BigDecimal> rebill = costShares.customerTlByShipment(ids);
+    // Kayıtlı masrafın müşteri payı: yansıtma faturası bekleyen tahmini, kesilmiş faturalı gelir.
+    Map<UUID, BigDecimal> expenseOpen = new HashMap<>();
+    Map<UUID, BigDecimal> expenseBilled = new HashMap<>();
+    for (ShipmentShare share : shares) {
+      if (share.party() == Party.CUSTOMER && share.expense()) {
+        (share.invoiced() ? expenseBilled : expenseOpen)
+            .merge(share.shipmentId(), share.netTl(), BigDecimal::add);
+      }
+    }
     Map<UUID, FreightInvoice> invoiceByShipment =
         ShipmentViews.index(
             invoices.findByShipmentIdInAndStatus(ids, InvoiceStatus.ISSUED),
@@ -225,10 +286,6 @@ public class ProfitBasis {
     Set<UUID> bulkInvoiced = new HashSet<>();
     Map<UUID, BigDecimal> bulk = bulkRevenue(ids, allCosts, bulkInvoiced);
     Map<UUID, List<TripCharges.Charge>> extras = tripCharges.of(list);
-    Map<UUID, List<ShipmentLeg>> legsByShipment =
-        legs.findByShipmentIdIn(ids).stream()
-            .sorted(Comparator.comparingInt(ShipmentLeg::getSequenceNo))
-            .collect(Collectors.groupingBy(ShipmentLeg::getShipmentId));
     List<ShipmentProfit> rows = new ArrayList<>();
     for (Shipment shipment : list) {
       UUID id = shipment.getId();
@@ -237,16 +294,24 @@ public class ProfitBasis {
       boolean invoiced = invoice != null || bulkInvoiced.contains(id);
       BigDecimal billed =
           (invoice != null ? invoice.getNetTl() : BigDecimal.ZERO)
-              .add(bulk.getOrDefault(id, BigDecimal.ZERO));
+              .add(bulk.getOrDefault(id, BigDecimal.ZERO))
+              .add(expenseBilled.getOrDefault(id, BigDecimal.ZERO));
+      BigDecimal pendingExpense = expenseOpen.getOrDefault(id, BigDecimal.ZERO);
       BigDecimal estimated;
-      if (invoiced || cancelled) {
+      if (cancelled) {
         // İptal edilen sefer faturalanmaz: yansıtılacak gider gelir tahmini değildir (zarar
         // görünür).
         estimated = BigDecimal.ZERO;
+      } else if (invoiced) {
+        // Kayıtlı masrafın müşteri payı navlun faturasında değildir; yansıtma faturası bekler.
+        estimated = pendingExpense;
       } else {
         BigDecimal freight =
             estimateRevenue(shipment, TripCharges.total(extras.getOrDefault(id, List.of())));
-        estimated = freight == null ? null : freight.add(rebill.getOrDefault(id, BigDecimal.ZERO));
+        estimated =
+            freight == null
+                ? null
+                : freight.add(rebill.getOrDefault(id, BigDecimal.ZERO)).add(pendingExpense);
       }
       Map<String, BigDecimal> kinds = costByKind.getOrDefault(id, Map.of());
       BigDecimal cost = kinds.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -277,7 +342,11 @@ public class ProfitBasis {
    * masrafına bağlı satırlar hariç sefer giderleri + kayıtlı masrafın KDV hariç neti + onaylı
    * harcırah. Onaylı harcırahı olan seferde PER_DIEM türlü sefer gideri sayılmaz (çift sayım yok).
    */
-  private Map<UUID, Map<String, BigDecimal>> costTotals(List<UUID> ids, List<TripCost> allCosts) {
+  private Map<UUID, Map<String, BigDecimal>> costTotals(
+      List<UUID> ids,
+      List<TripCost> allCosts,
+      List<ShipmentShare> shares,
+      Map<UUID, BigDecimal> fuelAllocated) {
     Set<UUID> linked =
         allCosts.stream()
             .map(TripCost::getVehicleExpenseId)
@@ -297,6 +366,7 @@ public class ProfitBasis {
       perDiemAccounts.add(List.of(toUuid(cells[0]), toUuid(cells[2])));
     }
     Map<UUID, Map<String, BigDecimal>> totals = new HashMap<>();
+    Set<UUID> countedCosts = new HashSet<>();
     for (TripCost cost : allCosts) {
       boolean counted =
           cost.getVehicleExpenseId() == null || live.contains(cost.getVehicleExpenseId());
@@ -306,6 +376,7 @@ public class ProfitBasis {
                   ? perDiem.containsKey(cost.getShipmentId())
                   : perDiemAccounts.contains(List.of(cost.getShipmentId(), cost.getAccountId())));
       if (counted && !perDiemTwice) {
+        countedCosts.add(cost.getId());
         add(totals, cost.getShipmentId(), cost.getKind().name(), cost.getTlAmount());
       }
     }
@@ -313,7 +384,66 @@ public class ProfitBasis {
       add(totals, toUuid(row[0]), EXPENSE_KIND, toDecimal(row[1]));
     }
     perDiem.forEach((shipment, amount) -> add(totals, shipment, PER_DIEM_KIND, amount));
+    fuelAllocated.forEach((shipment, amount) -> add(totals, shipment, FUEL_ALLOCATED_KIND, amount));
+    // Sürücü/taşeron payı: yalnız sayılan giderin (ya da sayılan kayıtlı masrafın) payı düşülür.
+    for (ShipmentShare share : shares) {
+      boolean recovery = share.party() == Party.DRIVER || share.party() == Party.SUBCONTRACTOR;
+      boolean counted = share.tripCostId() == null || countedCosts.contains(share.tripCostId());
+      if (recovery && counted && share.netTl() != null) {
+        add(totals, share.shipmentId(), RECOVERED_KIND, share.netTl().negate());
+      }
+    }
     return totals;
+  }
+
+  /**
+   * Km oranlı yakıt payı, sefer başına (firma ayarı kapalıysa boş). Dönem: partideki en erken
+   * planlanan yükleme/etap başlangıcından bir gün öncesi ile bugün; o aralıkta kapanan depolar.
+   * Parti başına en çok üç sorgu (ayar, etap sayaçları, dolumlar).
+   */
+  private Map<UUID, BigDecimal> fuelAllocated(
+      List<Shipment> list, Map<UUID, List<ShipmentLeg>> legsByShipment) {
+    Set<UUID> vehicles = new HashSet<>();
+    LocalDate from = null;
+    for (Shipment shipment : list) {
+      for (ShipmentLeg leg : legsByShipment.getOrDefault(shipment.getId(), List.of())) {
+        if (leg.getVehicleId() != null) {
+          vehicles.add(leg.getVehicleId());
+          from = earliest(from, leg.getPlannedStart());
+          from = earliest(from, shipment.getPlannedPickup());
+        }
+      }
+    }
+    if (vehicles.isEmpty() || from == null || !fuelAllocationEnabled()) {
+      return Map.of();
+    }
+    Map<UUID, BigDecimal> byLeg = fuel.tripFuelTl(vehicles, from.minusDays(1), clock.today());
+    Map<UUID, BigDecimal> result = new HashMap<>();
+    legsByShipment.forEach(
+        (shipment, own) -> {
+          for (ShipmentLeg leg : own) {
+            BigDecimal amount = byLeg.get(leg.getId());
+            if (amount != null) {
+              result.merge(shipment, amount, BigDecimal::add);
+            }
+          }
+        });
+    return result;
+  }
+
+  private LocalDate earliest(LocalDate current, Instant instant) {
+    if (instant == null) {
+      return current;
+    }
+    LocalDate date = clock.dateOf(instant);
+    return current == null || date.isBefore(current) ? date : current;
+  }
+
+  private boolean fuelAllocationEnabled() {
+    return fleetSettings
+        .findById(FleetSettings.SINGLETON_ID)
+        .map(FleetSettings::isFuelAllocationToTrips)
+        .orElse(true);
   }
 
   private static void add(

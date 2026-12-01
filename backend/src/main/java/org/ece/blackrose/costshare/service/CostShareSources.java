@@ -167,7 +167,9 @@ public class CostShareSources {
         expense.getTlAmount(),
         expense.getInvoiceDate(),
         null,
-        null,
+        // Paket 16b (HATA 1): sefer bağlamlı masrafın müşteri payı sefer gelirine girer; sefer
+        // gideri bağı yoktur, müşteri payı yansıtma faturasıyla kesilir.
+        expense.getShipmentId(),
         "Masraf " + (expense.getInvoiceNumber() == null ? "" : expense.getInvoiceNumber()),
         true);
   }

@@ -29,3 +29,11 @@ ALTER TABLE fleet_settings
         DEFAULT 'INSPECTION,KASKO,CMR_INSURANCE',
     ADD COLUMN critical_days              INTEGER      NOT NULL DEFAULT 7
         CONSTRAINT fleet_settings_critical_days_ck CHECK (critical_days BETWEEN 1 AND 90);
+
+-- Göç güvenliği: yeni kiracı (göç anında araç yok) yeni varsayılanla başlar. Hâlihazırda dorsesi
+-- olan kiracıda ise dorse kümesi şimdiye dek dorselere uygulanan araç kümesiyle başlar; aksi hâlde
+-- göç sonrası kasko/CMR belgesi girilmemiş tüm dorse atamaları birden engellenirdi. Firma dorse
+-- kümesini Filo ayarlarından sonra sıkılaştırır.
+UPDATE fleet_settings
+SET required_trailer_documents = required_vehicle_documents
+WHERE EXISTS (SELECT 1 FROM vehicle WHERE kind = 'TRAILER' AND deleted = FALSE);

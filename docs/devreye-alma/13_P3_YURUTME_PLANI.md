@@ -82,6 +82,14 @@ Kapı: her paket sonunda orta kapı (ilgili IT'ler + ön yüz lint/test/build) v
 - **K10 — 11.4 nakit akışı eksik kalemleri (ZTO ekranı) ve 9.6 öz filo kârlılığı (opus, V96)**
   - 9.6 kapsamı: sürücü ücreti, bakım payı, amortisman; varsayılan alış bedeli ÷ 5 yıl.
 
+- **K12 — Sefer Hesabı tur kartı (opus; yeni göç)**
+  - Kaynak: müşterinin elle tuttuğu tablo. Tasarım `14_SEFER_HESABI_KARSILASTIRMA.md` §5.8'de.
+  - Tur kaydı: gidiş ve dönüş yükleri, şoför hak edişi ve kesintileri, mazot kartı, depo farkı, yakıt mutabakatı, sabit gider tanımları, USD görünüm, Excel/PDF.
+  - Bu karttan önce Paket 16b gelir: kârlılık düzeltmeleri, AdBlue, km oranlı yakıt.
+- **K9'a eklenenler:**
+  - haciz/icra kesintisi (şirketin şoför adına ödediği tutar şoför carisine borç);
+  - hesabına atılan asgari ücretin tur hak edişinden düşülmesi.
+
 ## Paket 18 — Dış bağımlı işlerin iskeleti
 
 - **K11 (sonnet, V97)**

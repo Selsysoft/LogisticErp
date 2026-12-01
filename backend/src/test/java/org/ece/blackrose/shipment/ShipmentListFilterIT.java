@@ -481,7 +481,12 @@ class ShipmentListFilterIT extends AbstractIntegrationTest {
     body.put("status", "ACTIVE");
     String id = id(sendJson(t, null, post("/api/v1/fleet/vehicles"), body));
     document(t, "VEHICLE", id, "INSPECTION");
-    document(t, "VEHICLE", id, "TRAFFIC_INSURANCE");
+    if ("TRAILER".equals(kind)) {
+      document(t, "VEHICLE", id, "KASKO");
+      document(t, "VEHICLE", id, "CMR_INSURANCE");
+    } else {
+      document(t, "VEHICLE", id, "TRAFFIC_INSURANCE");
+    }
     return id;
   }
 

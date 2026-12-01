@@ -1,11 +1,17 @@
 package org.ece.blackrose.fleet.service;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.ece.blackrose.finance.service.ExchangeRateService;
 import org.ece.blackrose.tenant.TenantClock;
 import org.springframework.stereotype.Component;
 
@@ -128,6 +134,7 @@ final class LedgerSources {
           LedgerEntryType.FINE,
           LedgerEntryType.WASH,
           LedgerEntryType.PARKING,
+          LedgerEntryType.ADBLUE,
           LedgerEntryType.OTHER);
     }
 
@@ -172,21 +179,37 @@ final class LedgerSources {
     }
   }
 
-  /** Etap aracına yazılmış sefer giderleri (araç masrafına ve sürücü masrafına bağlı olmayan). */
+  /**
+   * Etap aracına yazılmış sefer giderleri (araç masrafına ve sürücü masrafına bağlı olmayan).
+   * Etapsız gider seferin ilk araçlı etabının aracına yazılır (Paket 16b, HATA 3). Onaylı harcırahı
+   * (V78) olan seferde aynı cariye girilmiş PER_DIEM gideri sayılmaz (kârlılık tabanıyla aynı
+   * kural).
+   */
   @Component
   static class TripCostSource extends NativeLedgerSource {
 
     private static final String SQL =
         """
-        select tc.id, coalesce(tc.cost_date, cast(tc.created_at as date)), l.vehicle_id, v.plate,
+        select tc.id, coalesce(tc.cost_date, cast(tc.created_at as date)),
+               coalesce(l.vehicle_id, fl.vehicle_id) as vehicle_id, v.plate,
                tc.tl_amount, tc.kind, tc.description, s.id, s.number, tc.status
         from trip_cost tc
           join shipment s on s.id = tc.shipment_id
-          join shipment_leg l on l.id = tc.leg_id
-          left join vehicle v on v.id = l.vehicle_id
+          left join shipment_leg l on l.id = tc.leg_id
+          left join lateral (
+            select x.vehicle_id from shipment_leg x
+            where tc.leg_id is null and x.shipment_id = tc.shipment_id
+              and x.deleted = false and x.vehicle_id is not null
+            order by x.sequence_no limit 1) fl on true
+          left join vehicle v on v.id = coalesce(l.vehicle_id, fl.vehicle_id)
         where tc.deleted = false and tc.status <> 'REVERSED' and tc.kind <> 'SUBCONTRACTOR'
-          and tc.vehicle_expense_id is null and l.vehicle_id = :id
+          and tc.vehicle_expense_id is null and coalesce(l.vehicle_id, fl.vehicle_id) = :id
           and not exists (select 1 from driver_expense x where x.trip_cost_id = tc.id)
+          and not (tc.kind = 'PER_DIEM' and exists (
+                select 1 from per_diem p
+                where p.shipment_id = tc.shipment_id and p.status <> 'REVERSED'
+                  and p.deleted = false
+                  and (tc.account_id is null or p.account_id = tc.account_id)))
           and coalesce(tc.cost_date, cast(tc.created_at as date)) between :from and :to
         order by 2
         """;
@@ -224,24 +247,33 @@ final class LedgerSources {
     }
   }
 
-  /** Onaylı sürücü masrafları; araç, masrafın, bağlı giderin ya da sürücünün etabının aracıdır. */
+  /**
+   * Onaylı sürücü masrafları; araç, masrafın, bağlı giderin ya da sürücünün etabının aracıdır. TL
+   * tutarı: bağlı sefer giderinin TL'si, TL masrafta tutarın kendisi, sefersiz döviz masrafta
+   * onayda sürücü carisine yazılan hareketin TL'si; o da yoksa masraf tarihinin kuru (toplu, Paket
+   * 16b HATA 4). Kur bulunamazsa boş.
+   */
   @Component
   static class DriverExpenseSource extends NativeLedgerSource {
 
     private static final String SQL =
         """
         select y.id, y.expense_date, y.vehicle_id, v.plate, y.driver_id, d.full_name,
-               y.tl, y.kind, y.description, y.shipment_id, y.number
+               y.tl, y.kind, y.description, y.shipment_id, y.number, y.currency, y.amount
         from (
           select de.id, de.expense_date, coalesce(de.vehicle_id, dl.vehicle_id, sl.vehicle_id)
                    as vehicle_id, de.driver_id, de.kind, de.description, de.shipment_id,
-                 s.number,
-                 coalesce(dtc.tl_amount, case when de.currency = 'TRY' then de.amount end) as tl
+                 s.number, de.currency, de.amount,
+                 coalesce(dtc.tl_amount, case when de.currency = 'TRY' then de.amount end,
+                          dat.tl_amount) as tl
           from driver_expense de
             left join trip_cost dtc on dtc.id = de.trip_cost_id
                  and dtc.deleted = false and dtc.status <> 'REVERSED'
             left join shipment_leg dl on dl.id = dtc.leg_id
             left join shipment s on s.id = de.shipment_id
+            left join account_transaction dat on de.trip_cost_id is null
+                 and dat.source_type = 'DRIVER_EXPENSE' and dat.source_id = de.id
+                 and dat.deleted = false
             left join lateral (
               select x.vehicle_id from shipment_leg x
               where x.shipment_id = de.shipment_id and x.driver_id = de.driver_id
@@ -257,8 +289,11 @@ final class LedgerSources {
         order by y.expense_date
         """;
 
-    DriverExpenseSource(TenantClock clock) {
+    private final ExchangeRateService rates;
+
+    DriverExpenseSource(TenantClock clock, ExchangeRateService rates) {
       super(clock);
+      this.rates = rates;
     }
 
     @Override
@@ -283,7 +318,10 @@ final class LedgerSources {
     }
 
     private List<LedgerEntry> query(String condition, Object id, LocalDate from, LocalDate to) {
-      return rows(SQL.formatted(condition), Map.of("id", id, "from", from, "to", to)).stream()
+      List<Object[]> rows =
+          rows(SQL.formatted(condition), Map.of("id", id, "from", from, "to", to));
+      Map<String, Map<LocalDate, Optional<BigDecimal>>> fx = missingRates(rows);
+      return rows.stream()
           .map(
               r ->
                   new LedgerEntry(
@@ -299,18 +337,47 @@ final class LedgerSources {
                       text(r[5]),
                       null,
                       null,
-                      decimal(r[6]),
+                      tl(r, fx),
                       "APPROVED"))
           .toList();
+    }
+
+    /** TL'si boş döviz satırlarının kurları: para birimi başına tek toplu çağrı (N+1 yok). */
+    private Map<String, Map<LocalDate, Optional<BigDecimal>>> missingRates(List<Object[]> rows) {
+      Map<String, Set<LocalDate>> days = new HashMap<>();
+      for (Object[] r : rows) {
+        if (r[6] == null && r[11] != null && r[12] != null) {
+          days.computeIfAbsent(text(r[11]).trim(), c -> new HashSet<>()).add(date(r[1]));
+        }
+      }
+      Map<String, Map<LocalDate, Optional<BigDecimal>>> result = new HashMap<>();
+      days.forEach((currency, set) -> result.put(currency, rates.findRates(currency, set)));
+      return result;
+    }
+
+    private static BigDecimal tl(Object[] r, Map<String, Map<LocalDate, Optional<BigDecimal>>> fx) {
+      BigDecimal stored = decimal(r[6]);
+      if (stored != null || r[11] == null || r[12] == null) {
+        return stored;
+      }
+      Optional<BigDecimal> rate =
+          fx.getOrDefault(text(r[11]).trim(), Map.of()).getOrDefault(date(r[1]), Optional.empty());
+      return rate.map(value -> decimal(r[12]).multiply(value).setScale(2, RoundingMode.HALF_UP))
+          .orElse(null);
     }
   }
 
   /**
    * Masraf payları (müşteri/taşeron/sürücü geri kazanımı; "bize ait" pay hariç). Gider değil, bilgi
-   * satırıdır; araç masrafın, bağlı etabın, sürücü masrafının ya da masraf kaydının aracıdır.
+   * satırıdır; araç masrafın, bağlı etabın, sürücü masrafının ya da masraf kaydının aracıdır. Tutar
+   * KDV hariç TL'dir (Paket 16b: KDV'si ayrıştırılmış araç masrafı ve kayıtlı masrafta pay net
+   * oranında; böylece gider satırıyla aynı tabandadır). Sürücü ve taşeron payı R.24'te gideri
+   * azaltan "geri kazanım"dır ({@link #recovers}).
    */
   @Component
   static class CostShareSource extends NativeLedgerSource {
+
+    static final String PREFIX = "Pay: ";
 
     private static final String SQL =
         """
@@ -320,7 +387,14 @@ final class LedgerSources {
                                  cs.share_date) as d,
                  coalesce(ve.vehicle_id, l.vehicle_id, de.vehicle_id, e.vehicle_id, tl.vehicle_id)
                    as vehicle_id,
-                 cs.party, cs.percent as pct, cs.tl_amount, cs.status
+                 cs.party, cs.percent as pct,
+                 case
+                   when ve.id is not null and ve.net_amount is not null and ve.amount <> 0
+                     then round(cs.tl_amount * ve.net_amount / ve.amount, 2)
+                   when e.id is not null and e.total_amount <> 0
+                     then round(cs.tl_amount * e.net_amount / e.total_amount, 2)
+                   else cs.tl_amount end as tl_amount,
+                 cs.status
           from cost_share cs
             left join trip_cost tc on cs.source_type = 'TRIP_COST' and tc.id = cs.source_id
             left join shipment_leg l on l.id = tc.leg_id
@@ -328,7 +402,8 @@ final class LedgerSources {
             left join lateral (
               select x.vehicle_id from shipment_leg x
               where tc.leg_id is null and x.shipment_id = tc.shipment_id
-                and x.driver_id = tde.driver_id and x.deleted = false and x.vehicle_id is not null
+                and (tde.driver_id is null or x.driver_id = tde.driver_id)
+                and x.deleted = false and x.vehicle_id is not null
               order by x.sequence_no limit 1) tl on true
             left join vehicle_expense ve on cs.source_type = 'VEHICLE_EXPENSE'
                  and ve.id = cs.source_id
@@ -346,6 +421,14 @@ final class LedgerSources {
       super(clock);
     }
 
+    /** Sürücü ya da taşeron payı: şirket tutarı geri alır, gider azalır (Paket 16b, HATA 2). */
+    static boolean recovers(LedgerEntry entry) {
+      return entry.type() == LedgerEntryType.COST_SHARE
+          && entry.description() != null
+          && (entry.description().startsWith(PREFIX + "DRIVER")
+              || entry.description().startsWith(PREFIX + "SUBCONTRACTOR"));
+    }
+
     @Override
     public Set<LedgerEntryType> types() {
       return Set.of(LedgerEntryType.COST_SHARE);
@@ -361,7 +444,7 @@ final class LedgerSources {
                       LedgerEntryType.COST_SHARE,
                       uuid(r[0]),
                       null,
-                      "Pay: "
+                      PREFIX
                           + text(r[4])
                           + (r[5] == null
                               ? ""
@@ -375,6 +458,78 @@ final class LedgerSources {
                       null,
                       decimal(r[6]),
                       text(r[7])))
+          .toList();
+    }
+  }
+
+  /**
+   * Onaylı sefer harcırahı (V78, Paket 16b): araç, seferde sürücünün ilk araçlı etabının aracıdır;
+   * sürücünün etabı yoksa seferin ilk araçlı etabı. Tutar onayda sürücü carisine yazılan hareketin
+   * TL'sidir (kârlılık tabanıyla aynı); tarih onay tarihi. Yalnız araç dökümü ve R.24.
+   */
+  @Component
+  static class PerDiemSource extends NativeLedgerSource {
+
+    private static final String SQL =
+        """
+        select z.id, z.approval_date, z.vehicle_id, v.plate, z.driver_id, d.full_name, z.tl,
+               z.shipment_id, z.number, z.status, z.days
+        from (
+          select p.id, p.approval_date, p.driver_id, p.shipment_id, s.number, p.status, p.days,
+                 coalesce(dl.vehicle_id, fl.vehicle_id) as vehicle_id,
+                 (select sum(t.tl_amount) from account_transaction t
+                  where t.source_type = 'PER_DIEM' and t.source_id = p.id
+                    and t.deleted = false) as tl
+          from per_diem p
+            join shipment s on s.id = p.shipment_id
+            left join lateral (
+              select x.vehicle_id from shipment_leg x
+              where x.shipment_id = p.shipment_id and x.driver_id = p.driver_id
+                and x.deleted = false and x.vehicle_id is not null
+              order by x.sequence_no limit 1) dl on true
+            left join lateral (
+              select x.vehicle_id from shipment_leg x
+              where x.shipment_id = p.shipment_id and x.deleted = false
+                and x.vehicle_id is not null
+              order by x.sequence_no limit 1) fl on true
+          where p.deleted = false and p.status <> 'REVERSED'
+            and p.approval_date between :from and :to
+        ) z
+          left join vehicle v on v.id = z.vehicle_id
+          left join driver d on d.id = z.driver_id
+        where z.vehicle_id = :id
+        order by z.approval_date
+        """;
+
+    PerDiemSource(TenantClock clock) {
+      super(clock);
+    }
+
+    @Override
+    public Set<LedgerEntryType> types() {
+      return Set.of(LedgerEntryType.PER_DIEM);
+    }
+
+    @Override
+    public List<LedgerEntry> vehicleEntries(UUID vehicleId, LocalDate from, LocalDate to) {
+      return rows(SQL, Map.of("id", vehicleId, "from", from, "to", to)).stream()
+          .map(
+              r ->
+                  new LedgerEntry(
+                      date(r[1]),
+                      LedgerEntryType.PER_DIEM,
+                      uuid(r[0]),
+                      text(r[8]),
+                      "Harcırah · " + text(r[10]) + " gün",
+                      uuid(r[7]),
+                      uuid(r[2]),
+                      text(r[3]),
+                      uuid(r[4]),
+                      text(r[5]),
+                      null,
+                      null,
+                      decimal(r[6]),
+                      text(r[9])))
           .toList();
     }
   }

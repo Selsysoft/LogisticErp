@@ -175,6 +175,45 @@ class FuelAllocationServiceTest {
 
   private static final List<Integer> SEQ = new ArrayList<>();
 
+  @Test
+  void seferePaylarTlEtapBasinaToplanirSefereBagliAlimHavuzdaSifirdir() {
+    // Paket 16b: sefere doğrudan bağlı alımın TL'si havuzda 0 (poolFills); litre/km aynı kalır.
+    List<Fill> fills =
+        List.of(
+            fill(0, "0", "50", false, "0"),
+            fill(2, "500", "100", true, "0"),
+            fill(5, "1000", "200", false, "6000"));
+    LegOdometer a = leg(DRIVER_A, "0", "500");
+    LegOdometer b = leg(DRIVER_B, "500", "1000");
+    List<Tank> tanks = FuelAllocationService.tanks(fills, List.of(a, b), FROM, TO);
+
+    Map<UUID, BigDecimal> tl = FuelAllocationService.legTl(tanks);
+    assertThat(tl.get(a.legId())).isEqualByComparingTo("3000");
+    assertThat(tl.get(b.legId())).isEqualByComparingTo("3000");
+    assertThat(tanks.get(0).liters()).isEqualByComparingTo("300");
+    assertThat(FuelAllocationService.per100(tanks.get(0).liters(), tanks.get(0).km()))
+        .isEqualByComparingTo("30");
+    assertThat(FuelAllocationService.legTl(List.of())).isEmpty();
+  }
+
+  @Test
+  void seferDisiPayTlHaritasinaGirmez() {
+    List<Fill> fills =
+        List.of(fill(0, "0", "10", false, "0"), fill(3, "1000", "100", false, "1000"));
+    LegOdometer a = leg(DRIVER_A, "0", "250");
+    Map<UUID, BigDecimal> tl =
+        FuelAllocationService.legTl(FuelAllocationService.tanks(fills, List.of(a), FROM, TO));
+    assertThat(tl).containsOnlyKeys(a.legId());
+    assertThat(tl.get(a.legId())).isEqualByComparingTo("250");
+  }
+
+  @Test
+  void bosAracKumesiSorgusuzBos() {
+    FuelAllocationService service = new FuelAllocationService(null, null, null, null, null);
+    assertThat(service.tripFuelTl(List.of(), FROM, TO)).isEmpty();
+    assertThat(service.tripFuelTl(List.of(VEHICLE), TO, FROM)).isEmpty();
+  }
+
   private static Fill fill(int day, String km, String liters, boolean partial, String tl) {
     return new Fill(
         VEHICLE,

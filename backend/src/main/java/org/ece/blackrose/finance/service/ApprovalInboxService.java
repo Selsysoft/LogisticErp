@@ -29,6 +29,7 @@ import org.ece.blackrose.finance.domain.FinanceTypes.SettlementMethod;
 import org.ece.blackrose.finance.domain.FundAccount;
 import org.ece.blackrose.finance.domain.PaymentEvidence;
 import org.ece.blackrose.finance.domain.PaymentPlan;
+import org.ece.blackrose.finance.domain.RiskLimitApproval;
 import org.ece.blackrose.finance.domain.Settlement;
 import org.ece.blackrose.finance.repository.ApprovalInboxQuery;
 import org.ece.blackrose.finance.repository.ApprovalInboxQuery.Criteria;
@@ -77,10 +78,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Birleşik onay kutusu (P6-B5, DA 11.1/11.32). Yeni yazma modeli yoktur: kutu avans talebini,
- * sürücü masrafını ve elle girilen ödeme planını (ödeme talebi) tek sorguda toplar; onay, ret ve
- * ödeme kaynağın kendi servisine gider ({@link DriverAdvanceRequestService}, {@link
- * DriverExpenseReviewService}, {@link PaymentPlanService}). Kaynaktan türetilemeyen iz (ikinci onay
- * düzeyinin ilk onaycısı, onaylayan, talimat, ödeyen, dekont) {@link PaymentEvidence}'tadır.
+ * sürücü masrafını, elle girilen ödeme planını (ödeme talebi) ve risk limiti onayını (P3 K7, {@link
+ * RiskLimitService}; ödenmez, talimat almaz) tek sorguda toplar; onay, ret ve ödeme kaynağın kendi
+ * servisine gider ({@link DriverAdvanceRequestService}, {@link DriverExpenseReviewService}, {@link
+ * PaymentPlanService}). Kaynaktan türetilemeyen iz (ikinci onay düzeyinin ilk onaycısı, onaylayan,
+ * talimat, ödeyen, dekont) {@link PaymentEvidence}'tadır.
  *
  * <p>Her işlem önce kaynağın satırını kilitler; eşzamanlı ikinci onay kilidi bekler ve değişmiş
  * durumu görür (409). Onaysız talep ödenemez (409 {@code PAYMENT_APPROVAL_REQUIRED}); tutar
@@ -139,6 +141,7 @@ public class ApprovalInboxService {
   private final FundService funds;
   private final AuditService audit;
   private final TenantClock clock;
+  private final RiskLimitService risks;
 
   @SuppressWarnings("java:S107")
   public ApprovalInboxService(
@@ -158,7 +161,8 @@ public class ApprovalInboxService {
       PersonalDataProtector protector,
       FundService funds,
       AuditService audit,
-      TenantClock clock) {
+      TenantClock clock,
+      RiskLimitService risks) {
     this.query = query;
     this.evidences = evidences;
     this.advances = advances;
@@ -176,6 +180,7 @@ public class ApprovalInboxService {
     this.funds = funds;
     this.audit = audit;
     this.clock = clock;
+    this.risks = risks;
   }
 
   // --- okuma
@@ -241,6 +246,11 @@ public class ApprovalInboxService {
     if (!status(type, id).undecided()) {
       throw stateInvalid();
     }
+    if (type == ApprovalSource.RISK_LIMIT) {
+      // P3 K7: risk onayı ödeme izi ve ikinci onay düzeyi kullanmaz; işlem zaten kaydedilmiştir.
+      risks.decide(id, true, note);
+      return current(type, id);
+    }
     PaymentEvidence evidence = evidence(source);
     UUID me = currentUserId();
     CompanySetting setting = settings.findById(source.companyId()).orElse(null);
@@ -270,6 +280,7 @@ public class ApprovalInboxService {
         submitDraft(id);
         plans.approve(id, note);
       }
+      case RISK_LIMIT -> throw stateInvalid();
     }
     evidence.approved(me, Instant.now());
     evidences.save(evidence);
@@ -291,6 +302,8 @@ public class ApprovalInboxService {
         submitDraft(id);
         plans.reject(id, text);
       }
+      // P3 K7: ret yalnız kayıt düşer (gerekçeyle); sefer/fatura geri alınmaz.
+      case RISK_LIMIT -> risks.decide(id, false, text);
     }
     audit.record(AuditEvent.APPROVAL_REJECTED, "APPROVAL:" + type + ":" + id, null);
     return current(type, id);
@@ -339,6 +352,9 @@ public class ApprovalInboxService {
   @Transactional
   public ApprovalItemResponse pay(ApprovalSource type, UUID id, ApprovalPayRequest request) {
     Source source = lock(type, id);
+    if (type == ApprovalSource.RISK_LIMIT) {
+      throw stateInvalid();
+    }
     ApprovalStatus status = status(type, id);
     if (status == ApprovalStatus.COMPLETED) {
       throw new BusinessException(
@@ -409,6 +425,7 @@ public class ApprovalInboxService {
             addWarnings(paid, warnings);
             yield paid.getId();
           }
+          case RISK_LIMIT -> throw stateInvalid();
         };
     evidence.paid(me, Instant.now(), settlementId);
     evidences.save(evidence);
@@ -519,6 +536,19 @@ public class ApprovalInboxService {
                 decided ? query.planApprover(id) : null,
                 null);
           }
+          case RISK_LIMIT -> {
+            RiskLimitApproval k = risks.lock(id).orElseThrow(this::notFound);
+            yield new Source(
+                type,
+                id,
+                k.getCompanyId(),
+                k.getBranchId(),
+                k.getOperationAmount(),
+                k.getOperationCurrency(),
+                k.getRequestedBy(),
+                null,
+                null);
+          }
         };
     scope.requireVisible(source.branchId());
     return source;
@@ -575,6 +605,7 @@ public class ApprovalInboxService {
       }
       case DRIVER_EXPENSE -> expenseReview.approve(id, false);
       case PAYMENT_REQUEST -> plans.approveForDirectPayment(id);
+      case RISK_LIMIT -> throw stateInvalid();
     }
   }
 

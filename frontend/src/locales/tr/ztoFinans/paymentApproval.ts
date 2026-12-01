@@ -21,6 +21,7 @@ export default {
     ADVANCE_REQUEST: "Avans",
     DRIVER_EXPENSE: "Masraf",
     PAYMENT_REQUEST: "Ödeme Talebi",
+    RISK_LIMIT: "Risk Limiti",
   },
   listTitle: {
     awaiting: "Beklemede Olan Ödemeler",

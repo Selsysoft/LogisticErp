@@ -10,6 +10,7 @@ export default {
     FINE: "Trafik cezası",
     WASH: "Yıkama",
     PARKING: "Otopark",
+    ADBLUE: "AdBlue",
     OTHER: "Diğer araç gideri",
   },
   paidBy: {

@@ -48,7 +48,13 @@ class ShipmentFileTypeIT extends AbstractIntegrationTest {
     types.forEach(type -> codes.add(type.get("code").asText()));
     assertThat(codes)
         .containsExactlyInAnyOrder(
-            "WEIGHBRIDGE", "DELIVERY_DOCUMENT", "BREAKDOWN", "INVOICE_RECEIPT", "OTHER");
+            "WEIGHBRIDGE",
+            "DELIVERY_DOCUMENT",
+            "BREAKDOWN",
+            "INVOICE_RECEIPT",
+            "OTHER",
+            // P3 K6 (V92): hasar fotoğrafı.
+            "DAMAGE_PHOTO");
     types.forEach(type -> assertThat(type.get("builtin").asBoolean()).isTrue());
 
     JsonNode added =
@@ -64,7 +70,7 @@ class ShipmentFileTypeIT extends AbstractIntegrationTest {
         .andExpect(status().isConflict());
     sendJson(t, null, post(API + "/file-types"), Map.of("code", "kücük", "name", "Ad"))
         .andExpect(status().isBadRequest());
-    assertThat(body(send(t, null, get(API + "/file-types"))).size()).isEqualTo(6);
+    assertThat(body(send(t, null, get(API + "/file-types"))).size()).isEqualTo(7);
   }
 
   @Test

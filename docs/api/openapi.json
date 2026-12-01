@@ -983,6 +983,74 @@
         "required" : [ "code", "name", "subGroup", "type" ],
         "type" : "object"
       },
+      "AccountReconciliationResponse" : {
+        "properties" : {
+          "accountCode" : {
+            "type" : "string"
+          },
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "accountName" : {
+            "type" : "string"
+          },
+          "asOfDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "balance" : {
+            "type" : "number"
+          },
+          "balanceSide" : {
+            "type" : "string"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "companyTitle" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "respondedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "respondedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "responseNote" : {
+            "type" : "string"
+          },
+          "sentAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "sentTo" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "DRAFT", "SENT", "AGREED", "DISAGREED" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "AccountResponse" : {
         "properties" : {
           "active" : {
@@ -2260,6 +2328,21 @@
         "required" : [ "amount", "targetId", "targetType" ],
         "type" : "object"
       },
+      "AnswerAccountReconciliationRequest" : {
+        "properties" : {
+          "note" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "DRAFT", "SENT", "AGREED", "DISAGREED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "status" ],
+        "type" : "object"
+      },
       "ApprovalDecisionRequest" : {
         "properties" : {
           "note" : {
@@ -2418,7 +2501,7 @@
             "type" : "string"
           },
           "sourceType" : {
-            "enum" : [ "ADVANCE_REQUEST", "DRIVER_EXPENSE", "PAYMENT_REQUEST" ],
+            "enum" : [ "ADVANCE_REQUEST", "DRIVER_EXPENSE", "PAYMENT_REQUEST", "RISK_LIMIT" ],
             "type" : "string"
           },
           "status" : {
@@ -4942,7 +5025,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION" ],
+            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION", "ADBLUE" ],
             "type" : "string"
           },
           "legId" : {
@@ -5185,6 +5268,24 @@
         },
         "type" : "object"
       },
+      "CreateAccountReconciliationRequest" : {
+        "properties" : {
+          "asOfDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "currency" : {
+            "pattern" : "^[A-Z]{3}$",
+            "type" : "string"
+          }
+        },
+        "required" : [ "companyId" ],
+        "type" : "object"
+      },
       "CreateCountRequest" : {
         "properties" : {
           "date" : {
@@ -5222,7 +5323,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION" ],
+            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION", "ADBLUE" ],
             "type" : "string"
           },
           "money" : {
@@ -9225,7 +9326,7 @@
             "type" : "string"
           },
           "expenseKind" : {
-            "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "OTHER" ],
+            "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "ADBLUE", "OTHER" ],
             "type" : "string"
           },
           "id" : {
@@ -9538,6 +9639,9 @@
           },
           "number" : {
             "type" : "string"
+          },
+          "riskWarning" : {
+            "$ref" : "#/components/schemas/RiskLimitSummaryResponse"
           },
           "shipmentId" : {
             "format" : "uuid",
@@ -13056,7 +13160,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "TRIP", "FUEL", "MAINTENANCE", "REPAIR", "TIRE", "TOLL", "FINE", "WASH", "PARKING", "OTHER", "TRIP_COST", "DRIVER_EXPENSE", "COST_SHARE", "DRIVER_ADVANCE", "PER_DIEM", "BONUS", "INCIDENT", "SERVICE_RECORD", "TYRE_MOUNT", "BREAKDOWN", "ASSET_ASSIGNMENT", "ASSET_LOSS" ],
+            "enum" : [ "TRIP", "FUEL", "MAINTENANCE", "REPAIR", "TIRE", "TOLL", "FINE", "WASH", "PARKING", "ADBLUE", "OTHER", "TRIP_COST", "DRIVER_EXPENSE", "COST_SHARE", "DRIVER_ADVANCE", "PER_DIEM", "BONUS", "INCIDENT", "SERVICE_RECORD", "TYRE_MOUNT", "BREAKDOWN", "ASSET_ASSIGNMENT", "ASSET_LOSS" ],
             "type" : "string"
           },
           "vehicleId" : {
@@ -14174,7 +14278,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION" ],
+            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION", "ADBLUE" ],
             "type" : "string"
           },
           "money" : {
@@ -17383,8 +17487,24 @@
           "createdBy" : {
             "type" : "string"
           },
+          "damageNote" : {
+            "type" : "string"
+          },
+          "damaged" : {
+            "type" : "boolean"
+          },
           "deliveredAt" : {
             "format" : "date-time",
+            "type" : "string"
+          },
+          "deliveredQuantity" : {
+            "type" : "number"
+          },
+          "deliveredWeightKg" : {
+            "type" : "number"
+          },
+          "deliveryIssue" : {
+            "enum" : [ "NONE", "SHORT", "DAMAGED", "SHORT_AND_DAMAGED" ],
             "type" : "string"
           },
           "id" : {
@@ -17395,6 +17515,9 @@
             "type" : "number"
           },
           "longitude" : {
+            "type" : "number"
+          },
+          "missingQuantity" : {
             "type" : "number"
           },
           "note" : {
@@ -17954,6 +18077,9 @@
           "estimatedRevenueTl" : {
             "type" : "number"
           },
+          "fuelAllocatedTl" : {
+            "type" : "number"
+          },
           "invoiced" : {
             "type" : "boolean"
           },
@@ -17965,6 +18091,9 @@
           },
           "number" : {
             "type" : "string"
+          },
+          "recoveredTl" : {
+            "type" : "number"
           },
           "revenueTl" : {
             "type" : "number"
@@ -19086,7 +19215,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION" ],
+            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION", "ADBLUE" ],
             "type" : "string"
           },
           "money" : {
@@ -19142,6 +19271,78 @@
           }
         },
         "required" : [ "expense", "reason" ],
+        "type" : "object"
+      },
+      "RiskLimitCheckResponse" : {
+        "properties" : {
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "currentBalance" : {
+            "type" : "number"
+          },
+          "exceeded" : {
+            "type" : "boolean"
+          },
+          "excess" : {
+            "type" : "number"
+          },
+          "limit" : {
+            "type" : "number"
+          },
+          "projected" : {
+            "type" : "number"
+          },
+          "scope" : {
+            "enum" : [ "TOTAL", "COMPANY" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "RiskLimitSummaryResponse" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "amount" : {
+            "type" : "number"
+          },
+          "approvalId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "checks" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RiskLimitCheckResponse"
+            },
+            "type" : "array"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "exceeded" : {
+            "type" : "boolean"
+          },
+          "limited" : {
+            "type" : "boolean"
+          },
+          "missingCurrencies" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "rateMissing" : {
+            "type" : "boolean"
+          }
+        },
         "type" : "object"
       },
       "RoleResponse" : {
@@ -20465,7 +20666,7 @@
             "type" : "number"
           },
           "kind" : {
-            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION" ],
+            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION", "ADBLUE" ],
             "type" : "string"
           },
           "legId" : {
@@ -21407,14 +21608,31 @@
       },
       "SavePodRequest" : {
         "properties" : {
+          "damageNote" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "damaged" : {
+            "type" : "boolean"
+          },
           "deliveredAt" : {
             "format" : "date-time",
             "type" : "string"
+          },
+          "deliveredQuantity" : {
+            "type" : "number"
+          },
+          "deliveredWeightKg" : {
+            "type" : "number"
           },
           "latitude" : {
             "type" : "number"
           },
           "longitude" : {
+            "type" : "number"
+          },
+          "missingQuantity" : {
             "type" : "number"
           },
           "note" : {
@@ -21888,7 +22106,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "OTHER" ],
+            "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "ADBLUE", "OTHER" ],
             "type" : "string"
           },
           "legId" : {
@@ -22286,6 +22504,16 @@
         },
         "type" : "object"
       },
+      "SendAccountReconciliationRequest" : {
+        "properties" : {
+          "email" : {
+            "maxLength" : 254,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "SendEDocumentRequest" : {
         "properties" : {
           "kind" : {
@@ -22376,7 +22604,7 @@
             "type" : "string"
           },
           "expenseKind" : {
-            "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "OTHER" ],
+            "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "ADBLUE", "OTHER" ],
             "type" : "string"
           },
           "id" : {
@@ -23179,6 +23407,40 @@
         "required" : [ "date", "method", "money" ],
         "type" : "object"
       },
+      "ShipmentDeliverySummary" : {
+        "properties" : {
+          "damageNote" : {
+            "type" : "string"
+          },
+          "damaged" : {
+            "type" : "boolean"
+          },
+          "deliveredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "deliveredQuantity" : {
+            "type" : "number"
+          },
+          "deliveredWeightKg" : {
+            "type" : "number"
+          },
+          "issue" : {
+            "enum" : [ "NONE", "SHORT", "DAMAGED", "SHORT_AND_DAMAGED" ],
+            "type" : "string"
+          },
+          "loadQuantity" : {
+            "type" : "number"
+          },
+          "missingQuantity" : {
+            "type" : "number"
+          },
+          "recipientName" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ShipmentDocumentResponse" : {
         "properties" : {
           "content" : {
@@ -23612,6 +23874,9 @@
           "createdByName" : {
             "type" : "string"
           },
+          "delivery" : {
+            "$ref" : "#/components/schemas/ShipmentDeliverySummary"
+          },
           "destination" : {
             "type" : "string"
           },
@@ -23671,6 +23936,9 @@
           },
           "receivable" : {
             "$ref" : "#/components/schemas/Money"
+          },
+          "riskWarning" : {
+            "$ref" : "#/components/schemas/RiskLimitSummaryResponse"
           },
           "routeSummary" : {
             "$ref" : "#/components/schemas/RouteSummary"
@@ -23754,6 +24022,10 @@
               "type" : "string"
             },
             "type" : "array"
+          },
+          "deliveryIssue" : {
+            "enum" : [ "NONE", "SHORT", "DAMAGED", "SHORT_AND_DAMAGED" ],
+            "type" : "string"
           },
           "destination" : {
             "type" : "string"
@@ -27022,7 +27294,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "OTHER" ],
+            "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "ADBLUE", "OTHER" ],
             "type" : "string"
           },
           "liters" : {
@@ -27533,6 +27805,9 @@
           "policyTl" : {
             "type" : "number"
           },
+          "recoveredTl" : {
+            "type" : "number"
+          },
           "revenueTl" : {
             "type" : "number"
           },
@@ -27581,6 +27856,9 @@
             "type" : "number"
           },
           "policyTl" : {
+            "type" : "number"
+          },
+          "recoveredTl" : {
             "type" : "number"
           },
           "revenueTl" : {
@@ -28435,7 +28713,7 @@
     },
     "/api/v1/admin/saas-admins" : {
       "get" : {
-        "operationId" : "list_17",
+        "operationId" : "list_18",
         "responses" : {
           "200" : {
             "content" : {
@@ -28454,7 +28732,7 @@
         "tags" : [ "admin-saas-admins-controller" ]
       },
       "post" : {
-        "operationId" : "create_18",
+        "operationId" : "create_19",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -28551,7 +28829,7 @@
         "tags" : [ "admin-saas-controller" ]
       },
       "post" : {
-        "operationId" : "create_17",
+        "operationId" : "create_18",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -28978,7 +29256,7 @@
     },
     "/api/v1/alerts" : {
       "get" : {
-        "operationId" : "list_26",
+        "operationId" : "list_27",
         "parameters" : [ {
           "in" : "query",
           "name" : "severity",
@@ -32014,7 +32292,7 @@
           "name" : "kind",
           "required" : true,
           "schema" : {
-            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION" ],
+            "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION", "ADBLUE" ],
             "type" : "string"
           }
         }, {
@@ -32176,7 +32454,7 @@
     },
     "/api/v1/files" : {
       "get" : {
-        "operationId" : "list_16",
+        "operationId" : "list_17",
         "parameters" : [ {
           "in" : "query",
           "name" : "ownerType",
@@ -32793,7 +33071,7 @@
         "tags" : [ "account-transfer-controller" ]
       },
       "post" : {
-        "operationId" : "create_16",
+        "operationId" : "create_17",
         "parameters" : [ {
           "in" : "header",
           "name" : "Idempotency-Key",
@@ -33701,7 +33979,7 @@
     },
     "/api/v1/finance/accounts/{id}/fx-conversions" : {
       "post" : {
-        "operationId" : "create_15",
+        "operationId" : "create_16",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -33927,6 +34205,125 @@
           }
         },
         "tags" : [ "account-profile-controller" ]
+      }
+    },
+    "/api/v1/finance/accounts/{id}/reconciliations" : {
+      "get" : {
+        "operationId" : "list_16",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/AccountReconciliationResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "account-reconciliation-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_15",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateAccountReconciliationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/AccountReconciliationResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "account-reconciliation-controller" ]
+      }
+    },
+    "/api/v1/finance/accounts/{id}/risk" : {
+      "get" : {
+        "operationId" : "risk",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "companyId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "amount",
+          "required" : false,
+          "schema" : {
+            "minimum" : 0,
+            "type" : "number"
+          }
+        }, {
+          "in" : "query",
+          "name" : "currency",
+          "required" : false,
+          "schema" : {
+            "pattern" : "^[A-Z]{3}$",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RiskLimitSummaryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "risk-limit-controller" ]
       }
     },
     "/api/v1/finance/accounts/{id}/rollovers" : {
@@ -34232,7 +34629,7 @@
     },
     "/api/v1/finance/approvals" : {
       "get" : {
-        "operationId" : "list_25",
+        "operationId" : "list_26",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -34246,7 +34643,7 @@
           "required" : false,
           "schema" : {
             "items" : {
-              "enum" : [ "ADVANCE_REQUEST", "DRIVER_EXPENSE", "PAYMENT_REQUEST" ],
+              "enum" : [ "ADVANCE_REQUEST", "DRIVER_EXPENSE", "PAYMENT_REQUEST", "RISK_LIMIT" ],
               "type" : "string"
             },
             "type" : "array"
@@ -34339,7 +34736,7 @@
           "required" : false,
           "schema" : {
             "items" : {
-              "enum" : [ "ADVANCE_REQUEST", "DRIVER_EXPENSE", "PAYMENT_REQUEST" ],
+              "enum" : [ "ADVANCE_REQUEST", "DRIVER_EXPENSE", "PAYMENT_REQUEST", "RISK_LIMIT" ],
               "type" : "string"
             },
             "type" : "array"
@@ -34434,7 +34831,7 @@
           "name" : "sourceType",
           "required" : true,
           "schema" : {
-            "enum" : [ "ADVANCE_REQUEST", "DRIVER_EXPENSE", "PAYMENT_REQUEST" ],
+            "enum" : [ "ADVANCE_REQUEST", "DRIVER_EXPENSE", "PAYMENT_REQUEST", "RISK_LIMIT" ],
             "type" : "string"
           }
         }, {
@@ -34469,7 +34866,7 @@
           "name" : "sourceType",
           "required" : true,
           "schema" : {
-            "enum" : [ "ADVANCE_REQUEST", "DRIVER_EXPENSE", "PAYMENT_REQUEST" ],
+            "enum" : [ "ADVANCE_REQUEST", "DRIVER_EXPENSE", "PAYMENT_REQUEST", "RISK_LIMIT" ],
             "type" : "string"
           }
         }, {
@@ -34513,7 +34910,7 @@
           "name" : "sourceType",
           "required" : true,
           "schema" : {
-            "enum" : [ "ADVANCE_REQUEST", "DRIVER_EXPENSE", "PAYMENT_REQUEST" ],
+            "enum" : [ "ADVANCE_REQUEST", "DRIVER_EXPENSE", "PAYMENT_REQUEST", "RISK_LIMIT" ],
             "type" : "string"
           }
         }, {
@@ -34558,7 +34955,7 @@
           "name" : "sourceType",
           "required" : true,
           "schema" : {
-            "enum" : [ "ADVANCE_REQUEST", "DRIVER_EXPENSE", "PAYMENT_REQUEST" ],
+            "enum" : [ "ADVANCE_REQUEST", "DRIVER_EXPENSE", "PAYMENT_REQUEST", "RISK_LIMIT" ],
             "type" : "string"
           }
         }, {
@@ -34603,7 +35000,7 @@
           "name" : "sourceType",
           "required" : true,
           "schema" : {
-            "enum" : [ "ADVANCE_REQUEST", "DRIVER_EXPENSE", "PAYMENT_REQUEST" ],
+            "enum" : [ "ADVANCE_REQUEST", "DRIVER_EXPENSE", "PAYMENT_REQUEST", "RISK_LIMIT" ],
             "type" : "string"
           }
         }, {
@@ -38948,6 +39345,107 @@
         "tags" : [ "finance-controller" ]
       }
     },
+    "/api/v1/finance/reconciliations/{id}/pdf" : {
+      "get" : {
+        "operationId" : "pdf",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "account-reconciliation-controller" ]
+      }
+    },
+    "/api/v1/finance/reconciliations/{id}/response" : {
+      "post" : {
+        "operationId" : "answer",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AnswerAccountReconciliationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountReconciliationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "account-reconciliation-controller" ]
+      }
+    },
+    "/api/v1/finance/reconciliations/{id}/send" : {
+      "post" : {
+        "operationId" : "send",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SendAccountReconciliationRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountReconciliationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "account-reconciliation-controller" ]
+      }
+    },
     "/api/v1/finance/reports/account-methods" : {
       "get" : {
         "operationId" : "accountMethods",
@@ -40779,7 +41277,7 @@
     },
     "/api/v1/fleet/advance-requests" : {
       "get" : {
-        "operationId" : "list_24",
+        "operationId" : "list_25",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -42609,7 +43107,7 @@
           "required" : false,
           "schema" : {
             "items" : {
-              "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "OTHER" ],
+              "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "ADBLUE", "OTHER" ],
               "type" : "string"
             },
             "type" : "array"
@@ -42698,7 +43196,7 @@
           "required" : false,
           "schema" : {
             "items" : {
-              "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "OTHER" ],
+              "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "ADBLUE", "OTHER" ],
               "type" : "string"
             },
             "type" : "array"
@@ -43446,7 +43944,7 @@
     },
     "/api/v1/fleet/leave-requests" : {
       "get" : {
-        "operationId" : "list_23",
+        "operationId" : "list_24",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -48732,7 +49230,7 @@
     },
     "/api/v1/personnel/payroll" : {
       "get" : {
-        "operationId" : "list_22",
+        "operationId" : "list_23",
         "parameters" : [ {
           "in" : "query",
           "name" : "period",
@@ -49033,7 +49531,7 @@
     },
     "/api/v1/personnel/per-diems" : {
       "get" : {
-        "operationId" : "list_21",
+        "operationId" : "list_22",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -49251,7 +49749,7 @@
     },
     "/api/v1/personnel/salary-definitions" : {
       "get" : {
-        "operationId" : "list_20",
+        "operationId" : "list_21",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -52905,7 +53403,7 @@
           "required" : false,
           "schema" : {
             "items" : {
-              "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION" ],
+              "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION", "ADBLUE" ],
               "type" : "string"
             },
             "type" : "array"
@@ -53035,7 +53533,7 @@
           "required" : false,
           "schema" : {
             "items" : {
-              "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION" ],
+              "enum" : [ "FUEL", "TOLL", "PER_DIEM", "SUBCONTRACTOR", "BORDER_FEE", "OTHER", "COMMISSION", "ADBLUE" ],
               "type" : "string"
             },
             "type" : "array"
@@ -53231,7 +53729,7 @@
     },
     "/api/v1/shipment/freight-invoices" : {
       "get" : {
-        "operationId" : "list_19",
+        "operationId" : "list_20",
         "parameters" : [ {
           "in" : "query",
           "name" : "kind",
@@ -54008,7 +54506,7 @@
     },
     "/api/v1/shipment/rebill-costs" : {
       "get" : {
-        "operationId" : "list_18",
+        "operationId" : "list_19",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -54411,6 +54909,18 @@
           }
         }, {
           "in" : "query",
+          "name" : "deliveryIssue",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "NONE", "SHORT", "DAMAGED", "SHORT_AND_DAMAGED" ],
+              "type" : "string"
+            },
+            "type" : "array",
+            "uniqueItems" : true
+          }
+        }, {
+          "in" : "query",
           "name" : "pageable",
           "required" : true,
           "schema" : {
@@ -54637,6 +55147,18 @@
             "enum" : [ "INVOICED", "UNINVOICED", "PENDING" ],
             "type" : "string"
           }
+        }, {
+          "in" : "query",
+          "name" : "deliveryIssue",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "NONE", "SHORT", "DAMAGED", "SHORT_AND_DAMAGED" ],
+              "type" : "string"
+            },
+            "type" : "array",
+            "uniqueItems" : true
+          }
         } ],
         "responses" : {
           "200" : {
@@ -54825,6 +55347,18 @@
           "schema" : {
             "enum" : [ "INVOICED", "UNINVOICED", "PENDING" ],
             "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "deliveryIssue",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "NONE", "SHORT", "DAMAGED", "SHORT_AND_DAMAGED" ],
+              "type" : "string"
+            },
+            "type" : "array",
+            "uniqueItems" : true
           }
         }, {
           "in" : "query",

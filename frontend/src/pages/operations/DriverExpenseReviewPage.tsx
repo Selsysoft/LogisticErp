@@ -50,7 +50,7 @@ import type { ShipmentListResponse } from "./types";
 
 const STATUSES: ExpenseStatus[] = ["PENDING", "APPROVED", "REJECTED"];
 /** Ofisten girilebilen sürücü masrafı türleri (`CostKind`; taşeron hariç). */
-const OFFICE_KINDS = ["FUEL", "TOLL", "PER_DIEM", "BORDER_FEE", "OTHER"] as const;
+const OFFICE_KINDS = ["FUEL", "ADBLUE", "TOLL", "PER_DIEM", "BORDER_FEE", "OTHER"] as const;
 const SEARCH_KEY = "ara";
 const STATUS_KEY = "durum";
 const E = "costs.driverExpense";

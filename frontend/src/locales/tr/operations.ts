@@ -329,6 +329,28 @@ export default {
     unpriced_one: "{{count}} seferin kuru yok, gelire katılmadı.",
     unpriced_other: "{{count}} seferin kuru yok, gelire katılmadı.",
   },
+  // P16 (1.33): eksik/hasarlı teslim.
+  delivery: {
+    issue: {
+      NONE: "Sorunsuz",
+      SHORT: "Eksik",
+      DAMAGED: "Hasarlı",
+      SHORT_AND_DAMAGED: "Eksik ve hasarlı",
+    },
+    filter: "Teslim durumu",
+    column: "Teslim sorunu",
+    deliveredQuantity: "Teslim edilen miktar",
+    missingQuantity: "Eksik miktar",
+    deliveredWeightKg: "Teslim kantar ağırlığı (kg)",
+    damaged: "Hasar var",
+    damageNote: "Hasar notu",
+    loadQuantity: "Yük miktarı: {{quantity}}",
+    missingExceeds: "Eksik miktar yük miktarını ({{quantity}}) aşamaz.",
+    summary: "Yük {{load}} · Teslim {{delivered}} · Eksik {{missing}}",
+    weight: "Teslim ağırlığı {{kg}} kg",
+    addPhoto: "Hasar fotoğrafı ekle",
+    photoTypeMissing: "Hasar fotoğrafı belge türü tanımlı değil.",
+  },
   status: {
     QUOTED: "Teklif",
     PLANNED: "Planlandı",
@@ -352,6 +374,9 @@ export default {
     OTHER: "Diğer",
     COMMISSION: "Aracı komisyonu",
     EXPENSE: "Kayıtlı masraf",
+    ADBLUE: "AdBlue",
+    FUEL_ALLOCATED: "Yakıt payı (km oranlı)",
+    RECOVERED: "Geri kazanım (sürücü/taşeron)",
   },
   // P9-B3 (1.20): sefer giderinde net + KDV, harcırahta etap sürücüsünün carisi, kâr kırılımı.
   tripCostVat: {

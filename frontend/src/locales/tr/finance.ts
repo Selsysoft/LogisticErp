@@ -452,4 +452,87 @@ export default {
   bankAccountKind: { TIME: "Vadeli", DEMAND: "Vadesiz", SAVINGS: "Birikim", CORPORATE: "Kurumsal" },
   bankAccountCategory: { MAIN: "Ana Hesap", SUB: "Yan Hesap" },
   companyType: { INDIVIDUAL: "Bireysel", CORPORATE: "Kurumsal" },
+  // K7: risk limiti uyarıları (yeni sefer formu, fatura kesme, toplu fatura).
+  riskLimit: {
+    exceeded: {
+      total:
+        "Risk limiti aşılıyor: limit {{limit}}, bakiye {{balance}}, aşım {{excess}} — kayıt yapılır, yönetici onayına düşer.",
+      company:
+        "Şirket risk limiti aşılıyor: limit {{limit}}, bakiye {{balance}}, aşım {{excess}} — kayıt yapılır, yönetici onayına düşer.",
+    },
+    exceededNoFigures: {
+      total: "Risk limiti aşılıyor — kayıt yapılır, yönetici onayına düşer.",
+      company: "Şirket risk limiti aşılıyor — kayıt yapılır, yönetici onayına düşer.",
+    },
+    rateMissing:
+      "Risk limiti kontrolü için kur bulunamadı ({{currencies}}); bu para birimleri kontrole katılmadı.",
+    saved: "Kayıt yapıldı.",
+    continue: "Tamam",
+  },
+  // K8: cari mutabakat (cari detay sayfası).
+  reconciliation: {
+    title: "Mutabakat",
+    add: "Yeni mutabakat",
+    empty: "Bu cari için mutabakat kaydı yok.",
+    emptyDescription: "Seçilen şirket ve tarihteki bakiye için mutabakat mektubu oluşturun.",
+    table: "Mutabakat kayıtları",
+    column: {
+      date: "Tarih",
+      company: "Şirket",
+      currency: "Para birimi",
+      balance: "Bakiye",
+      status: "Durum",
+      sent: "Gönderim",
+      response: "Yanıt",
+      actions: "İşlem",
+    },
+    side: { DEBIT: "Borç", CREDIT: "Alacak", ZERO: "Bakiye yok" },
+    status: {
+      DRAFT: "Taslak",
+      SENT: "Gönderildi",
+      AGREED: "Mutabık",
+      DISAGREED: "Mutabık değil",
+    },
+    sentAt: "{{date}} · {{to}}",
+    notSent: "Gönderilmedi",
+    notAnswered: "Yanıt yok",
+    answeredBy: "{{date}} · {{by}}",
+    action: {
+      pdf: "PDF indir",
+      send: "Gönder",
+      respond: "Yanıtı işaretle",
+    },
+    row: {
+      pdf: "{{company}} {{currency}} mutabakat PDF indir",
+      send: "{{company}} {{currency}} mutabakat gönder",
+      respond: "{{company}} {{currency}} mutabakat yanıtını işaretle",
+    },
+    create: {
+      title: "Yeni mutabakat",
+      company: "Şirket",
+      asOfDate: "Bakiye tarihi",
+      asOfDateHelp: "Boşsa bugün. Gelecek tarih olamaz.",
+      currency: "Para birimi",
+      currencyHelp: "Boşsa hareketi olan her para birimi için ayrı kayıt oluşur.",
+      allCurrencies: "Tüm para birimleri",
+      submit: "Oluştur",
+      companyRequired: "Şirket seçin.",
+      noCompany: "Kapsamınızda şirket yok.",
+    },
+    send: {
+      title: "Mutabakat gönder",
+      email: "E-posta",
+      emailHelp: "Boşsa carinin kayıtlı e-postası kullanılır.",
+      submit: "Gönder",
+    },
+    respond: {
+      title: "Yanıtı işaretle",
+      result: "Cari yanıtı",
+      AGREED: "Mutabık",
+      DISAGREED: "Mutabık değil",
+      note: "Not",
+      noteRequired: "Mutabık değilse not zorunludur.",
+      submit: "Kaydet",
+    },
+  },
 };

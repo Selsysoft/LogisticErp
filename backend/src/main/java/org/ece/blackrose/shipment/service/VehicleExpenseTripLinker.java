@@ -68,6 +68,7 @@ class VehicleExpenseTripLinker implements VehicleExpenseTripLink {
     return switch (expense.getKind()) {
       case FUEL -> CostKind.FUEL;
       case TOLL -> CostKind.TOLL;
+      case ADBLUE -> CostKind.ADBLUE;
       default -> CostKind.OTHER;
     };
   }

@@ -23,6 +23,8 @@ public enum LedgerEntryType {
   FINE(true),
   WASH(true),
   PARKING(true),
+  /** AdBlue araç masrafı (Paket 16b). */
+  ADBLUE(true),
   OTHER(true),
   TRIP_COST(true),
   DRIVER_EXPENSE(true),

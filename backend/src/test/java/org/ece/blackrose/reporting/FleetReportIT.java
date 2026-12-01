@@ -694,7 +694,13 @@ class FleetReportIT extends SettlementTestSupport {
 
   private String docVehicle(World w, String plate, String branch, String kind) throws Exception {
     String id = plainVehicle(w, plate, branch, kind);
-    documents(w, "VEHICLE", id, List.of("INSPECTION", "TRAFFIC_INSURANCE"));
+    documents(
+        w,
+        "VEHICLE",
+        id,
+        "TRAILER".equals(kind)
+            ? List.of("INSPECTION", "KASKO", "CMR_INSURANCE")
+            : List.of("INSPECTION", "TRAFFIC_INSURANCE"));
     return id;
   }
 

@@ -21,7 +21,9 @@ import org.ece.blackrose.finance.domain.FinanceTypes.AccountType;
 import org.ece.blackrose.finance.repository.FinanceRepositories.AccountRepository;
 import org.ece.blackrose.organization.BranchScopeService;
 import org.ece.blackrose.reporting.service.TableDownload;
+import org.ece.blackrose.shipment.domain.FreightInvoice;
 import org.ece.blackrose.shipment.domain.Shipment;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.DeliveryIssue;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentType;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.Ownership;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentSource;
@@ -36,6 +38,7 @@ import org.ece.blackrose.shipment.service.ShipmentDocumentService;
 import org.ece.blackrose.shipment.service.ShipmentDocumentService.RenderedPdf;
 import org.ece.blackrose.shipment.service.ShipmentExportService;
 import org.ece.blackrose.shipment.service.ShipmentListService;
+import org.ece.blackrose.shipment.service.ShipmentRiskGate;
 import org.ece.blackrose.shipment.service.ShipmentService;
 import org.ece.blackrose.shipment.service.ShipmentStopService;
 import org.ece.blackrose.shipment.service.ShipmentViews;
@@ -150,6 +153,7 @@ public class ShipmentController {
   private final ShipmentListService shipmentList;
   private final ShipmentExportService shipmentExport;
   private final ShipmentStopService stops;
+  private final ShipmentRiskGate risk;
 
   @SuppressWarnings("java:S107")
   public ShipmentController(
@@ -170,8 +174,10 @@ public class ShipmentController {
       ShipmentChangeLogService changeLog,
       ShipmentListService shipmentList,
       ShipmentExportService shipmentExport,
-      ShipmentStopService stops) {
+      ShipmentStopService stops,
+      ShipmentRiskGate risk) {
     this.stops = stops;
+    this.risk = risk;
     this.shipmentList = shipmentList;
     this.shipmentExport = shipmentExport;
     this.changeLog = changeLog;
@@ -201,7 +207,9 @@ public class ShipmentController {
    * {@code carrierPlate} (etaptaki taşeron plakası) süzgeçleri; arama fatura, irsaliye/CMR no ve
    * taşeron plakasını da kapsar; {@code FINANCE_VIEW} izninde yanıt süzgecin tamamının gelir/gider/
    * marj alt toplamını ({@code totals}) taşır. P13-B2: {@code invoiceState} (INVOICED|UNINVOICED|
-   * PENDING) dışa aktarımla aynı fatura durumu süzgecidir; sayfa ve toplam süzülmüş kümedendir.
+   * PENDING) dışa aktarımla aynı fatura durumu süzgecidir; sayfa ve toplam süzülmüş kümedendir. P3
+   * K6: {@code deliveryIssue} (NONE|SHORT|DAMAGED|SHORT_AND_DAMAGED, çoklu) teslim kanıtından
+   * türetilen teslim sorunu süzgecidir; satırda {@code deliveryIssue} alanı döner.
    */
   @GetMapping("/shipments")
   @PreAuthorize(VIEW)
@@ -224,6 +232,7 @@ public class ShipmentController {
       @RequestParam(required = false) List<String> missingCode,
       @RequestParam(required = false) Set<TransportMode> transportMode,
       @RequestParam(required = false) ShipmentExportService.InvoiceState invoiceState,
+      @RequestParam(required = false) Set<DeliveryIssue> deliveryIssue,
       Pageable pageable) {
     ShipmentListService.Filter filter =
         new ShipmentListService.Filter(
@@ -243,7 +252,8 @@ public class ShipmentController {
             completeness,
             missingCode,
             transportMode,
-            invoiceState);
+            invoiceState,
+            deliveryIssue);
     Page<Shipment> page = shipmentList.list(filter, pageable);
     PageResponse<ShipmentSummary> body =
         PageResponse.from(
@@ -291,7 +301,8 @@ public class ShipmentController {
       @RequestParam(required = false) CompletenessTypes.Status completeness,
       @RequestParam(required = false) List<String> missingCode,
       @RequestParam(required = false) Set<TransportMode> transportMode,
-      @RequestParam(required = false) ShipmentExportService.InvoiceState invoiceState) {
+      @RequestParam(required = false) ShipmentExportService.InvoiceState invoiceState,
+      @RequestParam(required = false) Set<DeliveryIssue> deliveryIssue) {
     TableDownload.requireFormat(format);
     return TableDownload.respond(
         shipmentExport.table(
@@ -312,16 +323,17 @@ public class ShipmentController {
                 completeness,
                 missingCode,
                 transportMode,
-                invoiceState)),
+                invoiceState,
+                deliveryIssue)),
         format,
         "sefer-listesi");
   }
 
   /**
    * DA-1 1.14: süzgeç alanlarının değer + adetleri (statusGroup, account, plate, driver, branch,
-   * ownership, source, createdBy, carrierPlate). Her alanın adedi o alan hariç diğer etkin
-   * süzgeçlerle sayılır (kaskad). {@code facet} verilirse yalnız o alan döner ve {@code q} değer
-   * etiketinde aranır (plaka boşluksuz); alan başına en çok 50 değer.
+   * ownership, source, createdBy, carrierPlate, transportMode, deliveryIssue). Her alanın adedi o
+   * alan hariç diğer etkin süzgeçlerle sayılır (kaskad). {@code facet} verilirse yalnız o alan
+   * döner ve {@code q} değer etiketinde aranır (plaka boşluksuz); alan başına en çok 50 değer.
    */
   @GetMapping("/shipments/facets")
   @PreAuthorize(VIEW)
@@ -344,6 +356,7 @@ public class ShipmentController {
       @RequestParam(required = false) List<String> missingCode,
       @RequestParam(required = false) Set<TransportMode> transportMode,
       @RequestParam(required = false) ShipmentExportService.InvoiceState invoiceState,
+      @RequestParam(required = false) Set<DeliveryIssue> deliveryIssue,
       @RequestParam(required = false) String facet,
       @RequestParam(required = false) String q) {
     return shipmentList
@@ -365,7 +378,8 @@ public class ShipmentController {
                 completeness,
                 missingCode,
                 transportMode,
-                invoiceState),
+                invoiceState,
+                deliveryIssue),
             facet,
             q)
         .stream()
@@ -391,7 +405,9 @@ public class ShipmentController {
   @PreAuthorize(DISPATCH)
   ShipmentResponse create(@Valid @RequestBody CreateShipmentRequest request) {
     scope.requireNew(request.branchId());
-    return views.detail(shipments.create(request));
+    // P3 K7: risk limiti aşılsa da sefer açılır; yanıtta uyarı, onay kutusunda RISK_LIMIT kaydı.
+    ShipmentRiskGate.Guarded<Shipment> opened = risk.create(request);
+    return views.detail(opened.value()).withRiskWarning(opened.warning());
   }
 
   @PostMapping("/shipments/{id}/status")
@@ -618,7 +634,9 @@ public class ShipmentController {
   @PreAuthorize(INVOICE)
   InvoiceResponse issueInvoice(
       @PathVariable UUID id, @Valid @RequestBody IssueInvoiceRequest request) {
-    return mapper.toResponse(finance.issueInvoice(id, request));
+    // P3 K7: risk limiti aşılsa da fatura kesilir; yanıtta uyarı, onay kutusunda RISK_LIMIT kaydı.
+    ShipmentRiskGate.Guarded<FreightInvoice> issued = risk.issueInvoice(id, request);
+    return mapper.toResponse(issued.value()).withRiskWarning(issued.warning());
   }
 
   /** Fatura önizlemesi (P9-B5): kalemler ve toplam; hiçbir şey yazılmaz. */
@@ -831,7 +849,8 @@ public class ShipmentController {
         null,
         null,
         invoice.status(),
-        invoice.kind());
+        invoice.kind(),
+        invoice.riskWarning());
   }
 
   /** P5-B1: {@code FINANCIAL_VIEW} yoksa gelir, gider ve kâr alanları boş. */
@@ -850,6 +869,8 @@ public class ShipmentController {
         null,
         row.invoiced(),
         row.cancellationLoss(),
+        null,
+        null,
         null,
         null,
         null);

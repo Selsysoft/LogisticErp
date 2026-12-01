@@ -12,6 +12,7 @@ import org.ece.blackrose.organization.BranchScopeService;
 import org.ece.blackrose.organization.CompanyIdentityService;
 import org.ece.blackrose.shipment.domain.ProofOfDelivery;
 import org.ece.blackrose.shipment.domain.Shipment;
+import org.ece.blackrose.shipment.domain.ShipmentCargo;
 import org.ece.blackrose.shipment.domain.ShipmentDocument;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.DocumentType;
@@ -35,8 +36,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ShipmentDocumentService {
 
+  /**
+   * Teslim kanıtı yoldaki seferde girilir; P3 K6: teslim edilmiş seferde de düzeltilir (eksik/hasar
+   * bilgisi çoğu zaman teslimden sonra gelir).
+   */
   private static final Set<ShipmentStatus> POD_ALLOWED =
-      Set.of(ShipmentStatus.IN_TRANSIT, ShipmentStatus.LOADED);
+      Set.of(ShipmentStatus.IN_TRANSIT, ShipmentStatus.LOADED, ShipmentStatus.DELIVERED);
 
   public record RenderedPdf(String fileName, byte[] content) {}
 
@@ -131,12 +136,52 @@ public class ShipmentDocumentService {
     scope.requireVisible(shipment.getBranchId());
     if (!POD_ALLOWED.contains(shipment.getStatus())) {
       throw new BusinessException(
-          HttpStatus.CONFLICT, "POD_NOT_ALLOWED", "Teslim kanıtı yalnız yoldaki sefere girilir.");
+          HttpStatus.CONFLICT,
+          "POD_NOT_ALLOWED",
+          "Teslim kanıtı yalnız yoldaki ya da teslim edilmiş sefere girilir.");
     }
+    validateQuantities(shipmentId, request);
     ProofOfDelivery pod =
         pods.findByShipmentId(shipmentId).orElseGet(() -> new ProofOfDelivery(shipmentId));
     pod.update(request);
     return pods.save(pod);
+  }
+
+  /**
+   * P3 K6: miktarlar negatif olamaz; eksik miktar yükün toplam miktarını aşamaz (yük miktarı
+   * girilmemişse yalnız negatiflik denetlenir). Eksik miktar yük miktarı içindeyse bilgidir, uyarı
+   * değildir.
+   */
+  private void validateQuantities(UUID shipmentId, SavePodRequest request) {
+    for (BigDecimal value :
+        new BigDecimal[] {
+          request.deliveredQuantity(), request.missingQuantity(), request.deliveredWeightKg()
+        }) {
+      if (value != null && value.signum() < 0) {
+        throw quantityInvalid("Teslim miktarı ve ağırlığı negatif olamaz.");
+      }
+    }
+    BigDecimal missing = request.missingQuantity();
+    if (missing == null || missing.signum() == 0) {
+      return;
+    }
+    BigDecimal load = loadQuantity(shipmentId);
+    if (load != null && missing.compareTo(load) > 0) {
+      throw quantityInvalid("Eksik miktar yük miktarını (" + load.toPlainString() + ") aşamaz.");
+    }
+  }
+
+  /** Yük kalemlerinin toplam miktarı; hiçbir kalemde miktar yoksa boş. */
+  public BigDecimal loadQuantity(UUID shipmentId) {
+    return cargo.findByShipmentIdOrderByCreatedAt(shipmentId).stream()
+        .map(ShipmentCargo::getQuantity)
+        .filter(Objects::nonNull)
+        .reduce(BigDecimal::add)
+        .orElse(null);
+  }
+
+  private static BusinessException quantityInvalid(String message) {
+    return new BusinessException(HttpStatus.UNPROCESSABLE_ENTITY, "POD_QUANTITY_INVALID", message);
   }
 
   @Transactional(readOnly = true)

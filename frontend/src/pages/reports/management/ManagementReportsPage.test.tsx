@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const calls: string[] = [];
 let fleetCount = 0;
 const downloads: string[] = [];
+let gridOverride: unknown = null;
 const grid = {
   report: "TRIP_PROFITABILITY",
   title: "Sefer kârlılık",
@@ -42,7 +43,7 @@ vi.mock("../../../api/client", async (importOriginal) => ({
         })),
       };
     }
-    return grid;
+    return gridOverride ?? grid;
   },
   apiDownload: async (path: string) => {
     downloads.push(path);
@@ -84,6 +85,7 @@ beforeEach(() => {
   calls.length = 0;
   fleetCount = 0;
   downloads.length = 0;
+  gridOverride = null;
 });
 afterEach(cleanup);
 
@@ -155,5 +157,36 @@ describe("Yönetim raporları", () => {
     expect(managementCellText("date", "2026-11-02")).toBe("02.11.2026");
     expect(managementCellText("text", null)).toBe("—");
     expect(managementCellText("text", "x")).toBe("x");
+  });
+
+  it("müşteri karnesi teslim sorunu sütunlarını (adet, yüzde) gösterir (P16)", async () => {
+    gridOverride = {
+      report: "CUSTOMER_SCORECARD",
+      title: "Müşteri hizmet karnesi",
+      period: "2026-11-01 - 2026-11-30",
+      columns: [
+        { id: "customer", label: "Müşteri", type: "text" },
+        { id: "deliveryIssues", label: "Teslim sorunlu sefer", type: "number" },
+        { id: "deliveryIssueRate", label: "Teslim sorunlu %", type: "percent" },
+        { id: "shortDeliveries", label: "Eksik teslim", type: "number" },
+        { id: "damagedDeliveries", label: "Hasarlı teslim", type: "number" },
+      ],
+      rows: [["Müşteri A", 3, 12.5, 2, 1]],
+      totals: null,
+      notes: [],
+    };
+    login(["REPORT_VIEW", "SHIPMENT_VIEW"]);
+    renderPage("/?report=customerScorecard");
+    expect(await screen.findByText("Müşteri A", {}, { timeout: 4000 })).toBeTruthy();
+    expect(calls.some((c) => c.startsWith("/reports/management/customer-scorecard"))).toBe(true);
+    for (const header of [
+      "Teslim sorunlu sefer",
+      "Teslim sorunlu %",
+      "Eksik teslim",
+      "Hasarlı teslim",
+    ]) {
+      expect(screen.getByText(header)).toBeTruthy();
+    }
+    expect(screen.getByText("12,50")).toBeTruthy();
   });
 });

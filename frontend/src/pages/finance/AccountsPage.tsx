@@ -54,6 +54,7 @@ import { displayGaps, missingByAccount } from "./settlementWarnings";
 import { OpeningBalanceDialog } from "./OpeningBalanceDialog";
 import { withCompany } from "./companyQuery";
 import { OpeningInvoiceDialog } from "./OpeningInvoiceDialog";
+import { ReconciliationSection } from "./ReconciliationSection";
 import { convertibleCurrencies, isFxConversionLine, reverseFxConversion } from "./fxConversionApi";
 import { FxConversionDialog } from "./FxConversionDialog";
 import { Account, CurrencyAmount, Page, Statement, StatementLine } from "./types";
@@ -524,6 +525,11 @@ export function AccountDetailPage() {
             }}
           />
         </Stack>
+      )}
+      {id && account.data && (
+        <Box sx={{ mt: 4 }}>
+          <ReconciliationSection accountId={id} accountEmail={account.data.email} />
+        </Box>
       )}
       {reversing && (
         <FormDialog
