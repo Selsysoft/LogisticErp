@@ -305,6 +305,35 @@ describe("ZTO finans menü kaydı", () => {
     expect(withoutManage.flatMap((s) => s.items).some((i) => i.id === "newAccount")).toBe(false);
   });
 
+  it("K10 kiracı bayrağı: kapalı özelliğin öğeleri gizli, boş kalan bölüm atılır", () => {
+    const ids = (sections: ReturnType<typeof visibleSections>) =>
+      sections.flatMap((s) => s.items).map((i) => i.id);
+    const off = visibleSections(
+      false,
+      ZTO_NAV_SECTIONS,
+      () => true,
+      () => false,
+    );
+    expect(ids(off)).not.toContain("allPlans");
+    expect(ids(off)).not.toContain("credits");
+    expect(ids(off)).not.toContain("timeDeposits");
+    expect(ids(off)).toContain("paymentApproval");
+    expect(off.some((s) => s.id === "creditDeposit")).toBe(false);
+    const planningOnly = visibleSections(
+      false,
+      ZTO_NAV_SECTIONS,
+      () => true,
+      (f) => f === "paymentPlanning",
+    );
+    expect(ids(planningOnly)).toContain("allPlans");
+    expect(ids(planningOnly)).not.toContain("credits");
+    expect(items.filter((i) => i.feature).map((i) => [i.id, i.feature])).toEqual([
+      ["allPlans", "paymentPlanning"],
+      ["credits", "credit"],
+      ["timeDeposits", "credit"],
+    ]);
+  });
+
   it("matchPrefix: alt yollar (yeni, düzenle) öğeyi etkin yapar; benzer önek etkin yapmaz", () => {
     const workPlaces = items.find((i) => i.id === "workPlaces")!;
     expect(isActive(workPlaces, "/zto-finans/tanimlar/is-yerleri")).toBe(true);

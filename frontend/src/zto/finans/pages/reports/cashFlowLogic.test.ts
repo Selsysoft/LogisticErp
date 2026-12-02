@@ -20,6 +20,10 @@ function week(index: number, overrides: Partial<CashFlowWeek> = {}): CashFlowWee
     issuedChecks: "2000.00",
     notesInfo: "75.00",
     payableDue: "900.00",
+    salaryOfficial: "1000.00",
+    salaryCash: "400.00",
+    policyRenewal: "0.00",
+    driverDeductions: "250.00",
     net: "-249.60",
     cumulative: "-249.60",
     ...overrides,
@@ -64,9 +68,14 @@ describe("cashFlowLogic", () => {
       netClass: "cf-neg",
       cumulativeClass: "cf-neg",
       notes: "75",
+      salaryOfficial: "1.000",
+      salaryCash: "400",
+      policyRenewal: "0",
+      driverDeductions: "250",
     });
     expect(rows[1]).toMatchObject({ net: "500", netClass: "cf-pos", cumulativeClass: "cf-pos" });
     expect(cashFlowSearchText(rows[0])).toContain("16.11 – 22.11");
+    expect(cashFlowSearchText(rows[0])).toContain("1.000");
   });
 
   it("parametreler: 8 hafta; para birimi boş = TL karşılığı; şirket yalnız çok şirkette", () => {
@@ -74,11 +83,13 @@ describe("cashFlowLogic", () => {
       weeks: 8,
       currency: undefined,
       companyId: undefined,
+      extended: true,
     });
     expect(cashFlowParams({ companyId: "", currency: "USD" }, true)).toEqual({
       weeks: 8,
       currency: "USD",
       companyId: null,
+      extended: true,
     });
     expect(cashFlowParams({ companyId: "c2", currency: "" }, true).companyId).toBe("c2");
   });

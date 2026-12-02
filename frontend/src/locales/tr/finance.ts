@@ -296,10 +296,17 @@ export default {
     deactivateOk: "Pasifleştir",
     branchGroup: "İş yeri",
   },
+  featureDisabled:
+    "Bu özellik firmanızda kapalı. Yönetici Finans › Tanımlar › Özellikler bölümünden açabilir.",
   definitions: {
     branches: "İş yerleri",
     settings: "Onay ayarları",
     allowSelfApproval: "Kullanıcı kendi oluşturduğu ödeme planını onaylayabilsin",
+    features: "Özellikler",
+    creditFeatures: "Kredi, leasing ve vadeli mevduat ekranları açık",
+    paymentPlanning: "Ödeme planlaması ekranları açık",
+    featuresHint:
+      "Kapalı özelliklerin menü öğeleri ve ekranları gizlenir. Yalnız yönetici değiştirir.",
     thresholds: "Yoğunluk eşikleri",
     expenses: "Gider kalemleri",
     search: "Ara (kod, ad, açıklama)",

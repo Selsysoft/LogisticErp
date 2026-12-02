@@ -202,6 +202,11 @@ public enum AuditEvent {
    */
   ASSET_DEDUCTION_REVERSED,
   /**
+   * Sürücü kesintisi (haciz/icra ya da diğer; K9) ters kayıtla iptal edildi; hedef {@code
+   * DRIVER_DEDUCTION:<id>}, ayrıntıda tarih ve tutar. Ödemeli kayıtta ayrıca SETTLEMENT_REVERSED.
+   */
+  DRIVER_DEDUCTION_REVERSED,
+  /**
    * Personelin maaş tanımı (Ana ödeme / Ek ödeme) girildi ya da değişti (P8-B1); hedef {@code
    * PERSONNEL:<id>}, ayrıntıda tutarlar maskeli ("official: ***") ve geçerlilik tarihleri.
    */

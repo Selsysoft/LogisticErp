@@ -1026,9 +1026,15 @@ public final class FinanceDtos {
   public record PlanEventResponse(
       UUID id, String eventType, String note, String createdBy, Instant createdAt) {}
 
-  public record SaveFinanceSettingsRequest(@NotNull Boolean allowSelfApproval) {}
+  /**
+   * Finans ayarı; verilmeyen (null) alan değişmez (eski istemci yalnız allowSelfApproval yollar).
+   */
+  public record SaveFinanceSettingsRequest(
+      Boolean allowSelfApproval, Boolean creditFeaturesEnabled, Boolean paymentPlanningEnabled) {}
 
-  public record FinanceSettingsResponse(boolean allowSelfApproval) {}
+  /** Finans ayarı ve kiracı özellik bayrakları (K10; ikisi de varsayılan kapalı). */
+  public record FinanceSettingsResponse(
+      boolean allowSelfApproval, boolean creditFeaturesEnabled, boolean paymentPlanningEnabled) {}
 
   public record SaveThresholdRequest(
       @NotNull @PositiveOrZero BigDecimal low,

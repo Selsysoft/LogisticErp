@@ -1877,6 +1877,36 @@
         },
         "type" : "object"
       },
+      "AdvanceOffsetHint" : {
+        "properties" : {
+          "advanceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "amount" : {
+            "type" : "number"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "nextPeriod" : {
+            "type" : "string"
+          },
+          "open" : {
+            "type" : "number"
+          },
+          "planned" : {
+            "type" : "boolean"
+          },
+          "requestNo" : {
+            "type" : "string"
+          },
+          "suggested" : {
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
       "AdvancePayRequest" : {
         "properties" : {
           "date" : {
@@ -3964,11 +3994,17 @@
           "currency" : {
             "type" : [ "string", "null" ]
           },
+          "extended" : {
+            "type" : "boolean"
+          },
           "missingRates" : {
             "items" : {
               "type" : "string"
             },
             "type" : "array"
+          },
+          "payrollIncluded" : {
+            "type" : "boolean"
           },
           "planExcluded" : {
             "type" : "boolean"
@@ -4001,6 +4037,11 @@
             "format" : "decimal",
             "type" : "string"
           },
+          "driverDeductions" : {
+            "example" : "100.00",
+            "format" : "decimal",
+            "type" : "string"
+          },
           "index" : {
             "format" : "int32",
             "type" : "integer"
@@ -4025,12 +4066,27 @@
             "format" : "decimal",
             "type" : "string"
           },
+          "policyRenewal" : {
+            "example" : "100.00",
+            "format" : "decimal",
+            "type" : "string"
+          },
           "receivableDue" : {
             "example" : "100.00",
             "format" : "decimal",
             "type" : "string"
           },
           "receivedChecks" : {
+            "example" : "100.00",
+            "format" : "decimal",
+            "type" : "string"
+          },
+          "salaryCash" : {
+            "example" : "100.00",
+            "format" : "decimal",
+            "type" : "string"
+          },
+          "salaryOfficial" : {
             "example" : "100.00",
             "format" : "decimal",
             "type" : "string"
@@ -7252,6 +7308,114 @@
         },
         "type" : "object"
       },
+      "DriverDeductionRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 400,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "exchangeRate" : {
+            "type" : "number"
+          },
+          "fileNo" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "fundAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "GARNISHMENT", "OTHER" ],
+            "type" : "string"
+          },
+          "money" : {
+            "$ref" : "#/components/schemas/Money"
+          }
+        },
+        "required" : [ "date", "description", "kind", "money" ],
+        "type" : "object"
+      },
+      "DriverDeductionResponse" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "fileNo" : {
+            "type" : "string"
+          },
+          "fundAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "GARNISHMENT", "OTHER" ],
+            "type" : "string"
+          },
+          "reverseReason" : {
+            "type" : "string"
+          },
+          "reversedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "settlementId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "POSTED", "REVERSED" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "DriverDeductionReverseRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "date" ],
+        "type" : "object"
+      },
       "DriverDocumentResponse" : {
         "properties" : {
           "documentTypeCode" : {
@@ -8958,6 +9122,12 @@
       "FinanceSettingsResponse" : {
         "properties" : {
           "allowSelfApproval" : {
+            "type" : "boolean"
+          },
+          "creditFeaturesEnabled" : {
+            "type" : "boolean"
+          },
+          "paymentPlanningEnabled" : {
             "type" : "boolean"
           }
         },
@@ -12118,6 +12288,94 @@
         },
         "type" : "object"
       },
+      "InstallmentCloseRequest" : {
+        "properties" : {
+          "period" : {
+            "pattern" : "^\\d{4}-(0[1-9]|1[0-2])$",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "InstallmentPlanRequest" : {
+        "properties" : {
+          "amounts" : {
+            "items" : {
+              "type" : "number"
+            },
+            "maxItems" : 60,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "count" : {
+            "format" : "int32",
+            "maximum" : 60,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "startPeriod" : {
+            "pattern" : "^\\d{4}-(0[1-9]|1[0-2])$",
+            "type" : "string"
+          }
+        },
+        "required" : [ "count", "startPeriod" ],
+        "type" : "object"
+      },
+      "InstallmentPlanResponse" : {
+        "properties" : {
+          "advanceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "amount" : {
+            "type" : "number"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "installments" : {
+            "items" : {
+              "$ref" : "#/components/schemas/InstallmentResponse"
+            },
+            "type" : "array"
+          },
+          "open" : {
+            "type" : "number"
+          },
+          "requestNo" : {
+            "type" : "string"
+          },
+          "used" : {
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "InstallmentResponse" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "covered" : {
+            "type" : "number"
+          },
+          "period" : {
+            "type" : "string"
+          },
+          "seqNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "settled" : {
+            "type" : "boolean"
+          },
+          "state" : {
+            "enum" : [ "PAID", "PARTIAL", "OPEN" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "InstrumentCustodyRequest" : {
         "properties" : {
           "custodyFundId" : {
@@ -13160,7 +13418,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "TRIP", "FUEL", "MAINTENANCE", "REPAIR", "TIRE", "TOLL", "FINE", "WASH", "PARKING", "ADBLUE", "OTHER", "TRIP_COST", "DRIVER_EXPENSE", "COST_SHARE", "DRIVER_ADVANCE", "PER_DIEM", "BONUS", "INCIDENT", "SERVICE_RECORD", "TYRE_MOUNT", "BREAKDOWN", "ASSET_ASSIGNMENT", "ASSET_LOSS" ],
+            "enum" : [ "TRIP", "FUEL", "MAINTENANCE", "REPAIR", "TIRE", "TOLL", "FINE", "WASH", "PARKING", "ADBLUE", "OTHER", "TRIP_COST", "DRIVER_EXPENSE", "COST_SHARE", "DRIVER_ADVANCE", "PER_DIEM", "BONUS", "INCIDENT", "SERVICE_RECORD", "TYRE_MOUNT", "BREAKDOWN", "ASSET_ASSIGNMENT", "ASSET_LOSS", "GARNISHMENT", "DRIVER_DEDUCTION" ],
             "type" : "string"
           },
           "vehicleId" : {
@@ -16417,6 +16675,26 @@
           }
         },
         "required" : [ "period", "personnelIds" ],
+        "type" : "object"
+      },
+      "PayrollOffsetHintsResponse" : {
+        "properties" : {
+          "advances" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdvanceOffsetHint"
+            },
+            "type" : "array"
+          },
+          "period" : {
+            "type" : "string"
+          },
+          "standingDeductions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StandingDeductionResponse"
+            },
+            "type" : "array"
+          }
+        },
         "type" : "object"
       },
       "PayrollRowResponse" : {
@@ -21103,9 +21381,14 @@
         "properties" : {
           "allowSelfApproval" : {
             "type" : "boolean"
+          },
+          "creditFeaturesEnabled" : {
+            "type" : "boolean"
+          },
+          "paymentPlanningEnabled" : {
+            "type" : "boolean"
           }
         },
-        "required" : [ "allowSelfApproval" ],
         "type" : "object"
       },
       "SaveFleetAssetRequest" : {
@@ -24128,6 +24411,89 @@
         },
         "type" : "object"
       },
+      "StandingDeductionRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "currency" : {
+            "pattern" : "^[A-Z]{3}$",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "endPeriod" : {
+            "pattern" : "^\\d{4}-(0[1-9]|1[0-2])$",
+            "type" : "string"
+          },
+          "fileNo" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "GARNISHMENT", "ALIMONY", "PENSION", "OTHER" ],
+            "type" : "string"
+          },
+          "monthlyAmount" : {
+            "type" : "number"
+          },
+          "startPeriod" : {
+            "pattern" : "^\\d{4}-(0[1-9]|1[0-2])$",
+            "type" : "string"
+          }
+        },
+        "required" : [ "kind" ],
+        "type" : "object"
+      },
+      "StandingDeductionResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "endPeriod" : {
+            "type" : "string"
+          },
+          "fileNo" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "GARNISHMENT", "ALIMONY", "PENSION", "OTHER" ],
+            "type" : "string"
+          },
+          "monthlyAmount" : {
+            "type" : "number"
+          },
+          "personnelId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "startPeriod" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "StatementImportResponse" : {
         "properties" : {
           "duplicates" : {
@@ -25359,6 +25725,104 @@
           },
           "medium" : {
             "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "TimesheetDayRequest" : {
+        "properties" : {
+          "code" : {
+            "enum" : [ "WORKED", "ON_TRIP", "PAID_LEAVE", "UNPAID_LEAVE", "SICK", "ABSENT", "OFF" ],
+            "type" : "string"
+          },
+          "note" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "code" ],
+        "type" : "object"
+      },
+      "TimesheetDayResponse" : {
+        "properties" : {
+          "autoCode" : {
+            "enum" : [ "WORKED", "ON_TRIP", "PAID_LEAVE", "UNPAID_LEAVE", "SICK", "ABSENT", "OFF" ],
+            "type" : "string"
+          },
+          "code" : {
+            "enum" : [ "WORKED", "ON_TRIP", "PAID_LEAVE", "UNPAID_LEAVE", "SICK", "ABSENT", "OFF" ],
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "manual" : {
+            "type" : "boolean"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TimesheetResponse" : {
+        "properties" : {
+          "dayCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "month" : {
+            "type" : "string"
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TimesheetRowResponse"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "TimesheetRowResponse" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "branchName" : {
+            "type" : "string"
+          },
+          "days" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TimesheetDayResponse"
+            },
+            "type" : "array"
+          },
+          "driverCode" : {
+            "type" : "string"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverName" : {
+            "type" : "string"
+          },
+          "totals" : {
+            "additionalProperties" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "object"
           }
         },
         "type" : "object"
@@ -40013,6 +40477,14 @@
             },
             "type" : "array"
           }
+        }, {
+          "in" : "query",
+          "name" : "extended",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -41560,6 +42032,105 @@
         "tags" : [ "driver-advance-controller" ]
       }
     },
+    "/api/v1/fleet/advance-requests/{id}/installments" : {
+      "get" : {
+        "operationId" : "getInstallmentPlan",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InstallmentPlanResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "advance-installment-controller" ]
+      },
+      "put" : {
+        "operationId" : "saveInstallmentPlan",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/InstallmentPlanRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InstallmentPlanResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "advance-installment-controller" ]
+      }
+    },
+    "/api/v1/fleet/advance-requests/{id}/installments/close-early" : {
+      "post" : {
+        "operationId" : "closeInstallmentPlanEarly",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/InstallmentCloseRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InstallmentPlanResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "advance-installment-controller" ]
+      }
+    },
     "/api/v1/fleet/advance-requests/{id}/pay" : {
       "post" : {
         "operationId" : "pay_3",
@@ -42294,6 +42865,43 @@
         "tags" : [ "fleet-controller" ]
       }
     },
+    "/api/v1/fleet/driver-deductions/{id}/reverse" : {
+      "post" : {
+        "operationId" : "reverseDriverDeduction",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DriverDeductionReverseRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DriverDeductionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "deduction-controller" ]
+      }
+    },
     "/api/v1/fleet/drivers" : {
       "get" : {
         "operationId" : "listDrivers",
@@ -42665,6 +43273,78 @@
           }
         },
         "tags" : [ "fleet-controller" ]
+      }
+    },
+    "/api/v1/fleet/drivers/{id}/deductions" : {
+      "get" : {
+        "operationId" : "listDriverDeductions",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/DriverDeductionResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "deduction-controller" ]
+      },
+      "post" : {
+        "operationId" : "createDriverDeduction",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DriverDeductionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DriverDeductionResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "deduction-controller" ]
       }
     },
     "/api/v1/fleet/drivers/{id}/leave-requests" : {
@@ -49354,6 +50034,40 @@
         "tags" : [ "payroll-controller" ]
       }
     },
+    "/api/v1/personnel/payroll/offset-hints" : {
+      "get" : {
+        "operationId" : "payrollOffsetHints",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "personnelId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "period",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollOffsetHintsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "advance-installment-controller" ]
+      }
+    },
     "/api/v1/personnel/payroll/payments" : {
       "post" : {
         "operationId" : "pay_1",
@@ -49945,6 +50659,210 @@
         "tags" : [ "salary-definition-controller" ]
       }
     },
+    "/api/v1/personnel/standing-deductions/{id}" : {
+      "put" : {
+        "operationId" : "updateStanding",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StandingDeductionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StandingDeductionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "deduction-controller" ]
+      }
+    },
+    "/api/v1/personnel/timesheet" : {
+      "get" : {
+        "operationId" : "timesheetMonth",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TimesheetResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "timesheet-controller" ]
+      }
+    },
+    "/api/v1/personnel/timesheet/export" : {
+      "get" : {
+        "operationId" : "exportTimesheet",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "format",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "timesheet-controller" ]
+      }
+    },
+    "/api/v1/personnel/timesheet/{driverId}/{date}" : {
+      "delete" : {
+        "operationId" : "clearTimesheetDay",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "driverId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "date",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "timesheet-controller" ]
+      },
+      "put" : {
+        "operationId" : "setTimesheetDay",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "driverId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "date",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TimesheetDayRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TimesheetDayResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "timesheet-controller" ]
+      }
+    },
     "/api/v1/personnel/{id}" : {
       "get" : {
         "operationId" : "get_1",
@@ -50134,6 +51052,71 @@
           }
         },
         "tags" : [ "salary-definition-controller" ]
+      }
+    },
+    "/api/v1/personnel/{id}/standing-deductions" : {
+      "get" : {
+        "operationId" : "listStandingDeductions",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/StandingDeductionResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "deduction-controller" ]
+      },
+      "post" : {
+        "operationId" : "createStanding",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StandingDeductionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StandingDeductionResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "deduction-controller" ]
       }
     },
     "/api/v1/ping" : {

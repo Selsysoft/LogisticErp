@@ -31,13 +31,17 @@ function week(index: number, overrides: Partial<CashFlowWeek> = {}): CashFlowWee
     issuedChecks: "2000.00",
     notesInfo: "75.00",
     payableDue: "0.00",
+    salaryOfficial: "300.00",
+    salaryCash: "100.00",
+    policyRenewal: "2000.00",
+    driverDeductions: "50.00",
     net: "-500.00",
     cumulative: String(-500 * index),
     ...overrides,
   };
 }
 
-function flow(currency: string | null = null): CashFlow {
+function flow(currency: string | null = null, payrollIncluded = true): CashFlow {
   return {
     today: "2026-11-16",
     weeks: 8,
@@ -48,6 +52,8 @@ function flow(currency: string | null = null): CashFlow {
       week(i + 1, i === 0 ? { net: "1000.00", cumulative: "1000.00" } : {}),
     ),
     planExcluded: true,
+    extended: true,
+    payrollIncluded,
   };
 }
 
@@ -89,26 +95,49 @@ describe("CashFlowPage", () => {
       "Alınan Çek",
       "Kendi Çekimiz",
       "Senet (bilgi)",
+      "Maaş (resmi)",
+      "Maaş (elden)",
+      "Poliçe Yenileme",
+      "Haciz / İcra",
       "Net",
       "Kümülatif",
     ]);
     expect(ths[1].getAttribute("style")).toContain("background");
     expect(ths[3].getAttribute("style")).toContain("background");
+    expect(ths[5].getAttribute("style")).toContain("background");
+    expect(ths[8].getAttribute("style")).toContain("background");
+    expect(fakeApi.log("GET").some((p) => p.includes("extended=true"))).toBe(true);
     expect(first.cells[1].getAttribute("style")).toBeNull();
     expect(Array.from(first.cells, (td) => td.getAttribute("data-label"))).toEqual(
       ths.map((th) => th.textContent),
     );
     expect(first.cells[1].textContent).toBe("1.500");
-    expect(first.cells[5].className).toBe("text-right cf-pos");
-    expect(first.cells[6].className).toBe("text-right cf-pos");
+    expect(first.cells[5].textContent).toBe("300");
+    expect(first.cells[7].textContent).toBe("2.000");
+    expect(first.cells[8].textContent).toBe("50");
+    expect(first.cells[9].className).toBe("text-right cf-pos");
+    expect(first.cells[10].className).toBe("text-right cf-pos");
     const second = table.tBodies[0].rows[1];
-    expect(second.cells[5].className).toBe("text-right cf-neg");
-    expect(second.cells[6].className).toBe("text-right cf-neg");
+    expect(second.cells[9].className).toBe("text-right cf-neg");
+    expect(second.cells[10].className).toBe("text-right cf-neg");
     expect(screen.getByText(/Ödeme planları bu projeksiyona dahil değildir/)).toBeTruthy();
     expect(screen.getByText("Kur bulunamadı (TL toplamına dahil edilmedi): CHF")).toBeTruthy();
     expect(document.querySelector(".rcp-breadcrumb a")?.getAttribute("href")).toBe(
       "/zto-finans/finans-raporlari",
     );
+  });
+
+  it("PAYROLL_VIEW yoksa maaş sütunları yok (sunucu payrollIncluded=false)", async () => {
+    signIn(["FINANCE_VIEW"]);
+    fakeApi.on("GET", /^\/finance\/reports\/cash-flow\?/, flow(null, false));
+    render();
+    await screen.findByText("16.11 – 22.11");
+    const table = document.getElementById("cfTable") as HTMLTableElement;
+    const ths = Array.from(table.tHead?.rows[0].cells ?? [], (th) => th.textContent);
+    expect(ths).not.toContain("Maaş (resmi)");
+    expect(ths).not.toContain("Maaş (elden)");
+    expect(ths).toContain("Poliçe Yenileme");
+    expect(table.tBodies[0].rows[0].cells).toHaveLength(9);
   });
 
   it("para birimi kipi N2 + simge; çok şirkette şirket seçici", async () => {
@@ -135,17 +164,17 @@ describe("CashFlowPage", () => {
     });
     render();
     const message = await screen.findByText("Rapor yüklenemedi: Sunucu hatası");
-    expect(message.getAttribute("colspan")).toBe("7");
+    expect(message.getAttribute("colspan")).toBe("9");
     const table = document.getElementById("cfTable") as HTMLTableElement;
     expect(table.tBodies[0].rows).toHaveLength(1);
     expect(document.querySelector(".cf-pos, .cf-neg")).toBeNull();
   });
 
-  it("boş: ZTO boş satırı (colspan 7)", async () => {
+  it("boş: ZTO boş satırı (colspan = sütun sayısı)", async () => {
     signIn(["FINANCE_VIEW"]);
     fakeApi.on("GET", /^\/finance\/reports\/cash-flow\?/, { ...flow(), rows: [] });
     render();
     const empty = await screen.findByText("Vadeli kalem bulunamadı.");
-    expect(empty.getAttribute("colspan")).toBe("7");
+    expect(empty.getAttribute("colspan")).toBe("11");
   });
 });

@@ -2438,6 +2438,15 @@ export interface TreasuryDueBucket {
   notesTl: string;
 }
 
+/** Şema `FinanceSettingsResponse` (`GET /finance/settings`; K10 bayrakları varsayılan kapalı). */
+export interface FinanceSettings {
+  allowSelfApproval: boolean;
+  /** Kredi/leasing/vadeli mevduat menü ve ekranları. */
+  creditFeaturesEnabled: boolean;
+  /** Ödeme planı (MUI "Ödeme Planı" sekmesi, ZTO "Tüm Planlamalar"). */
+  paymentPlanningEnabled: boolean;
+}
+
 /** Şema `CashFlowResponse` (`GET /finance/reports/cash-flow`; `currency` null = TL karşılığı). */
 export interface CashFlow {
   today: string;
@@ -2448,6 +2457,10 @@ export interface CashFlow {
   rows: CashFlowWeek[];
   /** Sabit true: ödeme planları (12.4) projeksiyona dahil değil. */
   planExcluded: boolean;
+  /** İstek `extended=true` idi (ek çıkış kalemleri Net'te). */
+  extended: boolean;
+  /** Maaş kalemleri dahil (extended + PAYROLL_VIEW); değilse maaş sütunları 0 ve gizli. */
+  payrollIncluded: boolean;
 }
 
 /** Şema `CashFlowWeekResponse` (`payableDue` yalnız API'de, OK-12.8-9). */
@@ -2460,6 +2473,14 @@ export interface CashFlowWeek {
   issuedChecks: string;
   notesInfo: string;
   payableDue: string;
+  /** K10: ödenmemiş resmi maaş tahakkuku (yalnız extended + PAYROLL_VIEW). */
+  salaryOfficial: string;
+  /** K10: ödenmemiş elden maaş tahakkuku. */
+  salaryCash: string;
+  /** K10: poliçe yenilemesi (yenilenmemiş poliçenin bitişinin ertesi günü). */
+  policyRenewal: string;
+  /** K10: ödemesiz sürücü kesintisi (haciz/icra). */
+  driverDeductions: string;
   net: string;
   cumulative: string;
 }

@@ -12,6 +12,8 @@ test("açık faturalar içe aktarılır; tedarikçi faturası ödeme planı, mü
 }) => {
   test.setTimeout(90_000);
   const owner = await Owner.login(tenantState());
+  // K10: ödeme planlaması kiracı bayrağı varsayılan kapalı; plan ekranı için açılır.
+  await owner.request("PUT", "/finance/settings", { paymentPlanningEnabled: true });
   const branchName = `Merkez ${unique("")}`;
   await owner.branch(branchName);
   const customerCode = unique("M").slice(0, 20);

@@ -82,13 +82,13 @@ public class SettlementService {
   /**
    * Sürücü avansı ({@code dar:}), sürücü ödemesi ({@code dpay:}), maaş ödemesi ({@code spay:},
    * P8-B2), harcırah ödemesi ({@code pdiem:}, P8-B3), taşeron nakit avansı ({@code sca:}) ve onay
-   * kutusundan sürücü masrafı ödemesi ({@code pev:}) settlement anahtarları (Paket 13 R-BE ORTA-1).
-   * Bu kayıtlar düzeltilemez: bağlı talep/tahakkuk/hak ediş/avans/ödeme izi eski kayda bağlı
-   * kalırdı ve düzeltme {@link SettlementReversedEvent} yayımlamaz. Ters kayıt serbesttir (olayla
-   * bağlı kayıtlar güncellenir).
+   * kutusundan sürücü masrafı ödemesi ({@code pev:}) settlement anahtarları (Paket 13 R-BE ORTA-1);
+   * K9 haciz/icra kesintisi ödemesi ({@code gded:}). Bu kayıtlar düzeltilemez: bağlı
+   * talep/tahakkuk/hak ediş/avans/ödeme izi eski kayda bağlı kalırdı ve düzeltme {@link
+   * SettlementReversedEvent} yayımlamaz. Ters kayıt serbesttir (olayla bağlı kayıtlar güncellenir).
    */
   private static final List<String> DRIVER_KEY_PREFIXES =
-      List.of("dar:", "dpay:", "spay:", "pdiem:", "sca:", "pev:");
+      List.of("dar:", "dpay:", "spay:", "pdiem:", "sca:", "pev:", "gded:");
 
   private final SettlementRepository settlements;
   private final AccountRepository accounts;

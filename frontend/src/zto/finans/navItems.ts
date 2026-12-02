@@ -1,4 +1,5 @@
 import type navTexts from "../../locales/tr/ztoFinans/nav";
+import type { FinanceFeature } from "../../pages/finance/financeFeatures";
 import type { ReportType } from "../../pages/finance/types";
 
 /*
@@ -48,6 +49,8 @@ export type ZtoNavItem = {
   permission?: string;
   /** true: alt yollar da (…/yeni, …/:id) öğeyi etkin yapar. */
   matchPrefix?: boolean;
+  /** Kiracı özellik bayrağı (K10): kapalıyken öğe menüde yok. */
+  feature?: FinanceFeature;
 };
 
 export type ZtoNavSection = {
@@ -284,6 +287,7 @@ export const ZTO_NAV_SECTIONS: readonly ZtoNavSection[] = [
         source: FILE_LINE("CustomerAccounts", "Index", 132),
         step: "12.4",
         implemented: false,
+        feature: "paymentPlanning",
       },
       {
         id: "paymentApproval",
@@ -378,6 +382,7 @@ export const ZTO_NAV_SECTIONS: readonly ZtoNavSection[] = [
         source: FILE_LINE("CreditContracts", "Index", 170),
         step: "12.5",
         implemented: false,
+        feature: "credit",
       },
       {
         id: "timeDeposits",
@@ -388,6 +393,7 @@ export const ZTO_NAV_SECTIONS: readonly ZtoNavSection[] = [
         source: FILE_LINE("TimeDeposits", "Index", 176),
         step: "12.6",
         implemented: false,
+        feature: "credit",
       },
     ],
   },
@@ -613,18 +619,23 @@ export const EXCLUDED_ZTO_ITEMS: ReadonlyArray<{ line: number; href: string; rea
 
 /**
  * Ortama ve izne göre görünen bölümler: devOnly öğeler yalnız geliştirmede; `permission`'ı olan öğe
- * `can(permission)` ister; boş bölüm atılır.
+ * `can(permission)` ister; `feature`'ı olan öğe kiracı bayrağı açıksa görünür (K10); boş bölüm
+ * atılır.
  */
 export function visibleSections(
   dev: boolean,
   sections: readonly ZtoNavSection[] = ZTO_NAV_SECTIONS,
   can: (permission: string) => boolean = () => true,
+  enabled: (feature: FinanceFeature) => boolean = () => true,
 ): ZtoNavSection[] {
   return sections
     .map((section) => ({
       ...section,
       items: section.items.filter(
-        (i) => (dev || !i.devOnly) && (!i.permission || can(i.permission)),
+        (i) =>
+          (dev || !i.devOnly) &&
+          (!i.permission || can(i.permission)) &&
+          (!i.feature || enabled(i.feature)),
       ),
     }))
     .filter((section) => section.items.length > 0);

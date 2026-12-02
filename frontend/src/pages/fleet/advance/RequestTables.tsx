@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
 import { apiRequest } from "../../../api/client";
 import { ErrorState } from "../../../components/ErrorState";
-import { Column, DataTable, formatDate } from "../../finance/common";
+import { Column, DataTable, formatDate, useCan } from "../../finance/common";
 import { formatDateTime } from "../../operations/common";
 import {
   AdvanceAction,
@@ -15,6 +15,7 @@ import {
   leaveActions,
   RequestAccess,
 } from "./requestApi";
+import { InstallmentPlanDialog } from "./InstallmentPlanDialog";
 import {
   AdvanceEventsDialog,
   AdvanceRequestPayDialog,
@@ -112,7 +113,7 @@ function DriverLink({
   );
 }
 
-type AdvanceDialog = { kind: "pay" | "reject" | "history"; row: AdvanceRequest };
+type AdvanceDialog = { kind: "pay" | "reject" | "history" | "installments"; row: AdvanceRequest };
 
 /**
  * Avans talepleri tablosu (P4b-F3a): sürücü çekmecesinin "Avanslar" sekmesi ve Operasyon > Sürücü
@@ -136,6 +137,10 @@ export function AdvanceRequestTable({
   const client = useQueryClient();
   const [dialog, setDialog] = useState<AdvanceDialog | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  // K9: taksit planı ödenmiş avansta; düzenleme finans onayı ya da maaş yönetimiyle.
+  const canApprove = useCan("FINANCE_APPROVE");
+  const canPayroll = useCan("PAYROLL_MANAGE");
+  const canPlan = canApprove || canPayroll;
   const transition = useMutation({
     mutationFn: ({ row, action }: { row: AdvanceRequest; action: "forward" | "approve" }) =>
       apiRequest("POST", `/fleet/advance-requests/${row.id}/${action}`),
@@ -219,6 +224,15 @@ export function AdvanceRequestTable({
               {t(`${R}.action.${action}`)}
             </Button>
           ))}
+          {r.status === "PAID" && (
+            <Button
+              size="small"
+              aria-label={t("payroll.installments.actionLabel", { no: r.requestNo })}
+              onClick={() => setDialog({ kind: "installments", row: r })}
+            >
+              {t("payroll.installments.action")}
+            </Button>
+          )}
           <Button
             size="small"
             aria-label={t(`${R}.actionLabel.history`, { no: r.requestNo })}
@@ -260,6 +274,14 @@ export function AdvanceRequestTable({
       )}
       {dialog?.kind === "history" && (
         <AdvanceEventsDialog request={dialog.row} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === "installments" && (
+        <InstallmentPlanDialog
+          advanceId={dialog.row.id}
+          requestNo={dialog.row.requestNo}
+          canEdit={canPlan}
+          onClose={() => setDialog(null)}
+        />
       )}
     </Box>
   );

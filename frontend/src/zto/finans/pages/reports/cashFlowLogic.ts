@@ -46,6 +46,11 @@ export type CashFlowDisplayRow = {
   receivedChecks: string;
   issuedChecks: string;
   notes: string;
+  /** K10 (11.4) ek çıkış kalemleri. */
+  salaryOfficial: string;
+  salaryCash: string;
+  policyRenewal: string;
+  driverDeductions: string;
   net: string;
   netClass: "cf-pos" | "cf-neg";
   cumulative: string;
@@ -63,6 +68,10 @@ export function cashFlowRows(
     receivedChecks: formatCashAmount(row.receivedChecks, currency),
     issuedChecks: formatCashAmount(row.issuedChecks, currency),
     notes: formatCashAmount(row.notesInfo, currency),
+    salaryOfficial: formatCashAmount(row.salaryOfficial, currency),
+    salaryCash: formatCashAmount(row.salaryCash, currency),
+    policyRenewal: formatCashAmount(row.policyRenewal, currency),
+    driverDeductions: formatCashAmount(row.driverDeductions, currency),
     net: formatCashAmount(row.net, currency),
     netClass: signClass(row.net),
     cumulative: formatCashAmount(row.cumulative, currency),
@@ -78,12 +87,20 @@ export function cashFlowSearchText(row: CashFlowDisplayRow): string {
     row.receivedChecks,
     row.issuedChecks,
     row.notes,
+    row.salaryOfficial,
+    row.salaryCash,
+    row.policyRenewal,
+    row.driverDeductions,
     row.net,
     row.cumulative,
   ].join(" ");
 }
 
-/** Süzgeç (Blackrose eki): şirket ("" = konsolide; ≥ 2 şirkette) ve para birimi ("" = TL karşılığı). */
+/**
+ * Süzgeç (Blackrose eki): şirket ("" = konsolide; ≥ 2 şirkette) ve para birimi ("" = TL karşılığı).
+ * İstek her zaman `extended` (K10/11.4): maaş, poliçe yenilemesi ve haciz/icra Net'e girer; MUI
+ * "Ödeme takvimi" raporu bunları istemez (kullanıcı kararı).
+ */
 export type CashFlowFilters = { companyId: string; currency: string };
 
 export function cashFlowParams(filters: CashFlowFilters, multiCompany: boolean): CashFlowParams {
@@ -91,5 +108,6 @@ export function cashFlowParams(filters: CashFlowFilters, multiCompany: boolean):
     weeks: CASH_FLOW_DEFAULT_WEEKS,
     currency: filters.currency || undefined,
     companyId: multiCompany ? filters.companyId || null : undefined,
+    extended: true,
   };
 }

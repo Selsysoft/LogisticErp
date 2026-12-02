@@ -164,6 +164,7 @@ function respond(call: Call): unknown {
   if (method === "GET" && path === "/fleet/drivers/d1") return DRIVER;
   if (method === "GET" && path === "/fleet/drivers/d1/advance-requests") return ADVANCES;
   if (method === "GET" && path === "/fleet/drivers/d1/leave-requests") return LEAVES;
+  if (method === "GET" && path === "/fleet/drivers/d1/deductions") return [];
   if (method === "GET" && path === "/fleet/advance-requests/r4/events") {
     return [
       {

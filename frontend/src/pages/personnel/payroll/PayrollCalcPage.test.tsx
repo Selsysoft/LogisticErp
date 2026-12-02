@@ -94,6 +94,11 @@ vi.mock("../../../api/client", async (importOriginal) => ({
       return { content: [{ id: "b1", companyId: "c1", name: "Merkez" }], totalElements: 1 };
     }
     if (path === "/personnel/p3") return { id: "p3", driverId: "d3" };
+    if (path.startsWith("/personnel/payroll/offset-hints?")) {
+      return path.includes("personnelId=p3")
+        ? HINTS
+        : { period: "2026-11", advances: [], standingDeductions: [] };
+    }
     if (path.startsWith("/fleet/advance-requests?")) {
       return {
         content: [
@@ -155,6 +160,39 @@ function renderPage(ui = <PayrollCalcPage />) {
     </QueryClientProvider>,
   );
 }
+
+/** K9: AV-7 taksitli; bu dönem 300 vadeli. Nafaka bilgisi (hesaba girmez). */
+const HINTS = {
+  period: "2026-11",
+  advances: [
+    {
+      advanceId: "a1",
+      requestNo: "AV-7",
+      currency: "TRY",
+      amount: "800",
+      open: "800",
+      planned: true,
+      suggested: "300",
+      nextPeriod: "2026-11",
+    },
+  ],
+  standingDeductions: [
+    {
+      id: "s1",
+      personnelId: "p3",
+      kind: "ALIMONY",
+      monthlyAmount: "1500",
+      currency: "TRY",
+      fileNo: "2025/77",
+      description: null,
+      startPeriod: null,
+      endPeriod: null,
+      active: true,
+      updatedBy: null,
+      updatedAt: null,
+    },
+  ],
+};
 
 const posts = (path: string) => calls.filter((c) => c.method === "POST" && c.path === path);
 
@@ -289,6 +327,20 @@ describe("Maaş hesapla ve ödeme (P8-F2)", () => {
       ).toBe(true),
     );
     expect(await screen.findByText("Ödeme kaydedildi.")).toBeTruthy();
+  });
+
+  it("K9: taksit önerisi tek tıkla yazılır; sürekli kesinti bilgi olarak görünür", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Mehmet Kaya öde" }));
+    const dialog = await screen.findByRole("dialog", { name: "Maaş öde — Mehmet Kaya" });
+    expect(await within(dialog).findByText("Sürekli kesinti bilgisi (hesaba girmez)")).toBeTruthy();
+    expect(within(dialog).getByText("Nafaka · 1.500,00 TRY · 2025/77")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Ek ödeme" }));
+    expect(await within(dialog).findByText("Taksit önerisi: 300,00 TRY (AV-7)")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Önerilen taksitleri yaz" }));
+    expect((within(dialog).getByLabelText("AV-7 mahsup tutarı") as HTMLInputElement).value).toBe(
+      "300.00",
+    );
   });
 
   it("Ana ödemede mahsup alanı yok; çapraz kurda kur istenir", async () => {

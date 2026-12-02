@@ -5,7 +5,10 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import org.ece.blackrose.common.audit.AuditableEntity;
 
-/** Firma başına tek satırlık finans ayarları. */
+/**
+ * Firma başına tek satırlık finans ayarları. Özellik bayrakları (V97, K10): kredi/leasing/mevduat
+ * ve ödeme planlaması, ikisi de varsayılan kapalı.
+ */
 @Entity
 @Table(name = "finance_settings")
 public class FinanceSettings extends AuditableEntity {
@@ -14,6 +17,8 @@ public class FinanceSettings extends AuditableEntity {
 
   @Id private Integer id;
   private boolean allowSelfApproval;
+  private boolean creditFeaturesEnabled;
+  private boolean paymentPlanningEnabled;
 
   protected FinanceSettings() {}
 
@@ -21,7 +26,23 @@ public class FinanceSettings extends AuditableEntity {
     this.allowSelfApproval = allowSelfApproval;
   }
 
+  public void updateCreditFeatures(boolean enabled) {
+    this.creditFeaturesEnabled = enabled;
+  }
+
+  public void updatePaymentPlanning(boolean enabled) {
+    this.paymentPlanningEnabled = enabled;
+  }
+
   public boolean isAllowSelfApproval() {
     return allowSelfApproval;
+  }
+
+  public boolean isCreditFeaturesEnabled() {
+    return creditFeaturesEnabled;
+  }
+
+  public boolean isPaymentPlanningEnabled() {
+    return paymentPlanningEnabled;
   }
 }

@@ -218,6 +218,7 @@ export default {
     ASSET_DEDUCTION_REVERSED: "Zimmet kayıp kesintisi iptal edildi",
     ACCOUNT_RECONCILIATION_SENT: "Cari mutabakat formu gönderildi",
     ACCOUNT_RECONCILIATION_ANSWERED: "Cari mutabakat yanıtı işaretlendi",
+    DRIVER_DEDUCTION_REVERSED: "Sürücü kesintisi (haciz/icra) iptal edildi",
     SALARY_DEFINITION_CHANGED: "Maaş tanımı (Ana/Ek ödeme) değişti",
   },
 };

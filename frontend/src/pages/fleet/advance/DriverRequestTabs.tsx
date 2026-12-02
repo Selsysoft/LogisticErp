@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
 import { QueryState, SectionHeader, useCan } from "../../finance/common";
 import { Driver } from "../types";
+import { DriverDeductionsSection } from "./DriverDeductionsSection";
 import { useDriverAdvanceRequests, useDriverLeaveRequests, useRequestAccess } from "./requestApi";
 import {
   AdvancePayDialog,
@@ -72,6 +73,7 @@ export function DriverAdvancesTab({ driver }: { driver: Driver }) {
           {t(`${R}.statementLink`)}
         </Link>
       )}
+      <DriverDeductionsSection driver={driver} />
       {dialog === "request" && <AdvanceRequestDialog driver={driver} onClose={close} />}
       {dialog === "pay" && <AdvancePayDialog driver={driver} onClose={close} />}
       {dialog === "payment" && <DriverPaymentDialog driver={driver} onClose={close} />}

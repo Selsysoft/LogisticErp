@@ -94,6 +94,10 @@ describe("yol yardımcıları", () => {
     expect(api.cashFlowReportPath({ weeks: Number.NaN })).toBe(
       "/finance/reports/cash-flow?weeks=8",
     );
+    expect(api.cashFlowReportPath({ extended: true })).toBe(
+      "/finance/reports/cash-flow?weeks=8&extended=true",
+    );
+    expect(api.cashFlowReportPath({ extended: false })).toBe("/finance/reports/cash-flow?weeks=8");
     expect(
       api.accountPerformancePath({
         from: "2026-10-01",

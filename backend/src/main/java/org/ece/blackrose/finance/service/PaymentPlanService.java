@@ -426,14 +426,28 @@ public class PaymentPlanService {
   }
 
   @Transactional
-  public FinanceSettings updateSettings(boolean allowSelfApproval) {
+  public FinanceSettings updateSettings(
+      Boolean allowSelfApproval, Boolean creditFeaturesEnabled, Boolean paymentPlanningEnabled) {
     FinanceSettings settings = settings();
-    settings.update(allowSelfApproval);
-    audit.record(
-        AuditEvent.FINANCE_SETTINGS_UPDATED,
-        "allowSelfApproval",
-        String.valueOf(allowSelfApproval));
+    if (allowSelfApproval != null) {
+      settings.update(allowSelfApproval);
+      auditSetting("allowSelfApproval", allowSelfApproval);
+    }
+    if (creditFeaturesEnabled != null
+        && creditFeaturesEnabled != settings.isCreditFeaturesEnabled()) {
+      settings.updateCreditFeatures(creditFeaturesEnabled);
+      auditSetting("creditFeaturesEnabled", creditFeaturesEnabled);
+    }
+    if (paymentPlanningEnabled != null
+        && paymentPlanningEnabled != settings.isPaymentPlanningEnabled()) {
+      settings.updatePaymentPlanning(paymentPlanningEnabled);
+      auditSetting("paymentPlanningEnabled", paymentPlanningEnabled);
+    }
     return settings;
+  }
+
+  private void auditSetting(String name, boolean value) {
+    audit.record(AuditEvent.FINANCE_SETTINGS_UPDATED, name, String.valueOf(value));
   }
 
   /** Firma ayarı kapalıysa plan, onu oluşturan kişi tarafından onaylanamaz. */

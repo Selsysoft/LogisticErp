@@ -10,6 +10,7 @@ import { ZtoRequirePermission } from "./zto/components/ZtoRequirePermission";
 import { CustomsLayout } from "./pages/customs/CustomsLayout";
 import { CrmLayout } from "./pages/crm/CrmLayout";
 import { FinanceLayout } from "./pages/finance/FinanceLayout";
+import { RequireFinanceFeature } from "./pages/finance/financeFeatures";
 import { FleetLayout } from "./pages/fleet/FleetLayout";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { IntegrationsLayout } from "./pages/integrations/IntegrationsLayout";
@@ -78,6 +79,10 @@ const PersonnelPage = lazyPage(() => import("./pages/personnel/PersonnelPage"), 
 const SalaryPage = lazyPage(() => import("./pages/personnel/SalaryPage"), "SalaryPage");
 const PayrollPage = lazyPage(() => import("./pages/personnel/PayrollPage"), "PayrollPage");
 const PerDiemPage = lazyPage(() => import("./pages/personnel/PerDiemPage"), "PerDiemPage");
+const TimesheetPage = lazyPage(
+  () => import("./pages/personnel/timesheet/TimesheetPage"),
+  "TimesheetPage",
+);
 const TripsReportPage = lazyPage(
   () => import("./pages/reports/TripsReportPage"),
   "TripsReportPage",
@@ -637,8 +642,15 @@ export function App() {
               <Route path="instruments" element={<InstrumentsPage />} />
               <Route path="settlements" element={<SettlementsPage />} />
               <Route path="invoices" element={<InvoicesPage />} />
-              {/* 08 karar 8: sekme gizli; adres elle açılırsa ekran çalışır (e2e, panel bağlantıları). */}
-              <Route path="plans" element={<PlansPage />} />
+              {/* 08 karar 8 → K10: ekran ödeme planlaması bayrağına bağlı (kapalıyken bilgi). */}
+              <Route
+                path="plans"
+                element={
+                  <RequireFinanceFeature feature="paymentPlanning">
+                    <PlansPage />
+                  </RequireFinanceFeature>
+                }
+              />
               <Route path="daily-rates" element={<DailyRatesPage />} />
               <Route path="approvals" element={<ApprovalsPage />} />
               <Route path="reports" element={<ReportsPage />} />
@@ -1050,6 +1062,14 @@ export function App() {
               element={
                 <RequirePermission permission="PAYROLL_VIEW">
                   <PerDiemPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/personnel/timesheet"
+              element={
+                <RequirePermission permission="PERSONNEL_VIEW">
+                  <TimesheetPage />
                 </RequirePermission>
               }
             />

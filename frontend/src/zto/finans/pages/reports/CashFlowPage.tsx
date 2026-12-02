@@ -12,6 +12,7 @@ import {
   cashFlowParams,
   cashFlowRows,
   cashFlowSearchText,
+  type CashFlowDisplayRow,
   type CashFlowFilters,
 } from "./cashFlowLogic";
 
@@ -26,11 +27,23 @@ const IN_BG = { background: "#f0fdf4" } as const;
 const OUT_BG = { background: "#fef2f2" } as const;
 const NOTE_STYLE = { fontSize: 11, color: "#64748b", marginTop: 6 } as const;
 
+/** K10 (11.4) çıkış sütunları: ZTO'da yok; Kendi Çekimiz ile aynı kırmızı başlık. */
+type ExtraColumn = keyof Pick<
+  CashFlowDisplayRow,
+  "salaryOfficial" | "salaryCash" | "policyRenewal" | "driverDeductions"
+>;
+const SALARY_COLUMNS: readonly ExtraColumn[] = ["salaryOfficial", "salaryCash"];
+const OTHER_COLUMNS: readonly ExtraColumn[] = ["policyRenewal", "driverDeductions"];
+/** Hafta + 4 ZTO tutar sütunu + Net + Kümülatif. */
+const BASE_COLUMN_COUNT = 7;
+
 /**
  * Nakit Akış Projeksiyonu (ZTO Views/RecipeFinance/CashFlow.cshtml; 12.8_TASARIM §5.8). 8 hafta;
  * Giriş = vadeli cari alacakların FIFO açık kalanı + alınan çekler, Çıkış = kendi çeklerimiz, senet
  * bilgi (Net'e girmez). Varsayılan TL karşılığı (ZTO `N0`); para birimi seçilince o birimin tutarları.
  * Tablo ZTO `rcpDtInit('cfTable')` karşılığı `ZtoRcpTable` (şerit 8 satırda da görünür).
+ * K10 (11.4, Blackrose eki): ödenmemiş maaş tahakkuku (resmi/elden; yalnız PAYROLL_VIEW — sunucu
+ * `payrollIncluded`), poliçe yenilemesi ve haciz/icra kesintisi Senet'ten sonra çıkış sütunlarıdır.
  */
 export function CashFlowPage() {
   useZtoRootClass("zto-page-cash-flow");
@@ -63,10 +76,18 @@ export function CashFlowPage() {
     receivedChecks: t("cashFlow.col.receivedChecks"),
     issuedChecks: t("cashFlow.col.issuedChecks"),
     notes: t("cashFlow.col.notes"),
+    salaryOfficial: t("cashFlow.col.salaryOfficial"),
+    salaryCash: t("cashFlow.col.salaryCash"),
+    policyRenewal: t("cashFlow.col.policyRenewal"),
+    driverDeductions: t("cashFlow.col.driverDeductions"),
     net: t("cashFlow.col.net"),
     cumulative: t("cashFlow.col.cumulative"),
   };
 
+  const extraColumns = data?.payrollIncluded
+    ? [...SALARY_COLUMNS, ...OTHER_COLUMNS]
+    : OTHER_COLUMNS;
+  const columnCount = BASE_COLUMN_COUNT + extraColumns.length;
   const display = data ? cashFlowRows(data.rows, data.currency) : [];
   const rows: ZtoRcpTableRow[] = display.map((row) => ({
     key: row.key,
@@ -88,6 +109,11 @@ export function CashFlowPage() {
         <td data-label={headers.notes} className="text-right" style={{ color: "#64748b" }}>
           {row.notes}
         </td>
+        {extraColumns.map((column) => (
+          <td key={column} data-label={headers[column]} className="text-right">
+            {row[column]}
+          </td>
+        ))}
         <td data-label={headers.net} className={`text-right ${row.netClass}`}>
           {row.net}
         </td>
@@ -106,7 +132,7 @@ export function CashFlowPage() {
   const emptyRow =
     rows.length === 0 ? (
       <tr>
-        <td colSpan={7} className="text-center" style={EMPTY_CELL_STYLE}>
+        <td colSpan={columnCount} className="text-center" style={EMPTY_CELL_STYLE}>
           {emptyText}
         </td>
       </tr>
@@ -211,6 +237,11 @@ export function CashFlowPage() {
                     {headers.issuedChecks}
                   </th>
                   <th className="text-right">{headers.notes}</th>
+                  {extraColumns.map((column) => (
+                    <th key={column} className="text-right" style={OUT_BG}>
+                      {headers[column]}
+                    </th>
+                  ))}
                   <th className="text-right">{headers.net}</th>
                   <th className="text-right">{headers.cumulative}</th>
                 </tr>
@@ -218,7 +249,7 @@ export function CashFlowPage() {
             }
             rows={rows}
             emptyRow={emptyRow}
-            columnCount={7}
+            columnCount={columnCount}
           />
           <div style={NOTE_STYLE}>
             <i className="fas fa-info-circle" aria-hidden="true" />{" "}
@@ -226,6 +257,7 @@ export function CashFlowPage() {
               ? t("cashFlow.note")
               : t("cashFlow.noteCurrency", { currency: currencyMode })}
             {data?.planExcluded && <> {t("cashFlow.planExcluded")}</>}
+            {data?.extended && <> {t("cashFlow.extendedNote")}</>}
           </div>
         </div>
       </div>

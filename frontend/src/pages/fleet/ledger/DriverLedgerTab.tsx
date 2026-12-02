@@ -41,6 +41,8 @@ export const LEDGER_ENTRY_TYPES = [
   "BREAKDOWN",
   "ASSET_ASSIGNMENT",
   "ASSET_LOSS",
+  "GARNISHMENT",
+  "DRIVER_DEDUCTION",
 ] as const;
 
 /** `type` süzgecinin tüm gider türlerini kapsayan değeri. */

@@ -12,6 +12,7 @@ export default {
   salary: "Maaş tanımı",
   payroll: "Maaş hesapla",
   perDiem: "Harcırah tarifesi",
+  timesheet: "Puantaj",
   warehouse: "Depo",
   customs: "Gümrük",
   // P4b-F0: sürücü PWA'sı ofis menüsünde değil, kullanıcı menüsünde (DRIVER_APP).

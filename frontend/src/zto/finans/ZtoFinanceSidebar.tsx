@@ -12,6 +12,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
 import { hasPermission, useAuthStore } from "../../auth/authStore";
+import { useFinanceFeatures } from "../../pages/finance/financeFeatures";
 import {
   activeItemIds,
   isModalAction,
@@ -41,7 +42,8 @@ interface ZtoFinanceSidebarProps {
  * _SideMenu_FinanceItems.cshtml, davranış _SideMenu_Assets.cshtml:228-275 ile aynı: fare üzerine
  * gelince açılır, çıkınca 120 ms sonra kapanır; dokunmatikte ok ile açılıp kapanır; dışarı tıklayınca
  * kapanır. Blackrose ekleri: Escape ve klavye (ok düğmesi), sayfa değişince kapanma, Faz'ı gelmemiş
- * öğeler pasif ("Faz 12.x"), izni olmayan öğe gizli (TEMEL TANIMLAR: BRANCH_VIEW).
+ * öğeler pasif ("Faz 12.x"), izni olmayan öğe gizli (TEMEL TANIMLAR: BRANCH_VIEW), kiracı bayrağı
+ * kapalı öğe gizli (K10: Tüm Planlamalar, Krediler, Vadeli Mevduatlar).
  */
 export function ZtoFinanceSidebar({
   dev = import.meta.env.DEV,
@@ -55,7 +57,13 @@ export function ZtoFinanceSidebar({
   const leaveTimer = useRef<ReturnType<typeof setTimeout>>();
   const panelId = useId();
   const me = useAuthStore((state) => state.me);
-  const visible = visibleSections(dev, sections, (permission) => hasPermission(me, permission));
+  const enabled = useFinanceFeatures();
+  const visible = visibleSections(
+    dev,
+    sections,
+    (permission) => hasPermission(me, permission),
+    enabled,
+  );
   // En uzun eşleşen öğeler etkin (Cari Kartlar + Tüm Planlamalar aynı yolda birlikte, 12.1 §5.4).
   const active = activeItemIds(
     visible.flatMap((section) => section.items),

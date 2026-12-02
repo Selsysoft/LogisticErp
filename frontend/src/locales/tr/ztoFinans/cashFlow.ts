@@ -7,8 +7,9 @@ export default {
   heroKicker: "Finans",
   heroTitle: "Nakit Akış Projeksiyonu (8 Hafta)",
   // OK-12.8-9: ZTO "BRÜT vade projeksiyonudur…" cümlesi FIFO açık kalan kuralına göre düzeltildi.
+  // K10 (11.4): çıkışa ödenmemiş maaş, poliçe yenilemesi ve haciz/icra eklendi.
   heroText:
-    "Giriş = vadeli cari alacaklar + alınan çekler · Çıkış = kendi çeklerimiz · Senetler nötr bilgi. Alacak vadeleri tahsilatlar düşüldükten sonra kalan açık tutardır.",
+    "Giriş = vadeli cari alacaklar + alınan çekler · Çıkış = kendi çeklerimiz + ödenmemiş maaş + poliçe yenilemesi + haciz/icra · Senetler nötr bilgi. Alacak vadeleri tahsilatlar düşüldükten sonra kalan açık tutardır.",
   tableLabel: "Nakit akış tablosu",
   filter: {
     label: "Nakit akış süzgeci",
@@ -24,6 +25,10 @@ export default {
     receivedChecks: "Alınan Çek",
     issuedChecks: "Kendi Çekimiz",
     notes: "Senet (bilgi)",
+    salaryOfficial: "Maaş (resmi)",
+    salaryCash: "Maaş (elden)",
+    policyRenewal: "Poliçe Yenileme",
+    driverDeductions: "Haciz / İcra",
     net: "Net",
     cumulative: "Kümülatif",
   },
@@ -34,5 +39,7 @@ export default {
   noteCurrency:
     "Vadesi geçmiş açık kalemler ilk haftaya dahil edilir. Tutarlar {{currency}} cinsindendir. İptal/tahsil edilmiş çekler hariçtir.",
   planExcluded: "Ödeme planları bu projeksiyona dahil değildir.",
+  extendedNote:
+    "Maaş: ödenmemiş tahakkuk, vade dönem sonu. Poliçe: yenilenmemiş poliçenin bitişinin ertesi günü, son tutarla. Haciz / İcra: ödemesiz sürücü kesintisi. Taksitli avans mahsuptur, nakde girmez.",
   missingRates: "Kur bulunamadı (TL toplamına dahil edilmedi): {{list}}",
 } as const;

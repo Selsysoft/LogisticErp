@@ -62,7 +62,12 @@ public class DriverLedgerService {
 
   /** Personel finansı satırları: avans listesi ya da personel carisi izni olmadan sorgulanmaz. */
   private static final Set<LedgerEntryType> PERSONNEL_FINANCE =
-      EnumSet.of(LedgerEntryType.DRIVER_ADVANCE, LedgerEntryType.PER_DIEM, LedgerEntryType.BONUS);
+      EnumSet.of(
+          LedgerEntryType.DRIVER_ADVANCE,
+          LedgerEntryType.PER_DIEM,
+          LedgerEntryType.BONUS,
+          LedgerEntryType.GARNISHMENT,
+          LedgerEntryType.DRIVER_DEDUCTION);
 
   private static final Set<String> PERSONNEL_FINANCE_READERS =
       Set.of("FINANCE_EMPLOYEE_VIEW", "FLEET_EDIT", "FINANCE_APPROVE", "FINANCE_PAYMENT_CREATE");

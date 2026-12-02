@@ -265,6 +265,13 @@ Koşu: `06_YURUTME_PROMPTU.md` — Paket 0–3 (E1 kod tarafı). Başlangıç: 2
 - **Doğrulama:** orta kapı v2 (base ca9a028; Paket 15 düzeltmesi + K6): birim 621/621, IT 99/99 sınıf 7 grupta yeşil, OpenAPI farkı 0. K7/K8/16b hedefli: birim 637/637, 30 IT sınıfı yeşil (TripProfitCorrectionsIT test kurulumu düzeltildi). Ön yüz: 30 dosya / 324 test, contract dahil; FuelStatementsPage ve MaintenancePage geniş koşuda zaman aşımı, tek başına yeşil.
 - **Kullanıcıya:** sefer hesabı tablosu sekiz turla çözüldü; tur kartı K12 Paket 17'ye. Müşteriye sorulacak: DÖNÜŞT1 (T1 belgesi mi, prim mi), yakıt açığı fiyatı, tüketim toleransı.
 
+## Paket 17 — personel, nakit akışı, tur kartı (2026-12-02)
+
+- **K9 (V96):** taksitli avans planı (defter kaydı yok, mahsup sırası; vadesi gelen taksit önerilir; erken kapama), haciz/icra kesintisi `driver_deduction` (sürücü carisine borç; kasadan/bankadan ödenmişse tek settlement `gded:`; ters kayıtla iptal), sürekli kesinti bilgisi (personel kartı, hesaba girmez), aylık puantaj (seferde günleri etaplardan, izin onaylı taleplerden, elle günler değişiklik günlüğünde; xlsx/csv/pdf).
+- **K10 (V97):** ZTO Nakit Akış'a ödenmemiş maaş tahakkuku (resmi/elden ayrı; PAYROLL_VIEW yoksa gizli), poliçe yenilemesi, ödenmemiş haciz/icra (`?extended=true` yalnız ZTO; MUI aynı). Taksitler mahsup olduğu için nakde girmez. `finance_settings.credit_features_enabled` ve `payment_planning_enabled` (varsayılan kapalı; Tanımlar > Özellikler; MUI Ödeme Planı ile ZTO Tüm Planlamalar/Krediler/Vadeli Mevduat menüleri bayrağa bağlı; e2e payment-plan ve opening-invoice bayrağı açıyor). ZTO Nakit Akış'ta ZF'de olmayan ek sütunlar — bilinçli sapma. 9.6 K12'ye taşındı.
+- **Orta kapı v2 (base 0ffbf11):** birim 646/646; IT 107/107 sınıf 8 grupta; tek kırmızı ExpenseMigrationIT — Paket 16b'nin V95 ADBLUE sistem kalemi beklenen listede yoktu (Paket 16 kapısında koşmamıştı) → liste güncellendi, tek başına yeşil. Ön yüz 1644/1644, build temiz, OpenAPI farkı 0.
+- **D-31:** iso kopyası Windows geçici klasöründe (AppData\Local\Temp) dosya kaybetti (812 kaynaktan 299 kaldı; disk temizliği). Yalıtılmış kopya kalıcı olarak `F:lackrose-iso`'ya taşındı; betikler ve ajan başlığı güncellendi.
+
 ## Paket 7 — filo izlenebilirliği ve zimmet (2026-11-23)
 
 - İş akışı `wf_55879011-0ed`: 15 ajan, hata yok (~6 sa 6 dk; ilk yarısı Paket 6 tam doğrulamasıyla paralel). Kartlar B1 (V71 yakıt istasyonu/ekstre/depo/km), B2 (km oranlı paylaştırma, sürücü tüketimi yalnız seferlerden), B3 (araç/şoför dökümü, `LedgerEntrySource`), B4 (V72 ceza/hasar + sürücüye yaz payı), B5 (V73 servis/parça/garanti/lastik/arıza), B6 (V74 poliçe + aylara dağıtım), B7 (V75 demirbaş/zimmet), F0–F5.

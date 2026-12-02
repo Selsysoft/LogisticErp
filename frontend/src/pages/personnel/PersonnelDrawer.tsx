@@ -21,11 +21,12 @@ import { ErrorState } from "../../components/ErrorState";
 import { SIDE_DRAWER_PAPER_OFFSET } from "../../components/sideDrawer";
 import { useBranches, useCan } from "../finance/common";
 import { EmploymentPanel } from "./EmploymentPanel";
+import { StandingDeductionPanel } from "./StandingDeductionPanel";
 import { PERSONNEL_STATUSES, PersonnelPersonalData, PersonnelRow, PersonnelStatus } from "./types";
 
 export const NEW_CARD = "new";
 const TITLE_ID = "personel-cekmece-baslik";
-type CardTab = "card" | "employment";
+type CardTab = "card" | "employment" | "standing";
 
 interface FormState {
   fullName: string;
@@ -342,13 +343,17 @@ export function PersonnelDrawer({
               value={tab}
               onChange={(_event, value: CardTab) => setTab(value)}
               aria-label={t("personnelCard.card.tabsLabel")}
+              variant="scrollable"
+              allowScrollButtonsMobile
               sx={{ mt: 1 }}
             >
               <Tab value="card" label={t("personnelCard.card.tabCard")} />
               <Tab value="employment" label={t("personnelCard.card.tabEmployment")} />
+              <Tab value="standing" label={t("payroll.standing.tab")} />
             </Tabs>
           )}
           {ready && !isNew && tab === "employment" && <EmploymentPanel personnelId={target} />}
+          {ready && !isNew && tab === "standing" && <StandingDeductionPanel personnelId={target} />}
           {ready && tab === "card" && (
             <PersonnelForm
               key={target}

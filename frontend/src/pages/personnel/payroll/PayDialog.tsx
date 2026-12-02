@@ -27,6 +27,7 @@ import { ErrorState } from "../../../components/ErrorState";
 import { newIdempotencyKey } from "../../finance/accountApi";
 import { formatAmount, today, useBranches, useFunds } from "../../finance/common";
 import { Page } from "../../finance/types";
+import { StandingDeduction, standingText } from "../StandingDeductionPanel";
 import {
   cashAvailable,
   DEFAULT_CURRENCY,
@@ -47,6 +48,24 @@ interface PaidAdvance {
   amount: number;
   currency: string;
   paidAt: string | null;
+}
+
+/** `AdvanceOffsetHint` (K9): planlı avansta yalnız vadesi gelen taksit önerilir. */
+interface AdvanceOffsetHint {
+  advanceId: string;
+  requestNo: string;
+  currency: string;
+  open: string | number | null;
+  planned: boolean;
+  suggested: string | number | null;
+  nextPeriod: string | null;
+}
+
+/** `PayrollOffsetHintsResponse`. */
+interface OffsetHints {
+  period: string;
+  advances: AdvanceOffsetHint[];
+  standingDeductions: StandingDeduction[];
 }
 
 /** Dekont dosyasının sahip türü (sunucuda SALARY_PAYMENT dosya politikası gerekir). */
@@ -130,6 +149,26 @@ export function PayDialog({
     enabled: wantsAdvances && driverId !== null,
   });
   const advanceList = (advances.data?.content ?? []).filter((item) => item.currency === currency);
+  // K9: mahsup önerisi (taksitli avansın vadesi gelen taksiti) ve sürekli kesinti bilgisi.
+  const hints = useQuery({
+    queryKey: ["personnel", "payroll", "offset-hints", row.personnelId, row.period],
+    queryFn: () =>
+      apiGet<OffsetHints>(
+        `/personnel/payroll/offset-hints?${new URLSearchParams({
+          personnelId: row.personnelId,
+          period: row.period,
+        })}`,
+      ),
+  });
+  const planned = (hints.data?.advances ?? []).filter(
+    (hint) =>
+      hint.planned &&
+      hint.currency === currency &&
+      hint.suggested != null &&
+      Number(hint.suggested) > 0 &&
+      advanceList.some((item) => item.id === hint.advanceId),
+  );
+  const standing = hints.data?.standingDeductions ?? [];
 
   // Girilen tutarlar (boş = 0; geçersiz = null).
   const amountOf = (text: string) => (text.trim() === "" ? 0 : parseAmount(text));
@@ -293,6 +332,18 @@ export function PayDialog({
               )}
             </Box>
 
+            {standing.length > 0 && (
+              <Alert severity="warning">
+                <Typography variant="body2" fontWeight={600}>
+                  {t("payroll.hints.standingTitle")}
+                </Typography>
+                {standing.map((item) => (
+                  <Typography key={item.id} variant="body2">
+                    {standingText(item, t)}
+                  </Typography>
+                ))}
+              </Alert>
+            )}
             {!cash && (row.openAdvance > 0 || row.openDebt > 0) && (
               <Alert severity="info">{t("payroll.pay.offsetOnlyCash")}</Alert>
             )}
@@ -304,6 +355,38 @@ export function PayDialog({
                 </Typography>
                 {(card.error || advances.error) && (
                   <Alert severity="info">{t("payroll.pay.advanceUnavailable")}</Alert>
+                )}
+                {planned.length > 0 && (
+                  <Alert
+                    severity="info"
+                    action={
+                      <Button
+                        type="button"
+                        size="small"
+                        onClick={() => {
+                          setAdvanceTexts((current) => {
+                            const next = { ...current };
+                            planned.forEach((hint) => {
+                              next[hint.advanceId] = Number(hint.suggested).toFixed(2);
+                            });
+                            return next;
+                          });
+                          clear("amount");
+                        }}
+                      >
+                        {t("payroll.hints.apply")}
+                      </Button>
+                    }
+                  >
+                    {planned
+                      .map((hint) =>
+                        t("payroll.hints.planned", {
+                          amount: money(Number(hint.suggested), hint.currency),
+                          no: hint.requestNo,
+                        }),
+                      )
+                      .join(" · ")}
+                  </Alert>
                 )}
                 {advanceList.map((item) => (
                   <TextField

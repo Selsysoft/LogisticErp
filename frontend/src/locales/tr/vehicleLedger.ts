@@ -52,6 +52,8 @@ export default {
       BREAKDOWN: "Arıza/duruş",
       ASSET_ASSIGNMENT: "Zimmet",
       ASSET_LOSS: "Zimmet kesintisi",
+      GARNISHMENT: "Haciz/icra",
+      DRIVER_DEDUCTION: "Sürücü kesintisi",
     },
     list: { km: "Km", consumption: "L/100 km", expensePerTrip: "Sefer başı masraf" },
   },
@@ -114,6 +116,8 @@ export default {
       BREAKDOWN: "Arıza/duruş",
       ASSET_ASSIGNMENT: "Zimmet",
       ASSET_LOSS: "Zimmet kesintisi",
+      GARNISHMENT: "Haciz/icra",
+      DRIVER_DEDUCTION: "Sürücü kesintisi",
     },
     trips: {
       title: "Seferler ve tüketim",

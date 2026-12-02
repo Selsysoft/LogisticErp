@@ -1,4 +1,14 @@
-import { Box, Button, Chip, FormControlLabel, Link, Stack, Switch } from "@mui/material";
+import {
+  Box,
+  Button,
+  Chip,
+  FormControlLabel,
+  FormGroup,
+  FormHelperText,
+  Link,
+  Stack,
+  Switch,
+} from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,8 +33,16 @@ import {
   useCurrencies,
   useMultiCompany,
 } from "./common";
+import { FINANCE_SETTINGS_KEY, useFinanceSettings } from "./financeFeatures";
 import { useExchangeRates, useRefreshRates } from "./reportApi";
-import { Branch, ExpenseItem, ExpenseType, SaveExpenseItemRequest, Threshold } from "./types";
+import {
+  Branch,
+  ExpenseItem,
+  ExpenseType,
+  FinanceSettings,
+  SaveExpenseItemRequest,
+  Threshold,
+} from "./types";
 
 export function DefinitionsPage() {
   const canViewFleet = useCan("FLEET_VIEW");
@@ -149,15 +167,14 @@ function SettingsSection() {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canManage = useCan("FINANCE_MANAGE");
-  const settings = useQuery({
-    queryKey: ["finance", "settings"],
-    queryFn: () => apiGet<{ allowSelfApproval: boolean }>("/finance/settings"),
-  });
+  const settings = useFinanceSettings();
+  // Yalnız değişen alan gönderilir; sunucu gönderilmeyeni korur (K10).
   const save = useMutation({
-    mutationFn: (allowSelfApproval: boolean) =>
-      apiRequest("PUT", "/finance/settings", { allowSelfApproval }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["finance", "settings"] }),
+    mutationFn: (change: Partial<FinanceSettings>) =>
+      apiRequest("PUT", "/finance/settings", change),
+    onSuccess: () => client.invalidateQueries({ queryKey: FINANCE_SETTINGS_KEY }),
   });
+  const disabled = !canManage || save.isPending;
 
   return (
     <Box>
@@ -165,16 +182,44 @@ function SettingsSection() {
       {save.isError && <ErrorState error={save.error} />}
       <QueryState isPending={settings.isPending} error={settings.error} />
       {settings.data && (
-        <FormControlLabel
-          label={t("finance.definitions.allowSelfApproval")}
-          control={
-            <Switch
-              checked={settings.data.allowSelfApproval}
-              disabled={!canManage || save.isPending}
-              onChange={(event) => save.mutate(event.target.checked)}
+        <>
+          <FormControlLabel
+            label={t("finance.definitions.allowSelfApproval")}
+            control={
+              <Switch
+                checked={settings.data.allowSelfApproval}
+                disabled={disabled}
+                onChange={(event) => save.mutate({ allowSelfApproval: event.target.checked })}
+              />
+            }
+          />
+          <SectionHeader title={t("finance.definitions.features")} />
+          <FormGroup>
+            <FormControlLabel
+              label={t("finance.definitions.paymentPlanning")}
+              control={
+                <Switch
+                  checked={settings.data.paymentPlanningEnabled}
+                  disabled={disabled}
+                  onChange={(event) =>
+                    save.mutate({ paymentPlanningEnabled: event.target.checked })
+                  }
+                />
+              }
             />
-          }
-        />
+            <FormControlLabel
+              label={t("finance.definitions.creditFeatures")}
+              control={
+                <Switch
+                  checked={settings.data.creditFeaturesEnabled}
+                  disabled={disabled}
+                  onChange={(event) => save.mutate({ creditFeaturesEnabled: event.target.checked })}
+                />
+              }
+            />
+          </FormGroup>
+          <FormHelperText>{t("finance.definitions.featuresHint")}</FormHelperText>
+        </>
       )}
     </Box>
   );

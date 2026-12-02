@@ -48,7 +48,11 @@ public enum LedgerEntryType {
    * Kayıp/hurda kesintisi (P11-B2): kapanış tarihinde tutarlı satır; gider değil, sürücüden geri
    * kazanımdır (TL tutar yalnız TL kesintide).
    */
-  ASSET_LOSS(false);
+  ASSET_LOSS(false),
+  /** Haciz/icra ödemesi (K9): şirketin sürücü adına ödediği, sürücüden geri alınan tutar. */
+  GARNISHMENT(false),
+  /** Diğer sürücü kesintisi (K9); gider değildir. */
+  DRIVER_DEDUCTION(false);
 
   /** {@code type=EXPENSE} süzgeç değeri: tüm gider türleri. */
   public static final String EXPENSE_FILTER = "EXPENSE";

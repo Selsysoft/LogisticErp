@@ -469,6 +469,12 @@ public class FinanceReportRepositories {
 
   public record DueItem(String currency, LocalDate due, String direction, BigDecimal amount) {}
 
+  /**
+   * Nakit akışı ek çıkış kalemi (K10): {@code kind} SALARY_OFFICIAL, SALARY_CASH, POLICY ya da
+   * DEDUCTION; {@code due} kalemin beklenen ödeme günü.
+   */
+  public record CashFlowExtraItem(String kind, String currency, LocalDate due, BigDecimal amount) {}
+
   public record PerformanceItem(
       UUID accountId,
       String accountCode,
@@ -1254,6 +1260,70 @@ public class FinanceReportRepositories {
     query.setParameter("last", last);
     return rows(query).stream()
         .map(c -> new DueItem(text(c[0]), date(c[1]), text(c[2]), decimal(c[3])))
+        .toList();
+  }
+
+  /**
+   * Nakit akışı ek çıkış kalemleri (K10, 11.4); yalnız ödenmemiş olanlar (çift sayım yok):
+   *
+   * <ul>
+   *   <li>Maaş: etkin, ödemesi (POSTED) olmayan tahakkuk parçası; vade dönemin son günü. {@code
+   *       payroll} false ise hiç okunmaz (PAYROLL_VIEW).
+   *   <li>Poliçe: etkin, feshedilmemiş ve aynı araç + tür için sonrası kaydedilmemiş poliçenin
+   *       yenilemesi (bitişin ertesi günü, son poliçe tutarı); araç hizmet dışı değil. Bitişi
+   *       {@code renewFrom} öncesinde kalan (çoktan düşmüş) poliçe girmez.
+   *   <li>Sürücü kesintisi: ödemesiz (settlement yok) ve ters kaydı olmayan kesinti; vade kesinti
+   *       tarihi.
+   * </ul>
+   */
+  public List<CashFlowExtraItem> cashFlowExtras(
+      BranchFilter filter, boolean payroll, LocalDate renewFrom, LocalDate last) {
+    Query query =
+        entityManager.createNativeQuery(
+            """
+            select x.kind, x.currency, x.due, sum(x.amount) from (
+              select 'SALARY_' || sa.part as kind, sa.currency,
+                     cast(to_date(sa.period, 'YYYY-MM') + interval '1 month' - interval '1 day'
+                          as date) as due,
+                     sa.amount
+              from salary_accrual sa
+              where :payroll = true and sa.deleted = false and sa.status = 'ACTIVE'
+                and sa.amount > 0
+                and not exists (select 1 from salary_payment sp
+                                where sp.accrual_id = sa.id and sp.status = 'POSTED'
+                                  and sp.deleted = false)
+                and (:allCompanies = true or sa.company_id = :companyId)
+                and (:allBranches = true or sa.branch_id in (:branchIds))
+              union all
+              select 'POLICY', p.currency, p.end_date + 1, p.amount
+              from vehicle_policy p join vehicle v on v.id = p.vehicle_id
+              where p.deleted = false and p.status = 'ACTIVE' and p.terminated_on is null
+                and v.deleted = false and v.status <> 'OUT_OF_SERVICE'
+                and p.end_date + 1 between :renewFrom and :last
+                and not exists (select 1 from vehicle_policy n
+                                where n.vehicle_id = p.vehicle_id
+                                  and n.policy_type = p.policy_type
+                                  and n.deleted = false and n.status = 'ACTIVE'
+                                  and n.start_date > p.start_date)
+                and (:allCompanies = true or p.company_id = :companyId)
+                and (:allBranches = true or p.branch_id in (:branchIds))
+              union all
+              select 'DEDUCTION', d.currency, d.deduction_date, d.amount
+              from driver_deduction d
+              where d.deleted = false and d.status = 'POSTED' and d.settlement_id is null
+                and (:allCompanies = true or d.company_id = :companyId)
+                and (:allBranches = true or d.branch_id in (:branchIds))
+            ) x
+            where x.due <= :last
+            group by x.kind, x.currency, x.due
+            order by x.due, x.kind, x.currency
+            """);
+    bindFilter(query, filter);
+    query.setParameter("payroll", payroll);
+    query.setParameter("renewFrom", renewFrom);
+    query.setParameter("last", last);
+    return rows(query).stream()
+        .map(c -> new CashFlowExtraItem(text(c[0]), text(c[1]), date(c[2]), decimal(c[3])))
         .toList();
   }
 

@@ -23,6 +23,7 @@ import PersonIcon from "@mui/icons-material/Person";
 import PublicIcon from "@mui/icons-material/Public";
 import RequestQuoteIcon from "@mui/icons-material/RequestQuote";
 import SmartphoneIcon from "@mui/icons-material/Smartphone";
+import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import TravelExploreIcon from "@mui/icons-material/TravelExplore";
 import WarehouseIcon from "@mui/icons-material/Warehouse";
 import {
@@ -244,6 +245,13 @@ const PERSONNEL_SHORTCUTS: NavItem[] = [
     label: "nav.perDiem",
     permission: "PAYROLL_VIEW",
     Icon: TravelExploreIcon,
+    section: "logistics",
+  },
+  {
+    path: "/personnel/timesheet",
+    label: "nav.timesheet",
+    permission: "PERSONNEL_VIEW",
+    Icon: CalendarMonthIcon,
     section: "logistics",
   },
 ];

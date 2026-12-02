@@ -122,7 +122,8 @@ public class FinanceReportController {
       @RequestParam(required = false) List<UUID> branchIds) {
     TableDownload.requireFormat(format);
     return TableDownload.respond(
-        FinanceReportTables.cashFlow(reports.cashFlow(weeks, currency, companyId, branchIds)),
+        FinanceReportTables.cashFlow(
+            reports.cashFlow(weeks, currency, companyId, branchIds, false)),
         format,
         "odeme-takvimi");
   }
@@ -206,15 +207,19 @@ public class FinanceReportController {
     return reports.treasury(companyId, branchIds);
   }
 
-  /** Haftalık nakit akışı ({@code weeks} 1–26; {@code currency} boşsa TL karşılığı). */
+  /**
+   * Haftalık nakit akışı ({@code weeks} 1–26; {@code currency} boşsa TL karşılığı). {@code
+   * extended=true} (ZTO Nakit Akış) maaş, poliçe yenilemesi ve sürücü kesintisini de katar.
+   */
   @GetMapping("/reports/cash-flow")
   @PreAuthorize(VIEW)
   CashFlowResponse cashFlow(
       @RequestParam(defaultValue = "8") int weeks,
       @RequestParam(required = false) String currency,
       @RequestParam(required = false) UUID companyId,
-      @RequestParam(required = false) List<UUID> branchIds) {
-    return reports.cashFlow(weeks, currency, companyId, branchIds);
+      @RequestParam(required = false) List<UUID> branchIds,
+      @RequestParam(defaultValue = "false") boolean extended) {
+    return reports.cashFlow(weeks, currency, companyId, branchIds, extended);
   }
 
   /** Cari bazlı ödeme performansı (dönem en çok 5 yıl). */

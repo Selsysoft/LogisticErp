@@ -1,6 +1,12 @@
 import { Owner, unique } from "./fixtures";
 import { expect, login, mailMessage, tenantState, test } from "./support";
 
+// K10: ödeme planlaması kiracı bayrağı varsayılan kapalı; bu dosyanın senaryoları açar.
+test.beforeAll(async () => {
+  const owner = await Owner.login(tenantState());
+  await owner.request("PUT", "/finance/settings", { paymentPlanningEnabled: true });
+});
+
 test("finans ödeme planı girer, patron onaylar, finans bankadan öder", async ({
   page,
   browser,

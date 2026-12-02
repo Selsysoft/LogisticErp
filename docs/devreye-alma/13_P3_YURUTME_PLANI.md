@@ -82,6 +82,7 @@ Kapı: her paket sonunda orta kapı (ilgili IT'ler + ön yüz lint/test/build) v
 - **K10 — 11.4 nakit akışı eksik kalemleri (ZTO ekranı) ve 9.6 öz filo kârlılığı (opus, V96)**
   - 9.6 kapsamı: sürücü ücreti, bakım payı, amortisman; varsayılan alış bedeli ÷ 5 yıl.
 
+- **Değişiklik (2026-12-02):** 9.6 (öz filo kârlılığına sürücü ücreti, bakım payı, amortisman) K10'dan K12'ye taşındı. Sabit gider tanımı (yıl/ay/tur) ile aynı yapı; çift yapı olmasın diye. K10 = 11.4 nakit akışı eksikleri + kredi/ödeme planlama kapalı bayrakları (K11'den öne alındı).
 - **K12 — Sefer Hesabı tur kartı (opus; yeni göç)**
   - Kaynak: müşterinin elle tuttuğu tablo. Tasarım `14_SEFER_HESABI_KARSILASTIRMA.md` §5.8'de.
   - Tur kaydı: gidiş ve dönüş yükleri, şoför hak edişi ve kesintileri, mazot kartı, depo farkı, yakıt mutabakatı, sabit gider tanımları, USD görünüm, Excel/PDF.

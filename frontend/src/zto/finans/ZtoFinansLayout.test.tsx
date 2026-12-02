@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { lazy } from "react";
 import { MemoryRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as client from "../../api/client";
 import "../../i18n";
 import { useAuthStore } from "../../auth/authStore";
 import { useZtoSnackbar } from "../components/ZtoSnackbar";
@@ -12,6 +14,21 @@ import { menuModalOf, SIDEBAR_LEAVE_DELAY_MS } from "./ZtoFinanceSidebar";
 import { ZtoFinansLayout } from "./ZtoFinansLayout";
 import { useZtoRootClass } from "./ZtoRootClassContext";
 import { addRootClass, removeRootClass, rootClassName } from "./rootClass";
+
+vi.mock("../../api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../api/client")>()),
+  apiGet: vi.fn(),
+}));
+
+/** Kiracı bayrakları (K10): varsayılan ödeme planlaması açık, kredi kapalı. */
+function flags(paymentPlanningEnabled = true, creditFeaturesEnabled = false) {
+  vi.mocked(client.apiGet).mockImplementation(async (path: string) => {
+    if (path === "/finance/settings") {
+      return { allowSelfApproval: false, creditFeaturesEnabled, paymentPlanningEnabled } as never;
+    }
+    throw new Error(`beklenmeyen istek: ${path}`);
+  });
+}
 
 // Hızlı Cari modalının içeriği FE3'te; burada yalnız bağlam ve `show` durumu sınanır.
 vi.mock("./QuickCariModal", () => ({
@@ -65,21 +82,24 @@ function Where() {
 
 function renderAt(path: string, broken = false) {
   const Broken = lazy(() => Promise.reject(new Error("yüklenemedi")));
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/zto-finans" element={<ZtoFinansLayout />}>
-          <Route index element={<Navigate to="cari-hareketler" replace />} />
-          <Route path="cari-hareketler" element={broken ? <Broken /> : <AllTransactionsStub />} />
-          <Route path="cari-kartlar" element={<p>cari kartlar</p>} />
-          <Route path="cari-kartlar/:id/hareketler" element={<p>hareketler</p>} />
-          <Route path="vitrin" element={<p>vitrin</p>} />
-          <Route path="tanimlar/is-yerleri" element={<ListLike />} />
-          <Route path="tanimlar/is-yerleri/yeni" element={<FormLike />} />
-        </Route>
-      </Routes>
-      <Where />
-    </MemoryRouter>,
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/zto-finans" element={<ZtoFinansLayout />}>
+            <Route index element={<Navigate to="cari-hareketler" replace />} />
+            <Route path="cari-hareketler" element={broken ? <Broken /> : <AllTransactionsStub />} />
+            <Route path="cari-kartlar" element={<p>cari kartlar</p>} />
+            <Route path="cari-kartlar/:id/hareketler" element={<p>hareketler</p>} />
+            <Route path="vitrin" element={<p>vitrin</p>} />
+            <Route path="tanimlar/is-yerleri" element={<ListLike />} />
+            <Route path="tanimlar/is-yerleri/yeni" element={<FormLike />} />
+          </Route>
+        </Routes>
+        <Where />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
@@ -89,6 +109,7 @@ const sidebar = () => q("#ztSidebar");
 const arrow = () => screen.getByRole("button", { name: "Finans menüsünü aç/kapat" });
 
 beforeEach(() => {
+  flags();
   useAuthStore.setState({
     me: { fullName: "Ayşe Yılmaz", permissions: ["FINANCE_VIEW", "BRANCH_VIEW"] } as never,
   });
@@ -107,8 +128,10 @@ describe("ZtoFinansLayout", () => {
     expect(title.closest(".zto-finans > .zto-finans-layout > .zto-finans-content")).not.toBeNull();
   });
 
-  it("ZTO yan menüsü: başlık, gruplar, etkin öğe, pasif öğeler", () => {
+  it("ZTO yan menüsü: başlık, gruplar, etkin öğe, pasif öğeler", async () => {
     renderAt("/zto-finans/cari-hareketler");
+    // Bayraklar gelince Tüm Planlamalar görünür (ödeme planlaması açık).
+    await screen.findByText("Tüm Planlamalar");
     const root = q(".zto-finans > .zto-finans-layout");
     expect(root.firstElementChild).toBe(sidebar());
     expect(root.lastElementChild?.className).toBe("zto-finans-content");
@@ -156,6 +179,21 @@ describe("ZtoFinansLayout", () => {
     const accounts = screen.getByText("Cari Kartlar").closest("a") as HTMLAnchorElement;
     expect(accounts.getAttribute("href")).toBe("/zto-finans/cari-kartlar");
     expect(screen.queryByText("Yatırımlar")).toBeNull();
+    // Kredi bayrağı kapalı: Krediler ve Vadeli Mevduatlar (ve boş kalan grubu) yok.
+    expect(screen.queryByText("Krediler")).toBeNull();
+    expect(screen.queryByText("Vadeli Mevduatlar")).toBeNull();
+    expect(screen.queryByText("KREDİ & YATIRIM")).toBeNull();
+  });
+
+  it("K10 bayrakları: planlama kapalıyken Tüm Planlamalar yok, kredi açıkken Krediler pasif", async () => {
+    flags(false, true);
+    renderAt("/zto-finans/cari-hareketler");
+    const credits = (await screen.findByText("Krediler")).closest("a") as HTMLAnchorElement;
+    expect(credits.getAttribute("aria-disabled")).toBe("true");
+    expect(screen.getByText("Vadeli Mevduatlar")).toBeTruthy();
+    expect(screen.queryByText("Tüm Planlamalar")).toBeNull();
+    // Aynı gruptaki Ödeme Onay Yönetimi bayraktan etkilenmez.
+    expect(screen.getByText("Ödeme Onay Yönetimi")).toBeTruthy();
   });
 
   it("ok tıklamayla açılır/kapanır; dışarı tıklama ve Escape kapatır; sayfa değişince kapanır", () => {
@@ -295,7 +333,7 @@ describe("ZtoFinansLayout", () => {
 });
 
 describe("ZtoFinansLayout 12.1", () => {
-  it("Yeni Cari Kart FINANCE_MANAGE ile bağlantı; alt yolda yalnız Cari Kartlar etkin", () => {
+  it("Yeni Cari Kart FINANCE_MANAGE ile bağlantı; alt yolda yalnız Cari Kartlar etkin", async () => {
     useAuthStore.setState({
       me: { fullName: "A", permissions: ["FINANCE_VIEW", "FINANCE_MANAGE"] } as never,
     });
@@ -309,7 +347,8 @@ describe("ZtoFinansLayout 12.1", () => {
     expect(active).toEqual(["/zto-finans/cari-kartlar"]);
     cleanup();
     renderAt("/zto-finans/cari-kartlar");
-    // ZTO'daki gibi Tüm Planlamalar da etkin görünür (12.4'e dek pasif öğe).
+    // ZTO'daki gibi Tüm Planlamalar da etkin görünür (12.4'e dek pasif öğe; bayrak açık).
+    await screen.findByText("Tüm Planlamalar");
     expect(
       Array.from(document.querySelectorAll("a.zt-active"), (a) => a.getAttribute("href")),
     ).toEqual(["/zto-finans/cari-kartlar", null]);

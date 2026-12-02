@@ -407,9 +407,15 @@ public final class FinanceReportDtos {
       @NullableInSchema LocalDate rateDate,
       List<String> missingRates,
       List<CashFlowWeekResponse> rows,
-      boolean planExcluded) {}
+      boolean planExcluded,
+      boolean extended,
+      boolean payrollIncluded) {}
 
-  /** Hafta satırı; {@code payableDue} yalnız API'de. */
+  /**
+   * Hafta satırı; {@code payableDue} yalnız API'de. Ek çıkış kalemleri (K10, 11.4) yalnız {@code
+   * extended=true} istekte dolar ve Net'ten düşülür: ödenmemiş maaş tahakkuku resmi/elden
+   * (PAYROLL_VIEW yoksa 0), poliçe yenilemesi, ödemesiz sürücü kesintisi (haciz/icra).
+   */
   public record CashFlowWeekResponse(
       int index,
       LocalDate weekStart,
@@ -429,6 +435,18 @@ public final class FinanceReportDtos {
       @JsonFormat(shape = JsonFormat.Shape.STRING)
           @Schema(type = "string", format = "decimal", example = "100.00")
           BigDecimal payableDue,
+      @JsonFormat(shape = JsonFormat.Shape.STRING)
+          @Schema(type = "string", format = "decimal", example = "100.00")
+          BigDecimal salaryOfficial,
+      @JsonFormat(shape = JsonFormat.Shape.STRING)
+          @Schema(type = "string", format = "decimal", example = "100.00")
+          BigDecimal salaryCash,
+      @JsonFormat(shape = JsonFormat.Shape.STRING)
+          @Schema(type = "string", format = "decimal", example = "100.00")
+          BigDecimal policyRenewal,
+      @JsonFormat(shape = JsonFormat.Shape.STRING)
+          @Schema(type = "string", format = "decimal", example = "100.00")
+          BigDecimal driverDeductions,
       @JsonFormat(shape = JsonFormat.Shape.STRING)
           @Schema(type = "string", format = "decimal", example = "100.00")
           BigDecimal net,

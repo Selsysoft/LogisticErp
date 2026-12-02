@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -32,6 +33,7 @@ import org.ece.blackrose.finance.repository.FinanceReportRepositories;
 import org.ece.blackrose.finance.repository.FinanceReportRepositories.AccountNetItem;
 import org.ece.blackrose.finance.repository.FinanceReportRepositories.AgingQuery;
 import org.ece.blackrose.finance.repository.FinanceReportRepositories.BranchItem;
+import org.ece.blackrose.finance.repository.FinanceReportRepositories.CashFlowExtraItem;
 import org.ece.blackrose.finance.repository.FinanceReportRepositories.DueItem;
 import org.ece.blackrose.finance.repository.FinanceReportRepositories.FundBalanceItem;
 import org.ece.blackrose.finance.repository.FinanceReportRepositories.FundDailyItem;
@@ -75,6 +77,8 @@ import org.ece.blackrose.organization.BranchFilter;
 import org.ece.blackrose.organization.BranchScopeService;
 import org.ece.blackrose.tenant.TenantClock;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -105,6 +109,14 @@ public class FinanceReportService {
       List.of("SALES", "SUPPLIERS", "MATERIAL", "LABOR", "OTHER", "PERSONNEL");
 
   private static final String PERSONNEL = "PERSONNEL";
+
+  private static final String PAYROLL_VIEW = "PAYROLL_VIEW";
+
+  /** Nakit akışı hücre yuvası sayısı (bkz. {@link #extraSlot}). */
+  private static final int CASH_FLOW_SLOTS = 9;
+
+  /** Bitişi bundan daha eski, yenilenmemiş poliçe öngörüye girmez (araç bırakılmış sayılır). */
+  static final int RENEWAL_GRACE_DAYS = 30;
 
   /** Nakit akışı alacak/borç vadesi türleri (§3.4.7; aday cari hariç). */
   private static final List<String> CASH_FLOW_TYPES =
@@ -880,10 +892,12 @@ public class FinanceReportService {
   /**
    * {@code weeks} haftalık nakit akışı (1–26). {@code currency} boşsa TL karşılığı (güncel kur),
    * doluysa yalnız o para birimi. Vadesi geçmiş kalemler 1. haftada; alacak vadesi FIFO açık
-   * kalandan ve yalnız vadeli kalemlerden (OK-12.8-9).
+   * kalandan ve yalnız vadeli kalemlerden (OK-12.8-9). {@code extended} (ZTO Nakit Akış, K10/11.4)
+   * ödenmemiş maaş tahakkuku (yalnız PAYROLL_VIEW), poliçe yenilemesi ve ödemesiz sürücü
+   * kesintisini çıkış olarak ekler; MUI raporu bunları istemez (kullanıcı kararı).
    */
   public CashFlowResponse cashFlow(
-      Integer weeks, String currency, UUID companyId, List<UUID> branchIds) {
+      Integer weeks, String currency, UUID companyId, List<UUID> branchIds, boolean extended) {
     int count = weeks == null ? DEFAULT_WEEKS : weeks;
     if (count < 1 || count > MAX_WEEKS) {
       throw new BusinessException(
@@ -896,7 +910,8 @@ public class FinanceReportService {
     RateTable rateTable = only == null ? rateTable(today) : null;
     Set<String> missing = new TreeSet<>(CURRENCY_ORDER);
 
-    // [hafta][alacak, alınan çek, verilen çek, senet, borç] → para birimi → tutar
+    // [hafta][alacak, alınan çek, verilen çek, senet, borç, maaş resmi, maaş elden, poliçe,
+    // kesinti] → para birimi → tutar
     List<Map<String, BigDecimal[]>> cells = new ArrayList<>();
     for (int i = 0; i < count; i++) {
       cells.add(new HashMap<>());
@@ -925,14 +940,26 @@ public class FinanceReportService {
             received ? item.amount() : item.amount().negate());
       }
     }
+    boolean payroll = extended && hasAuthority(PAYROLL_VIEW);
+    if (extended) {
+      for (CashFlowExtraItem item :
+          reports.cashFlowExtras(filter, payroll, today.minusDays(RENEWAL_GRACE_DAYS), last)) {
+        if (only == null || only.equals(item.currency())) {
+          add(
+              cells,
+              week(today, item.due()),
+              item.currency(),
+              extraSlot(item.kind()),
+              item.amount());
+        }
+      }
+    }
 
     MoneyRounding rounding = rateTable == null ? null : rates.currentRounding();
     List<CashFlowWeekResponse> rows = new ArrayList<>();
     BigDecimal cumulative = BigDecimal.ZERO;
     for (int i = 0; i < count; i++) {
-      BigDecimal[] sums = {
-        BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO
-      };
+      BigDecimal[] sums = zeros();
       for (Map.Entry<String, BigDecimal[]> entry : cells.get(i).entrySet()) {
         BigDecimal rate = rateTable == null ? null : rateTable.rate(entry.getKey());
         if (rateTable != null && rate == null) {
@@ -948,7 +975,14 @@ public class FinanceReportService {
                       : rounding.apply(value.multiply(rate)));
         }
       }
-      BigDecimal net = sums[0].add(sums[1]).subtract(sums[2]);
+      BigDecimal net =
+          sums[0]
+              .add(sums[1])
+              .subtract(sums[2])
+              .subtract(sums[5])
+              .subtract(sums[6])
+              .subtract(sums[7])
+              .subtract(sums[8]);
       cumulative = cumulative.add(net);
       LocalDate start = today.plusDays(7L * i);
       rows.add(
@@ -961,6 +995,10 @@ public class FinanceReportService {
               sums[2],
               sums[3],
               sums[4],
+              sums[5],
+              sums[6],
+              sums[7],
+              sums[8],
               net,
               cumulative));
     }
@@ -971,7 +1009,32 @@ public class FinanceReportService {
         rateTable == null ? null : rateTable.rateDate(),
         List.copyOf(missing),
         rows,
-        true);
+        true,
+        extended,
+        payroll);
+  }
+
+  /** Ek kalem türünün hücre yuvası (5 maaş resmi, 6 maaş elden, 7 poliçe, 8 kesinti). */
+  static int extraSlot(String kind) {
+    return switch (kind) {
+      case "SALARY_OFFICIAL" -> 5;
+      case "SALARY_CASH" -> 6;
+      case "POLICY" -> 7;
+      case "DEDUCTION" -> 8;
+      default -> throw new IllegalArgumentException("Nakit akışı kalem türü: " + kind);
+    };
+  }
+
+  private static BigDecimal[] zeros() {
+    BigDecimal[] values = new BigDecimal[CASH_FLOW_SLOTS];
+    Arrays.fill(values, BigDecimal.ZERO);
+    return values;
+  }
+
+  private static boolean hasAuthority(String authority) {
+    Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+    return auth != null
+        && auth.getAuthorities().stream().anyMatch(a -> authority.equals(a.getAuthority()));
   }
 
   private static int week(LocalDate today, LocalDate due) {
@@ -984,19 +1047,7 @@ public class FinanceReportService {
       String currency,
       int slot,
       BigDecimal amount) {
-    BigDecimal[] values =
-        cells
-            .get(week)
-            .computeIfAbsent(
-                currency,
-                k ->
-                    new BigDecimal[] {
-                      BigDecimal.ZERO,
-                      BigDecimal.ZERO,
-                      BigDecimal.ZERO,
-                      BigDecimal.ZERO,
-                      BigDecimal.ZERO
-                    });
+    BigDecimal[] values = cells.get(week).computeIfAbsent(currency, k -> zeros());
     values[slot] = values[slot].add(amount);
   }
 

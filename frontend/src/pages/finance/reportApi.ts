@@ -107,8 +107,15 @@ export type BalanceSheetParams = ReportScopeParams & { asOf?: string };
 /** `GET /finance/reports/treasury`. */
 export type TreasuryParams = ReportScopeParams;
 
-/** `GET /finance/reports/cash-flow` (`currency` boş = TL karşılığı). */
-export type CashFlowParams = ReportScopeParams & { weeks?: number; currency?: string };
+/**
+ * `GET /finance/reports/cash-flow` (`currency` boş = TL karşılığı). `extended` (ZTO Nakit Akış,
+ * K10/11.4): maaş tahakkuku, poliçe yenilemesi ve sürücü kesintisi de Net'e girer.
+ */
+export type CashFlowParams = ReportScopeParams & {
+  weeks?: number;
+  currency?: string;
+  extended?: boolean;
+};
 
 /** `GET /finance/reports/account-performance` (`from`/`to` zorunlu). */
 export type AccountPerformanceParams = ReportScopeParams & {
@@ -254,6 +261,7 @@ export function cashFlowReportPath(
       currency: params.currency,
       companyId: effectiveCompany(params.companyId, activeCompanyId),
       branchIds: params.branchIds,
+      extended: params.extended ? "true" : undefined,
     })
   );
 }

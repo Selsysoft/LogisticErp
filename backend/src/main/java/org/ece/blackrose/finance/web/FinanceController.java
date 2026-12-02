@@ -9,6 +9,7 @@ import java.util.function.Supplier;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.web.PageResponse;
 import org.ece.blackrose.finance.domain.ExpenseType;
+import org.ece.blackrose.finance.domain.FinanceSettings;
 import org.ece.blackrose.finance.domain.FinanceTypes.AccountType;
 import org.ece.blackrose.finance.domain.FinanceTypes.BalanceGroupBy;
 import org.ece.blackrose.finance.domain.FinanceTypes.DailyReportSort;
@@ -841,14 +842,24 @@ public class FinanceController {
   @GetMapping("/settings")
   @PreAuthorize(VIEW)
   FinanceSettingsResponse getSettings() {
-    return new FinanceSettingsResponse(plans.settings().isAllowSelfApproval());
+    return settingsResponse(plans.settings());
   }
 
   @PutMapping("/settings")
   @PreAuthorize(MANAGE)
   FinanceSettingsResponse saveSettings(@Valid @RequestBody SaveFinanceSettingsRequest request) {
+    return settingsResponse(
+        plans.updateSettings(
+            request.allowSelfApproval(),
+            request.creditFeaturesEnabled(),
+            request.paymentPlanningEnabled()));
+  }
+
+  private static FinanceSettingsResponse settingsResponse(FinanceSettings settings) {
     return new FinanceSettingsResponse(
-        plans.updateSettings(request.allowSelfApproval()).isAllowSelfApproval());
+        settings.isAllowSelfApproval(),
+        settings.isCreditFeaturesEnabled(),
+        settings.isPaymentPlanningEnabled());
   }
 
   // Gider tanımları
