@@ -135,3 +135,52 @@ Mevcut sistem bunu destekliyor; kâr etkisi Paket 16b'de düzeltiliyor.
 - **Sabit paylar:** sabit gider tanımlarından.
 - **Şoför ödenecek:** hak ediş − (turdaki avanslar + hesabına atılan + haciz/icra + taksit + yakıt açığı + diğer kesintiler).
 - **Net kâr** ve Excel/PDF çıktısı, müşterinin tablo düzeninde.
+
+## 6. Müşteri yanıtları (2026-12-02)
+
+- **DÖNÜŞT1:** sınır kapısı geçiş ücreti.
+  - Araç yüklü dönerken sınır kapısında ödenir; tutar kapıya göre değişir.
+  - Gümrükçü belge gönderir, ofis tutarı sisteme yazar.
+  - Model: şirketin ödediği sefer gideri, şoför ödenecek hesabına girmez. Tur kartında etiket "Sınır geçiş ücreti (T1)".
+- **Yakıt cezası (Türkiye girişi):** Gümrükte kesilen, vergi gibi bir ücrettir.
+  - Şoför ödeyip masraf yazar ya da şirket öder; şirket gideridir.
+  - Yakıt açığından ayrıdır.
+- **Yakıt açığı:** Takip sistemi verisinden ve sınır geçişinden sonra depoda ölçülen yakıttan çıkar. Ortalama tüketime göre şoförün yakıt sattığı anlaşılırsa tutar şoförden tahsil edilir.
+  - **Elle giriş:** açık litresi ile birim fiyat ve para birimi (ör. 0,923 $ ya da 1 $) elle yazılır.
+  - **Tolerans:** firma kendisi belirler. Sistemdeki tolerans alanı yalnız bilgi amaçlıdır.
+  - **Öneri satırı:** hesap kesilirken takip cihazı tüketimi ve sistemin hesapladığı açık yanında gösterilir.
+- **Kur:** Yönetici günlük kuru elle yazar, yanında TCMB kuru görünür. Elle girilen değer esastır; girilmezse TCMB kuru geçerlidir. Mevcut günlük kur ekranı bunu karşılıyor.
+- **Sabit paylar:** Tur 20 gün de sürse 40 gün de sürse her tura bir aylık pay yazılır; müşteri "böyle kalsın" dedi. Varsayılan bu kalır. Alternatif dağıtım yöntemleri araştırıldı (Fable).
+- **Ekran istekleri:** tur listesinde net kâr sütunu; ana menüde "Sefer Hesabı" kısayolu; km oranlı yakıt paylaştırma ayarı için ekran.
+
+## 7. Sabit gider dağıtımı (Fable araştırması, 2026-12-02)
+
+**Sektördeki yöntemler:**
+- **Günlük oran (en yaygın):** yıllık ÷ 365 × tur günü. Boş günler ayrı "boşta maliyet" olarak raporlanır.
+- **Tur başına aylık pay (müşterinin yöntemi):** yalnız tur ≈ 30 gün olduğunda doğrudur.
+- **Km / motor saati:** kullanıma bağlı kalemler için uygundur.
+- **Ay sonu tam dağıtım:** fiyatlama görünümü için kullanılır.
+
+**Müşteri yönteminin sapması:** aylık sabit toplam 869 $, turlar arası 3 gün dinlenme varsayımıyla.
+
+| Tur süresi | Turlara yazılan (yıllık) | Gerçeğe göre |
+|---|---|---|
+| 20 gün | 13.790 $ | %32 fazla |
+| 30 gün | — | %8 eksik |
+| 40 gün | 7.376 $ | %29 eksik |
+
+Aynı ay iki tur olursa iki aylık pay yazılır.
+
+**Karar (K12b):**
+- **Ayar `fixedCostAllocation`:** `TOUR_MONTHLY` (varsayılan) ya da `DAILY_PRORATA`.
+- **`DAILY_PRORATA` formülü:** pay = Σ yıllık karşılık ÷ 365 × gün(tur ∩ geçerlilik). Bir önceki turla arası N günden (varsayılan 5) kısaysa dinlenme günleri tura eklenir; daha uzunsa boşta sayılır.
+- **Araç-ay mutabakat raporu:**
+  - F = o ayın sabit gideri (gün oranıyla).
+  - Y = turlara yazılan pay (tur günü ∩ ay oranıyla).
+  - Fark = F − Y (boşta ya da eksik/fazla yüklenmiş).
+  - Ayrıca boş gün ve kullanım yüzdesi.
+  - Yıllık Σ Y + Σ Fark = gerçek gider.
+- **Düzeltmeler:**
+  - Tür başına tek tanım: tur ortasında poliçe yenilemesi çift pay yazmasın.
+  - Aynı çekicide tarihleri çakışan turlar engellenir.
+  - Tur kapanışında paylar saklanır (anlık görüntü); kapalı tur tanım değişikliğinden etkilenmez.

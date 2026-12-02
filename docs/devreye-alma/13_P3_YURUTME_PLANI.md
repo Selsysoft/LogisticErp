@@ -134,3 +134,25 @@ Kapı: her paket sonunda orta kapı (ilgili IT'ler + ön yüz lint/test/build) v
    - Şimdi yalnız kiracı ayarına bayrak konur: `credit_features_enabled` ve `payment_planning_enabled`, ikisi de varsayılan olarak kapalı.
    - Menü ve uçlar bu bayraklara bağlanır; bayrak K11 kartında konur.
 5. Maps ve Uyumsoft anahtarlarını kullanıcı yenileyecek. Fabrika sürümü yayına alınırken kullanıcıya hatırlatılacak.
+
+## Plan değişikliği (kullanıcı, 2026-12-02)
+
+- Paket 18'den sonraki P3 işleri **P4'e** ertelendi:
+  - canlı ortam güvencesinin sunucu kısmı;
+  - performans;
+  - Uyumsoft e-belge;
+  - Fabrika–TMS–Hal entegrasyonu;
+  - ticari SaaS.
+- **İstisna, araç takip ilk planlamaya alındı.** Paket 18'den hemen sonra gelir. Kapsam:
+  - takip sağlayıcısı ekleme ekranı;
+  - Arvento bağlantısı;
+  - harita;
+  - tahmini varış ve gecikme uyarısı;
+  - Seyir/takip tüketiminin tur kartına otomatik gelmesi.
+- **Sürücü uygulaması (PWA) P4'te.** Önce tüm denemeler ve testler bitmiş olmalı.
+- **K12b (tur kartı uyarlaması):**
+  - yakıt açığı elle girilir: litre, birim fiyat ve para birimi; takip tüketimi ve hesaplanan açık yanında öneri olarak durur;
+  - T1 etiketi "Sınır geçiş ücreti";
+  - tur listesinde net kâr sütunu;
+  - ana menüde "Sefer Hesabı" kısayolu;
+  - km oranlı yakıt paylaştırma ayar ekranı.

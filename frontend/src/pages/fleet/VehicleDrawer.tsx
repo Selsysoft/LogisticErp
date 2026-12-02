@@ -14,6 +14,7 @@ import { VehicleRebillWarning } from "../operations/RebillWarning";
 import { useFleetDrawer, VEHICLE_PARAM, VEHICLE_TABS, VehicleTab } from "./fleetDrawerParams";
 import { AssignAssetDialog } from "./assets/AssignAssetDialog";
 import { VehiclePolicySection } from "./policy/VehiclePolicySection";
+import { VehiclePurchaseSection } from "./tour/VehiclePurchaseSection";
 import { useVehicle } from "./vehicleApi";
 import { VehicleStatusChip } from "./vehicleForm";
 import { VehicleLedgerTab } from "./ledger/VehicleLedgerTab";
@@ -129,6 +130,7 @@ export function VehicleCard({
               <Stack spacing={3}>
                 <VehicleDocumentsTab vehicleId={data.id} trailer={data.kind === "TRAILER"} />
                 <VehiclePolicySection vehicleId={data.id} branchId={data.branchId} />
+                {data.kind !== "TRAILER" && <VehiclePurchaseSection vehicleId={data.id} />}
               </Stack>
             )}
             {tab === "cihaz" && <DeviceTab vehicle={data} />}

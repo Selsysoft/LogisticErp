@@ -1,0 +1,754 @@
+package org.ece.blackrose.fleet.tour;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.ece.blackrose.common.error.BusinessException;
+import org.ece.blackrose.common.money.Money;
+import org.ece.blackrose.common.security.FinancialMask;
+import org.ece.blackrose.fleet.domain.Driver;
+import org.ece.blackrose.fleet.domain.Vehicle;
+import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
+import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
+import org.ece.blackrose.fleet.tour.TourDtos.EntitlementRequest;
+import org.ece.blackrose.fleet.tour.TourDtos.EntitlementResponse;
+import org.ece.blackrose.fleet.tour.TourDtos.FuelChargeRequest;
+import org.ece.blackrose.fleet.tour.TourDtos.FuelChargeResponse;
+import org.ece.blackrose.fleet.tour.TourDtos.FuelReverseRequest;
+import org.ece.blackrose.fleet.tour.TourDtos.TourRequest;
+import org.ece.blackrose.fleet.tour.TourDtos.TourResponse;
+import org.ece.blackrose.fleet.tour.TourDtos.TourShipmentResponse;
+import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourEntitlementRepository;
+import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourRepository;
+import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourShipmentRepository;
+import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetResponse;
+import org.ece.blackrose.fleet.tour.TourTypes.TourStatus;
+import org.ece.blackrose.identity.domain.AuditEvent;
+import org.ece.blackrose.identity.service.AuditService;
+import org.ece.blackrose.organization.BranchFilter;
+import org.ece.blackrose.organization.BranchScopeService;
+import org.ece.blackrose.organization.CompanyResolver;
+import org.ece.blackrose.personnel.deduction.DeductionDtos.DriverDeductionRequest;
+import org.ece.blackrose.personnel.deduction.DeductionDtos.DriverDeductionResponse;
+import org.ece.blackrose.personnel.deduction.DeductionDtos.DriverDeductionReverseRequest;
+import org.ece.blackrose.personnel.deduction.DeductionTypes.DeductionKind;
+import org.ece.blackrose.personnel.deduction.DriverDeductionService;
+import org.ece.blackrose.shipment.domain.Shipment;
+import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
+import org.ece.blackrose.tenant.TenantClock;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Tur kartı (K12; 14 §5.8): kayıt, sefer bağı, ek hak ediş satırları, kapama/yeniden açma ve yakıt
+ * açığının şoföre kesilmesi. İş yeri kapsamı turun iş yerindedir; mali alanlar {@link
+ * FinancialMask}. Kapalı tur düzenlenemez (409 {@code TOUR_CLOSED}); yakıt açığı kesintisi ve
+ * iptali kapalı turda da yapılabilir. Kesinti K9 {@link DriverDeductionService} ile yazılır (tek
+ * finans motoru, işlem anahtarı {@code tour-fuel:<tur>}: tur başına tek kesinti, iptali ters
+ * kayıt).
+ */
+@Service
+public class VehicleTourService {
+
+  static final String DEFAULT_CURRENCY = "USD";
+  private static final String SHIPMENT_INDEX = "vehicle_tour_shipment_uq";
+  private static final int CANDIDATE_DAYS_BEFORE = 3;
+
+  /** Liste süzgeci. */
+  public record ListQuery(
+      List<UUID> companyId,
+      List<UUID> branchId,
+      List<UUID> vehicleId,
+      List<UUID> driverId,
+      List<TourStatus> status,
+      LocalDate from,
+      LocalDate to,
+      String search) {}
+
+  private final VehicleTourRepository tours;
+  private final VehicleTourShipmentRepository links;
+  private final VehicleTourEntitlementRepository entitlements;
+  private final VehicleRepository vehicles;
+  private final DriverRepository drivers;
+  private final ShipmentRepository shipments;
+  private final BranchScopeService scope;
+  private final CompanyResolver companies;
+  private final TourSheetService sheets;
+  private final DriverDeductionService deductions;
+  private final TenantClock clock;
+  private final AuditService audit;
+
+  @PersistenceContext private EntityManager entityManager;
+
+  @SuppressWarnings("java:S107")
+  public VehicleTourService(
+      VehicleTourRepository tours,
+      VehicleTourShipmentRepository links,
+      VehicleTourEntitlementRepository entitlements,
+      VehicleRepository vehicles,
+      DriverRepository drivers,
+      ShipmentRepository shipments,
+      BranchScopeService scope,
+      CompanyResolver companies,
+      TourSheetService sheets,
+      DriverDeductionService deductions,
+      TenantClock clock,
+      AuditService audit) {
+    this.tours = tours;
+    this.links = links;
+    this.entitlements = entitlements;
+    this.vehicles = vehicles;
+    this.drivers = drivers;
+    this.shipments = shipments;
+    this.scope = scope;
+    this.companies = companies;
+    this.sheets = sheets;
+    this.deductions = deductions;
+    this.clock = clock;
+    this.audit = audit;
+  }
+
+  // --- okuma
+
+  @Transactional(readOnly = true)
+  public Page<TourResponse> list(ListQuery query, Pageable pageable) {
+    BranchFilter filter = scope.filter(null, query.branchId());
+    if (query.companyId() != null) {
+      query.companyId().forEach(scope::requireCompanyVisible);
+    }
+    Page<VehicleTour> page =
+        tours.search(
+            filter,
+            query.companyId(),
+            query.vehicleId(),
+            query.driverId(),
+            query.status(),
+            query.from(),
+            query.to(),
+            query.search(),
+            safe(pageable));
+    Map<UUID, String> plates = plates(page.getContent());
+    Map<UUID, String> names = driverNames(page.getContent());
+    Map<UUID, Integer> counts = shipmentCounts(page.getContent());
+    return page.map(t -> toResponse(t, plates, names, counts.getOrDefault(t.getId(), 0)));
+  }
+
+  @Transactional(readOnly = true)
+  public TourResponse get(UUID id) {
+    return response(visible(id));
+  }
+
+  @Transactional(readOnly = true)
+  public List<TourShipmentResponse> shipments(UUID id) {
+    VehicleTour tour = visible(id);
+    List<UUID> ids =
+        links.findByTourIdOrderByCreatedAtAsc(tour.getId()).stream()
+            .map(VehicleTourShipment::getShipmentId)
+            .toList();
+    return shipmentRows(ids);
+  }
+
+  /**
+   * Aday seferler: aynı çekicinin (herhangi bir etabında) yükleme tarihi tur başlangıcından 3 gün
+   * önce ile bitiş arasında olan, iptal edilmemiş ve görünür seferler; başka turdaysa {@code
+   * tourId} dolu döner.
+   */
+  @Transactional(readOnly = true)
+  public List<TourShipmentResponse> candidates(UUID id) {
+    VehicleTour tour = visible(id);
+    Instant from = clock.startOf(tour.getStartDate().minusDays(CANDIDATE_DAYS_BEFORE));
+    Instant to = clock.startOf(tour.getEndDate().plusDays(1));
+    List<UUID> ids = new ArrayList<>();
+    for (Object row :
+        entityManager
+            .createNativeQuery(
+                "select distinct s.id, s.planned_pickup from shipment s"
+                    + " join shipment_leg l on l.shipment_id = s.id and l.deleted = false"
+                    + " where s.deleted = false and s.status <> 'CANCELLED'"
+                    + " and l.vehicle_id = :tractor"
+                    + " and s.planned_pickup >= :from and s.planned_pickup < :to"
+                    + " order by s.planned_pickup")
+            .setParameter("tractor", tour.getTractorId())
+            .setParameter("from", from)
+            .setParameter("to", to)
+            .getResultList()) {
+      ids.add(TourSheetService.uuid(((Object[]) row)[0]));
+    }
+    Set<UUID> allowed = scope.allowedOrNull();
+    return shipmentRows(ids).stream()
+        .filter(r -> !tour.getId().equals(r.tourId()))
+        .filter(r -> allowed == null || branchOf(r.shipmentId(), allowed))
+        .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public TourSheetResponse sheet(UUID id) {
+    return sheets.sheet(visible(id));
+  }
+
+  // --- yazma
+
+  @Transactional
+  public TourResponse create(TourRequest request) {
+    scope.requireNew(request.branchId());
+    VehicleTour.Fields fields = validate(request, null);
+    UUID company = companies.companyOf(request.branchId());
+    VehicleTour tour = new VehicleTour("TUR-%06d".formatted(tours.nextNumber()), company, fields);
+    tours.save(tour);
+    return response(tour);
+  }
+
+  @Transactional
+  public TourResponse update(UUID id, TourRequest request) {
+    VehicleTour tour = editable(id);
+    scope.requireForUpdate(request.branchId(), tour.getBranchId());
+    UUID company = companies.companyOf(request.branchId());
+    if (!company.equals(tour.getCompanyId())) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "TOUR_COMPANY_CHANGE",
+          "Tur başka şirketin iş yerine taşınamaz.");
+    }
+    tour.apply(validate(request, tour));
+    tours.save(tour);
+    return response(tour);
+  }
+
+  /** Taslak tur silinir (deleted); bağları çözülür, hak ediş satırları silinir. */
+  @Transactional
+  public void delete(UUID id) {
+    VehicleTour tour = editable(id);
+    if (tour.getFuelDeductionId() != null && chargedActive(tour)) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "TOUR_FUEL_CHARGED",
+          "Yakıt açığı kesintisi olan tur silinemez; önce kesintiyi iptal edin.");
+    }
+    links.findByTourIdOrderByCreatedAtAsc(id).forEach(VehicleTourShipment::markDeleted);
+    entitlements.findByTourIdOrderByCreatedAtAsc(id).forEach(VehicleTourEntitlement::markDeleted);
+    tour.markDeleted();
+    tours.save(tour);
+    audit.record(AuditEvent.VEHICLE_TOUR_DELETED, target(tour), tour.getTourNo());
+  }
+
+  @Transactional
+  public List<TourShipmentResponse> link(UUID id, List<UUID> shipmentIds) {
+    VehicleTour tour = editable(id);
+    Set<UUID> requested = new LinkedHashSet<>(shipmentIds);
+    Map<UUID, Shipment> found = new HashMap<>();
+    shipments.findAllById(requested).stream()
+        .filter(s -> !s.isDeleted())
+        .forEach(s -> found.put(s.getId(), s));
+    for (UUID shipmentId : requested) {
+      Shipment shipment = found.get(shipmentId);
+      if (shipment == null) {
+        throw new BusinessException(
+            HttpStatus.NOT_FOUND, "SHIPMENT_NOT_FOUND", "Sefer bulunamadı.");
+      }
+      scope.requireVisible(shipment.getBranchId());
+    }
+    Map<UUID, VehicleTourShipment> existing = new HashMap<>();
+    links.findByShipmentIdIn(requested).forEach(l -> existing.put(l.getShipmentId(), l));
+    for (UUID shipmentId : requested) {
+      VehicleTourShipment current = existing.get(shipmentId);
+      if (current == null) {
+        links.save(new VehicleTourShipment(tour.getId(), shipmentId));
+      } else if (!current.getTourId().equals(tour.getId())) {
+        throw inOtherTour(found.get(shipmentId).getNumber());
+      }
+    }
+    try {
+      links.flush();
+    } catch (DataIntegrityViolationException ex) {
+      if (String.valueOf(ex.getMostSpecificCause().getMessage()).contains(SHIPMENT_INDEX)) {
+        throw inOtherTour("");
+      }
+      throw ex;
+    }
+    return shipments(id);
+  }
+
+  @Transactional
+  public List<TourShipmentResponse> unlink(UUID id, UUID shipmentId) {
+    VehicleTour tour = editable(id);
+    links.findByTourIdOrderByCreatedAtAsc(tour.getId()).stream()
+        .filter(l -> l.getShipmentId().equals(shipmentId))
+        .forEach(
+            l -> {
+              l.markDeleted();
+              links.save(l);
+            });
+    return shipments(id);
+  }
+
+  @Transactional(readOnly = true)
+  public List<EntitlementResponse> entitlements(UUID id) {
+    visible(id);
+    return entitlements.findByTourIdOrderByCreatedAtAsc(id).stream()
+        .map(VehicleTourService::toEntitlement)
+        .toList();
+  }
+
+  @Transactional
+  public EntitlementResponse addEntitlement(UUID id, EntitlementRequest request) {
+    VehicleTour tour = editable(id);
+    requireFinancialView();
+    requirePositive(request.money());
+    VehicleTourEntitlement row =
+        new VehicleTourEntitlement(
+            tour.getId(),
+            tour.getCompanyId(),
+            request.kind(),
+            request.money().amount(),
+            request.money().currency(),
+            request.date(),
+            Boolean.TRUE.equals(request.paidByCompany()),
+            blankToNull(request.note()));
+    entitlements.save(row);
+    return toEntitlement(row);
+  }
+
+  /** Satır güncellemesi: eski satır silinir (deleted), yenisi açılır. */
+  @Transactional
+  public EntitlementResponse updateEntitlement(
+      UUID id, UUID entitlementId, EntitlementRequest request) {
+    removeEntitlement(id, entitlementId);
+    return addEntitlement(id, request);
+  }
+
+  @Transactional
+  public void removeEntitlement(UUID id, UUID entitlementId) {
+    VehicleTour tour = editable(id);
+    requireFinancialView();
+    VehicleTourEntitlement row =
+        entitlements
+            .findById(entitlementId)
+            .filter(e -> !e.isDeleted() && e.getTourId().equals(tour.getId()))
+            .orElseThrow(
+                () ->
+                    new BusinessException(
+                        HttpStatus.NOT_FOUND,
+                        "TOUR_ENTITLEMENT_NOT_FOUND",
+                        "Hak ediş satırı bulunamadı."));
+    row.markDeleted();
+    entitlements.save(row);
+  }
+
+  @Transactional
+  public TourResponse close(UUID id) {
+    VehicleTour tour = visible(id);
+    if (!tour.isClosed()) {
+      tour.close(currentUser(), Instant.now());
+      tours.save(tour);
+      audit.record(AuditEvent.VEHICLE_TOUR_CLOSED, target(tour), tour.getTourNo());
+    }
+    return response(tour);
+  }
+
+  @Transactional
+  public TourResponse reopen(UUID id) {
+    VehicleTour tour = visible(id);
+    if (tour.isClosed()) {
+      tour.reopen();
+      tours.save(tour);
+      audit.record(AuditEvent.VEHICLE_TOUR_REOPENED, target(tour), tour.getTourNo());
+    }
+    return response(tour);
+  }
+
+  private static String target(VehicleTour tour) {
+    return "VEHICLE_TOUR:" + tour.getId();
+  }
+
+  /**
+   * Yakıt açığını şoföre keser: K9 sürücü kesintisi (tür OTHER, ödemesiz → sürücü carisine borç,
+   * {@code LedgerService}). Tutar verilmezse hesaplanan açık tutarı; görüntü para biriminde. Tur
+   * başına tek kesinti: tekrar çağrı aynı kaydı döner (iptal edilmişse 409).
+   */
+  @Transactional
+  public FuelChargeResponse chargeFuelShortage(UUID id, FuelChargeRequest request) {
+    VehicleTour tour = visible(id);
+    requireFinancialView();
+    if (tour.getDriverId() == null) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY, "TOUR_DRIVER_REQUIRED", "Turun şoförü seçilmemiş.");
+    }
+    if (tour.getFuelDeductionId() != null) {
+      DriverDeductionResponse existing = deductionOf(tour);
+      if (existing != null && "REVERSED".equals(existing.status().name())) {
+        throw new BusinessException(
+            HttpStatus.CONFLICT,
+            "TOUR_FUEL_CHARGE_REVERSED",
+            "Bu turun yakıt açığı kesintisi iptal edilmiş; yeniden kesilemez.");
+      }
+      if (existing != null) {
+        return toCharge(tour, existing);
+      }
+    }
+    BigDecimal amount = request.amount();
+    if (amount == null) {
+      amount = sheets.sheet(tour).fuelCheck().shortageAmount();
+    }
+    if (amount == null || amount.signum() <= 0) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "TOUR_NO_FUEL_SHORTAGE",
+          "Turda kesilecek yakıt açığı yok (telemetri ya da depo bilgisi eksik olabilir).");
+    }
+    DriverDeductionResponse created =
+        deductions.create(
+            tour.getDriverId(),
+            new DriverDeductionRequest(
+                DeductionKind.OTHER,
+                new Money(TourSheetCalculator.money(amount), tour.getDisplayCurrency()),
+                request.date(),
+                "Yakıt açığı · " + tour.getTourNo(),
+                null,
+                null,
+                null),
+            "tour-fuel:" + tour.getId());
+    tour.linkFuelDeduction(created.id());
+    tours.save(tour);
+    return toCharge(tour, created);
+  }
+
+  /** Yakıt açığı kesintisinin iptali: K9 ters kaydı. */
+  @Transactional
+  public FuelChargeResponse reverseFuelShortage(UUID id, FuelReverseRequest request) {
+    VehicleTour tour = visible(id);
+    requireFinancialView();
+    if (tour.getFuelDeductionId() == null) {
+      throw new BusinessException(
+          HttpStatus.NOT_FOUND,
+          "TOUR_FUEL_CHARGE_NOT_FOUND",
+          "Bu turda yakıt açığı kesintisi yok.");
+    }
+    DriverDeductionResponse reversed =
+        deductions.reverse(
+            tour.getFuelDeductionId(),
+            new DriverDeductionReverseRequest(request.date(), request.reason()));
+    return toCharge(tour, reversed);
+  }
+
+  // --- iç
+
+  private static final Set<String> SORTABLE = Set.of("startDate", "endDate", "tourNo", "createdAt");
+
+  /** Sıralama beyaz listeden; boşsa en yeni tur önce. */
+  static Pageable safe(Pageable pageable) {
+    List<Sort.Order> orders =
+        pageable.getSort().stream().filter(o -> SORTABLE.contains(o.getProperty())).toList();
+    Sort sort =
+        orders.isEmpty()
+            ? Sort.by(Sort.Order.desc("startDate"), Sort.Order.desc("tourNo"))
+            : Sort.by(orders);
+    return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
+  }
+
+  VehicleTour visible(UUID id) {
+    VehicleTour tour =
+        tours
+            .findById(id)
+            .filter(t -> !t.isDeleted())
+            .orElseThrow(
+                () ->
+                    new BusinessException(
+                        HttpStatus.NOT_FOUND, "TOUR_NOT_FOUND", "Tur bulunamadı."));
+    scope.requireVisible(tour.getBranchId());
+    return tour;
+  }
+
+  private VehicleTour editable(UUID id) {
+    VehicleTour tour = visible(id);
+    if (tour.isClosed()) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT, "TOUR_CLOSED", "Kapalı tur düzenlenemez; önce yeniden açın.");
+    }
+    return tour;
+  }
+
+  private VehicleTour.Fields validate(TourRequest r, VehicleTour existing) {
+    if (r.endDate().isBefore(r.startDate())) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST, "TOUR_DATES_INVALID", "Dönüş tarihi gidişten önce olamaz.");
+    }
+    vehicle(r.tractorId());
+    if (r.trailerId() != null) {
+      if (r.trailerId().equals(r.tractorId())) {
+        throw new BusinessException(
+            HttpStatus.BAD_REQUEST, "TOUR_TRAILER_INVALID", "Dorse çekiciyle aynı olamaz.");
+      }
+      vehicle(r.trailerId());
+    }
+    if (r.driverId() != null) {
+      Driver driver =
+          drivers
+              .findById(r.driverId())
+              .filter(d -> !d.isDeleted())
+              .orElseThrow(
+                  () ->
+                      new BusinessException(
+                          HttpStatus.BAD_REQUEST, "DRIVER_NOT_FOUND", "Sürücü bulunamadı."));
+      scope.requireVisible(driver.getBranchId());
+    }
+    String display = r.displayCurrency() == null ? DEFAULT_CURRENCY : r.displayCurrency();
+    BigDecimal tankPrice;
+    String tankCurrency;
+    if (FinancialMask.visible()) {
+      tankPrice = r.tankPrice();
+      tankCurrency =
+          tankPrice == null
+              ? null
+              : r.tankPriceCurrency() == null ? display : r.tankPriceCurrency();
+    } else {
+      // Mali izni olmayan depo fiyatını göremez ve değiştiremez: kayıttaki değer korunur.
+      tankPrice = existing == null ? null : existing.getTankPrice();
+      tankCurrency = existing == null ? null : existing.getTankPriceCurrency();
+    }
+    return new VehicleTour.Fields(
+        r.branchId(),
+        r.tractorId(),
+        r.trailerId(),
+        r.driverId(),
+        r.startDate(),
+        r.endDate(),
+        display,
+        r.startTankLiters(),
+        r.endTankLiters(),
+        tankPrice,
+        tankCurrency,
+        r.telemetryLiters(),
+        r.telemetryKm(),
+        r.reeferHours(),
+        r.reeferDays(),
+        r.reeferLitersPerUnit(),
+        r.heaterLiters(),
+        r.shortageToleranceLiters(),
+        blankToNull(r.note()));
+  }
+
+  private Vehicle vehicle(UUID id) {
+    Vehicle vehicle =
+        vehicles
+            .findById(id)
+            .filter(v -> !v.isDeleted())
+            .orElseThrow(
+                () ->
+                    new BusinessException(
+                        HttpStatus.BAD_REQUEST, "VEHICLE_NOT_FOUND", "Araç bulunamadı."));
+    scope.requireVisible(vehicle.getBranchId());
+    return vehicle;
+  }
+
+  private boolean branchOf(UUID shipmentId, Set<UUID> allowed) {
+    return shipments.findById(shipmentId).map(s -> allowed.contains(s.getBranchId())).orElse(false);
+  }
+
+  private List<TourShipmentResponse> shipmentRows(List<UUID> ids) {
+    if (ids.isEmpty()) {
+      return List.of();
+    }
+    Map<UUID, Shipment> byId = new HashMap<>();
+    shipments.findAllById(ids).forEach(s -> byId.put(s.getId(), s));
+    Set<UUID> accounts = new HashSet<>();
+    byId.values().forEach(s -> accounts.add(s.getAccountId()));
+    Map<UUID, String> accountNames = sheets.accountNames(accounts);
+    Map<UUID, VehicleTourShipment> tourLinks = new HashMap<>();
+    links.findByShipmentIdIn(ids).forEach(l -> tourLinks.put(l.getShipmentId(), l));
+    Map<UUID, String> tourNos = new HashMap<>();
+    tours
+        .findAllById(tourLinks.values().stream().map(VehicleTourShipment::getTourId).toList())
+        .forEach(t -> tourNos.put(t.getId(), t.getTourNo()));
+    List<TourShipmentResponse> rows = new ArrayList<>();
+    for (UUID id : ids) {
+      Shipment s = byId.get(id);
+      if (s == null) {
+        continue;
+      }
+      VehicleTourShipment link = tourLinks.get(id);
+      UUID tourId = link == null ? null : link.getTourId();
+      rows.add(
+          new TourShipmentResponse(
+              s.getId(),
+              s.getNumber(),
+              s.getOrigin(),
+              s.getDestination(),
+              s.getAccountId(),
+              accountNames.get(s.getAccountId()),
+              s.getPlannedPickup() == null ? null : clock.dateOf(s.getPlannedPickup()),
+              s.getStatus(),
+              tourId,
+              tourId == null ? null : tourNos.get(tourId)));
+    }
+    return rows;
+  }
+
+  private TourResponse response(VehicleTour tour) {
+    List<VehicleTour> one = List.of(tour);
+    return toResponse(
+        tour,
+        plates(one),
+        driverNames(one),
+        links.findByTourIdOrderByCreatedAtAsc(tour.getId()).size());
+  }
+
+  private Map<UUID, String> plates(Collection<VehicleTour> list) {
+    Set<UUID> ids = new HashSet<>();
+    for (VehicleTour t : list) {
+      ids.add(t.getTractorId());
+      if (t.getTrailerId() != null) {
+        ids.add(t.getTrailerId());
+      }
+    }
+    Map<UUID, String> result = new HashMap<>();
+    vehicles.findAllById(ids).forEach(v -> result.put(v.getId(), v.getPlate()));
+    return result;
+  }
+
+  private Map<UUID, String> driverNames(Collection<VehicleTour> list) {
+    Set<UUID> ids = new HashSet<>();
+    list.stream().map(VehicleTour::getDriverId).filter(d -> d != null).forEach(ids::add);
+    Map<UUID, String> result = new HashMap<>();
+    drivers.findAllById(ids).forEach(d -> result.put(d.getId(), d.getFullName()));
+    return result;
+  }
+
+  private Map<UUID, Integer> shipmentCounts(Collection<VehicleTour> list) {
+    Map<UUID, Integer> result = new HashMap<>();
+    if (list.isEmpty()) {
+      return result;
+    }
+    for (Object row :
+        entityManager
+            .createNativeQuery(
+                "select tour_id, count(*) from vehicle_tour_shipment"
+                    + " where deleted = false and tour_id in (:ids) group by tour_id")
+            .setParameter("ids", list.stream().map(VehicleTour::getId).toList())
+            .getResultList()) {
+      Object[] cells = (Object[]) row;
+      result.put(TourSheetService.uuid(cells[0]), ((Number) cells[1]).intValue());
+    }
+    return result;
+  }
+
+  private static TourResponse toResponse(
+      VehicleTour t, Map<UUID, String> plates, Map<UUID, String> names, int shipmentCount) {
+    return new TourResponse(
+        t.getId(),
+        t.getTourNo(),
+        t.getCompanyId(),
+        t.getBranchId(),
+        t.getTractorId(),
+        plates.get(t.getTractorId()),
+        t.getTrailerId(),
+        t.getTrailerId() == null ? null : plates.get(t.getTrailerId()),
+        t.getDriverId(),
+        t.getDriverId() == null ? null : names.get(t.getDriverId()),
+        t.getStartDate(),
+        t.getEndDate(),
+        t.getDisplayCurrency(),
+        t.getStartTankLiters(),
+        t.getEndTankLiters(),
+        FinancialMask.value(t.getTankPrice()),
+        FinancialMask.value(t.getTankPriceCurrency()),
+        t.getTelemetryLiters(),
+        t.getTelemetryKm(),
+        t.getReeferHours(),
+        t.getReeferDays(),
+        t.getReeferLitersPerUnit(),
+        t.getHeaterLiters(),
+        t.getShortageToleranceLiters(),
+        t.getStatus(),
+        t.getNote(),
+        t.getFuelDeductionId(),
+        shipmentCount,
+        t.getClosedAt(),
+        t.getClosedBy(),
+        t.getCreatedBy(),
+        t.getCreatedAt(),
+        t.getUpdatedBy(),
+        t.getUpdatedAt());
+  }
+
+  private static EntitlementResponse toEntitlement(VehicleTourEntitlement e) {
+    return new EntitlementResponse(
+        e.getId(),
+        e.getKind(),
+        FinancialMask.value(e.getAmount()),
+        e.getCurrency(),
+        e.getEntitlementDate(),
+        e.isPaidByCompany(),
+        e.getNote());
+  }
+
+  private DriverDeductionResponse deductionOf(VehicleTour tour) {
+    return deductions.list(tour.getDriverId()).stream()
+        .filter(d -> d.id().equals(tour.getFuelDeductionId()))
+        .findFirst()
+        .orElse(null);
+  }
+
+  private boolean chargedActive(VehicleTour tour) {
+    if (tour.getDriverId() == null) {
+      return false;
+    }
+    DriverDeductionResponse d = deductionOf(tour);
+    return d != null && !"REVERSED".equals(d.status().name());
+  }
+
+  private static FuelChargeResponse toCharge(VehicleTour tour, DriverDeductionResponse d) {
+    return new FuelChargeResponse(
+        tour.getId(), d.id(), d.amount(), d.currency(), d.date(), d.status().name());
+  }
+
+  private static BusinessException inOtherTour(String number) {
+    return new BusinessException(
+        HttpStatus.CONFLICT,
+        "SHIPMENT_IN_OTHER_TOUR",
+        ("Sefer " + number).trim() + " başka bir tura bağlı.");
+  }
+
+  static void requireFinancialView() {
+    if (!FinancialMask.visible()) {
+      throw new BusinessException(
+          HttpStatus.FORBIDDEN,
+          "FINANCIAL_VIEW_REQUIRED",
+          "Bu işlem için mali alanları görme izni gerekir.");
+    }
+  }
+
+  private static void requirePositive(Money money) {
+    if (money.amount().signum() <= 0) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST, "AMOUNT_INVALID", "Tutar sıfırdan büyük olmalıdır.");
+    }
+  }
+
+  private static String currentUser() {
+    Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+    return auth == null ? "system" : auth.getName();
+  }
+
+  private static String blankToNull(String value) {
+    return value == null || value.isBlank() ? null : value.trim();
+  }
+}

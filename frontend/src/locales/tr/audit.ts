@@ -219,6 +219,9 @@ export default {
     ACCOUNT_RECONCILIATION_SENT: "Cari mutabakat formu gönderildi",
     ACCOUNT_RECONCILIATION_ANSWERED: "Cari mutabakat yanıtı işaretlendi",
     DRIVER_DEDUCTION_REVERSED: "Sürücü kesintisi (haciz/icra) iptal edildi",
+    VEHICLE_TOUR_DELETED: "Araç turu silindi",
+    VEHICLE_TOUR_CLOSED: "Araç turu kapatıldı",
+    VEHICLE_TOUR_REOPENED: "Araç turu yeniden açıldı",
     SALARY_DEFINITION_CHANGED: "Maaş tanımı (Ana/Ek ödeme) değişti",
   },
 };

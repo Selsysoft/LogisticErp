@@ -225,5 +225,11 @@ public enum AuditEvent {
   /** Cari mutabakat formu e-postayla gönderildi (P3 K8); hedef {@code ACCOUNT:<id>}. */
   ACCOUNT_RECONCILIATION_SENT,
   /** Cari mutabakat yanıtı (mutabık / değil) işaretlendi (P3 K8); hedef {@code ACCOUNT:<id>}. */
-  ACCOUNT_RECONCILIATION_ANSWERED
+  ACCOUNT_RECONCILIATION_ANSWERED,
+  /** Taslak araç turu silindi (K12); hedef {@code VEHICLE_TOUR:<id>}, ayrıntıda tur no. */
+  VEHICLE_TOUR_DELETED,
+  /** Araç turu kapatıldı (K12); hedef {@code VEHICLE_TOUR:<id>}, ayrıntıda tur no. */
+  VEHICLE_TOUR_CLOSED,
+  /** Kapalı araç turu yeniden açıldı (K12); hedef {@code VEHICLE_TOUR:<id>}, ayrıntıda tur no. */
+  VEHICLE_TOUR_REOPENED
 }

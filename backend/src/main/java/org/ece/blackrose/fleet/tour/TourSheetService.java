@@ -1,0 +1,1093 @@
+package org.ece.blackrose.fleet.tour;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.math.BigDecimal;
+import java.sql.Date;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.ece.blackrose.common.security.FinancialMask;
+import org.ece.blackrose.finance.service.ExchangeRateService;
+import org.ece.blackrose.fleet.domain.Driver;
+import org.ece.blackrose.fleet.domain.Vehicle;
+import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
+import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
+import org.ece.blackrose.fleet.tour.TourRepositories.FixedCostDefinitionRepository;
+import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourEntitlementRepository;
+import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourShipmentRepository;
+import org.ece.blackrose.fleet.tour.TourSheetCalculator.FuelCheck;
+import org.ece.blackrose.fleet.tour.TourSheetCalculator.FuelInputs;
+import org.ece.blackrose.fleet.tour.TourSheetCalculator.PricePoint;
+import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetFixedShare;
+import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetFuelCheck;
+import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetFuelLine;
+import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetIncome;
+import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetOutput;
+import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetPayableLine;
+import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetResponse;
+import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetTank;
+import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetWarning;
+import org.ece.blackrose.fleet.tour.TourTypes.FixedCostKind;
+import org.ece.blackrose.fleet.tour.TourTypes.FixedCostScope;
+import org.ece.blackrose.organization.BranchFilter;
+import org.ece.blackrose.shipment.domain.Shipment;
+import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
+import org.ece.blackrose.shipment.service.ProfitBasis;
+import org.ece.blackrose.shipment.service.ProfitBasis.ShipmentProfit;
+import org.ece.blackrose.tenant.TenantClock;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * "Sefer Hesabı" (K12; 14 §5): turun verisini okur, formülleri {@link TourSheetCalculator}'a
+ * bırakır. Salt okumadır, yazım yapmaz.
+ *
+ * <p><b>Kur kararı:</b> her kalem gerçekleştiği günün kuruyla görüntü para birimine çevrilir (TL
+ * kuru oranı: kaynak TL kuru ÷ hedef TL kuru; {@link ExchangeRateService#findRate}: günlük elle kur
+ * > TCMB'nin o gün ya da öncesindeki son kuru). Müşteri tablosunda TL/RUB/GEL masraflar
+ * gerçekleştiği günün kuruyla USD'ye çevrilmiş görünüyor; tek kurla (tur bitişi) çevirmek erken
+ * kalemleri bozardı. Gelir ProfitBasis'in TL'sidir ve tahmini gelirin TL'ye çevrildiği gün olan
+ * yükleme gününün kuruyla geri çevrilir (aynı kur: seferin kendi para birimi görüntü para birimiyse
+ * tutar kuruşuna kadar korunur). Sabit paylar, depo fiyatı ve ek hak edişin tarihi boşsa tur bitiş
+ * günü kullanılır. Kur bulunamayan kalem boş tutarla döner, toplama girmez ve uyarı yazılır.
+ *
+ * <p><b>Çift sayım yok:</b> ProfitBasis'ten yalnız gelir alınır; yakıt (mazot kartı) ve şoför
+ * masrafları burada doğrudan okunur, ProfitBasis'in FUEL_ALLOCATED/gider tabanı kullanılmaz.
+ *
+ * <p><b>Yurt dışı yakıt:</b> yakıt istasyonunda ülke alanı yoktur; TL dışı para birimiyle alınan
+ * yakıt yurt dışı sayılır.
+ *
+ * <p><b>Yakıt açığı fiyatı:</b> turdaki en yüksek yurt dışı litre fiyatı (müşteri örneğinde E100
+ * 0,69 $ yerine Lukoil 0,923 $ kullanılmış: açık en pahalı yurt dışı fiyattan kesiliyor); yurt dışı
+ * alım yoksa depo fiyatı. Kullanıcı müşteriye soracak (açık nokta).
+ */
+@Service
+public class TourSheetService {
+
+  static final String TRY = ExchangeRateService.LOCAL_CURRENCY;
+  private static final String SHIP_PATTERN = "(gemi|feribot|ferry|ro-?ro)";
+  private static final int RATE_PREFETCH_DAYS = 10;
+  static final String ENTITLEMENT = "ENTITLEMENT";
+  static final String DEDUCTION = "DEDUCTION";
+
+  private final VehicleTourShipmentRepository links;
+  private final VehicleTourEntitlementRepository entitlements;
+  private final FixedCostDefinitionRepository fixedCosts;
+  private final ShipmentRepository shipments;
+  private final VehicleRepository vehicles;
+  private final DriverRepository drivers;
+  private final ProfitBasis profit;
+  private final ExchangeRateService rates;
+  private final TenantClock clock;
+
+  @PersistenceContext private EntityManager entityManager;
+
+  @SuppressWarnings("java:S107")
+  public TourSheetService(
+      VehicleTourShipmentRepository links,
+      VehicleTourEntitlementRepository entitlements,
+      FixedCostDefinitionRepository fixedCosts,
+      ShipmentRepository shipments,
+      VehicleRepository vehicles,
+      DriverRepository drivers,
+      ProfitBasis profit,
+      ExchangeRateService rates,
+      TenantClock clock) {
+    this.links = links;
+    this.entitlements = entitlements;
+    this.fixedCosts = fixedCosts;
+    this.shipments = shipments;
+    this.vehicles = vehicles;
+    this.drivers = drivers;
+    this.profit = profit;
+    this.rates = rates;
+    this.clock = clock;
+  }
+
+  /** Kapsam denetimi çağıranda ({@link VehicleTourService#visible}). */
+  @Transactional(readOnly = true)
+  public TourSheetResponse sheet(VehicleTour tour) {
+    Ctx c = new Ctx(tour);
+    c.rates.prefetch(
+        tour.getDisplayCurrency(),
+        tour.getStartDate().minusDays(RATE_PREFETCH_DAYS),
+        tour.getEndDate());
+    incomes(c);
+    outputs(c);
+    fuelCard(c);
+    tank(c);
+    fixedShares(c);
+    payable(c);
+    warnings(c);
+    return c.response();
+  }
+
+  // ------------------------------------------------------------------ girdiler
+
+  private void incomes(Ctx c) {
+    List<UUID> ids =
+        links.findByTourIdOrderByCreatedAtAsc(c.tour.getId()).stream()
+            .map(VehicleTourShipment::getShipmentId)
+            .toList();
+    c.shipmentIds.addAll(ids);
+    if (ids.isEmpty()) {
+      c.warn("TOUR_NO_SHIPMENTS", "Tura bağlı sefer yok; girdiler boş.");
+      return;
+    }
+    Map<UUID, Shipment> byId = new HashMap<>();
+    shipments.findAllById(ids).forEach(s -> byId.put(s.getId(), s));
+    Map<UUID, ShipmentProfit> profits = new HashMap<>();
+    profit.ofIds(ids).forEach(p -> profits.put(p.shipmentId(), p));
+    Set<UUID> accounts = new HashSet<>();
+    byId.values().forEach(s -> accounts.add(s.getAccountId()));
+    Map<UUID, String> names = accountNames(accounts);
+    for (UUID id : ids) {
+      Shipment s = byId.get(id);
+      ShipmentProfit p = profits.get(id);
+      if (s == null || p == null) {
+        continue;
+      }
+      LocalDate date =
+          s.getPlannedPickup() == null ? c.tour.getEndDate() : clock.dateOf(s.getPlannedPickup());
+      BigDecimal revenueTl = p.revenueTl();
+      BigDecimal amount = revenueTl == null ? null : c.rates.convert(revenueTl, TRY, date);
+      if (revenueTl == null) {
+        c.warn("REVENUE_UNKNOWN", "Sefer " + s.getNumber() + " geliri bilinmiyor (kur yok).");
+      }
+      c.inputsTotal = add(c.inputsTotal, amount);
+      c.inputs.add(
+          new TourSheetIncome(
+              id,
+              s.getNumber(),
+              s.getOrigin() + " → " + s.getDestination(),
+              names.get(s.getAccountId()),
+              date,
+              m(s.getNet().amount()),
+              s.getCurrency(),
+              p.invoiced(),
+              m(amount)));
+    }
+  }
+
+  // ------------------------------------------------------------------ çıktılar
+
+  private void outputs(Ctx c) {
+    UUID driver = c.tour.getDriverId();
+    if (driver != null) {
+      driverExpenses(c, driver);
+      perDiems(c, driver);
+    } else {
+      c.warn("TOUR_NO_DRIVER", "Turun şoförü seçilmemiş; şoför masrafı ve kesintiler okunmadı.");
+    }
+    for (VehicleTourEntitlement e : entitlements.findByTourIdOrderByCreatedAtAsc(c.tour.getId())) {
+      LocalDate date =
+          e.getEntitlementDate() == null ? c.tour.getEndDate() : e.getEntitlementDate();
+      BigDecimal amount = c.rates.convert(e.getAmount(), e.getCurrency(), date);
+      String text =
+          e.getNote() == null ? e.getKind().label() : e.getKind().label() + " · " + e.getNote();
+      c.addOutput(
+          new Out(
+              ENTITLEMENT,
+              e.getId(),
+              e.getKind().name(),
+              text,
+              date,
+              e.getAmount(),
+              e.getCurrency(),
+              amount,
+              null,
+              null,
+              e.isPaidByCompany()));
+      if (!e.isPaidByCompany()) {
+        c.plus(e.getKind().name(), e.getId(), text, date, e.getAmount(), e.getCurrency(), amount);
+      }
+    }
+  }
+
+  private void driverExpenses(Ctx c, UUID driver) {
+    List<?> rows =
+        entityManager
+            .createNativeQuery(
+                """
+                select de.id, de.expense_date, de.kind, de.description, de.amount, de.currency,
+                  coalesce((select sum(cs.amount) from cost_share cs
+                     where cs.deleted = false and cs.status <> 'REVERSED' and cs.party = 'CUSTOMER'
+                       and cs.currency = de.currency
+                       and ((cs.source_type = 'DRIVER_EXPENSE' and cs.source_id = de.id)
+                         or (cs.source_type = 'TRIP_COST' and cs.source_id = de.trip_cost_id))), 0),
+                  coalesce((select sum(cs.amount) from cost_share cs
+                     where cs.deleted = false and cs.status <> 'REVERSED'
+                       and cs.party in ('DRIVER', 'SUBCONTRACTOR') and cs.currency = de.currency
+                       and ((cs.source_type = 'DRIVER_EXPENSE' and cs.source_id = de.id)
+                         or (cs.source_type = 'TRIP_COST' and cs.source_id = de.trip_cost_id))), 0)
+                from driver_expense de
+                where de.deleted = false and de.status = 'APPROVED' and de.driver_id = :driver
+                  and (de.shipment_id in (:ships)
+                       or (de.shipment_id is null and de.expense_date between :from and :to))
+                order by de.expense_date, de.created_at
+                """)
+            .setParameter("driver", driver)
+            .setParameter("ships", c.shipmentsOrNone())
+            .setParameter("from", c.tour.getStartDate())
+            .setParameter("to", c.tour.getEndDate())
+            .getResultList();
+    for (Object item : rows) {
+      Object[] r = (Object[]) item;
+      UUID id = uuid(r[0]);
+      LocalDate date = date(r[1]);
+      String kind = String.valueOf(r[2]);
+      String text = r[3] == null ? kind : r[3].toString();
+      BigDecimal original = (BigDecimal) r[4];
+      String currency = r[5].toString().trim();
+      BigDecimal amount = c.rates.convert(original, currency, date);
+      BigDecimal customer = c.rates.convert((BigDecimal) r[6], currency, date);
+      BigDecimal driverShare = c.rates.convert((BigDecimal) r[7], currency, date);
+      if ("FUEL".equals(kind)) {
+        c.driverFuel = true;
+      }
+      c.addOutput(
+          new Out(
+              "DRIVER_EXPENSE",
+              id,
+              kind,
+              text,
+              date,
+              original,
+              currency,
+              amount,
+              customer,
+              driverShare,
+              false));
+      BigDecimal reimbursable = amount == null ? null : amount.subtract(nz(driverShare));
+      c.plus("DRIVER_EXPENSE", id, text, date, original, currency, reimbursable);
+    }
+  }
+
+  private void perDiems(Ctx c, UUID driver) {
+    if (c.shipmentIds.isEmpty()) {
+      return;
+    }
+    List<?> rows =
+        entityManager
+            .createNativeQuery(
+                """
+                select p.id, p.approval_date, p.amount, p.currency, p.status, p.payment_date,
+                       p.paid_amount, p.paid_currency, s.number
+                from per_diem p join shipment s on s.id = p.shipment_id
+                where p.deleted = false and p.status <> 'REVERSED' and p.driver_id = :driver
+                  and p.shipment_id in (:ships)
+                order by p.approval_date
+                """)
+            .setParameter("driver", driver)
+            .setParameter("ships", c.shipmentIds)
+            .getResultList();
+    for (Object item : rows) {
+      Object[] r = (Object[]) item;
+      UUID id = uuid(r[0]);
+      LocalDate date = date(r[1]);
+      BigDecimal original = (BigDecimal) r[2];
+      String currency = r[3].toString().trim();
+      String text = "Harcırah · " + r[8];
+      BigDecimal amount = c.rates.convert(original, currency, date);
+      c.addOutput(
+          new Out(
+              "PER_DIEM",
+              id,
+              "PER_DIEM",
+              text,
+              date,
+              original,
+              currency,
+              amount,
+              null,
+              null,
+              false));
+      c.plus("PER_DIEM", id, text, date, original, currency, amount);
+      if ("PAID".equals(String.valueOf(r[4]))) {
+        LocalDate paidOn = r[5] == null ? date : date(r[5]);
+        BigDecimal paid = r[6] == null ? original : (BigDecimal) r[6];
+        String paidCurrency = r[7] == null ? currency : r[7].toString().trim();
+        c.minus(
+            "PER_DIEM_PAID",
+            id,
+            "Harcırah ödemesi · " + r[8],
+            paidOn,
+            paid,
+            paidCurrency,
+            c.rates.convert(paid, paidCurrency, paidOn),
+            false);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ mazot kartı
+
+  private void fuelCard(Ctx c) {
+    List<?> rows =
+        entityManager
+            .createNativeQuery(
+                """
+                select ve.id, ve.expense_date, ve.kind, coalesce(fs.name, ve.station), ve.liters,
+                       ve.amount, ve.currency, ve.paid_by
+                from vehicle_expense ve left join fuel_station fs on fs.id = ve.fuel_station_id
+                where ve.deleted = false and ve.vehicle_id = :tractor
+                  and ve.kind in ('FUEL', 'ADBLUE')
+                  and ve.expense_date between :from and :to
+                order by ve.expense_date, ve.created_at
+                """)
+            .setParameter("tractor", c.tour.getTractorId())
+            .setParameter("from", c.tour.getStartDate())
+            .setParameter("to", c.tour.getEndDate())
+            .getResultList();
+    for (Object item : rows) {
+      Object[] r = (Object[]) item;
+      c.addFuel(
+          uuid(r[0]),
+          String.valueOf(r[2]),
+          date(r[1]),
+          r[3] == null ? null : r[3].toString(),
+          (BigDecimal) r[4],
+          (BigDecimal) r[5],
+          r[6].toString().trim(),
+          "DRIVER".equals(String.valueOf(r[7])));
+    }
+    List<UUID> tourVehicles = c.vehicleIds();
+    List<?> ships =
+        entityManager
+            .createNativeQuery(
+                """
+                select ve.id, ve.expense_date, ve.description, ve.amount, ve.currency, ve.paid_by
+                from vehicle_expense ve
+                where ve.deleted = false and ve.vehicle_id in (:vehicles) and ve.kind = 'OTHER'
+                  and ve.expense_date between :from and :to
+                  and lower(coalesce(ve.description, '')) ~ :pattern
+                union all
+                select tc.id, coalesce(tc.cost_date, cast(:to as date)), tc.description, tc.amount,
+                       tc.currency, 'SUPPLIER'
+                from trip_cost tc left join shipment_leg l on l.id = tc.leg_id
+                where tc.deleted = false and tc.status <> 'REVERSED' and tc.shipment_id in (:ships)
+                  and tc.vehicle_expense_id is null
+                  and not exists (select 1 from driver_expense de
+                                  where de.trip_cost_id = tc.id and de.deleted = false)
+                  and (l.transport_mode = 'SEA' or lower(coalesce(tc.description, '')) ~ :pattern)
+                """)
+            .setParameter("vehicles", tourVehicles)
+            .setParameter("from", c.tour.getStartDate())
+            .setParameter("to", c.tour.getEndDate())
+            .setParameter("pattern", SHIP_PATTERN)
+            .setParameter("ships", c.shipmentsOrNone())
+            .getResultList();
+    for (Object item : ships) {
+      Object[] r = (Object[]) item;
+      c.addFuel(
+          uuid(r[0]),
+          "SHIP",
+          date(r[1]),
+          r[2] == null ? null : r[2].toString(),
+          null,
+          (BigDecimal) r[3],
+          r[4].toString().trim(),
+          "DRIVER".equals(String.valueOf(r[5])));
+    }
+  }
+
+  // ------------------------------------------------------------------ depo ve mutabakat
+
+  private void tank(Ctx c) {
+    VehicleTour t = c.tour;
+    BigDecimal price = null;
+    String source = null;
+    if (t.getTankPrice() != null) {
+      price = c.rates.convertPrice(t.getTankPrice(), t.getTankPriceCurrency(), t.getEndDate());
+      source = "MANUAL";
+    } else {
+      price = TourSheetCalculator.weightedPrice(c.abroadFuel);
+      if (price != null) {
+        source = "WEIGHTED_ABROAD";
+      } else {
+        price = lastAbroadPrice(c);
+        source = price == null ? null : "LAST_ABROAD";
+      }
+    }
+    if (price == null) {
+      c.warn("TANK_PRICE_MISSING", "Depo mazotu fiyatı yok: yurt dışı yakıt alımı bulunamadı.");
+    }
+    if (t.getStartTankLiters() == null || t.getEndTankLiters() == null) {
+      c.warn(
+          "TANK_LEVELS_MISSING", "Gidiş/dönüş depo litresi girilmemiş; depo farkı hesaplanmadı.");
+    }
+    c.tankPrice = price;
+    c.tankAdjustment =
+        TourSheetCalculator.tankAdjustment(t.getStartTankLiters(), t.getEndTankLiters(), price);
+    c.tank =
+        new TourSheetTank(
+            t.getStartTankLiters(), t.getEndTankLiters(), m(price), source, m(c.tankAdjustment));
+
+    FuelCheck check =
+        TourSheetCalculator.reconcile(
+            new FuelInputs(
+                t.getStartTankLiters(),
+                t.getEndTankLiters(),
+                c.fuelLiters,
+                t.getTelemetryLiters(),
+                t.getTelemetryKm(),
+                t.getReeferHours(),
+                t.getReeferDays(),
+                t.getReeferLitersPerUnit(),
+                t.getHeaterLiters(),
+                t.getShortageToleranceLiters()));
+    if (t.getTelemetryLiters() == null) {
+      c.warn(
+          "TELEMETRY_MISSING",
+          "Seyir (takip cihazı) tüketimi girilmemiş; yakıt açığı hesaplanmadı.");
+    }
+    BigDecimal shortagePrice = TourSheetCalculator.maxPrice(c.abroadFuel);
+    if (shortagePrice == null) {
+      shortagePrice = price;
+    }
+    c.shortageAmount = TourSheetCalculator.shortageAmount(check.shortageLiters(), shortagePrice);
+    Charged charged = charged(t);
+    c.charged = charged;
+    c.fuelCheck =
+        new TourSheetFuelCheck(
+            check.purchased(),
+            check.consumed(),
+            t.getTelemetryLiters(),
+            check.reeferLiters(),
+            t.getHeaterLiters(),
+            check.expected(),
+            t.getShortageToleranceLiters(),
+            check.shortageLiters(),
+            m(shortagePrice),
+            m(c.shortageAmount),
+            check.litersPer100Km(),
+            charged == null ? null : charged.id(),
+            charged == null ? null : m(charged.amount()));
+  }
+
+  private BigDecimal lastAbroadPrice(Ctx c) {
+    List<?> rows =
+        entityManager
+            .createNativeQuery(
+                """
+                select ve.expense_date, ve.liters, ve.amount, ve.currency from vehicle_expense ve
+                where ve.deleted = false and ve.vehicle_id = :tractor and ve.kind = 'FUEL'
+                  and ve.currency <> 'TRY' and ve.liters > 0 and ve.expense_date <= :to
+                order by ve.expense_date desc, ve.created_at desc limit 1
+                """)
+            .setParameter("tractor", c.tour.getTractorId())
+            .setParameter("to", c.tour.getEndDate())
+            .getResultList();
+    if (rows.isEmpty()) {
+      return null;
+    }
+    Object[] r = (Object[]) rows.get(0);
+    BigDecimal liters = (BigDecimal) r[1];
+    BigDecimal unit =
+        ((BigDecimal) r[2])
+            .divide(liters, TourSheetCalculator.PRICE, java.math.RoundingMode.HALF_UP);
+    return c.rates.convertPrice(unit, r[3].toString().trim(), date(r[0]));
+  }
+
+  /** Turun yakıt açığı kesintisi (iptal edilmemişse). */
+  private Charged charged(VehicleTour t) {
+    if (t.getFuelDeductionId() == null) {
+      return null;
+    }
+    List<?> rows =
+        entityManager
+            .createNativeQuery(
+                "select id, amount, currency, deduction_date from driver_deduction"
+                    + " where id = :id and deleted = false and status = 'POSTED'")
+            .setParameter("id", t.getFuelDeductionId())
+            .getResultList();
+    if (rows.isEmpty()) {
+      return null;
+    }
+    Object[] r = (Object[]) rows.get(0);
+    return new Charged(uuid(r[0]), (BigDecimal) r[1], r[2].toString().trim(), date(r[3]));
+  }
+
+  private record Charged(UUID id, BigDecimal amount, String currency, LocalDate date) {}
+
+  // ------------------------------------------------------------------ sabit paylar
+
+  private void fixedShares(Ctx c) {
+    VehicleTour t = c.tour;
+    List<UUID> tourVehicles = c.vehicleIds();
+    UUID driver = t.getDriverId() == null ? BranchFilter.NONE : t.getDriverId();
+    Set<UUID> depreciationDefined = new HashSet<>();
+    for (FixedCostDefinition d : fixedCosts.candidates(t.getCompanyId(), tourVehicles, driver)) {
+      if (!d.overlaps(t.getStartDate(), t.getEndDate())) {
+        continue;
+      }
+      if (d.getKind() == FixedCostKind.DEPRECIATION && d.getScope() == FixedCostScope.VEHICLE) {
+        depreciationDefined.add(d.getVehicleId());
+      }
+      BigDecimal share = TourSheetCalculator.tourShare(d.getAmount(), d.getPeriod());
+      BigDecimal amount = c.rates.convert(share, d.getCurrency(), t.getEndDate());
+      c.fixedTotal = add(c.fixedTotal, amount);
+      c.fixed.add(
+          new TourSheetFixedShare(
+              d.getId(),
+              d.getKind().name(),
+              d.getLabel(),
+              d.getPeriod().name(),
+              m(d.getAmount()),
+              d.getCurrency(),
+              m(amount)));
+    }
+    for (UUID vehicle : tourVehicles) {
+      if (depreciationDefined.contains(vehicle)) {
+        continue;
+      }
+      List<?> rows =
+          entityManager
+              .createNativeQuery(
+                  "select purchase_price, purchase_price_currency, purchase_date, plate"
+                      + " from vehicle where id = :id and purchase_price is not null")
+              .setParameter("id", vehicle)
+              .getResultList();
+      if (rows.isEmpty()) {
+        continue;
+      }
+      Object[] r = (Object[]) rows.get(0);
+      LocalDate purchased = r[2] == null ? null : date(r[2]);
+      if (!TourSheetCalculator.depreciating(purchased, t.getEndDate())) {
+        continue;
+      }
+      BigDecimal price = (BigDecimal) r[0];
+      String currency = r[1].toString().trim();
+      BigDecimal monthly = TourSheetCalculator.monthlyDepreciation(price);
+      BigDecimal amount = c.rates.convert(monthly, currency, t.getEndDate());
+      c.fixedTotal = add(c.fixedTotal, amount);
+      c.fixed.add(
+          new TourSheetFixedShare(
+              null,
+              FixedCostKind.DEPRECIATION.name(),
+              "Amortisman · "
+                  + r[3]
+                  + " (alış ÷ "
+                  + TourSheetCalculator.DEPRECIATION_MONTHS
+                  + " ay)",
+              "MONTH",
+              m(monthly),
+              currency,
+              m(amount)));
+    }
+  }
+
+  // ------------------------------------------------------------------ şoför ödenecek
+
+  private void payable(Ctx c) {
+    UUID driver = c.tour.getDriverId();
+    if (driver == null) {
+      return;
+    }
+    VehicleTour t = c.tour;
+    Instant from = clock.startOf(t.getStartDate());
+    Instant to = clock.startOf(t.getEndDate().plusDays(1));
+    for (Object item :
+        entityManager
+            .createNativeQuery(
+                """
+                select r.id, r.request_no, r.paid_at, r.amount, r.currency, r.kind
+                from driver_advance_request r
+                where r.deleted = false and r.status = 'PAID' and r.driver_id = :driver
+                  and ((r.paid_at >= :from and r.paid_at < :to) or r.shipment_id in (:ships))
+                  and not exists (select 1 from driver_advance_installment i
+                                  where i.advance_request_id = r.id and i.deleted = false)
+                order by r.paid_at
+                """)
+            .setParameter("driver", driver)
+            .setParameter("from", from)
+            .setParameter("to", to)
+            .setParameter("ships", c.shipmentsOrNone())
+            .getResultList()) {
+      Object[] r = (Object[]) item;
+      LocalDate date = r[2] == null ? t.getStartDate() : clock.dateOf(instant(r[2]));
+      BigDecimal amount = (BigDecimal) r[3];
+      String currency = r[4].toString().trim();
+      c.minus(
+          "ADVANCE",
+          uuid(r[0]),
+          "Avans " + r[1],
+          date,
+          amount,
+          currency,
+          c.rates.convert(amount, currency, date),
+          false);
+    }
+    String period = YearMonth.from(t.getEndDate()).toString();
+    for (Object item :
+        entityManager
+            .createNativeQuery(
+                """
+                select i.id, i.seq_no, i.amount, r.currency, r.request_no
+                from driver_advance_installment i
+                join driver_advance_request r on r.id = i.advance_request_id
+                where i.deleted = false and r.deleted = false and r.status = 'PAID'
+                  and r.driver_id = :driver and i.period = :period
+                order by r.request_no, i.seq_no
+                """)
+            .setParameter("driver", driver)
+            .setParameter("period", period)
+            .getResultList()) {
+      Object[] r = (Object[]) item;
+      BigDecimal amount = (BigDecimal) r[2];
+      String currency = r[3].toString().trim();
+      c.minus(
+          "INSTALLMENT",
+          uuid(r[0]),
+          "Taksitli avans " + r[4] + " · " + r[1] + ". taksit (" + period + ")",
+          t.getEndDate(),
+          amount,
+          currency,
+          c.rates.convert(amount, currency, t.getEndDate()),
+          false);
+    }
+    for (Object item :
+        entityManager
+            .createNativeQuery(
+                """
+                select p.id, p.kind, p.payment_date, p.amount, p.currency from driver_payment p
+                where p.deleted = false and p.status = 'POSTED' and p.driver_id = :driver
+                  and p.payment_date between :from and :to
+                order by p.payment_date
+                """)
+            .setParameter("driver", driver)
+            .setParameter("from", t.getStartDate())
+            .setParameter("to", t.getEndDate())
+            .getResultList()) {
+      Object[] r = (Object[]) item;
+      LocalDate date = date(r[2]);
+      BigDecimal amount = (BigDecimal) r[3];
+      String currency = r[4].toString().trim();
+      c.minus(
+          "PAYMENT",
+          uuid(r[0]),
+          "Hesabına ödeme · " + r[1],
+          date,
+          amount,
+          currency,
+          c.rates.convert(amount, currency, date),
+          false);
+    }
+    UUID fuelDeduction =
+        t.getFuelDeductionId() == null ? BranchFilter.NONE : t.getFuelDeductionId();
+    for (Object item :
+        entityManager
+            .createNativeQuery(
+                """
+                select d.id, d.kind, d.deduction_date, d.amount, d.currency, d.description
+                from driver_deduction d
+                where d.deleted = false and d.status = 'POSTED' and d.driver_id = :driver
+                  and d.deduction_date between :from and :to and d.id <> :fuel
+                order by d.deduction_date
+                """)
+            .setParameter("driver", driver)
+            .setParameter("from", t.getStartDate())
+            .setParameter("to", t.getEndDate())
+            .setParameter("fuel", fuelDeduction)
+            .getResultList()) {
+      Object[] r = (Object[]) item;
+      LocalDate date = date(r[2]);
+      BigDecimal amount = (BigDecimal) r[3];
+      String currency = r[4].toString().trim();
+      c.minus(
+          "DEDUCTION",
+          uuid(r[0]),
+          r[5] == null ? String.valueOf(r[1]) : r[5].toString(),
+          date,
+          amount,
+          currency,
+          c.rates.convert(amount, currency, date),
+          false);
+    }
+    if (c.charged != null) {
+      c.minus(
+          "FUEL_SHORTAGE",
+          c.charged.id(),
+          "Yakıt açığı kesintisi",
+          c.charged.date(),
+          c.charged.amount(),
+          c.charged.currency(),
+          c.rates.convert(c.charged.amount(), c.charged.currency(), c.charged.date()),
+          false);
+    } else if (t.getFuelDeductionId() == null
+        && c.shortageAmount != null
+        && c.shortageAmount.signum() > 0) {
+      c.minus(
+          "FUEL_SHORTAGE",
+          null,
+          "Yakıt açığı (öneri)",
+          t.getEndDate(),
+          c.shortageAmount,
+          t.getDisplayCurrency(),
+          c.shortageAmount,
+          true);
+    }
+  }
+
+  // ------------------------------------------------------------------ uyarılar
+
+  private void warnings(Ctx c) {
+    if (c.driverFuel) {
+      c.warn(
+          "DRIVER_FUEL_EXPENSE",
+          "Şoför masraflarında yakıt var; litresi bilinmediği için yakıt mutabakatına girmez.");
+    }
+    long unlinked =
+        ((Number)
+                entityManager
+                    .createNativeQuery(
+                        """
+                        select count(distinct s.id) from shipment s
+                        join shipment_leg l on l.shipment_id = s.id and l.deleted = false
+                        where s.deleted = false and s.status <> 'CANCELLED'
+                          and l.vehicle_id = :tractor
+                          and s.planned_pickup >= :from and s.planned_pickup < :to
+                          and not exists (select 1 from vehicle_tour_shipment ts
+                                          where ts.shipment_id = s.id and ts.deleted = false)
+                        """)
+                    .setParameter("tractor", c.tour.getTractorId())
+                    .setParameter("from", clock.startOf(c.tour.getStartDate()))
+                    .setParameter("to", clock.startOf(c.tour.getEndDate().plusDays(1)))
+                    .getSingleResult())
+            .longValue();
+    if (unlinked > 0) {
+      c.warn(
+          "UNLINKED_SHIPMENTS",
+          "Çekicinin bu tarihlerde tura bağlı olmayan " + unlinked + " seferi var.");
+    }
+    for (String missing : c.rates.missing) {
+      c.warn("RATE_MISSING", missing + " için kur bulunamadı; kalem toplama girmedi.");
+    }
+  }
+
+  // ------------------------------------------------------------------ yardımcılar
+
+  /** Cari adları (tek sorgu). */
+  Map<UUID, String> accountNames(Collection<UUID> ids) {
+    Map<UUID, String> result = new HashMap<>();
+    List<UUID> list = ids.stream().filter(id -> id != null).toList();
+    if (list.isEmpty()) {
+      return result;
+    }
+    for (Object row :
+        entityManager
+            .createNativeQuery("select id, name from account where id in (:ids)")
+            .setParameter("ids", list)
+            .getResultList()) {
+      Object[] cells = (Object[]) row;
+      result.put(uuid(cells[0]), String.valueOf(cells[1]));
+    }
+    return result;
+  }
+
+  static UUID uuid(Object value) {
+    return value instanceof UUID id ? id : UUID.fromString(value.toString());
+  }
+
+  static LocalDate date(Object value) {
+    if (value instanceof LocalDate d) {
+      return d;
+    }
+    if (value instanceof Date d) {
+      return d.toLocalDate();
+    }
+    return LocalDate.parse(value.toString().substring(0, 10));
+  }
+
+  static Instant instant(Object value) {
+    if (value instanceof Instant i) {
+      return i;
+    }
+    if (value instanceof Timestamp ts) {
+      return ts.toInstant();
+    }
+    if (value instanceof OffsetDateTime odt) {
+      return odt.toInstant();
+    }
+    return Instant.parse(value.toString());
+  }
+
+  static BigDecimal add(BigDecimal total, BigDecimal amount) {
+    return amount == null ? total : total.add(amount);
+  }
+
+  static BigDecimal nz(BigDecimal value) {
+    return value == null ? BigDecimal.ZERO : value;
+  }
+
+  /** Mali maske. */
+  static BigDecimal m(BigDecimal value) {
+    return FinancialMask.value(value);
+  }
+
+  private record Out(
+      String source,
+      UUID id,
+      String kind,
+      String text,
+      LocalDate date,
+      BigDecimal original,
+      String currency,
+      BigDecimal amount,
+      BigDecimal customerShare,
+      BigDecimal driverShare,
+      boolean paidByCompany) {}
+
+  /** Kur önbelleği: (para birimi, gün) → TL kuru. Eksik kurlar uyarıya yazılır. */
+  private final class Rates {
+    private final String display;
+    private final Map<String, Map<LocalDate, Optional<BigDecimal>>> cache = new HashMap<>();
+    final Set<String> missing = new LinkedHashSet<>();
+
+    Rates(String display) {
+      this.display = display;
+    }
+
+    void prefetch(String currency, LocalDate from, LocalDate to) {
+      if (TRY.equals(currency)) {
+        return;
+      }
+      List<LocalDate> days = new ArrayList<>();
+      for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
+        days.add(d);
+      }
+      cache.computeIfAbsent(currency, k -> new HashMap<>()).putAll(rates.findRates(currency, days));
+    }
+
+    BigDecimal tl(String currency, LocalDate date) {
+      if (TRY.equals(currency)) {
+        return BigDecimal.ONE;
+      }
+      return cache
+          .computeIfAbsent(currency, k -> new HashMap<>())
+          .computeIfAbsent(date, d -> rates.findRate(currency, d))
+          .orElse(null);
+    }
+
+    BigDecimal convert(BigDecimal amount, String currency, LocalDate date) {
+      return convert(amount, currency, date, TourSheetCalculator.MONEY);
+    }
+
+    BigDecimal convertPrice(BigDecimal amount, String currency, LocalDate date) {
+      return convert(amount, currency, date, TourSheetCalculator.PRICE);
+    }
+
+    private BigDecimal convert(BigDecimal amount, String currency, LocalDate date, int scale) {
+      if (amount == null) {
+        return null;
+      }
+      if (currency.equals(display)) {
+        return amount.setScale(scale, java.math.RoundingMode.HALF_UP);
+      }
+      BigDecimal source = tl(currency, date);
+      BigDecimal target = tl(display, date);
+      if (source == null) {
+        missing.add(currency + " (" + date + ")");
+        return null;
+      }
+      if (target == null) {
+        missing.add(display + " (" + date + ")");
+        return null;
+      }
+      return TourSheetCalculator.convert(amount, source, target, scale);
+    }
+  }
+
+  /** Bir hesap çalışmasının durumu. */
+  private final class Ctx {
+    final VehicleTour tour;
+    final Rates rates;
+    final List<UUID> shipmentIds = new ArrayList<>();
+    final List<TourSheetIncome> inputs = new ArrayList<>();
+    BigDecimal inputsTotal = BigDecimal.ZERO.setScale(2);
+    final List<TourSheetOutput> outputs = new ArrayList<>();
+    BigDecimal outputsTotal = BigDecimal.ZERO.setScale(2);
+    BigDecimal recovered = BigDecimal.ZERO.setScale(2);
+    final List<TourSheetFuelLine> fuel = new ArrayList<>();
+    final List<PricePoint> abroadFuel = new ArrayList<>();
+    BigDecimal fuelLiters = BigDecimal.ZERO.setScale(2);
+    BigDecimal fuelTotal = BigDecimal.ZERO.setScale(2);
+    BigDecimal tankPrice;
+    BigDecimal tankAdjustment;
+    TourSheetTank tank;
+    TourSheetFuelCheck fuelCheck;
+    BigDecimal shortageAmount;
+    Charged charged;
+    final List<TourSheetFixedShare> fixed = new ArrayList<>();
+    BigDecimal fixedTotal = BigDecimal.ZERO.setScale(2);
+    final List<TourSheetPayableLine> payable = new ArrayList<>();
+    BigDecimal payPlus = BigDecimal.ZERO.setScale(2);
+    BigDecimal payMinus = BigDecimal.ZERO.setScale(2);
+    boolean driverFuel;
+    final List<TourSheetWarning> warnings = new ArrayList<>();
+
+    Ctx(VehicleTour tour) {
+      this.tour = tour;
+      this.rates = new Rates(tour.getDisplayCurrency());
+    }
+
+    List<UUID> shipmentsOrNone() {
+      return shipmentIds.isEmpty() ? List.of(BranchFilter.NONE) : shipmentIds;
+    }
+
+    List<UUID> vehicleIds() {
+      List<UUID> ids = new ArrayList<>();
+      ids.add(tour.getTractorId());
+      if (tour.getTrailerId() != null) {
+        ids.add(tour.getTrailerId());
+      }
+      return ids;
+    }
+
+    void warn(String code, String message) {
+      warnings.add(new TourSheetWarning(code, message));
+    }
+
+    void addOutput(Out o) {
+      outputsTotal = add(outputsTotal, o.amount());
+      recovered = add(recovered, o.customerShare());
+      recovered = add(recovered, o.driverShare());
+      outputs.add(
+          new TourSheetOutput(
+              o.source(),
+              o.id(),
+              o.kind(),
+              o.text(),
+              o.date(),
+              m(o.original()),
+              o.currency(),
+              m(o.amount()),
+              m(o.customerShare()),
+              m(o.driverShare()),
+              o.paidByCompany()));
+    }
+
+    @SuppressWarnings("java:S107")
+    void addFuel(
+        UUID id,
+        String kind,
+        LocalDate date,
+        String station,
+        BigDecimal liters,
+        BigDecimal original,
+        String currency,
+        boolean byDriver) {
+      BigDecimal amount = rates.convert(original, currency, date);
+      boolean abroad = !TRY.equals(currency);
+      BigDecimal unit =
+          amount == null || liters == null || liters.signum() <= 0
+              ? null
+              : amount.divide(liters, TourSheetCalculator.PRICE, java.math.RoundingMode.HALF_UP);
+      if ("FUEL".equals(kind) && liters != null) {
+        fuelLiters = fuelLiters.add(liters);
+        if (abroad && amount != null) {
+          abroadFuel.add(new PricePoint(liters, amount));
+        }
+      }
+      fuelTotal = add(fuelTotal, amount);
+      fuel.add(
+          new TourSheetFuelLine(
+              id,
+              kind,
+              date,
+              station,
+              abroad,
+              liters,
+              m(original),
+              currency,
+              m(amount),
+              m(unit),
+              byDriver));
+      if (byDriver) {
+        plus("DRIVER_PAID_FUEL", id, "Şoförün ödediği " + kind, date, original, currency, amount);
+      }
+    }
+
+    @SuppressWarnings("java:S107")
+    void plus(
+        String kind,
+        UUID id,
+        String text,
+        LocalDate date,
+        BigDecimal original,
+        String currency,
+        BigDecimal amount) {
+      payPlus = add(payPlus, amount);
+      payable.add(
+          new TourSheetPayableLine(
+              ENTITLEMENT, kind, id, text, date, m(original), currency, m(amount), false));
+    }
+
+    @SuppressWarnings("java:S107")
+    void minus(
+        String kind,
+        UUID id,
+        String text,
+        LocalDate date,
+        BigDecimal original,
+        String currency,
+        BigDecimal amount,
+        boolean proposed) {
+      payMinus = add(payMinus, amount);
+      payable.add(
+          new TourSheetPayableLine(
+              DEDUCTION, kind, id, text, date, m(original), currency, m(amount), proposed));
+    }
+
+    TourSheetResponse response() {
+      Vehicle tractor = vehicles.findById(tour.getTractorId()).orElse(null);
+      Vehicle trailer =
+          tour.getTrailerId() == null ? null : vehicles.findById(tour.getTrailerId()).orElse(null);
+      Driver driver =
+          tour.getDriverId() == null ? null : drivers.findById(tour.getDriverId()).orElse(null);
+      BigDecimal net =
+          TourSheetCalculator.net(
+              inputsTotal, outputsTotal, recovered, fuelTotal, fixedTotal, tankAdjustment);
+      BigDecimal payableTotal = TourSheetCalculator.payable(payPlus, payMinus);
+      return new TourSheetResponse(
+          tour.getId(),
+          tour.getTourNo(),
+          tour.getStatus(),
+          tour.getDisplayCurrency(),
+          tour.getStartDate(),
+          tour.getEndDate(),
+          tractor == null ? null : tractor.getPlate(),
+          trailer == null ? null : trailer.getPlate(),
+          driver == null ? null : driver.getFullName(),
+          inputs,
+          m(inputsTotal),
+          outputs,
+          m(outputsTotal),
+          m(recovered),
+          fuel,
+          fuelLiters,
+          m(fuelTotal),
+          tank,
+          fuelCheck,
+          fixed,
+          m(fixedTotal),
+          payable,
+          m(payableTotal),
+          m(net),
+          warnings);
+    }
+  }
+}

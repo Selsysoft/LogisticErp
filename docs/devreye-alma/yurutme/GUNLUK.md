@@ -270,7 +270,7 @@ Koşu: `06_YURUTME_PROMPTU.md` — Paket 0–3 (E1 kod tarafı). Başlangıç: 2
 - **K9 (V96):** taksitli avans planı (defter kaydı yok, mahsup sırası; vadesi gelen taksit önerilir; erken kapama), haciz/icra kesintisi `driver_deduction` (sürücü carisine borç; kasadan/bankadan ödenmişse tek settlement `gded:`; ters kayıtla iptal), sürekli kesinti bilgisi (personel kartı, hesaba girmez), aylık puantaj (seferde günleri etaplardan, izin onaylı taleplerden, elle günler değişiklik günlüğünde; xlsx/csv/pdf).
 - **K10 (V97):** ZTO Nakit Akış'a ödenmemiş maaş tahakkuku (resmi/elden ayrı; PAYROLL_VIEW yoksa gizli), poliçe yenilemesi, ödenmemiş haciz/icra (`?extended=true` yalnız ZTO; MUI aynı). Taksitler mahsup olduğu için nakde girmez. `finance_settings.credit_features_enabled` ve `payment_planning_enabled` (varsayılan kapalı; Tanımlar > Özellikler; MUI Ödeme Planı ile ZTO Tüm Planlamalar/Krediler/Vadeli Mevduat menüleri bayrağa bağlı; e2e payment-plan ve opening-invoice bayrağı açıyor). ZTO Nakit Akış'ta ZF'de olmayan ek sütunlar — bilinçli sapma. 9.6 K12'ye taşındı.
 - **Orta kapı v2 (base 0ffbf11):** birim 646/646; IT 107/107 sınıf 8 grupta; tek kırmızı ExpenseMigrationIT — Paket 16b'nin V95 ADBLUE sistem kalemi beklenen listede yoktu (Paket 16 kapısında koşmamıştı) → liste güncellendi, tek başına yeşil. Ön yüz 1644/1644, build temiz, OpenAPI farkı 0.
-- **D-31:** iso kopyası Windows geçici klasöründe (AppData\Local\Temp) dosya kaybetti (812 kaynaktan 299 kaldı; disk temizliği). Yalıtılmış kopya kalıcı olarak `F:lackrose-iso`'ya taşındı; betikler ve ajan başlığı güncellendi.
+- **D-31:** iso kopyası Windows geçici klasöründe (AppData\Local\Temp) dosya kaybetti (812 kaynaktan 299 kaldı; disk temizliği). Yalıtılmış kopya kalıcı olarak `F:\blackrose-iso`'ya taşındı; betikler ve ajan başlığı güncellendi.
 
 ## Paket 7 — filo izlenebilirliği ve zimmet (2026-11-23)
 
@@ -318,3 +318,20 @@ Koşu: `06_YURUTME_PROMPTU.md` — Paket 0–3 (E1 kod tarafı). Başlangıç: 2
 - **D-12 (P2):** İçe aktarma önizlemesinde plan sınırı yalnız uyarı; kayıtta 409. Müşteri kiracısının planı 75 aracın (+dorseler) üzerinde olmalı (0.1). Sürücü belge tipleri ve takip cihazı içe aktarmada yok.
 - **D-13 (P2):** Canlıya çıkmadan (DA-0/DA-14): kiracı başına iş yerisiz sürücü ve LIMITED kullanıcı sayımı; T.C. no araması URL'de gidiyor → IIS günlüğünde maskeleme ya da POST ucu.
 - **D-14 (P2):** `VehicleResponse` listede de piyasa şoförü telefonunu taşıyor (liste DTO'su ayrılmalı). Araç/sürücü süzgeci 200 kayıtla sınırlı (sunucu araması P3-UI). 2.10 Z39 paylaşım izni, 2.11 avans/maaş şirket türetmesi yapılmadı.
+
+- **K12 (V98) — Sefer Hesabı tur kartı:**
+  - `vehicle_tour`, `vehicle_tour_shipment`, `vehicle_tour_entitlement` (T1 şirket öder), `fixed_cost_definition` (YIL/AY/TUR; 9.6 amortisman: alış ÷ 60 ay) ve aracın alış bilgisi.
+  - Tur sayfası: girdiler, çıktılar, mazot hesabı, depo farkı, mazot kartı, yakıt kontrolü, sabit paylar, şoför ödenecek, net. Excel/PDF; yakıt açığı tek tuşla şoföre kesinti (`tour-fuel:`).
+  - Müşteri rakamları IT'de birebir: Soner turu net 6849,20 / ödenecek 676; Emrah turu açık 125 L = 115,38 $.
+  - Orta kapı v2 (base 8418bca): birim 655/655, IT 64/64, ön yüz 1485/1485, build temiz, OpenAPI farkı 0.
+- **Müşteri yanıtları ve sabit gider dağıtımı:** `14_SEFER_HESABI_KARSILASTIRMA.md` §6–7. Bunlar K12b kartına alındı:
+  - yakıt açığı elle girilir;
+  - T1 = sınır geçiş ücreti;
+  - tur listesinde net sütunu ve menü kısayolu;
+  - km yakıt ayar ekranı;
+  - `fixedCostAllocation` ayarı (TOUR_MONTHLY / DAILY_PRORATA) ve dinlenme kuralı;
+  - araç-ay mutabakat raporu;
+  - tür başına tek pay;
+  - tur çakışma denetimi;
+  - kapanışta pay anlık görüntüsü.
+- **Plan:** Paket 18'den sonra araç takip gelir; kalan P3 ve PWA P4'e.

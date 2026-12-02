@@ -44,6 +44,7 @@ import salary from "./salary";
 import setPassword from "./setPassword";
 import shipmentMovements from "./shipmentMovements";
 import subscription from "./subscription";
+import tours from "./tours";
 import tracking from "./tracking";
 import users from "./users";
 import vehicleLedger from "./vehicleLedger";
@@ -108,4 +109,6 @@ export default {
   managementReports,
   // Paket 15: uyarı merkezi.
   alerts,
+  // Paket 17 K12: "Sefer Hesabı" tur kartı.
+  tours,
 };

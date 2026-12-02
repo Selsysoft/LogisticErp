@@ -140,6 +140,15 @@ const FleetDashboardPage = lazyPage(
   "FleetDashboardPage",
 );
 const AlertsPage = lazyPage(() => import("./pages/fleet/alerts/AlertsPage"), "AlertsPage");
+const ToursPage = lazyPage(() => import("./pages/fleet/tour/ToursPage"), "ToursPage");
+const TourDetailPage = lazyPage(
+  () => import("./pages/fleet/tour/TourDetailPage"),
+  "TourDetailPage",
+);
+const FixedCostsPage = lazyPage(
+  () => import("./pages/fleet/tour/FixedCostsPage"),
+  "FixedCostsPage",
+);
 const FleetReportsPage = lazyPage(
   () => import("./pages/fleet/FleetReportsPage"),
   "FleetReportsPage",
@@ -1008,6 +1017,16 @@ export function App() {
             >
               <Route index element={<FleetDashboardPage />} />
               <Route path="alerts" element={<AlertsPage />} />
+              <Route path="tours" element={<ToursPage />} />
+              <Route
+                path="tours/fixed-costs"
+                element={
+                  <RequirePermission permission="FINANCIAL_VIEW">
+                    <FixedCostsPage />
+                  </RequirePermission>
+                }
+              />
+              <Route path="tours/:id" element={<TourDetailPage />} />
               <Route path="vehicles" element={<VehiclesPage />} />
               <Route
                 path="vehicles/import"
