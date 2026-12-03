@@ -305,7 +305,10 @@ public final class FleetDtos {
       @NotNull Boolean hasExpiry,
       @NotNull @Min(0) @Max(365) Integer warningDays,
       @NotNull Boolean required,
-      @NotNull Boolean driverOnly) {}
+      @NotNull Boolean driverOnly,
+      Boolean requiredInternational,
+      @Pattern(regexp = "^\\s*([A-Za-z]{2}\\s*(,\\s*[A-Za-z]{2}\\s*)*)?$") @Size(max = 200)
+          String internationalCountries) {}
 
   /** Kod değişmez. */
   public record UpdatePersonnelDocumentTypeRequest(
@@ -314,7 +317,10 @@ public final class FleetDtos {
       @NotNull @Min(0) @Max(365) Integer warningDays,
       @NotNull Boolean required,
       @NotNull Boolean driverOnly,
-      @NotNull Boolean active) {}
+      @NotNull Boolean active,
+      Boolean requiredInternational,
+      @Pattern(regexp = "^\\s*([A-Za-z]{2}\\s*(,\\s*[A-Za-z]{2}\\s*)*)?$") @Size(max = 200)
+          String internationalCountries) {}
 
   public record PersonnelDocumentTypeResponse(
       UUID id,
@@ -324,7 +330,9 @@ public final class FleetDtos {
       int warningDays,
       boolean required,
       boolean driverOnly,
-      boolean active) {}
+      boolean active,
+      boolean requiredInternational,
+      String internationalCountries) {}
 
   /** Süreli tipte {@code expiresOn} zorunlu, süresiz tipte boş olmalı. */
   public record SaveDriverDocumentRequest(

@@ -666,8 +666,19 @@ public class FleetController {
       @RequestParam SubjectType type,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-      @RequestParam(required = false) BigDecimal minTon) {
-    return insights.availability(type, from, to, minTon);
+      @RequestParam(required = false) BigDecimal minTon,
+      @RequestParam(required = false) List<String> countries) {
+    // DA-19: ekran seçicileri onaylı izni ve (ülke verilirse) yurt dışı belge kuralını da görür.
+    Set<String> foreign =
+        countries == null
+            ? Set.of()
+            : countries.stream()
+                .filter(c -> c != null && c.matches("^[A-Za-z]{2}$"))
+                .map(c -> c.toUpperCase(java.util.Locale.ROOT))
+                .filter(c -> !"TR".equals(c))
+                .collect(java.util.stream.Collectors.toSet());
+    return insights.availability(
+        type, from, to, minTon, new FleetInsightService.AvailabilityContext(foreign, null));
   }
 
   @GetMapping("/vehicles/{id}/fuel-consumption")

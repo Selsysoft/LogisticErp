@@ -27,7 +27,7 @@ import {
   useConfirm,
 } from "../finance/common";
 import { useDocumentTypes } from "./personnelApi";
-import { PersonnelDocumentType } from "./personnelTypes";
+import { INTL_COUNTRIES, PersonnelDocumentType } from "./personnelTypes";
 import { Column } from "../finance/common";
 
 const P = "fleet.personnel";
@@ -116,6 +116,22 @@ export function DocumentTypesPage() {
       type: "checkbox",
       defaultValue: current?.driverOnly ?? false,
     },
+    {
+      name: "requiredInternational",
+      label: t(`${P}.field.requiredInternational`),
+      type: "checkbox",
+      defaultValue: current?.requiredInternational ?? false,
+      helperText: t(`${P}.field.requiredInternationalHelp`),
+    },
+    // "Bu belge şu ülkelere uygun" (2026-12-03): hiçbiri seçilmezse tüm yurt dışı seferler.
+    ...INTL_COUNTRIES.map((code) => ({
+      name: `country_${code}`,
+      label: t(`${P}.country.${code}`),
+      type: "checkbox" as const,
+      defaultValue: (current?.internationalCountries ?? "").split(",").includes(code),
+      visibleWhen: (values: Record<string, string | boolean>) =>
+        values.requiredInternational === true,
+    })),
     ...(current
       ? [
           {
@@ -128,6 +144,12 @@ export function DocumentTypesPage() {
       : []),
   ];
 
+  const internationalOf = (r: PersonnelDocumentType) =>
+    `${t(`${P}.field.requiredInternational`)}: ${
+      r.internationalCountries
+        ? r.internationalCountries.split(",").join(", ")
+        : t(`${P}.field.allCountries`)
+    }`;
   const editLabel = (r: PersonnelDocumentType) => `${r.name} ${t("common.edit")}`;
   const deleteLabel = (r: PersonnelDocumentType) => `${r.name} ${t(`${P}.action.delete`)}`;
   const confirmDelete = async (r: PersonnelDocumentType) => {
@@ -140,6 +162,7 @@ export function DocumentTypesPage() {
       r.hasExpiry ? `${t(`${P}.field.hasExpiry`)} · ${r.warningDays}` : null,
       r.required ? t(`${P}.field.required`) : null,
       r.driverOnly ? t(`${P}.field.driverOnly`) : null,
+      r.requiredInternational ? internationalOf(r) : null,
       r.active ? null : t("fleet.overview.passive"),
     ].filter((flag): flag is string => flag !== null);
   const narrowColumns: Column<PersonnelDocumentType>[] = [
@@ -211,6 +234,16 @@ export function DocumentTypesPage() {
       id: "driverOnly",
       header: t(`${P}.field.driverOnly`),
       render: (r) => <Flag value={r.driverOnly} />,
+    },
+    {
+      id: "international",
+      header: t(`${P}.field.international`),
+      render: (r) =>
+        r.requiredInternational
+          ? r.internationalCountries
+            ? r.internationalCountries.split(",").join(", ")
+            : t(`${P}.field.allCountries`)
+          : "—",
     },
     {
       id: "active",
@@ -287,6 +320,10 @@ export function DocumentTypesPage() {
               warningDays: Number(values.warningDays),
               required: flags.required,
               driverOnly: flags.driverOnly,
+              requiredInternational: flags.requiredInternational,
+              internationalCountries: flags.requiredInternational
+                ? INTL_COUNTRIES.filter((code) => flags[`country_${code}`]).join(",") || null
+                : null,
             };
             return editing === "new"
               ? apiRequest("POST", "/fleet/personnel-document-types", {

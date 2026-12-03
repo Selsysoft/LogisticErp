@@ -29,6 +29,7 @@ import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleDriverAssignm
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
 import org.ece.blackrose.fleet.score.PerformanceScoreService;
 import org.ece.blackrose.fleet.score.ScoreTypes.ScoreSubject;
+import org.ece.blackrose.fleet.service.FleetInsightService.AvailabilityContext;
 import org.ece.blackrose.fleet.web.AssignmentSuggestionDtos.DriverRef;
 import org.ece.blackrose.fleet.web.AssignmentSuggestionDtos.Reason;
 import org.ece.blackrose.fleet.web.AssignmentSuggestionDtos.SuggestionRequest;
@@ -104,10 +105,12 @@ public class AssignmentSuggestionService {
           HttpStatus.BAD_REQUEST, "PERIOD_INVALID", "Bitiş tarihi başlangıçtan önce olamaz.");
     }
     // Kapsam dışı kayıtlar availability çıktısında yoktur; takıma da girmez.
+    // DA-19: yurt dışı seferde sürücünün o ülkeler için zorunlu belgeleri de aranır.
+    AvailabilityContext ctx = new AvailabilityContext(foreign(request.countries()), null);
     List<AvailabilityResponse> vehicleRows =
-        insights.availability(SubjectType.VEHICLE, from, to, null);
+        insights.availability(SubjectType.VEHICLE, from, to, null, ctx);
     List<AvailabilityResponse> driverRows =
-        insights.availability(SubjectType.DRIVER, from, to, null);
+        insights.availability(SubjectType.DRIVER, from, to, null, ctx);
     Map<UUID, Vehicle> vehicleById =
         vehicles.findAllById(ids(vehicleRows)).stream()
             .collect(Collectors.toMap(Vehicle::getId, Function.identity()));
@@ -275,6 +278,18 @@ public class AssignmentSuggestionService {
     return result;
   }
 
+  /** İstekteki ülkelerden TR dışı olanlar (büyük harf, ISO alfa-2). */
+  private static Set<String> foreign(List<String> countries) {
+    if (countries == null) {
+      return Set.of();
+    }
+    return countries.stream()
+        .filter(c -> c != null && !c.isBlank())
+        .map(c -> c.trim().toUpperCase(java.util.Locale.ROOT))
+        .filter(c -> !"TR".equals(c))
+        .collect(Collectors.toSet());
+  }
+
   private static List<UUID> ids(List<AvailabilityResponse> rows) {
     return rows.stream().map(AvailabilityResponse::subjectId).toList();
   }
@@ -356,6 +371,24 @@ public class AssignmentSuggestionService {
    * Uygunluk sorgusunun ham nedenini ({@code STATUS:X}, {@code BUSY}, {@code EXPIRED:TİP}) çevirir.
    */
   private static Reason fromIssue(String subject, String issue) {
+    if (issue.equals("LEAVE")) {
+      return reason(subject, "ON_LEAVE");
+    }
+    if (issue.equals("LEAVE_PENDING")) {
+      return reason(subject, "LEAVE_PENDING");
+    }
+    if (issue.startsWith("INTL_MISSING:") || issue.startsWith("INTL_EXPIRED:")) {
+      String code = issue.substring(issue.indexOf(':') + 1);
+      boolean missing = issue.startsWith("INTL_MISSING:");
+      return new Reason(
+          subject,
+          missing ? "INTL_DOCUMENT_MISSING" : "INTL_DOCUMENT_EXPIRED",
+          "uygun değil: yurt dışı için belge "
+              + (missing ? "eksik" : "süresi dolmuş")
+              + " ("
+              + code
+              + ")");
+    }
     if (issue.equals("BUSY")) {
       return reason(subject, "BUSY_ON_TRIP");
     }
@@ -383,6 +416,7 @@ public class AssignmentSuggestionService {
       case "MAINTENANCE" -> "uygun değil: bakımda";
       case "OUT_OF_SERVICE" -> "uygun değil: hizmet dışı";
       case "ON_LEAVE" -> "uygun değil: izinde";
+      case "LEAVE_PENDING" -> "uyarı: bekleyen izin talebi var";
       case "CAPACITY_EXCEEDED" -> "uygun değil: yük araç kapasitesini aşıyor";
       default -> "uygun değil: " + code;
     };

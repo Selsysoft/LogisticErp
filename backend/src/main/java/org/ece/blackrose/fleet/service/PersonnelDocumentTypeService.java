@@ -87,6 +87,8 @@ public class PersonnelDocumentTypeService {
                 request.warningDays(),
                 request.required(),
                 request.driverOnly()));
+    type.updateInternational(
+        Boolean.TRUE.equals(request.requiredInternational()), request.internationalCountries());
     audit.record(
         AuditEvent.PERSONNEL_DOCUMENT_TYPE_SAVED, target(type), "CREATE:" + type.getCode());
     return type;
@@ -107,6 +109,8 @@ public class PersonnelDocumentTypeService {
         request.required(),
         request.driverOnly(),
         request.active());
+    type.updateInternational(
+        Boolean.TRUE.equals(request.requiredInternational()), request.internationalCountries());
     audit.record(
         AuditEvent.PERSONNEL_DOCUMENT_TYPE_SAVED, target(type), "UPDATE:" + type.getCode());
     return type;

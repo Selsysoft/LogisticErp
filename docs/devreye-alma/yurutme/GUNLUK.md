@@ -313,6 +313,14 @@ Koşu: `06_YURUTME_PROMPTU.md` — Paket 0–3 (E1 kod tarafı). Başlangıç: 2
   - Uygunluk (`availabilityOptions.ts`, `GET /fleet/availability`): tur (tur tarihleri), araca şoför/dorse eşleştirme ve sürücüye araç atama (bugün) pencerelerinde Uygun / Uyarı / Kullanılamaz grupları.
   - Danışman: Fable (ilk plan); Fable aylık harcama sınırına takılınca opus.
 
+## DA-19 — uygunluk elemesi + yeni sefer formu (2026-12-03)
+
+- **Kararlar (kullanıcı, 2026-12-03):** bekleyen izin uyarı; onaylı izin listede "Kullanılamaz"; belge tipinde "yurt dışında zorunlu" + ülke kutucukları (boşsa tüm yurt dışı).
+- **BE:** V101 `personnel_document_type.required_international / international_countries` (ISO alfa-2, virgüllü). `FleetInsightService.availability(..., AvailabilityContext)`: listede onaylı izin `LEAVE` (engel), bekleyen izin `LEAVE_PENDING` (uyarı, belge politikasından bağımsız), seferin TR dışı ülkesinde zorunlu personel belgesi eksik/süresi dolmuş `INTL_MISSING:<kod>` / `INTL_EXPIRED:<kod>` (engel). Atamada (`check`) izin yine yalnız uyarı (P4b-B2b); yurt dışı belge 422 `DOCUMENTS_INVALID`. Etap adaylarında etabın kendi ataması doluluğa sayılmaz (`busyBetween(..., excludeLegId)`). `/fleet/availability?countries=` ve öneri isteğinde `countries`.
+- **FE:** belge tipleri ekranında yurt dışı seçeneği ve 20 ülke kutucuğu; sorun metinleri; atama penceresi öneri isteğine seferin ülkeleri.
+- **Yeni sefer formu (kullanıcı bulguları):** tema düzeyinde `<form>` saran pencerelerde içerik kayar, düğmeler görünür (DA-18 `overflow: hidden` gerilemesi; tüm form pencereleri); araç seçilince dorse ve sürücü aramalı, uygunluk gruplu alanlarla değiştirilebilir; fiyat ayrı "Fiyat" grubunda (teklif seçiliyse elle tutar kapalı ve gönderilmez, fiyat kaynağı yazılır); tutarlar Türkçe binlik/ondalık okunur ("24.000" = 24000); ağırlık/miktar/elle tutar > 0; teslim > alınış; açık hata metinleri.
+- **Doğrulama:** hedefli IT (DriverAvailabilityScopeIT yeni, AssignmentSuggestionIT, FleetAssignmentIT, FleetDocumentPolicyIT, ShipmentIT, DriverLeaveRequestIT, FleetRegistryDetailsIT, FleetIT, FleetTrailerDataIT, BranchScope*, CustomsIT, MaintenanceIT, VehicleOperationStatusIT, VehicleTourIT, PerformanceScoreIT, IntegrationIT, DeletedTransactionFilterIT, OpenApiContractIT) yeşil; ön yüz 2891/2891 (sözleşme openapi güncellemesiyle), lint/format temiz.
+
 ## Paket 7 — filo izlenebilirliği ve zimmet (2026-11-23)
 
 - İş akışı `wf_55879011-0ed`: 15 ajan, hata yok (~6 sa 6 dk; ilk yarısı Paket 6 tam doğrulamasıyla paralel). Kartlar B1 (V71 yakıt istasyonu/ekstre/depo/km), B2 (km oranlı paylaştırma, sürücü tüketimi yalnız seferlerden), B3 (araç/şoför dökümü, `LedgerEntrySource`), B4 (V72 ceza/hasar + sürücüye yaz payı), B5 (V73 servis/parça/garanti/lastik/arıza), B6 (V74 poliçe + aylara dağıtım), B7 (V75 demirbaş/zimmet), F0–F5.

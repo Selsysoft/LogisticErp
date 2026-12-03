@@ -321,6 +321,15 @@ export const theme = createTheme(
             borderRadius: TOKENS.dialog.radius,
             boxShadow: TOKENS.dialog.shadow,
             overflow: "hidden",
+            // Pencere içeriği <form> ile sarılıysa form esnek sütun olur: başlık ve düğmeler sabit,
+            // yalnız içerik kayar (2026-12-03: yeni seferde Kaydet ekran dışında kalıyordu).
+            "& > form": {
+              display: "flex",
+              flexDirection: "column",
+              flex: "1 1 auto",
+              minHeight: 0,
+              overflow: "hidden",
+            },
             "& .MuiFormControl-root > .MuiInputLabel-root": {
               position: "static",
               transform: "none",

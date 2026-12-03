@@ -33,7 +33,7 @@ export function useIssueText(): IssueText {
   const { t } = useTranslation();
   return (issue: string, subject: "VEHICLE" | "DRIVER") => {
     const [code, value] = issue.split(":");
-    if (code === "EXPIRED" || code === "MISSING") {
+    if (["EXPIRED", "MISSING", "INTL_EXPIRED", "INTL_MISSING"].includes(code)) {
       return `${t(`fleet.issue.${code}`)}: ${t(`fleet.docType.${value}`, { defaultValue: value })}`;
     }
     if (code === "STATUS") {
@@ -153,7 +153,15 @@ export function legSuggestionRequest(
     destination: leg.destination || null,
     weightKg: weights.length > 0 ? String(weights.reduce((sum, w) => sum + w, 0)) : null,
     dangerousGoods: shipment.cargo.some((c) => !!c.adrClass),
+    countries: shipmentCountries(shipment),
   };
+}
+
+/** Seferin ülkeleri (DA-19); yurt dışı belge kuralı TR dışı olanlara uygulanır. */
+export function shipmentCountries(shipment: Shipment): string[] {
+  return [shipment.originCountry, shipment.destinationCountry].filter(
+    (c): c is string => !!c && c !== "TR",
+  );
 }
 
 /**

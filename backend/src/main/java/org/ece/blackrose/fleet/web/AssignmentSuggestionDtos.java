@@ -2,6 +2,7 @@ package org.ece.blackrose.fleet.web;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
@@ -33,7 +34,9 @@ public final class AssignmentSuggestionDtos {
       boolean dangerousGoods,
       VehicleKind vehicleKind,
       BodyType bodyType,
-      boolean refrigerated) {}
+      boolean refrigerated,
+      /** DA-19: seferin ülkeleri (ISO alfa-2); TR dışı olanlar için sürücü belge kuralı işler. */
+      @Size(max = 20) List<@Pattern(regexp = "^[A-Za-z]{2}$") String> countries) {}
 
   @Schema(name = "SuggestionVehicleRef")
   public record VehicleRef(UUID id, String plate) {}

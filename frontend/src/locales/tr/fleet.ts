@@ -150,6 +150,10 @@ export default {
     CALENDAR: "Takvimde kapalı",
     BUSY: "Başka seferde",
     DRIVER_ON_LEAVE: "Onaylı izinde",
+    LEAVE: "Onaylı izinde",
+    LEAVE_PENDING: "Bekleyen izin talebi",
+    INTL_MISSING: "Yurt dışı için eksik",
+    INTL_EXPIRED: "Yurt dışı için süresi dolmuş",
   },
   reminderType: {
     DOCUMENT: "Belge",

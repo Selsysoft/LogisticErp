@@ -26,6 +26,11 @@ public class PersonnelDocumentType extends AuditableEntity {
   private boolean driverOnly;
   private boolean active;
 
+  /** DA-19: yurt dışı seferde zorunlu (pasaport, vize …); ülke listesi boşsa tüm yurt dışı. */
+  private boolean requiredInternational;
+
+  private String internationalCountries;
+
   protected PersonnelDocumentType() {}
 
   public PersonnelDocumentType(
@@ -53,6 +58,43 @@ public class PersonnelDocumentType extends AuditableEntity {
     this.required = required;
     this.driverOnly = driverOnly;
     this.active = active;
+  }
+
+  /** Ülkeler büyük harfe çevrilir, boşluklar atılır; boş liste {@code null} saklanır. */
+  public void updateInternational(boolean requiredInternational, String countries) {
+    this.requiredInternational = requiredInternational;
+    String normalized =
+        countries == null
+            ? ""
+            : countries.replaceAll("\\s+", "").toUpperCase(java.util.Locale.ROOT);
+    this.internationalCountries = normalized.isEmpty() ? null : normalized;
+  }
+
+  public boolean isRequiredInternational() {
+    return requiredInternational;
+  }
+
+  public String getInternationalCountries() {
+    return internationalCountries;
+  }
+
+  /**
+   * Bu tip verilen yurt dışı seferde zorunlu mu: işaretli ve (ülke listesi boş ya da seferin TR
+   * dışı ülkelerinden biri listede).
+   */
+  public boolean requiredFor(java.util.Set<String> foreignCountries) {
+    if (!requiredInternational || foreignCountries.isEmpty()) {
+      return false;
+    }
+    if (internationalCountries == null) {
+      return true;
+    }
+    for (String country : internationalCountries.split(",")) {
+      if (foreignCountries.contains(country)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   public UUID getId() {

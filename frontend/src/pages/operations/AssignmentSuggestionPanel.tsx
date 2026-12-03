@@ -17,6 +17,8 @@ export interface AssignmentSuggestionRequest {
   destination: string | null;
   weightKg: string | null;
   dangerousGoods: boolean;
+  /** DA-19: seferin TR dışı ülkeleri; boşsa yurt içi. */
+  countries?: string[];
 }
 
 interface SuggestionReason {

@@ -23,9 +23,12 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { ApiError, apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
+import { SearchSelectField } from "../../components/SearchSelectField";
+import { useAvailability, useAvailabilityOptions } from "../fleet/availabilityOptions";
+import { useDriverOptions, useTrailerOptions } from "../fleet/vehicleApi";
 import { orNull } from "../crm/common";
 import { companyOfBranch, fundsOfCompany } from "../finance/branchOptions";
-import { normalizeAmount, useBranchOptions, useCan, useCurrencies } from "../finance/common";
+import { useBranchOptions, useCan, useCurrencies } from "../finance/common";
 import { Page } from "../finance/types";
 import { RiskLimitNotice } from "../finance/RiskLimitNotice";
 import { hasRiskNotice, useRiskSummary, type RiskLimitSummary } from "../finance/riskLimitApi";
@@ -108,16 +111,36 @@ const ADVANCED = [
   "unNumber",
   "vehicleType",
   "distanceKm",
-  "quoteLineId",
-  "manualNet",
-  "currency",
   "tariffId",
-  "taxRateId",
   "extraStops",
   "pallets",
   "tollAmount",
   "notes",
 ];
+/** Sıfırdan büyük olması gereken tutarlar (boş bırakılabilir). */
+const POSITIVE = ["weightKg", "manualNet", "quantity"];
+
+/**
+ * Türkçe tutar okuma: "1.234,56", "1234,56", "1234.56"; virgülsüz "24.000" / "1.250.000" binlik
+ * sayılır. Boşsa null, geçersizse NaN.
+ */
+export function parseAmount(value: string): number | null {
+  const text = value.trim().replace(/\s/g, "");
+  if (text === "") return null;
+  const normalized = text.includes(",")
+    ? text.replace(/\./g, "").replace(",", ".")
+    : /^\d{1,3}(\.\d{3})+$/.test(text)
+      ? text.replace(/\./g, "")
+      : text;
+  return /^\d+(\.\d+)?$/.test(normalized) ? Number(normalized) : Number.NaN;
+}
+
+/** Tutar metni sunucu biçimine ("12500.5"); boşsa "", geçersizse girilen metin. */
+export function amountText(value: string | undefined) {
+  const parsed = parseAmount(value ?? "");
+  if (parsed === null) return "";
+  return Number.isNaN(parsed) ? (value ?? "").trim() : String(parsed);
+}
 const SELECTS = ["quoteLineId", "currency", "tariffId", "taxRateId"];
 
 interface VehicleOption {
@@ -164,15 +187,17 @@ export function suggestionBody(
   const destination = values.destination?.trim();
   const from = values.plannedPickup?.slice(0, 10);
   const to = values.plannedDelivery?.slice(0, 10);
-  const weight = normalizeAmount(values.weightKg ?? "");
+  const weight = amountText(values.weightKg);
   if (!origin || !destination || !from || !to || from > to || !AMOUNT.test(weight)) {
     return null;
   }
   return { from, to, origin, destination, weightKg: weight, dangerousGoods: adr };
 }
 
+export type FieldError = "required" | "amount" | "incomplete" | "positive" | "dateOrder";
+
 export function validate(values: Record<string, string>) {
-  const errors: Record<string, "required" | "amount" | "incomplete"> = {};
+  const errors: Record<string, FieldError> = {};
   for (const name of REQUIRED) {
     if (!values[name]?.trim()) {
       errors[name] = "required";
@@ -180,9 +205,26 @@ export function validate(values: Record<string, string>) {
   }
   for (const name of [...AMOUNTS, ...INTEGERS]) {
     const value = values[name]?.trim();
-    if (value && !(INTEGERS.includes(name) ? /^\d+$/ : AMOUNT).test(value)) {
-      errors[name] = "amount";
+    if (!value) continue;
+    if (INTEGERS.includes(name)) {
+      if (!/^\d+$/.test(value)) errors[name] = "amount";
+      continue;
     }
+    const parsed = parseAmount(value);
+    if (parsed === null || Number.isNaN(parsed)) {
+      errors[name] = "amount";
+    } else if (POSITIVE.includes(name) && parsed <= 0) {
+      errors[name] = "positive";
+    }
+  }
+  if (
+    !errors.plannedPickup &&
+    !errors.plannedDelivery &&
+    values.plannedPickup &&
+    values.plannedDelivery &&
+    values.plannedDelivery <= values.plannedPickup
+  ) {
+    errors.plannedDelivery = "dateOrder";
   }
   return errors;
 }
@@ -236,7 +278,7 @@ export function NewShipmentDialog({
   const risk = useRiskSummary(
     values.accountId,
     riskCompanyId,
-    orNull(normalizeAmount(values.manualNet ?? "")),
+    orNull(amountText(values.manualNet)),
     values.currency,
   );
   const defaults = useQuery({
@@ -247,6 +289,21 @@ export function NewShipmentDialog({
       ),
     enabled: !!vehicle && !!values.plannedPickup,
   });
+  // Dorse/sürücü değişimi (2026-12-03): sefer tarihlerinde uygun olmayanlar varsayılan gizli.
+  const fromDay = values.plannedPickup?.slice(0, 10);
+  const toDay = values.plannedDelivery?.slice(0, 10);
+  const trailers = useTrailerOptions(canSeeFleet && !!vehicle);
+  const drivers = useDriverOptions(canSeeFleet && !!vehicle);
+  const vehicleAvailability = useAvailability("VEHICLE", fromDay, toDay, canSeeFleet && !!vehicle);
+  const driverAvailability = useAvailability("DRIVER", fromDay, toDay, canSeeFleet && !!vehicle);
+  const trailerOptions = useAvailabilityOptions(
+    (trailers.data ?? []).map((v) => ({ value: v.id, label: v.plate })),
+    vehicleAvailability.data,
+  );
+  const driverOptions = useAvailabilityOptions(
+    (drivers.data ?? []).map((d) => ({ value: d.id, label: d.fullName })),
+    driverAvailability.data,
+  );
   const field = (name: string) =>
     name === "branchId"
       ? t("finance.field.branch")
@@ -267,11 +324,11 @@ export function NewShipmentDialog({
   const create = useMutation({
     // P9-B5: başka iş yerindeki mükerrer sefer uyarısı onaylanınca istek confirmDuplicate ile yinelenir.
     mutationFn: async (confirmDuplicate: boolean) => {
-      const amount = (name: string) => orNull(normalizeAmount(values[name] ?? ""));
+      const amount = (name: string) => orNull(amountText(values[name]));
       const text = (name: string) => orNull(values[name]?.trim());
       const built = buildStopRequests(stopRows, canSeeMoney, values.currency ?? "TRY");
       const stops = "requests" in built ? built.requests : [];
-      const rate = canSeeMoney ? orNull(normalizeAmount(waitingRate)) : null;
+      const rate = canSeeMoney ? orNull(amountText(waitingRate)) : null;
       const created = await apiRequest<Shipment>("POST", "/shipment/shipments", {
         accountId: values.accountId,
         branchId: values.branchId,
@@ -295,7 +352,8 @@ export function NewShipmentDialog({
         quoteLineId: text("quoteLineId"),
         tariffId: text("tariffId"),
         taxRateId: text("taxRateId"),
-        manualNet: amount("manualNet"),
+        // Teklif seçiliyse fiyat tekliften gelir; elle tutar gönderilmez (öncelik sunucuda da aynı).
+        manualNet: values.quoteLineId ? null : amount("manualNet"),
         currency: values.currency,
         notes: text("notes"),
         stops,
@@ -409,9 +467,14 @@ export function NewShipmentDialog({
           error === "required"
             ? t("common.required")
             : error === "amount"
-              ? t("finance.field.amount")
-              : helper
+              ? t("operations.newShipment.amountInvalid")
+              : error === "positive"
+                ? t("operations.newShipment.amountPositive")
+                : error === "dateOrder"
+                  ? t("operations.newShipment.dateOrder")
+                  : helper
         }
+        disabled={name === "manualNet" && !!values.quoteLineId}
         slotProps={{
           inputLabel: kind === "datetime" ? { shrink: true } : undefined,
           htmlInput:
@@ -445,6 +508,14 @@ export function NewShipmentDialog({
       if (ADVANCED.includes(first)) {
         setAdvanced(true);
       }
+      // Kapalı bölümdeki alan da görünür olsun (ör. fiyat, teslim tarihi).
+      window.setTimeout(
+        () =>
+          document
+            .getElementById(`new-shipment-${first}`)
+            ?.scrollIntoView?.({ block: "center", behavior: "smooth" }),
+        0,
+      );
       document.getElementById(`new-shipment-${first}`)?.focus();
       return;
     }
@@ -465,26 +536,46 @@ export function NewShipmentDialog({
     setVehicle({ id: item.vehicle.id, plate: item.vehicle.plate });
     setTeam({ trailer: item.trailer, driver: item.driver });
   };
-  const teamText = team
-    ? [
-        team.driver && `${t("operations.field.driver")}: ${team.driver.fullName}`,
-        team.trailer && `${t("operations.field.trailer")}: ${team.trailer.plate}`,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : "";
-  const defaultText = team
-    ? teamText
-    : defaults.data
-      ? [
-          defaults.data.driverName &&
-            `${t("operations.field.driver")}: ${defaults.data.driverName}`,
-          defaults.data.trailerPlate &&
-            `${t("operations.field.trailer")}: ${defaults.data.trailerPlate}`,
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : "";
+  // Seçili takım: öneriden/elle seçilen, yoksa aracın geçerli eşlemesi. Dorse ve sürücü değiştirilebilir.
+  const effectiveTrailer =
+    team?.trailer ??
+    (!team && defaults.data?.trailerId
+      ? { id: defaults.data.trailerId, plate: defaults.data.trailerPlate ?? "" }
+      : null);
+  const effectiveDriver =
+    team?.driver ??
+    (!team && defaults.data?.driverId
+      ? { id: defaults.data.driverId, fullName: defaults.data.driverName ?? "" }
+      : null);
+  // Seçili kayıt listede yoksa (liste yüklenmedi ya da kapsam dışı) yine görünsün.
+  const withSelected = (
+    list: typeof trailerOptions,
+    selected: { id: string; label: string } | null,
+  ) =>
+    selected && !list.some((o) => o.value === selected.id)
+      ? [{ value: selected.id, label: selected.label }, ...list]
+      : list;
+  const trailerChoices = withSelected(
+    trailerOptions,
+    effectiveTrailer && { id: effectiveTrailer.id, label: effectiveTrailer.plate },
+  );
+  const driverChoices = withSelected(
+    driverOptions,
+    effectiveDriver && { id: effectiveDriver.id, label: effectiveDriver.fullName },
+  );
+  const pickTrailer = (id: string) => {
+    const plate = trailerChoices.find((o) => o.value === id)?.label ?? "";
+    setTeam({ trailer: id ? { id, plate } : null, driver: effectiveDriver });
+  };
+  const pickDriver = (id: string) => {
+    const fullName = driverChoices.find((o) => o.value === id)?.label ?? "";
+    setTeam({ trailer: effectiveTrailer, driver: id ? { id, fullName } : null });
+  };
+  const priceSource = values.quoteLineId
+    ? t("operations.newShipment.priceFromQuote")
+    : values.manualNet?.trim()
+      ? t("operations.newShipment.priceManual")
+      : t("operations.newShipment.priceFromTariff");
 
   return (
     <Dialog
@@ -587,16 +678,63 @@ export function NewShipmentDialog({
                       <TextField
                         {...params}
                         label={t("operations.field.vehicle")}
-                        helperText={
-                          vehicle
-                            ? defaultText || t("operations.newShipment.noDefaults")
-                            : t("operations.newShipment.vehicleHelp")
-                        }
+                        helperText={vehicle ? undefined : t("operations.newShipment.vehicleHelp")}
                       />
                     )}
                   />
                 )}
+                {canSeeFleet && vehicle && (
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                    <SearchSelectField
+                      id="new-shipment-trailer"
+                      label={t("operations.field.trailer")}
+                      options={trailerChoices}
+                      value={effectiveTrailer?.id ?? ""}
+                      onChange={pickTrailer}
+                      helperText={
+                        !team && defaults.data?.trailerId
+                          ? t("operations.newShipment.fromPairing")
+                          : undefined
+                      }
+                      fullWidth
+                    />
+                    <SearchSelectField
+                      id="new-shipment-driver"
+                      label={t("operations.field.driver")}
+                      options={driverChoices}
+                      value={effectiveDriver?.id ?? ""}
+                      onChange={pickDriver}
+                      helperText={
+                        !team && defaults.data?.driverId
+                          ? t("operations.newShipment.fromPairing")
+                          : !effectiveDriver
+                            ? t("operations.newShipment.noDefaults")
+                            : undefined
+                      }
+                      fullWidth
+                    />
+                  </Stack>
+                )}
               </FieldGroup>
+              {canSeeMoney && (
+                <FieldGroup title={t("operations.newShipment.groups.price")}>
+                  {input("quoteLineId", "select", t("operations.field.priceHelp"))}
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                    {input(
+                      "manualNet",
+                      "text",
+                      values.quoteLineId
+                        ? t("operations.newShipment.manualDisabled")
+                        : t("operations.newShipment.manualHelp"),
+                    )}
+                    {input("currency", "select")}
+                    {input("taxRateId", "select")}
+                  </Stack>
+                  <Typography variant="body2" color="text.secondary" role="status">
+                    {t("operations.newShipment.priceSource", { source: priceSource })}
+                  </Typography>
+                </FieldGroup>
+              )}
               <Accordion
                 disableGutters
                 variant="outlined"
@@ -611,15 +749,13 @@ export function NewShipmentDialog({
                 </AccordionSummary>
                 <AccordionDetails id="new-shipment-advanced">
                   <Stack spacing={2}>
-                    {ADVANCED.map((name) =>
+                    {ADVANCED.filter(
+                      (name) => canSeeMoney || !["tariffId", "tollAmount"].includes(name),
+                    ).map((name) =>
                       input(
                         name,
                         SELECTS.includes(name) ? "select" : "text",
-                        name === "quoteLineId"
-                          ? t("operations.field.priceHelp")
-                          : name === "distanceKm"
-                            ? t("operations.field.kmHelp")
-                            : undefined,
+                        name === "distanceKm" ? t("operations.field.kmHelp") : undefined,
                       ),
                     )}
                     <FormControlLabel

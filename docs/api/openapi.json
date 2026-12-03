@@ -2868,6 +2868,15 @@
             "enum" : [ "TARPAULIN", "BOX", "REFRIGERATED", "FLATBED", "LOWBED", "TANKER", "TIPPER", "CONTAINER", "OTHER" ],
             "type" : "string"
           },
+          "countries" : {
+            "items" : {
+              "pattern" : "^[A-Za-z]{2}$",
+              "type" : "string"
+            },
+            "maxItems" : 20,
+            "minItems" : 0,
+            "type" : "array"
+          },
           "dangerousGoods" : {
             "type" : "boolean"
           },
@@ -5672,12 +5681,21 @@
           "hasExpiry" : {
             "type" : "boolean"
           },
+          "internationalCountries" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "pattern" : "^\\s*([A-Za-z]{2}\\s*(,\\s*[A-Za-z]{2}\\s*)*)?$",
+            "type" : "string"
+          },
           "name" : {
             "maxLength" : 100,
             "minLength" : 0,
             "type" : "string"
           },
           "required" : {
+            "type" : "boolean"
+          },
+          "requiredInternational" : {
             "type" : "boolean"
           },
           "warningDays" : {
@@ -17744,10 +17762,16 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "internationalCountries" : {
+            "type" : "string"
+          },
           "name" : {
             "type" : "string"
           },
           "required" : {
+            "type" : "boolean"
+          },
+          "requiredInternational" : {
             "type" : "boolean"
           },
           "warningDays" : {
@@ -28262,12 +28286,21 @@
           "hasExpiry" : {
             "type" : "boolean"
           },
+          "internationalCountries" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "pattern" : "^\\s*([A-Za-z]{2}\\s*(,\\s*[A-Za-z]{2}\\s*)*)?$",
+            "type" : "string"
+          },
           "name" : {
             "maxLength" : 100,
             "minLength" : 0,
             "type" : "string"
           },
           "required" : {
+            "type" : "boolean"
+          },
+          "requiredInternational" : {
             "type" : "boolean"
           },
           "warningDays" : {
@@ -44502,6 +44535,16 @@
           "required" : false,
           "schema" : {
             "type" : "number"
+          }
+        }, {
+          "in" : "query",
+          "name" : "countries",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           }
         } ],
         "responses" : {

@@ -25,6 +25,7 @@ import org.ece.blackrose.finance.repository.ExpenseRepositories.ExpenseRepositor
 import org.ece.blackrose.fleet.domain.ComplianceDocument;
 import org.ece.blackrose.fleet.domain.Driver;
 import org.ece.blackrose.fleet.domain.DriverDocument;
+import org.ece.blackrose.fleet.domain.DriverLeaveTypes.LeaveStatus;
 import org.ece.blackrose.fleet.domain.FleetSettings;
 import org.ece.blackrose.fleet.domain.FleetTypes.Availability;
 import org.ece.blackrose.fleet.domain.FleetTypes.DocumentType;
@@ -36,6 +37,7 @@ import org.ece.blackrose.fleet.domain.PersonnelDocumentType;
 import org.ece.blackrose.fleet.domain.ResourceBlock;
 import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.domain.VehicleExpense;
+import org.ece.blackrose.fleet.repository.DriverLeaveRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.ComplianceDocumentRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.DriverDocumentRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
@@ -82,6 +84,7 @@ public class FleetInsightService {
   private final VehicleCostQuery costQuery;
   private final CompletenessService completeness;
   private final AlertService alerts;
+  private final DriverLeaveRepository leaves;
 
   public FleetInsightService(
       VehicleRepository vehicles,
@@ -97,7 +100,9 @@ public class FleetInsightService {
       DriverDocumentRepository driverDocuments,
       VehicleCostQuery costQuery,
       CompletenessService completeness,
-      @Lazy AlertService alerts) {
+      @Lazy AlertService alerts,
+      DriverLeaveRepository leaves) {
+    this.leaves = leaves;
     this.alerts = alerts;
     this.completeness = completeness;
     this.costQuery = costQuery;
@@ -143,7 +148,60 @@ public class FleetInsightService {
       throw new BusinessException(
           HttpStatus.BAD_REQUEST, "PERIOD_INVALID", "Bitiş tarihi başlangıçtan önce olamaz.");
     }
-    return availability(type, from, to, minTon, busyIds(type, from, to), scope.allowedOrNull());
+    return availability(type, from, to, minTon, AvailabilityContext.NONE);
+  }
+
+  /**
+   * DA-19: bağlamlı uygunluk listesi (aday listeleri ve ekranlar). Onaylı izni dönemle kesişen
+   * sürücü {@code LEAVE} ile kullanılamaz, bekleyen izin talebi {@code LEAVE_PENDING} uyarısıdır;
+   * yurt dışı seferde ({@code foreignCountries} dolu) o ülkelerde zorunlu personel belgesi eksik ya
+   * da süresi dolmuş sürücü {@code INTL_MISSING:<kod>} / {@code INTL_EXPIRED:<kod>} ile
+   * kullanılamaz; {@code excludeLegId} etabın kendi ataması doluluğa sayılmaz.
+   */
+  @Transactional(readOnly = true)
+  public List<AvailabilityResponse> availability(
+      SubjectType type, LocalDate from, LocalDate to, BigDecimal minTon, AvailabilityContext ctx) {
+    if (to.isBefore(from)) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST, "PERIOD_INVALID", "Bitiş tarihi başlangıçtan önce olamaz.");
+    }
+    return availability(
+        type,
+        from,
+        to,
+        minTon,
+        busyIds(type, from, to, ctx.excludeLegId()),
+        scope.allowedOrNull(),
+        ctx.foreignCountries(),
+        true);
+  }
+
+  /**
+   * Uygunluk bağlamı (DA-19).
+   *
+   * @param foreignCountries seferin TR dışı ülkeleri (ISO alfa-2); boşsa yurt içi
+   * @param excludeLegId doluluğa sayılmayacak etap; {@code null} hiçbiri
+   */
+  public record AvailabilityContext(Set<String> foreignCountries, UUID excludeLegId) {
+    public static final AvailabilityContext NONE = new AvailabilityContext(Set.of(), null);
+
+    public AvailabilityContext {
+      foreignCountries = foreignCountries == null ? Set.of() : Set.copyOf(foreignCountries);
+    }
+
+    /** Çıkış ve varış ülkesinden TR dışı olanlar; ülkeler aynıysa (yurt içi) ya da boşsa boş. */
+    public static Set<String> foreignOf(String origin, String destination) {
+      if (origin == null || destination == null || origin.equals(destination)) {
+        return Set.of();
+      }
+      Set<String> result = new HashSet<>();
+      for (String country : List.of(origin, destination)) {
+        if (!"TR".equals(country)) {
+          result.add(country);
+        }
+      }
+      return result;
+    }
   }
 
   private List<AvailabilityResponse> availability(
@@ -152,15 +210,18 @@ public class FleetInsightService {
       LocalDate to,
       BigDecimal minTon,
       Set<UUID> busy,
-      Set<UUID> allowed) {
+      Set<UUID> allowed,
+      Set<String> foreignCountries,
+      boolean listing) {
     return type == SubjectType.VEHICLE
         ? vehicleAvailability(from, to, minTon, busy, allowed)
-        : driverAvailability(from, to, busy, allowed);
+        : driverAvailability(from, to, busy, allowed, foreignCountries, listing);
   }
 
-  private Set<UUID> busyIds(SubjectType type, LocalDate from, LocalDate to) {
+  private Set<UUID> busyIds(SubjectType type, LocalDate from, LocalDate to, UUID excludeLegId) {
     Set<UUID> busy = new HashSet<>();
-    busyProviders.forEach(provider -> busy.addAll(provider.busyBetween(type, from, to)));
+    busyProviders.forEach(
+        provider -> busy.addAll(provider.busyBetween(type, from, to, excludeLegId)));
     return busy;
   }
 
@@ -171,7 +232,18 @@ public class FleetInsightService {
    */
   @Transactional(readOnly = true)
   public AvailabilityResponse check(SubjectType type, UUID id, LocalDate from, LocalDate to) {
-    return availability(type, from, to, null, Set.of(), null).stream()
+    return check(type, id, from, to, Set.of());
+  }
+
+  /**
+   * {@link #check(SubjectType, UUID, LocalDate, LocalDate)} yurt dışı belge kuralıyla (DA-19). İzin
+   * burada engellemez: atama izinle çakışınca uyarı döner (P4b-B2b); aday listesi ise onaylı
+   * izindeki sürücüyü "Kullanılamaz" gösterir.
+   */
+  @Transactional(readOnly = true)
+  public AvailabilityResponse check(
+      SubjectType type, UUID id, LocalDate from, LocalDate to, Set<String> foreignCountries) {
+    return availability(type, from, to, null, Set.of(), null, foreignCountries, false).stream()
         .filter(row -> row.subjectId().equals(id))
         .findFirst()
         .orElseThrow(
@@ -211,6 +283,7 @@ public class FleetInsightService {
                   hard,
                   docs.getOrDefault(vehicle.getId(), List.of()),
                   List.of(),
+                  List.of(),
                   blocked,
                   to,
                   policy,
@@ -220,7 +293,12 @@ public class FleetInsightService {
   }
 
   private List<AvailabilityResponse> driverAvailability(
-      LocalDate from, LocalDate to, Set<UUID> busy, Set<UUID> allowed) {
+      LocalDate from,
+      LocalDate to,
+      Set<UUID> busy,
+      Set<UUID> allowed,
+      Set<String> foreignCountries,
+      boolean listing) {
     List<Driver> all =
         drivers.findAll().stream()
             .filter(driver -> driver.getStatus() != DriverStatus.LEFT)
@@ -235,21 +313,36 @@ public class FleetInsightService {
         policy.isPersonnelDocumentsRequired()
             ? personnelIssues(all.stream().map(Driver::getId).toList(), to)
             : Map.of();
+    Set<UUID> onLeave =
+        listing ? new HashSet<>(leaves.driversOnLeave(LeaveStatus.APPROVED, from, to)) : Set.of();
+    Set<UUID> pendingLeave =
+        listing ? new HashSet<>(leaves.driversOnLeave(LeaveStatus.SUBMITTED, from, to)) : Set.of();
+    Map<UUID, List<String>> international =
+        internationalIssues(all.stream().map(Driver::getId).toList(), to, foreignCountries);
     return all.stream()
         .map(
             driver -> {
               List<String> hard = new ArrayList<>();
+              List<String> notices = new ArrayList<>();
               if (driver.getStatus() != DriverStatus.ACTIVE) {
                 hard.add("STATUS:" + driver.getStatus());
               }
               if (busy.contains(driver.getId())) {
                 hard.add("BUSY");
               }
+              boolean statusLeave = driver.getStatus() == DriverStatus.ON_LEAVE;
+              if (onLeave.contains(driver.getId()) && !statusLeave) {
+                hard.add("LEAVE");
+              } else if (pendingLeave.contains(driver.getId()) && !statusLeave) {
+                notices.add("LEAVE_PENDING");
+              }
+              hard.addAll(international.getOrDefault(driver.getId(), List.of()));
               return evaluate(
                   new Candidate(SubjectType.DRIVER, driver.getId(), driver.getFullName()),
                   hard,
                   docs.getOrDefault(driver.getId(), List.of()),
                   personnel.getOrDefault(driver.getId(), List.of()),
+                  notices,
                   blocked,
                   to,
                   policy,
@@ -313,6 +406,7 @@ public class FleetInsightService {
       List<String> hardIssues,
       List<ComplianceDocument> docs,
       List<String> personnelIssues,
+      List<String> notices,
       Set<UUID> blocked,
       LocalDate validThrough,
       FleetSettings policy,
@@ -342,11 +436,16 @@ public class FleetInsightService {
     documentIssues.addAll(personnelIssues);
     List<String> issues = new ArrayList<>(hard);
     issues.addAll(documentIssues);
+    issues.addAll(notices);
     Availability availability;
     if (!hard.isEmpty() || (policy.isBlockOnExpired() && !documentIssues.isEmpty())) {
       availability = Availability.BLOCKED;
     } else {
-      availability = documentIssues.isEmpty() ? Availability.AVAILABLE : Availability.WARNING;
+      // Bekleyen izin gibi bilgi notları belge politikasından bağımsız yalnız uyarıdır (DA-19).
+      availability =
+          documentIssues.isEmpty() && notices.isEmpty()
+              ? Availability.AVAILABLE
+              : Availability.WARNING;
     }
     return new AvailabilityResponse(type, id, subject.name(), availability, issues);
   }
@@ -561,6 +660,46 @@ public class FleetInsightService {
    * kadar geçerli belgesi olmayanlar: hiç belge yoksa {@code MISSING:<kod>}, yalnız süresi dolmuşsa
    * {@code EXPIRED:<kod>}. Süresiz belge her zaman geçerlidir.
    */
+  /**
+   * DA-19: seferin ülkelerinde zorunlu personel belge tipleri için eksik/süresi dolmuş belge; firma
+   * belge politikasından bağımsız olarak atamayı engeller.
+   */
+  private Map<UUID, List<String>> internationalIssues(
+      List<UUID> driverIds, LocalDate validThrough, Set<String> foreignCountries) {
+    if (driverIds.isEmpty() || foreignCountries.isEmpty()) {
+      return Map.of();
+    }
+    List<PersonnelDocumentType> required =
+        personnelTypes.findByActiveTrueOrderByNameAsc().stream()
+            .filter(type -> type.requiredFor(foreignCountries))
+            .toList();
+    if (required.isEmpty()) {
+      return Map.of();
+    }
+    Map<UUID, List<DriverDocument>> byDriver =
+        driverDocuments.findByDriverIdIn(driverIds).stream()
+            .collect(Collectors.groupingBy(DriverDocument::getDriverId));
+    Map<UUID, List<String>> result = new HashMap<>();
+    for (UUID driverId : driverIds) {
+      List<DriverDocument> own = byDriver.getOrDefault(driverId, List.of());
+      List<String> issues = new ArrayList<>();
+      for (PersonnelDocumentType type : required) {
+        List<DriverDocument> ofType =
+            own.stream().filter(d -> d.getDocumentTypeId().equals(type.getId())).toList();
+        if (ofType.isEmpty()) {
+          issues.add("INTL_MISSING:" + type.getCode());
+        } else if (ofType.stream()
+            .noneMatch(d -> d.getExpiresOn() == null || !d.getExpiresOn().isBefore(validThrough))) {
+          issues.add("INTL_EXPIRED:" + type.getCode());
+        }
+      }
+      if (!issues.isEmpty()) {
+        result.put(driverId, issues);
+      }
+    }
+    return result;
+  }
+
   private Map<UUID, List<String>> personnelIssues(List<UUID> driverIds, LocalDate validThrough) {
     if (driverIds.isEmpty()) {
       return Map.of();

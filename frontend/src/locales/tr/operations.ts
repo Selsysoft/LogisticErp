@@ -59,9 +59,21 @@ export default {
       party: "Müşteri ve iş yeri",
       route: "Güzergâh ve tarih",
       cargo: "Yük ve araç",
+      price: "Fiyat",
     },
-    vehicleHelp: "İsteğe bağlı. Plaka yazarak arayın; sürücü ve dorse araç eşlemesinden gelir.",
-    noDefaults: "Bu araç için geçerli sürücü/dorse eşlemesi yok; Etaplar sekmesinden atayın.",
+    vehicleHelp:
+      "İsteğe bağlı. Plaka yazarak arayın; dorse ve sürücü araç eşlemesinden gelir, aşağıdan değiştirilebilir.",
+    noDefaults: "Araç eşlemesinde sürücü yok; listeden seçin.",
+    fromPairing: "Araç eşlemesinden geldi; değiştirebilirsiniz.",
+    manualHelp: "KDV hariç net tutar. Örnek: 12500 veya 12.500,50",
+    manualDisabled: "Teklif seçili; fiyat tekliften gelir.",
+    priceSource: "Fiyat kaynağı: {{source}}",
+    priceFromQuote: "kabul edilmiş teklif",
+    priceManual: "elle girilen tutar",
+    priceFromTariff: "müşteri sözleşmesi / tarife (Gelişmiş'ten tarife seçilebilir)",
+    amountInvalid: "Geçerli bir sayı girin (örn. 12500 veya 12.500,50).",
+    amountPositive: "Sıfırdan büyük olmalı.",
+    dateOrder: "Teslim zamanı alınış zamanından sonra olmalı.",
     assignNotice: "Sefer açılınca {{plate}} ilk etaba atanır.",
     // P9-B5: başka iş yerinde aynı gün, müşteri ve güzergâhta sefer var.
     duplicateWarning:

@@ -33,6 +33,7 @@ import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
 import org.ece.blackrose.fleet.service.AssignmentService;
 import org.ece.blackrose.fleet.service.DriverLeaveRequestService;
 import org.ece.blackrose.fleet.service.FleetInsightService;
+import org.ece.blackrose.fleet.service.FleetInsightService.AvailabilityContext;
 import org.ece.blackrose.fleet.service.FleetRegistryService;
 import org.ece.blackrose.fleet.service.OdometerService;
 import org.ece.blackrose.fleet.service.ResourceBusyProvider;
@@ -367,7 +368,8 @@ public class DispatchService implements ResourceBusyProvider {
     LocalDate from = clock.dateOf(start);
     LocalDate to = clock.dateOf(end);
     collectCompliance(SubjectType.VEHICLE, leg.getVehicleId(), from, to, warnings);
-    collectCompliance(SubjectType.DRIVER, leg.getDriverId(), from, to, warnings);
+    collectCompliance(
+        SubjectType.DRIVER, leg.getDriverId(), from, to, foreignOf(leg.getShipmentId()), warnings);
     if (leg.getTrailerId() != null) {
       collectCompliance(SubjectType.VEHICLE, leg.getTrailerId(), from, to, warnings);
     }
@@ -417,7 +419,8 @@ public class DispatchService implements ResourceBusyProvider {
     LocalDate to = clock.dateOf(leg.getPlannedEnd());
     List<String> warnings = new ArrayList<>();
     collectCompliance(SubjectType.VEHICLE, request.vehicleId(), from, to, warnings);
-    collectCompliance(SubjectType.DRIVER, request.driverId(), from, to, warnings);
+    collectCompliance(
+        SubjectType.DRIVER, request.driverId(), from, to, foreignOf(leg.getShipmentId()), warnings);
     // Onaylı izinle çakışan etap engellenmez, uyarı döner (P4b-B2b).
     if (leaves.onApprovedLeave(driver.getId(), from, to)) {
       warnings.add(driver.getFullName() + " · " + DRIVER_ON_LEAVE);
@@ -618,7 +621,18 @@ public class DispatchService implements ResourceBusyProvider {
 
   private void collectCompliance(
       SubjectType type, UUID id, LocalDate from, LocalDate to, List<String> warnings) {
-    AvailabilityResponse status = insights.check(type, id, from, to);
+    collectCompliance(type, id, from, to, Set.of(), warnings);
+  }
+
+  /** {@code foreignCountries}: sürücünün yurt dışı belge kuralı için seferin TR dışı ülkeleri. */
+  private void collectCompliance(
+      SubjectType type,
+      UUID id,
+      LocalDate from,
+      LocalDate to,
+      Set<String> foreignCountries,
+      List<String> warnings) {
+    AvailabilityResponse status = insights.check(type, id, from, to, foreignCountries);
     if (status.availability() == Availability.BLOCKED) {
       if (status.issues().stream().allMatch(DispatchService::isDocumentIssue)) {
         throw documentsInvalid(status.name(), status.issues());
@@ -634,7 +648,21 @@ public class DispatchService implements ResourceBusyProvider {
   }
 
   private static boolean isDocumentIssue(String issue) {
-    return issue.startsWith("MISSING:") || issue.startsWith("EXPIRED:");
+    return issue.startsWith("MISSING:")
+        || issue.startsWith("EXPIRED:")
+        || issue.startsWith("INTL_MISSING:")
+        || issue.startsWith("INTL_EXPIRED:");
+  }
+
+  /** Seferin TR dışı ülkeleri (DA-19 yurt dışı belge kuralı); yurt içi seferde boş. */
+  private Set<String> foreignOf(UUID shipmentId) {
+    return shipments
+        .findById(shipmentId)
+        .map(
+            shipment ->
+                AvailabilityContext.foreignOf(
+                    shipment.getOriginCountry(), shipment.getDestinationCountry()))
+        .orElse(Set.of());
   }
 
   /**
@@ -658,6 +686,12 @@ public class DispatchService implements ResourceBusyProvider {
               return switch (parts[0]) {
                 case "MISSING" -> "eksik belge " + documentName(parts[1]);
                 case "EXPIRED" -> "süresi dolmuş belge " + documentName(parts[1]);
+                case "INTL_MISSING" -> "yurt dışı için eksik belge " + documentName(parts[1]);
+                case "INTL_EXPIRED" ->
+                    "yurt dışı için süresi dolmuş belge " + documentName(parts[1]);
+                case "LEAVE" -> "onaylı izinde";
+                case "LEAVE_PENDING" -> "bekleyen izin talebi var";
+                case "BUSY" -> "aynı dönemde başka seferde";
                 case "CALENDAR" -> "takvimde kapalı";
                 case "STATUS" -> "durumu uygun değil";
                 default -> issue;
@@ -892,7 +926,10 @@ public class DispatchService implements ResourceBusyProvider {
     List<AvailabilityResponse> motorized = new ArrayList<>();
     List<AvailabilityResponse> trailers = new ArrayList<>();
     boolean dangerous = hasDangerousGoods(leg.getShipmentId());
-    for (AvailabilityResponse listed : insights.availability(SubjectType.VEHICLE, from, to, null)) {
+    // DA-19: etabın kendi ataması doluluğa sayılmaz; yurt dışı seferde sürücü belge kuralı işler.
+    AvailabilityContext ctx = new AvailabilityContext(foreignOf(leg.getShipmentId()), leg.getId());
+    for (AvailabilityResponse listed :
+        insights.availability(SubjectType.VEHICLE, from, to, null, ctx)) {
       AvailabilityResponse row = dangerous ? withAdr(listed, DocumentType.VEHICLE_ADR, to) : listed;
       Vehicle vehicle = all.get(row.subjectId());
       if (vehicle == null) {
@@ -913,7 +950,8 @@ public class DispatchService implements ResourceBusyProvider {
     motorized.sort(usableFirst);
     trailers.sort(usableFirst);
     List<AvailabilityResponse> people = new ArrayList<>();
-    for (AvailabilityResponse listed : insights.availability(SubjectType.DRIVER, from, to, null)) {
+    for (AvailabilityResponse listed :
+        insights.availability(SubjectType.DRIVER, from, to, null, ctx)) {
       people.add(dangerous ? withAdr(listed, DocumentType.DRIVER_ADR, to) : listed);
     }
     people.sort(usableFirst);
@@ -954,8 +992,17 @@ public class DispatchService implements ResourceBusyProvider {
   @Override
   @Transactional(readOnly = true)
   public Set<UUID> busyBetween(SubjectType type, LocalDate from, LocalDate to) {
+    return busyBetween(type, from, to, null);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Set<UUID> busyBetween(SubjectType type, LocalDate from, LocalDate to, UUID excludeLegId) {
     Set<UUID> busy = new HashSet<>();
     for (ShipmentLeg leg : legs.activeBetween(clock.startOf(from), clock.startOf(to.plusDays(1)))) {
+      if (leg.getId().equals(excludeLegId)) {
+        continue;
+      }
       if (type == SubjectType.DRIVER) {
         add(busy, leg.getDriverId());
       } else {

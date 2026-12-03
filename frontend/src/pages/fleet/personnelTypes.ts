@@ -9,7 +9,35 @@ export interface PersonnelDocumentType {
   required: boolean;
   driverOnly: boolean;
   active: boolean;
+  /** DA-19: yurt dışı seferde zorunlu; ülke listesi boşsa tüm yurt dışı. */
+  requiredInternational?: boolean;
+  /** Virgülle ayrılmış ISO alfa-2 kodları (ör. "DE,AT"); {@code null} tüm ülkeler. */
+  internationalCountries?: string | null;
 }
+
+/** Belge tipi ülke seçimi: firmanın sık gittiği ülkeler (DA-19). */
+export const INTL_COUNTRIES = [
+  "DE",
+  "AT",
+  "NL",
+  "BE",
+  "FR",
+  "IT",
+  "ES",
+  "PL",
+  "CZ",
+  "HU",
+  "RO",
+  "BG",
+  "GR",
+  "GE",
+  "AZ",
+  "IR",
+  "IQ",
+  "RU",
+  "UA",
+  "KZ",
+] as const;
 
 export interface DriverDocument {
   id: string;

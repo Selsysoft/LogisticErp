@@ -162,7 +162,11 @@ describe("Sade yeni sefer formu (DA-1 1.15)", { timeout: 30_000 }, () => {
     fireEvent.click(
       await within(dialog).findByRole("button", { name: "06XY99 takımını ata" }, { timeout: 5000 }),
     );
-    expect(await within(dialog).findByText("Sürücü: Mehmet Kaya · Dorse: 06DR09")).toBeTruthy();
+    // 2026-12-03: dorse ve sürücü ayrı aramalı alanlarda görünür ve değiştirilebilir.
+    await waitFor(() =>
+      expect((within(dialog).getByLabelText("Dorse") as HTMLInputElement).value).toBe("06DR09"),
+    );
+    expect((within(dialog).getByLabelText("Sürücü") as HTMLInputElement).value).toBe("Mehmet Kaya");
     const suggest = calls.find((c) => c.path === "/fleet/assignment-suggestions");
     expect(suggest?.body).toMatchObject({
       origin: "İstanbul",
@@ -203,7 +207,11 @@ describe("Sade yeni sefer formu (DA-1 1.15)", { timeout: 30_000 }, () => {
     // Dorse çekici/kamyon seçiminde listelenmez.
     expect(options.map((o) => o.textContent)).toEqual(["34AB01"]);
     fireEvent.click(options[0]);
-    expect(await within(dialog).findByText("Sürücü: Ali Veli · Dorse: 34DR02")).toBeTruthy();
+    // 2026-12-03: dorse ve sürücü ayrı aramalı alanlarda görünür ve değiştirilebilir.
+    await waitFor(() =>
+      expect((within(dialog).getByLabelText("Dorse") as HTMLInputElement).value).toBe("34DR02"),
+    );
+    expect((within(dialog).getByLabelText("Sürücü") as HTMLInputElement).value).toBe("Ali Veli");
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith("s5", "genel"));
