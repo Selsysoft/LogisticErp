@@ -163,6 +163,16 @@ public class VehicleTourController {
         "sabit-gider-mutabakati-" + r.month());
   }
 
+  /** Seferin turu; sefer bir turda değilse 204. */
+  @GetMapping("/by-shipment/{shipmentId}")
+  @PreAuthorize(VIEW)
+  ResponseEntity<TourResponse> byShipment(@PathVariable UUID shipmentId) {
+    return service
+        .byShipment(shipmentId)
+        .map(ResponseEntity::ok)
+        .orElseGet(() -> ResponseEntity.noContent().build());
+  }
+
   @GetMapping("/{id}")
   @PreAuthorize(VIEW)
   TourResponse get(@PathVariable UUID id) {

@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.ece.blackrose.common.error.BusinessException;
@@ -169,6 +170,25 @@ public class VehicleTourService {
   @Transactional(readOnly = true)
   public TourResponse get(UUID id) {
     return response(visible(id));
+  }
+
+  /**
+   * Seferin bağlı olduğu tur (sefer detayının kârlılık sekmesi, 2026-12-03); sefer turda değilse ya
+   * da tur kullanıcının iş yeri kapsamında değilse boş (sekme hata göstermez).
+   */
+  @Transactional(readOnly = true)
+  public Optional<TourResponse> byShipment(UUID shipmentId) {
+    Set<UUID> allowed = scope.allowedOrNull();
+    return links.findByShipmentIdIn(List.of(shipmentId)).stream()
+        .findFirst()
+        .flatMap(link -> tours.findById(link.getTourId()))
+        .filter(tour -> !tour.isDeleted())
+        .filter(
+            tour ->
+                allowed == null
+                    || tour.getBranchId() == null
+                    || allowed.contains(tour.getBranchId()))
+        .map(this::response);
   }
 
   @Transactional(readOnly = true)

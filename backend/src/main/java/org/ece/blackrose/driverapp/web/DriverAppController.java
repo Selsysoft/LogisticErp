@@ -12,6 +12,7 @@ import org.ece.blackrose.driverapp.domain.DriverExpense;
 import org.ece.blackrose.driverapp.service.DriverAppService;
 import org.ece.blackrose.driverapp.service.DriverExpenseReviewService;
 import org.ece.blackrose.driverapp.service.DriverExpenseReviewService.Filter;
+import org.ece.blackrose.driverapp.service.OfficeExpenseService;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.ApproveExpenseRequest;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.ClientOpResponse;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.CreateDriverExpenseRequest;
@@ -51,9 +52,14 @@ public class DriverAppController {
   private final DriverAppService app;
   private final DriverExpenseReviewService review;
   private final SecondApprovalGuard secondApproval;
+  private final OfficeExpenseService office;
 
   public DriverAppController(
-      DriverAppService app, DriverExpenseReviewService review, SecondApprovalGuard secondApproval) {
+      DriverAppService app,
+      DriverExpenseReviewService review,
+      SecondApprovalGuard secondApproval,
+      OfficeExpenseService office) {
+    this.office = office;
     this.secondApproval = secondApproval;
     this.app = app;
     this.review = review;
@@ -175,12 +181,15 @@ public class DriverAppController {
         new Filter(search, status, driverId, shipmentId, kind, branchId, from, to), facet, q);
   }
 
-  /** Ofisten sürücü adına masraf (kanal OFFICE/PHONE); onaya düşer. */
+  /**
+   * Ofisten sürücü adına masraf (kanal OFFICE/PHONE); onaya düşer. {@code approve=true} ile aynı
+   * işlemde onaylanır ve isteğe bağlı paylar kaydedilir ({@link OfficeExpenseService}).
+   */
   @PostMapping("/api/v1/shipment/driver-expenses")
   @ResponseStatus(HttpStatus.CREATED)
   @PreAuthorize(REVIEW)
   ReviewExpenseResponse createForDriver(@Valid @RequestBody CreateDriverExpenseRequest request) {
-    return review.create(request);
+    return office.create(request);
   }
 
   /** Gövde isteğe bağlı; {@code withoutTrip=true} kapalı/iptal seferde sefersiz onaylar. */

@@ -117,12 +117,16 @@ public final class TourRepositories {
     List<VehicleTourShipment> findByTourIdOrderByCreatedAtAsc(UUID tourId);
 
     List<VehicleTourShipment> findByShipmentIdIn(Collection<UUID> shipmentIds);
+
+    List<VehicleTourShipment> findByTourIdInOrderByCreatedAtAsc(Collection<UUID> tourIds);
   }
 
   public interface VehicleTourEntitlementRepository
       extends JpaRepository<VehicleTourEntitlement, UUID> {
 
     List<VehicleTourEntitlement> findByTourIdOrderByCreatedAtAsc(UUID tourId);
+
+    List<VehicleTourEntitlement> findByTourIdInOrderByCreatedAtAsc(Collection<UUID> tourIds);
   }
 
   public interface FixedCostDefinitionRepository extends JpaRepository<FixedCostDefinition, UUID> {

@@ -13,14 +13,13 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { ApiError, apiDownload, apiGet, apiRequest } from "../../api/client";
 import { useActiveCompanyId } from "../../auth/companyStore";
 import { CostSharesDialog } from "../../components/costs/CostSharesDialog";
-import { useDriverOptions } from "../../components/costs/costsApi";
 import type { ShareSourceType } from "../../components/costs/types";
 import { ErrorState } from "../../components/ErrorState";
 import { ClientFacetAccessors } from "../../components/filters/clientFacets";
@@ -30,27 +29,19 @@ import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { ExpenseStatus, ReviewExpense } from "../driver/types";
 import {
   DataTable,
-  FieldDef,
   FormDialog,
   formatDate,
   formatMoney,
   QueryState,
   SectionHeader,
-  SubmitCancelled,
-  today,
   useBranches,
   useCan,
-  useConfirm,
-  useCurrencies,
 } from "../finance/common";
 import { Page } from "../finance/types";
-import { OFFICE_CHANNELS } from "../fleet/types";
 import { useListEmpty } from "./listTools";
-import type { ShipmentListResponse } from "./types";
+import { OfficeExpenseDialog } from "./OfficeExpenseDialog";
 
 const STATUSES: ExpenseStatus[] = ["PENDING", "APPROVED", "REJECTED"];
-/** Ofisten girilebilen sürücü masrafı türleri (`CostKind`; taşeron hariç). */
-const OFFICE_KINDS = ["FUEL", "ADBLUE", "TOLL", "PER_DIEM", "BORDER_FEE", "OTHER"] as const;
 const SEARCH_KEY = "ara";
 const STATUS_KEY = "durum";
 const E = "costs.driverExpense";
@@ -495,147 +486,5 @@ function ApproveExpenseDialog({
         </DialogActions>
       </form>
     </Dialog>
-  );
-}
-
-/**
- * Ofisten sürücü masrafı (P4b-B3, karar 9): sürücü zorunlu; sefer ve araç isteğe bağlı; kanal
- * TELEFON/OFİS. Onaya düşer. Aynı fiş (409 DUPLICATE_RECEIPT) onayla ikinci kez kaydedilir.
- */
-function OfficeExpenseDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
-  const { t } = useTranslation();
-  const currencies = useCurrencies();
-  const drivers = useDriverOptions();
-  const canShipment = useCan("SHIPMENT_VIEW");
-  const confirm = useConfirm({
-    title: t("costs.expense.duplicateTitle"),
-    confirm: t("costs.expense.duplicateConfirm"),
-    cancel: t("common.cancel"),
-  });
-  const shipments = useQuery({
-    queryKey: ["shipment", "shipments", "expense-options"],
-    queryFn: () =>
-      apiGet<ShipmentListResponse>(
-        "/shipment/shipments?statusGroup=NOT_DELIVERED&statusGroup=DELIVERED&size=200&sort=plannedPickup,desc",
-      ),
-    select: (page) =>
-      page.content.filter((row) => row.status !== "CLOSED" && row.status !== "CANCELLED"),
-    enabled: canShipment,
-  });
-  if (!currencies.data) return null;
-  const driverList = drivers.data ?? [];
-  const fields: FieldDef[] = [
-    {
-      name: "driverId",
-      searchable: true,
-      label: t("driver.review.driver"),
-      type: "select",
-      required: true,
-      options: driverList.map((driver) => ({
-        value: driver.id,
-        label: `${driver.fullName} (${driver.code})`,
-      })),
-    },
-    {
-      name: "kind",
-      label: t("operations.field.costKind"),
-      type: "select",
-      required: true,
-      defaultValue: "FUEL",
-      options: OFFICE_KINDS.map((value) => ({
-        value,
-        label: t(`operations.costKind.${value}`),
-      })),
-    },
-    { name: "amount", label: t("finance.field.amount"), type: "amount", required: true },
-    {
-      name: "currency",
-      label: t("finance.field.currency"),
-      type: "select",
-      required: true,
-      defaultValue: "TRY",
-      options: currencies.data.map((item) => ({ value: item.code, label: item.code })),
-    },
-    {
-      name: "date",
-      label: t("finance.field.date"),
-      type: "date",
-      required: true,
-      defaultValue: today(),
-    },
-    { name: "receiptNo", label: t("costs.expense.receiptNo") },
-  ];
-  if (canShipment) {
-    fields.push({
-      name: "shipmentId",
-      label: t("costs.expense.shipment"),
-      type: "select",
-      helperText: t(`${E}.shipmentHint`),
-      // Sürücü seçiliyse yalnız o sürücünün etabı olan seferler.
-      optionsFrom: (values) => {
-        const driver = driverList.find((item) => item.id === values.driverId);
-        return (shipments.data ?? [])
-          .filter((row) => !driver || row.driverNames?.includes(driver.fullName))
-          .map((row) => ({
-            value: row.id,
-            label: `${row.number} · ${row.origin} → ${row.destination}`,
-          }));
-      },
-    });
-  }
-  fields.push(
-    { name: "description", label: t("finance.field.description") },
-    {
-      name: "channel",
-      label: t(`${E}.channel`),
-      type: "select",
-      required: true,
-      defaultValue: "PHONE",
-      options: OFFICE_CHANNELS.map((value) => ({
-        value,
-        label: t(`fleet.driverOps.channel.${value}`),
-      })),
-    },
-  );
-  const post = (values: Record<string, string>, allowDuplicate: boolean) => {
-    const driver = driverList.find((item) => item.id === values.driverId);
-    return apiRequest("POST", "/shipment/driver-expenses", {
-      driverId: values.driverId,
-      shipmentId: values.shipmentId || null,
-      vehicleId: driver?.currentVehicleId ?? null,
-      kind: values.kind,
-      money: { amount: values.amount, currency: values.currency },
-      date: values.date,
-      receiptNo: values.receiptNo || null,
-      description: values.description || null,
-      channel: values.channel,
-      allowDuplicate: allowDuplicate || undefined,
-    });
-  };
-  return (
-    <>
-      <FormDialog
-        title={t(`${E}.title`)}
-        fields={fields}
-        onClose={onClose}
-        onSubmit={async (values) => {
-          try {
-            return await post(values, false);
-          } catch (error) {
-            if (!(error instanceof ApiError) || error.body.code !== "DUPLICATE_RECEIPT")
-              throw error;
-            if (!(await confirm.ask(t("costs.expense.duplicateBody")))) {
-              throw new SubmitCancelled();
-            }
-            return post(values, true);
-          }
-        }}
-        onSaved={() => {
-          onClose();
-          onSaved();
-        }}
-      />
-      {confirm.dialog}
-    </>
   );
 }

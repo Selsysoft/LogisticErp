@@ -58,6 +58,7 @@ import {
 import { formatDateTime, STATUS_COLORS, STATUSES } from "./common";
 import { DeliveryIssueChip } from "./DeliveryIssueChip";
 import { useListEmpty } from "./listTools";
+import { OfficeExpenseDialog } from "./OfficeExpenseDialog";
 import { NewShipmentDialog } from "./NewShipmentDialog";
 import { ShipmentDrawer } from "./ShipmentDrawer";
 import { DrawerTab, useShipmentDrawer } from "./shipmentDrawerParams";
@@ -342,12 +343,15 @@ function RowMenu({
   canInvoice,
   onDrawer,
   onCancel,
+  onAddExpense,
 }: {
   row: ShipmentListRow;
   canDispatch: boolean;
   canInvoice: boolean;
   onDrawer: (tab: DrawerTab) => void;
   onCancel: (mode: CancelMode) => void;
+  /** 2026-12-03: sefer ve sürücüsü dolu "Sürücü masrafı (ofisten)" penceresi. */
+  onAddExpense: () => void;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -402,6 +406,16 @@ function RowMenu({
         >
           {t("operations.list.detailPage")}
         </MenuItem>
+        {canDispatch && row.status !== "CLOSED" && row.status !== "CANCELLED" && (
+          <MenuItem
+            onClick={() => {
+              close();
+              onAddExpense();
+            }}
+          >
+            {t("operations.list.addExpense")}
+          </MenuItem>
+        )}
         {(canDispatch || canInvoice) && hasCancelStep(steps) && (
           <MenuItem
             disabled={cancelMode === null}
@@ -562,6 +576,7 @@ export function ShipmentsPage() {
     null,
   );
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [expenseFor, setExpenseFor] = useState<ShipmentListRow | null>(null);
   const [cancelling, setCancelling] = useState<{ row: ShipmentListRow; mode: CancelMode } | null>(
     null,
   );
@@ -999,6 +1014,7 @@ export function ShipmentsPage() {
                             canInvoice={canInvoice}
                             onDrawer={(tab) => drawer.open(row.id, tab)}
                             onCancel={(mode) => setCancelling({ row, mode })}
+                            onAddExpense={() => setExpenseFor(row)}
                           />
                         </TableCell>
                       </TableRow>
@@ -1073,6 +1089,17 @@ export function ShipmentsPage() {
         </Dialog>
       )}
       <ShipmentDrawer />
+      {expenseFor && (
+        <OfficeExpenseDialog
+          preset={{
+            shipmentId: expenseFor.id,
+            shipmentLabel: `${expenseFor.number} · ${expenseFor.origin} → ${expenseFor.destination}`,
+            driverNames: expenseFor.driverNames ?? [],
+          }}
+          onClose={() => setExpenseFor(null)}
+          onSaved={() => void client.invalidateQueries({ queryKey: ["shipment"] })}
+        />
+      )}
       {cancelling && (
         <CancelShipmentDialog
           shipment={cancelling.row}

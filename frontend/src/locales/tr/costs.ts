@@ -152,6 +152,11 @@ export default {
   },
   driverExpense: {
     addOffice: "Ofisten ekle",
+    approveNow: "Onaylayarak kaydet (sürücü carisine ve sefer giderine hemen yazılır)",
+    shareSwitch: "Masrafı paylaştır",
+    shareHelp:
+      "Paylaştırılan masraf kayıtla birlikte onaylanır. Müşteri payı yansıtılır (müşteriye borç), sürücü payı sürücü carisine borç yazılır, taşeron payı taşerondan düşülür; kalan bize aittir ve sefer kârlılığına gider olarak girer.",
+    shareNeedsAmount: "Paylaştırmak için önce tutarı girin.",
     title: "Sürücü masrafı (ofisten)",
     channel: "Kanal",
     shipmentHint: "İsteğe bağlı; seçilirse sürücünün o seferde etabı olmalı.",

@@ -17,6 +17,7 @@ import { formatDateTime, STATUS_COLORS } from "./common";
 import { CostsSection, InvoiceSection } from "./FinanceSections";
 import { LegsSection } from "./LegsSection";
 import { MovementsTab } from "./MovementsTab";
+import { ProfitTab } from "./ProfitTab";
 import { ShipmentDrawer } from "./ShipmentDrawer";
 import { ShipmentFilesSection } from "./ShipmentFilesSection";
 import { useShipmentDrawer } from "./shipmentDrawerParams";
@@ -300,13 +301,14 @@ function TimelineSection({ shipmentId }: { shipmentId: string }) {
 }
 
 /** Sağdaki sekmeler; adresteki `bolum` anahtarı (çekmecenin `sekme` anahtarıyla çakışmaz). */
-const DETAIL_TABS = ["ilerleyis", "yuk", "gider", "hareketler", "belgeler"] as const;
+const DETAIL_TABS = ["ilerleyis", "yuk", "gider", "karlilik", "hareketler", "belgeler"] as const;
 type DetailTab = (typeof DETAIL_TABS)[number];
 const TAB_KEY = "bolum";
 const TAB_LABEL: Record<DetailTab, string> = {
   ilerleyis: "operations.detail.tabs.flow",
   yuk: "operations.detail.tabs.cargo",
   gider: "operations.detail.tabs.costs",
+  karlilik: "operations.detail.tabs.profit",
   hareketler: "shipmentMovements.tab",
   belgeler: "operations.detail.tabs.documents",
 };
@@ -492,6 +494,7 @@ export function ShipmentDetailPage() {
                 </>
               )}
               {tab === "gider" && <CostsSection shipment={data} />}
+              {tab === "karlilik" && <ProfitTab shipment={data} />}
               {tab === "hareketler" && <MovementsTab shipment={data} />}
               {tab === "belgeler" && (
                 <>

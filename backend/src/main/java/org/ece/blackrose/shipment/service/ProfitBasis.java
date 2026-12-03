@@ -44,6 +44,7 @@ import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentLegRep
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.TripCostRepository;
 import org.ece.blackrose.tenant.TenantClock;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -84,6 +85,12 @@ import org.springframework.transaction.annotation.Transactional;
  *       sayım kuralı tek yerdedir: sefere doğrudan bağlı yakıt alımı paylaştırma TL havuzundan
  *       çıkarılır ve yalnız bağlı seferde doğrudan gider sayılır; sefer gideri/sürücü masrafı
  *       olarak girilen yakıt zaten havuzda değildir.
+ *   <li><b>Şoför ek hak edişi (2026-12-03):</b> seferin turundaki hak edişler (sefer ücreti, karne,
+ *       T1, yemek, diğer; {@link TripEntitlementSource}) TL'ye çevrilip turun seferlerine gelir
+ *       oranında (gelir yoksa eşit) dağıtılır ve {@code DRIVER_ENTITLEMENT} olarak gidere girer.
+ *       Onaylı harcırahı (ya da harcırah gideri) olan seferde yemek payı sayılmaz (çift sayım yok).
+ *       Avans gider değildir (sürücü carisine ön ödemedir). Araç sabit payları (sigorta, kasko,
+ *       bakım) marja girmez; araç kârlılığı poliçeleri aylık dağıtır.
  *   <li><b>Etap payı:</b> gelir ve gider etaplara km oranında (gerçek km, yoksa sayaç farkı)
  *       dağıtılır; bir etabın km'si yoksa eşit. Yuvarlama farkı son etaba yazılır, paylar toplamı
  *       sefer toplamına eşittir. Etapsız sefer tek "atanmamış" pay taşır.
@@ -99,6 +106,8 @@ public class ProfitBasis {
   static final String EXPENSE_KIND = "EXPENSE";
   static final String RECOVERED_KIND = "RECOVERED";
   static final String FUEL_ALLOCATED_KIND = "FUEL_ALLOCATED";
+  static final String ENTITLEMENT_KIND = "DRIVER_ENTITLEMENT";
+  private static final String MEAL = "MEAL";
   private static final String PER_DIEM_KIND = CostKind.PER_DIEM.name();
 
   /** Gider türü payı (P9-B3). */
@@ -202,6 +211,7 @@ public class ProfitBasis {
   private final TripCharges tripCharges;
   private final FuelAllocationService fuel;
   private final FleetSettingsRepository fleetSettings;
+  private final ObjectProvider<TripEntitlementSource> entitlementSource;
 
   @PersistenceContext private EntityManager entityManager;
 
@@ -219,7 +229,9 @@ public class ProfitBasis {
       TenantClock clock,
       TripCharges tripCharges,
       FuelAllocationService fuel,
-      FleetSettingsRepository fleetSettings) {
+      FleetSettingsRepository fleetSettings,
+      ObjectProvider<TripEntitlementSource> entitlementSource) {
+    this.entitlementSource = entitlementSource;
     this.fuel = fuel;
     this.fleetSettings = fleetSettings;
     this.shipments = shipments;
@@ -257,6 +269,11 @@ public class ProfitBasis {
   }
 
   private List<ShipmentProfit> chunk(List<Shipment> list) {
+    return chunk(list, true);
+  }
+
+  /** {@code entitlements=false}: tur kardeşlerinin gelir ağırlığı için hak edişsiz taban. */
+  private List<ShipmentProfit> chunk(List<Shipment> list, boolean entitlements) {
     if (list.isEmpty()) {
       return List.of();
     }
@@ -286,7 +303,8 @@ public class ProfitBasis {
     Set<UUID> bulkInvoiced = new HashSet<>();
     Map<UUID, BigDecimal> bulk = bulkRevenue(ids, allCosts, bulkInvoiced);
     Map<UUID, List<TripCharges.Charge>> extras = tripCharges.of(list);
-    List<ShipmentProfit> rows = new ArrayList<>();
+    Map<UUID, BigDecimal> billedById = new HashMap<>();
+    Map<UUID, BigDecimal> estimatedById = new HashMap<>();
     for (Shipment shipment : list) {
       UUID id = shipment.getId();
       FreightInvoice invoice = invoiceByShipment.get(id);
@@ -313,11 +331,21 @@ public class ProfitBasis {
                 ? null
                 : freight.add(rebill.getOrDefault(id, BigDecimal.ZERO)).add(pendingExpense);
       }
+      billedById.put(id, round(billed));
+      estimatedById.put(id, estimated == null ? null : round(estimated));
+    }
+    if (entitlements) {
+      addEntitlements(ids, billedById, estimatedById, costByKind);
+    }
+    List<ShipmentProfit> rows = new ArrayList<>();
+    for (Shipment shipment : list) {
+      UUID id = shipment.getId();
+      boolean cancelled = shipment.getStatus() == ShipmentStatus.CANCELLED;
+      boolean invoiced = invoiceByShipment.containsKey(id) || bulkInvoiced.contains(id);
+      BigDecimal billed = billedById.get(id);
+      BigDecimal estimated = estimatedById.get(id);
       Map<String, BigDecimal> kinds = costByKind.getOrDefault(id, Map.of());
-      BigDecimal cost = kinds.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-      billed = round(billed);
-      estimated = estimated == null ? null : round(estimated);
-      cost = round(cost);
+      BigDecimal cost = round(kinds.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add));
       rows.add(
           new ShipmentProfit(
               id,
@@ -335,6 +363,77 @@ public class ProfitBasis {
               breakdown(kinds, cost)));
     }
     return rows;
+  }
+
+  /**
+   * Tur hak edişlerini seferlere dağıtır (gelir oranı; tur gelirsizse eşit; yuvarlama farkı son
+   * üyeye, sıra turdaki eklenme sırası, böylece her çağrıda aynı pay). Partide olmayan tur
+   * kardeşinin geliri hak edişsiz tabandan okunur (bir düzey; kardeşin kardeşi aynı turdur).
+   */
+  private void addEntitlements(
+      List<UUID> ids,
+      Map<UUID, BigDecimal> billedById,
+      Map<UUID, BigDecimal> estimatedById,
+      Map<UUID, Map<String, BigDecimal>> costByKind) {
+    TripEntitlementSource source = entitlementSource.getIfAvailable();
+    if (source == null) {
+      return;
+    }
+    TripEntitlementSource.Tours tours = source.forShipments(ids);
+    if (tours.entitlements().isEmpty()) {
+      return;
+    }
+    Set<UUID> own = new HashSet<>(ids);
+    Map<UUID, BigDecimal> revenue = new HashMap<>();
+    for (UUID id : ids) {
+      BigDecimal estimated = estimatedById.get(id);
+      revenue.put(id, billedById.get(id).add(estimated == null ? BigDecimal.ZERO : estimated));
+    }
+    Set<UUID> siblings = new HashSet<>();
+    tours
+        .entitlements()
+        .keySet()
+        .forEach(tour -> siblings.addAll(tours.membersByTour().getOrDefault(tour, List.of())));
+    siblings.removeAll(own);
+    if (!siblings.isEmpty()) {
+      for (ShipmentProfit sibling : chunk(shipments.findAllById(siblings), false)) {
+        BigDecimal value = sibling.revenueTl();
+        revenue.put(sibling.shipmentId(), value == null ? sibling.billedRevenueTl() : value);
+      }
+    }
+    tours
+        .entitlements()
+        .forEach(
+            (tour, lines) -> {
+              List<UUID> members = tours.membersByTour().getOrDefault(tour, List.of());
+              if (members.isEmpty()) {
+                return;
+              }
+              List<BigDecimal> weights =
+                  members.stream()
+                      .map(
+                          member ->
+                              revenue.getOrDefault(member, BigDecimal.ZERO).max(BigDecimal.ZERO))
+                      .toList();
+              if (weights.stream().allMatch(weight -> weight.signum() == 0)) {
+                weights = members.stream().map(member -> BigDecimal.ONE).toList();
+              }
+              for (TripEntitlementSource.EntitlementTl line : lines) {
+                List<BigDecimal> parts = split(line.amountTl(), weights);
+                for (int i = 0; i < members.size(); i++) {
+                  UUID member = members.get(i);
+                  if (own.contains(member)
+                      && !(MEAL.equals(line.kind()) && hasPerDiem(costByKind, member))) {
+                    add(costByKind, member, ENTITLEMENT_KIND, parts.get(i));
+                  }
+                }
+              }
+            });
+  }
+
+  private static boolean hasPerDiem(Map<UUID, Map<String, BigDecimal>> costByKind, UUID shipment) {
+    BigDecimal perDiem = costByKind.getOrDefault(shipment, Map.of()).get(PER_DIEM_KIND);
+    return perDiem != null && perDiem.signum() != 0;
   }
 
   /**

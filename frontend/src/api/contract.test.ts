@@ -132,6 +132,7 @@ const TWELVE_EIGHT_TYPES: Record<string, string> = {
 /** API yanıtı olmayan, yalnız ekranda kullanılan tipler. */
 const LOCAL = new Set([
   "driver/QueuedOp",
+  "operations/OfficeExpensePreset",
   "driver/QueueStore",
   "driver/SyncResult",
   "finance/FieldDef",

@@ -33,6 +33,7 @@ export default {
       flow: "İlerleyiş",
       cargo: "Yük ve fiyat",
       costs: "Giderler",
+      profit: "Kârlılık",
       documents: "Belgeler",
     },
   },
@@ -300,6 +301,7 @@ export default {
     documents: "Belge ekle",
     changeLog: "Değişiklik günlüğü",
     detailPage: "Ayrıntı sayfası",
+    addExpense: "Masraf ekle",
     notAllowed: "{{action}} yapılamaz: {{reason}}",
     summary: "{{count}} sefer, {{sort}}",
     sortAsc: "{{column}} sütununa göre artan",
@@ -404,6 +406,23 @@ export default {
     ADBLUE: "AdBlue",
     FUEL_ALLOCATED: "Yakıt payı (km oranlı)",
     RECOVERED: "Geri kazanım (sürücü/taşeron)",
+    DRIVER_ENTITLEMENT: "Şoför hak edişi (sefer ücreti, karne, T1, yemek)",
+  },
+  // 2026-12-03: sefer detayındaki kârlılık sekmesi.
+  profitTab: {
+    hidden: "Kârlılık tutarları için mali veri görme izni gerekir.",
+    summaryTitle: "Sefer kârlılığı (TL, KDV hariç)",
+    basisNote:
+      "Operasyon › Kârlılık listesiyle aynı hesap: sefer giderleri, kayıtlı masraflar, onaylı harcırah, km oranlı yakıt payı ve turdaki şoför hak edişleri (sefer ücreti, karne, T1; harcırahı olan seferde yemek sayılmaz) giderdir; sürücü/taşeron payı düşülür, müşteriye yansıtılan pay gelirdir. Avans gider değildir (sürücüye ön ödemedir). Sigorta, kasko, bakım gibi sabit paylar marja girmez; aşağıdaki tur hesabında gösterilir.",
+    costsTitle: "Bu sefere işlenen giderler",
+    noCosts: "Bu sefere işlenmiş gider yok.",
+    vehicleExpense: "araç masrafı",
+    noTour:
+      "Bu sefer bir tura (Sefer Hesabı) bağlı değil. Mazot kartı, sabit paylar (sigorta, kasko, bakım) ve şoför hak edişleri için Filo › Turlar'da tur açıp seferi ekleyin.",
+    tourTitle: "Sefer Hesabı · {{no}}",
+    openTour: "Sefer Hesabını aç",
+    tourNet:
+      "Turun tam maliyetli neti (sabit paylar dahil): {{net}} {{currency}}. Tur birden çok sefer içerebilir; tablo turun tamamıdır.",
   },
   // P9-B3 (1.20): sefer giderinde net + KDV, harcırahta etap sürücüsünün carisi, kâr kırılımı.
   tripCostVat: {

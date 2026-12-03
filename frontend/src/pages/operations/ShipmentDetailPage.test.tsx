@@ -261,7 +261,14 @@ describe("Sefer detayı yeni yerleşim (P5-F2b)", { timeout: 30_000 }, () => {
     const names = within(tabs)
       .getAllByRole("tab")
       .map((tab) => tab.textContent);
-    expect(names).toEqual(["İlerleyiş", "Yük ve fiyat", "Giderler", "Hareketler", "Belgeler"]);
+    expect(names).toEqual([
+      "İlerleyiş",
+      "Yük ve fiyat",
+      "Giderler",
+      "Kârlılık",
+      "Hareketler",
+      "Belgeler",
+    ]);
     expect(within(tabs).getByRole("tab", { name: "İlerleyiş" }).getAttribute("aria-selected")).toBe(
       "true",
     );

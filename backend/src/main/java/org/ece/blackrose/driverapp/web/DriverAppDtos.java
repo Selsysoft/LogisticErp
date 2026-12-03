@@ -14,6 +14,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.ece.blackrose.common.money.Money;
+import org.ece.blackrose.costshare.web.CostShareDtos.ShareLine;
 import org.ece.blackrose.driverapp.domain.DriverEvent;
 import org.ece.blackrose.driverapp.domain.DriverExpense;
 import org.ece.blackrose.fleet.domain.DriverAdvanceTypes.AdvanceChannel;
@@ -97,7 +98,8 @@ public final class DriverAppDtos {
 
   /**
    * Ofisten sürücü adına masraf (P4b-B3, karar 9): kanal OFFICE ya da PHONE; sefer ve araç isteğe
-   * bağlı. Onaya düşer.
+   * bağlı. Onaya düşer; {@code approve=true} ise aynı işlemde onaylanır ve {@code shares} verilirse
+   * paylaştırılır (2026-12-03, operasyon hızlı masraf). Pay verilip onay istenmezse 400.
    */
   public record CreateDriverExpenseRequest(
       @NotNull UUID driverId,
@@ -110,7 +112,39 @@ public final class DriverAppDtos {
       @Size(max = 50) String receiptNo,
       @NotNull AdvanceChannel channel,
       /** Aynı fiş no ile mükerrer uyarısını (409 DUPLICATE_RECEIPT) bilerek aşar. */
-      Boolean allowDuplicate) {}
+      Boolean allowDuplicate,
+      /** Kayıtla birlikte onay (ikinci onay düzeyi açıksa 409 APPROVAL_INBOX_REQUIRED). */
+      Boolean approve,
+      /** Onaydan sonra kaydedilecek pay takımı (boş ya da yok = tamamı bize ait). */
+      @Size(max = 20) List<@Valid @NotNull ShareLine> shares) {
+
+    /** Yalnız kayıt (eski çağıranlar ve sürücü uygulaması dışı testler). */
+    public CreateDriverExpenseRequest(
+        UUID driverId,
+        UUID shipmentId,
+        UUID vehicleId,
+        CostKind kind,
+        Money money,
+        LocalDate date,
+        String description,
+        String receiptNo,
+        AdvanceChannel channel,
+        Boolean allowDuplicate) {
+      this(
+          driverId,
+          shipmentId,
+          vehicleId,
+          kind,
+          money,
+          date,
+          description,
+          receiptNo,
+          channel,
+          allowDuplicate,
+          null,
+          null);
+    }
+  }
 
   /**
    * Onay seçeneği: {@code withoutTrip=true} kapalı/iptal seferdeki masrafı sefere bağlamadan sürücü

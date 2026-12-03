@@ -582,6 +582,87 @@ class VehicleTourIT extends SettlementTestSupport {
     return body;
   }
 
+  /**
+   * 2026-12-03: tur hak edişleri (sefer ücreti, yemek) sefer kârına gelir oranında dağıtılır;
+   * paylar toplamı hak edişlerin TL'sidir. Harcırahı olan seferde yemek sayılmaz. Seferin turu
+   * by-shipment ucundan bulunur; turda olmayan sefer 204.
+   */
+  @Test
+  void turHakEdisleriSeferKarinaGelirOranindaGirer() throws Exception {
+    World w = world("tour-e");
+    usdRate(w);
+    UUID customer = account(w, AccountType.CUSTOMER, null);
+    String truck = vehicle(w, "34TUE01", "TRUCK", w.a1());
+    String trailer = vehicle(w, "34TUE02", "TRAILER", w.a1());
+    String driver = driver(w, "SE1");
+    String out = shipment(w, customer, "11000", START.plusDays(1), truck, driver);
+    String back = shipment(w, customer, "3800", START.plusDays(15), truck, driver);
+    String loose = shipment(w, customer, "500", START.plusDays(20), truck, driver);
+    String id =
+        body(sendJson(w.t(), null, post(TOURS), tour(w.a1(), truck, trailer, driver))
+                .andExpect(status().isCreated()))
+            .get("id")
+            .asText();
+    sendJson(
+            w.t(),
+            null,
+            post(TOURS + "/" + id + "/shipments"),
+            Map.of("shipmentIds", List.of(out, back)))
+        .andExpect(status().isOk());
+    BigDecimal before = entitlementTl(w, out);
+    assertThat(before).isEqualByComparingTo("0");
+    entitlement(w, id, "TRIP_FEE", "3000", false);
+    entitlement(w, id, "MEAL", "500", false);
+
+    BigDecimal outShare = entitlementTl(w, out);
+    BigDecimal backShare = entitlementTl(w, back);
+    // 3.500 USD × 40 = 140.000 TL; gelir oranı 11.000 : 3.800.
+    assertThat(outShare.add(backShare)).isEqualByComparingTo("140000");
+    assertThat(outShare).isEqualByComparingTo("104054.05");
+    assertThat(entitlementTl(w, loose)).isEqualByComparingTo("0");
+    // Liste raporu aynı tabandan.
+    JsonNode report =
+        body(
+            send(
+                    w.t(),
+                    null,
+                    get(SHIPMENT + "/reports/profit")
+                        .param("from", START.toString())
+                        .param("to", TODAY.toString()))
+                .andExpect(status().isOk()));
+    for (JsonNode row : report) {
+      if (row.get("shipmentId").asText().equals(back)) {
+        assertThat(kindTl(row, "DRIVER_ENTITLEMENT")).isEqualByComparingTo(backShare);
+      }
+    }
+
+    // Seferin turu: by-shipment ucu; turda olmayan sefer 204.
+    JsonNode found =
+        body(send(w.t(), null, get(TOURS + "/by-shipment/" + out)).andExpect(status().isOk()));
+    assertThat(found.get("id").asText()).isEqualTo(id);
+    send(w.t(), null, get(TOURS + "/by-shipment/" + loose)).andExpect(status().isNoContent());
+  }
+
+  private BigDecimal entitlementTl(World w, String shipment) throws Exception {
+    JsonNode profit =
+        body(
+            send(w.t(), null, get(SHIPMENT + "/shipments/" + shipment + "/profit"))
+                .andExpect(status().isOk()));
+    return kindTl(profit, "DRIVER_ENTITLEMENT");
+  }
+
+  private static BigDecimal kindTl(JsonNode profit, String kind) {
+    JsonNode breakdown = profit.get("costBreakdown");
+    if (breakdown != null) {
+      for (JsonNode share : breakdown) {
+        if (share.get("kind").asText().equals(kind)) {
+          return share.get("costTl").decimalValue();
+        }
+      }
+    }
+    return BigDecimal.ZERO;
+  }
+
   /** Tur boyunca (ve bugüne dek) USD = 40 TL günlük elle kur. */
   private void usdRate(World w) {
     update(

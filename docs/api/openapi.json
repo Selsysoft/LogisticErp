@@ -5438,6 +5438,9 @@
           "allowDuplicate" : {
             "type" : "boolean"
           },
+          "approve" : {
+            "type" : "boolean"
+          },
           "channel" : {
             "enum" : [ "DRIVER_WEB", "DRIVER_PWA", "OFFICE", "PHONE" ],
             "type" : "string"
@@ -5466,6 +5469,14 @@
             "maxLength" : 50,
             "minLength" : 0,
             "type" : "string"
+          },
+          "shares" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ShareLine"
+            },
+            "maxItems" : 20,
+            "minItems" : 0,
+            "type" : "array"
           },
           "shipmentId" : {
             "format" : "uuid",
@@ -48124,6 +48135,33 @@
               }
             },
             "description" : "Created"
+          }
+        },
+        "tags" : [ "vehicle-tour-controller" ]
+      }
+    },
+    "/api/v1/fleet/tours/by-shipment/{shipmentId}" : {
+      "get" : {
+        "operationId" : "byShipment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "shipmentId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VehicleTourResponse"
+                }
+              }
+            },
+            "description" : "OK"
           }
         },
         "tags" : [ "vehicle-tour-controller" ]

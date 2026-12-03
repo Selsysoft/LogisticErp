@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -103,6 +104,64 @@ class DriverExpenseOfficeIT extends DriverAdvanceSupport {
     assertThat(plainApproved.get("tripCostId").isNull()).isTrue();
     assertThat(plainApproved.get("vehiclePlate").asText()).isEqualTo("34DX02");
     assertThat(balance(w, d.accountId())).isEqualByComparingTo("-380");
+  }
+
+  /**
+   * 2026-12-03 operasyondan hızlı masraf: {@code approve=true} kayıtla birlikte onaylar, {@code
+   * shares} aynı işlemde paylaştırır (sürücü payı sürücü carisine borç, müşteri payı açık). Pay
+   * toplamı tutmazsa masraf da kaydedilmez; onaysız pay 400.
+   */
+  @Test
+  void hizliMasrafOnayVePaylaTekIslemde() throws Exception {
+    World w = world("dxo-quick");
+    Drv d = linkedDriver(w, "S1");
+    String trip = trip(w, d.id(), "34DX09", START, START.plus(1, ChronoUnit.DAYS));
+
+    Map<String, Object> unapproved = office(d, "OTHER", "300", "PHONE");
+    unapproved.put("shipmentId", trip);
+    unapproved.put("shares", List.of(Map.of("party", "DRIVER", "driverId", d.id(), "amount", 100)));
+    expect(owner(w.t(), post(EXPENSES), unapproved), 400, "SHARES_REQUIRE_APPROVAL");
+
+    Map<String, Object> tooMuch = office(d, "OTHER", "300", "PHONE");
+    tooMuch.put("shipmentId", trip);
+    tooMuch.put("approve", true);
+    tooMuch.put("shares", List.of(Map.of("party", "DRIVER", "driverId", d.id(), "amount", 400)));
+    owner(w.t(), post(EXPENSES), tooMuch).andExpect(status().is4xxClientError());
+    assertThat(balance(w, d.accountId())).isEqualByComparingTo("0");
+    assertThat(body(owner(w.t(), get(SHIPMENTS + trip + "/costs"), null))).isEmpty();
+
+    Map<String, Object> quick = office(d, "OTHER", "300", "PHONE");
+    quick.put("shipmentId", trip);
+    quick.put("approve", true);
+    quick.put(
+        "shares",
+        List.of(
+            Map.of("party", "DRIVER", "driverId", d.id(), "amount", 100),
+            Map.of("party", "CUSTOMER")));
+    JsonNode saved = body(owner(w.t(), post(EXPENSES), quick).andExpect(status().isCreated()));
+    assertThat(saved.get("status").asText()).isEqualTo("APPROVED");
+    String tripCost = saved.get("tripCostId").asText();
+    // Masraf sürücüye 300 alacak, sürücü payı 100 borç.
+    assertThat(balance(w, d.accountId())).isEqualByComparingTo("-200");
+    JsonNode set =
+        body(
+            owner(
+                    w.t(),
+                    get("/api/v1/costs/shares")
+                        .param("sourceType", "TRIP_COST")
+                        .param("sourceId", tripCost),
+                    null)
+                .andExpect(status().isOk()));
+    assertThat(set.get("shares")).hasSize(2);
+    // Sürücü payı kârdan düşer (geri kazanım), müşteri payı tahmini gelirdir.
+    JsonNode profit = body(owner(w.t(), get(SHIPMENTS + trip + "/profit"), null));
+    boolean recovered = false;
+    for (JsonNode share : profit.get("costBreakdown")) {
+      if (share.get("kind").asText().equals("RECOVERED")) {
+        recovered = share.get("costTl").decimalValue().compareTo(new BigDecimal("-100")) == 0;
+      }
+    }
+    assertThat(recovered).isTrue();
   }
 
   /**

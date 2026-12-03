@@ -327,6 +327,8 @@ export function FormDialog({
   applyRef,
   maxWidth = "sm",
   aside,
+  below,
+  submitDisabled = false,
 }: {
   title: string;
   fields: FieldDef[];
@@ -334,6 +336,10 @@ export function FormDialog({
   maxWidth?: "sm" | "md" | "lg";
   /** Alanların sağında (dar ekranda altında) gösterilen panel (ör. önerilen araçlar). */
   aside?: ReactNode;
+  /** Alanların altında gösterilen ek bölüm (ör. pay düzenleyicisi; 2026-12-03). */
+  below?: ReactNode;
+  /** Ek bölüm geçersizken gönder düğmesi pasif. */
+  submitDisabled?: boolean;
   submitLabel?: string;
   onClose: () => void;
   onSubmit: (values: Record<string, string>, flags: Record<string, boolean>) => Promise<unknown>;
@@ -533,13 +539,14 @@ export function FormDialog({
                   />
                 ))}
               {notice && <FormNotice control={control} defaults={defaults} notice={notice} />}
+              {below}
             </Stack>
             {aside}
           </Stack>
         </DialogContent>
         <DialogActions>
           <Button onClick={onClose}>{t("common.cancel")}</Button>
-          <Button type="submit" variant="contained" disabled={save.isPending}>
+          <Button type="submit" variant="contained" disabled={save.isPending || submitDisabled}>
             {submitLabel ?? t("common.save")}
           </Button>
         </DialogActions>
