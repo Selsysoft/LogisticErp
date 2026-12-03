@@ -36,7 +36,15 @@ public final class DriverEarningsDtos {
       BigDecimal other,
       BigDecimal remaining,
       BigDecimal openAdvance,
-      BigDecimal openDebt) {}
+      BigDecimal openDebt,
+      /** DA-20b P4: sefer ücreti (sefer ücretli şoför; ilk seferde resmi maaş mahsubu sonrası). */
+      BigDecimal tripFee,
+      /** Şirket adına yapılan, onaylı sürücü masrafları (sürücüye borcumuz). */
+      BigDecimal expenses,
+      /** Şahsi kesinti: sürücü payı (ceza, hasar, şahsi masraf), haciz/icra, zimmet kaybı. */
+      BigDecimal charges,
+      /** Aylık hak ediş = resmi + elden + sefer ücreti + harcırah + prim + masraf − kesintiler. */
+      BigDecimal earned) {}
 
   @Schema(name = "DriverEarningsResponse")
   public record DriverEarningsResponse(

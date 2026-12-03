@@ -116,6 +116,7 @@ export default {
     kind: {
       TRIP: "Sefer avansı",
       SALARY: "Maaş avansı",
+      EXPENSE: "Şirket adına harcama",
     },
     shipment: "Sefer",
     shipmentNone: "Sefer seçilmedi",
@@ -193,6 +194,10 @@ export default {
     openDebt: "Açık borç",
     paid: "Ödenen",
     remaining: "Kalan",
+    tripFee: "Sefer ücreti",
+    expenses: "Şirket adına masraf",
+    charges: "Şahsi kesinti",
+    earned: "Hak ediş",
   },
   assets: {
     empty: "Üzerinizde zimmetli eşya yok.",
@@ -213,5 +218,6 @@ export default {
     period: "{{from}} – {{to}}",
     empty: "Bu dönemde kazanç kaydı yok.",
     open: "{{label}} kayıtlarını döküm sekmesinde göster",
+    month: "Ay (boş: son 3 ay)",
   },
 };

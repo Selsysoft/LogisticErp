@@ -2060,7 +2060,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "TRIP", "SALARY" ],
+            "enum" : [ "TRIP", "SALARY", "EXPENSE" ],
             "type" : "string"
           },
           "paidAt" : {
@@ -7343,8 +7343,16 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "kind" : {
+            "enum" : [ "TRIP", "SALARY", "EXPENSE" ],
+            "type" : "string"
+          },
           "money" : {
             "$ref" : "#/components/schemas/Money"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
           }
         },
         "required" : [ "branchId", "date", "fundAccountId", "money" ],
@@ -7564,10 +7572,19 @@
           "cashSalary" : {
             "type" : "number"
           },
+          "charges" : {
+            "type" : "number"
+          },
           "currency" : {
             "type" : "string"
           },
           "deductions" : {
+            "type" : "number"
+          },
+          "earned" : {
+            "type" : "number"
+          },
+          "expenses" : {
             "type" : "number"
           },
           "officialSalary" : {
@@ -7589,6 +7606,9 @@
             "type" : "number"
           },
           "remaining" : {
+            "type" : "number"
+          },
+          "tripFee" : {
             "type" : "number"
           }
         },
@@ -14805,7 +14825,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "TRIP", "SALARY" ],
+            "enum" : [ "TRIP", "SALARY", "EXPENSE" ],
             "type" : "string"
           },
           "money" : {
@@ -14845,7 +14865,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "TRIP", "SALARY" ],
+            "enum" : [ "TRIP", "SALARY", "EXPENSE" ],
             "type" : "string"
           },
           "paidAt" : {
@@ -15170,7 +15190,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "TRIP", "SALARY" ],
+            "enum" : [ "TRIP", "SALARY", "EXPENSE" ],
             "type" : "string"
           },
           "money" : {

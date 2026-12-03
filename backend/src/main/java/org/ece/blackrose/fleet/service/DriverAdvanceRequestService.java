@@ -471,11 +471,18 @@ public class DriverAdvanceRequestService {
         return new DirectAdvance(existing.getId(), existing.getSettlementId());
       }
     }
+    AdvanceKind kind = body.kind() == null ? AdvanceKind.SALARY : body.kind();
+    if (kind == AdvanceKind.TRIP && body.shipmentId() == null) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "ADVANCE_TRIP_REQUIRES_SHIPMENT",
+          "Sefere özel avans için sefer seçilmelidir.");
+    }
     DriverAdvanceRequest request =
         insert(
             driver,
-            AdvanceKind.TRIP,
-            null,
+            kind,
+            kind == AdvanceKind.TRIP ? body.shipmentId() : null,
             body.money(),
             body.description(),
             AdvanceChannel.OFFICE,

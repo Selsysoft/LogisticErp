@@ -514,7 +514,24 @@ public final class FleetDtos {
       @NotNull @Valid Money money,
       @NotNull LocalDate date,
       @Size(max = 500) String description,
-      @Positive BigDecimal exchangeRate) {}
+      @Positive BigDecimal exchangeRate,
+      /**
+       * DA-20b P4: avans türü (ekranda zorunlu); boşsa maaşa mahsuben (SALARY). TRIP'te {@code
+       * shipmentId} zorunlu (422 ADVANCE_TRIP_REQUIRES_SHIPMENT).
+       */
+      org.ece.blackrose.fleet.domain.DriverAdvanceTypes.AdvanceKind kind,
+      UUID shipmentId) {
+
+    public DriverAdvanceRequest(
+        UUID branchId,
+        UUID fundAccountId,
+        Money money,
+        LocalDate date,
+        String description,
+        BigDecimal exchangeRate) {
+      this(branchId, fundAccountId, money, date, description, exchangeRate, null, null);
+    }
+  }
 
   /** Eski uç: ofis kanallı avans talebi açılıp ödenir ({@code requestId}, P4b-B2a). */
   public record DriverAdvanceResponse(UUID settlementId, UUID requestId) {}

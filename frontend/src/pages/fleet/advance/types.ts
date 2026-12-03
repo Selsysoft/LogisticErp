@@ -31,7 +31,7 @@ export interface AdvanceRequest {
   companyId: string;
   branchId: string;
   branchName: string | null;
-  kind: "TRIP" | "SALARY";
+  kind: "TRIP" | "SALARY" | "EXPENSE";
   shipmentId: string | null;
   shipmentNumber: string | null;
   amount: number;

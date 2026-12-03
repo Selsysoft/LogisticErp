@@ -321,6 +321,12 @@ Koşu: `06_YURUTME_PROMPTU.md` — Paket 0–3 (E1 kod tarafı). Başlangıç: 2
 - **Yeni sefer formu (kullanıcı bulguları):** tema düzeyinde `<form>` saran pencerelerde içerik kayar, düğmeler görünür (DA-18 `overflow: hidden` gerilemesi; tüm form pencereleri); araç seçilince dorse ve sürücü aramalı, uygunluk gruplu alanlarla değiştirilebilir; fiyat ayrı "Fiyat" grubunda (teklif seçiliyse elle tutar kapalı ve gönderilmez, fiyat kaynağı yazılır); tutarlar Türkçe binlik/ondalık okunur ("24.000" = 24000); ağırlık/miktar/elle tutar > 0; teslim > alınış; açık hata metinleri.
 - **Doğrulama:** hedefli IT (DriverAvailabilityScopeIT yeni, AssignmentSuggestionIT, FleetAssignmentIT, FleetDocumentPolicyIT, ShipmentIT, DriverLeaveRequestIT, FleetRegistryDetailsIT, FleetIT, FleetTrailerDataIT, BranchScope*, CustomsIT, MaintenanceIT, VehicleOperationStatusIT, VehicleTourIT, PerformanceScoreIT, IntegrationIT, DeletedTransactionFilterIT, OpenApiContractIT) yeşil; ön yüz 2891/2891 (sözleşme openapi güncellemesiyle), lint/format temiz.
 
+## DA-20b P4 — avans türü zorunlu + aylık hak ediş kartı (2026-12-03)
+
+- **BE (V105):** avans türüne EXPENSE (şirket adına harcama; masrafın sorumluluğu masraf paylaştırmasıyla: şirket → sefer gideri, müşteri → yansıtma, sürücü şahsi → kesinti). Ofisten avans ucunda `kind` + `shipmentId`; TRIP'te sefer zorunlu (422 `ADVANCE_TRIP_REQUIRES_SHIPMENT`, eski sefersiz satırlar güncellenebilsin diye DB CHECK yok); boş tür eski istemciler için SALARY. Sürücü özetinde yeni kovalar: `tripFee` (TRIP_FEE), `expenses` (DRIVER_EXPENSE), `charges` (COST_SHARE, DRIVER_DEDUCTION, ASSET_LOSS; artı gösterilir), `earned` = resmi + elden + sefer ücreti + harcırah + prim + masraf − izin kesintisi − şahsi kesinti; kalan = hak ediş − ödemeler (değişmedi, cari neti).
+- **FE:** avans öde penceresinde tür zorunlu (varsayılansız, açıklamalı) + sefer seçimi; sürücü özet kartlarında Hak ediş, Sefer ücreti, Şirket adına masraf, Şahsi kesinti ve ay seçimi (boş = son 3 ay).
+- **Doğrulama:** `TripFeeIT` (aylık kart: sefer ücreti 5.500 = hak ediş = kalan; sefersiz TRIP avansı 422, seferli 201) + 10 IT sınıfı yeşil; ön yüz 323/323 (avans testleri tür seçimiyle güncellendi).
+
 ## DA-20b P3 — şoföre göre seçimli sefer ücreti (2026-12-03)
 
 - **Kullanıcı kararı:** her şoför sefer ücreti almaz (firmanın anlaşması); şoförde "sefer ücreti" seçimi, seçim yoksa hak ediş mevcut resmi + elden maaştan.

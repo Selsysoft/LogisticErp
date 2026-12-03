@@ -42,7 +42,7 @@ import { AdvanceRequest, LEAVE_TYPES } from "./types";
 const D = "fleet.driverOps";
 const R = "fleet.requests";
 
-const ADVANCE_KINDS = ["TRIP", "SALARY"] as const;
+const ADVANCE_KINDS = ["TRIP", "SALARY", "EXPENSE"] as const;
 
 type DialogProps = { driver: Driver; onClose: () => void };
 
@@ -175,16 +175,42 @@ export function AdvancePayDialog({ driver, onClose }: DialogProps) {
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const funds = useDriverFunds(driver);
   const branchNotice = useBranchNotice(driver);
+  const canTrips = useCan("SHIPMENT_VIEW");
+  const trips = useDriverTripOptions(driver.id, canTrips);
+  const tripsReady = !canTrips || trips.data !== undefined || trips.isError;
   const title = t(`${D}.advancePayTitle`, { name: driver.fullName });
   return (
     <WithSavedNotice message={t(`${R}.saved.advancePaid`)} onClose={onClose}>
       {(saved) =>
-        !funds ? (
+        !funds || !tripsReady ? (
           <LoadingDialog title={title} onClose={onClose} />
         ) : (
           <FormDialog
             title={title}
             fields={[
+              // DA-20b P4: tür zorunlu (varsayılan yok); sefere özel avansta sefer zorunlu.
+              {
+                name: "kind",
+                label: t(`${D}.field.advanceKind`),
+                type: "select",
+                required: true,
+                helperText: t(`${D}.advanceKindHelp`),
+                options: ADVANCE_KINDS.map((value) => ({
+                  value,
+                  label: t(`${D}.advanceKind.${value}`),
+                })),
+              },
+              ...(trips.data
+                ? [
+                    {
+                      name: "shipmentId",
+                      label: t(`${D}.field.trip`),
+                      type: "select" as const,
+                      helperText: t(`${D}.tripRequired`),
+                      options: trips.data,
+                    },
+                  ]
+                : []),
               {
                 name: "fundAccountId",
                 label: t("fleet.field.fund"),
@@ -219,6 +245,8 @@ export function AdvancePayDialog({ driver, onClose }: DialogProps) {
                   },
                   date: values.date,
                   description: values.description || null,
+                  kind: values.kind,
+                  shipmentId: values.kind === "TRIP" ? values.shipmentId || null : null,
                 },
                 { "Idempotency-Key": idempotencyKey },
               )

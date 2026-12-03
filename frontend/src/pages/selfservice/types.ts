@@ -15,7 +15,7 @@ export type SelfTripStatus =
   | "CLOSED"
   | "CANCELLED";
 export type TripScope = "UPCOMING" | "PAST";
-export type AdvanceKind = "TRIP" | "SALARY";
+export type AdvanceKind = "TRIP" | "SALARY" | "EXPENSE";
 export type AdvanceStatus =
   "SUBMITTED" | "SENT_TO_FINANCE" | "APPROVED" | "PAID" | "REJECTED" | "CANCELLED";
 export type RequestChannel = "DRIVER_WEB" | "DRIVER_PWA" | "OFFICE" | "PHONE";
@@ -181,6 +181,11 @@ export interface DriverEarningsLine {
   openDebt: number;
   paid: number;
   remaining: number;
+  /** DA-20b P4: sefer ücreti, şirket adına masraf, şahsi kesinti, aylık hak ediş. */
+  tripFee?: number | null;
+  expenses?: number | null;
+  charges?: number | null;
+  earned?: number | null;
 }
 
 /** Şema `DriverEarningsResponse` (`GET /driver/earnings`, `GET /fleet/drivers/{id}/summary`). */

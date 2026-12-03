@@ -8,10 +8,15 @@ public final class DriverAdvanceTypes {
 
   private DriverAdvanceTypes() {}
 
-  /** Avansın türü: sefer avansı ya da maaştan avans. */
+  /**
+   * Avansın türü: sefer avansı (TRIP; sefere bağlanır, gider değil, sefer ücreti/masraflardan
+   * mahsup), maaşa mahsuben (SALARY) ya da şirket adına harcama (EXPENSE, DA-20b P4: masrafın
+   * sorumluluğu masraf paylaştırmasıyla belirlenir).
+   */
   public enum AdvanceKind {
     TRIP,
-    SALARY
+    SALARY,
+    EXPENSE
   }
 
   /** Talep durumu; açık durumlar {@link #OPEN}. */

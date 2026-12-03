@@ -63,7 +63,9 @@ public class DriverEarningsService {
       select x.account_id as account_id, x.currency as currency,
              case when x.cat = 'SALARY_ACCRUAL' and a.part = 'OFFICIAL' then 'OFFICIAL'
                   when x.cat = 'SALARY_ACCRUAL' then 'CASH'
-                  when x.cat = 'TRIP_FEE' then 'CASH'
+                  when x.cat = 'TRIP_FEE' then 'TRIP_FEE'
+                  when x.cat = 'DRIVER_EXPENSE' then 'EXPENSE'
+                  when x.cat in ('COST_SHARE', 'DRIVER_DEDUCTION', 'ASSET_LOSS') then 'CHARGE'
                   when x.cat = 'PER_DIEM' then 'PER_DIEM'
                   when x.cat = 'SALARY_BONUS' then 'BONUS'
                   when x.cat in ('SALARY_DEDUCTION', 'SALARY_DEDUCTION_CARRY') then 'DEDUCTION'
@@ -234,6 +236,17 @@ public class DriverEarningsService {
   private static DriverEarningsLine line(
       String currency, Buckets b, boolean payroll, boolean finance) {
     BigDecimal remaining = b.net.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+    // DA-20b P4: aylık hak ediş = resmi + elden + sefer ücreti + harcırah + prim + şirket adına
+    // masraf − izin kesintisi − şahsi kesinti; kalan = hak ediş − ödemeler (avans dahil).
+    BigDecimal earned =
+        b.get("OFFICIAL")
+            .add(b.get("CASH"))
+            .add(b.get("TRIP_FEE"))
+            .add(b.get("PER_DIEM"))
+            .add(b.get("BONUS"))
+            .add(b.get("EXPENSE"))
+            .add(b.get("DEDUCTION"))
+            .add(b.get("CHARGE"));
     return new DriverEarningsLine(
         currency,
         payroll ? b.get("OFFICIAL") : null,
@@ -246,7 +259,11 @@ public class DriverEarningsService {
         finance ? b.get("OTHER") : null,
         payroll ? remaining : null,
         finance ? b.openAdvance : null,
-        payroll ? b.openDebt : null);
+        payroll ? b.openDebt : null,
+        payroll ? b.get("TRIP_FEE") : null,
+        finance ? b.get("EXPENSE") : null,
+        finance ? b.get("CHARGE").negate() : null,
+        payroll ? earned : null);
   }
 
   /** Sürücü kimliği → personel kartı (tek sorgu). */

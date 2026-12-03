@@ -657,6 +657,8 @@ describe("Sürücü satırı ⋮ menüsü (P4b-F2, karar 8)", { timeout: 30_000 
     renderAt("/fleet/drivers");
     const dialog = await openMenuItem("Ali Veli", "Avans öde");
     expect(within(dialog).queryByRole("combobox", { name: /İş yeri/ })).toBeNull();
+    // DA-20b P4: avans türü zorunlu.
+    pick(dialog, /Avans türü/, "Maaşa mahsuben avans");
     pick(dialog, /Banka\/Kasa/, "Kasa TL");
     fireEvent.change(within(dialog).getByRole("textbox", { name: /Tutar/ }), {
       target: { value: "500" },
@@ -667,6 +669,8 @@ describe("Sürücü satırı ⋮ menüsü (P4b-F2, karar 8)", { timeout: 30_000 
       branchId: "b1",
       fundAccountId: "f1",
       money: { amount: "500", currency: "TRY" },
+      kind: "SALARY",
+      shipmentId: null,
     });
   });
 

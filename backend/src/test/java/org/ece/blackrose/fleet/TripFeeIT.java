@@ -74,6 +74,44 @@ class TripFeeIT extends DriverAdvanceSupport {
     assertThat(accountNet(w, d.accountId())).isEqualByComparingTo("5500");
     assertThat(kindTl(w, early, "DRIVER_TRIP_FEE")).isEqualByComparingTo("3000");
 
+    // DA-20b P4: aylık hak ediş kartı — sefer ücreti ayrı kovada, hak ediş = kalan (ödeme yok).
+    JsonNode summary =
+        body(
+            owner(
+                    w.t(),
+                    get("/api/v1/fleet/drivers/" + d.id() + "/summary")
+                        .param("from", MONTH.atDay(1).toString())
+                        .param("to", MONTH.atEndOfMonth().toString()),
+                    null)
+                .andExpect(status().isOk()));
+    JsonNode line = summary.get("lines").get(0);
+    assertThat(line.get("tripFee").decimalValue()).isEqualByComparingTo("5500");
+    assertThat(line.get("cashSalary").decimalValue()).isEqualByComparingTo("0");
+    assertThat(line.get("earned").decimalValue()).isEqualByComparingTo("5500");
+    assertThat(line.get("remaining").decimalValue()).isEqualByComparingTo("5500");
+
+    // DA-20b P4: sefere özel avansta sefer zorunlu; seferli avans kabul edilir.
+    Map<String, Object> advance = new HashMap<>();
+    advance.put("branchId", w.branch());
+    advance.put("fundAccountId", w.cash());
+    advance.put("money", money("1000"));
+    advance.put("date", TODAY.toString());
+    advance.put("kind", "TRIP");
+    owner(w.t(), post("/api/v1/fleet/drivers/" + d.id() + "/advances"), advance)
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("ADVANCE_TRIP_REQUIRES_SHIPMENT"));
+    advance.put("shipmentId", early);
+    owner(w.t(), post("/api/v1/fleet/drivers/" + d.id() + "/advances"), advance)
+        .andExpect(status().isCreated());
+    assertThat(
+            jdbc.queryForObject(
+                ("select count(*) from \"%s\".driver_advance_request where kind = 'TRIP'"
+                        + " and shipment_id = ?::uuid")
+                    .formatted(schema(w)),
+                Long.class,
+                early))
+        .isEqualTo(1L);
+
     // Turda elle sefer ücreti girilemez (otomatik gelir).
     String truck = vehicle(w, "34 TF 09");
     Map<String, Object> tour = new HashMap<>();

@@ -481,7 +481,15 @@ export default {
       DRIVER_WEB: "Sürücü (web)",
       DRIVER_PWA: "Sürücü uygulaması",
     },
-    advanceKind: { TRIP: "Sefer avansı", SALARY: "Maaş avansı" },
+    advanceKind: {
+      TRIP: "Sefere özel avans",
+      SALARY: "Maaşa mahsuben avans",
+      EXPENSE: "Şirket adına harcama avansı",
+    },
+    // DA-20b P4: avans türü açıklaması (ödeme penceresi).
+    advanceKindHelp:
+      "Sefere özel avans sefere bağlanır ve gider değildir; sefer ücreti/masraflardan mahsup edilir. Maaşa mahsuben avans maaş ödemesinden düşülür. Şirket adına harcamada masrafın kime ait olduğu (şirket, müşteri, sürücü şahsi) masraf girişindeki paylaştırmayla belirlenir.",
+    tripRequired: "Sefere özel avansta sefer seçilmelidir.",
     paymentKind: {
       SALARY_OFFICIAL: "Maaş (resmi)",
       SALARY_CASH: "Maaş (elden)",

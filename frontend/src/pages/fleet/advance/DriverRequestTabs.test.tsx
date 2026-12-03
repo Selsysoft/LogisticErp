@@ -456,6 +456,7 @@ describe("Sürücü çekmecesi İzinler sekmesi (P4b-F3a)", { timeout: 30_000 },
     fireEvent.click(await screen.findByRole("menuitem", { name: "Avans öde" }));
     const dialog = await formDialog("Avans öde · Ali Veli");
     expect(await within(dialog).findByText(/İş yeri: Merkez \(sürücünün iş yeri/)).toBeTruthy();
+    pick(dialog, /Avans türü/, "Şirket adına harcama avansı");
     pick(dialog, /Banka\/Kasa/, "Kasa TL");
     fireEvent.change(within(dialog).getByRole("textbox", { name: /Tutar/ }), {
       target: { value: "250" },
