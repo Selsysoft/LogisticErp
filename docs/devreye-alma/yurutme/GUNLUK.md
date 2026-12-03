@@ -321,6 +321,13 @@ Koşu: `06_YURUTME_PROMPTU.md` — Paket 0–3 (E1 kod tarafı). Başlangıç: 2
 - **Yeni sefer formu (kullanıcı bulguları):** tema düzeyinde `<form>` saran pencerelerde içerik kayar, düğmeler görünür (DA-18 `overflow: hidden` gerilemesi; tüm form pencereleri); araç seçilince dorse ve sürücü aramalı, uygunluk gruplu alanlarla değiştirilebilir; fiyat ayrı "Fiyat" grubunda (teklif seçiliyse elle tutar kapalı ve gönderilmez, fiyat kaynağı yazılır); tutarlar Türkçe binlik/ondalık okunur ("24.000" = 24000); ağırlık/miktar/elle tutar > 0; teslim > alınış; açık hata metinleri.
 - **Doğrulama:** hedefli IT (DriverAvailabilityScopeIT yeni, AssignmentSuggestionIT, FleetAssignmentIT, FleetDocumentPolicyIT, ShipmentIT, DriverLeaveRequestIT, FleetRegistryDetailsIT, FleetIT, FleetTrailerDataIT, BranchScope*, CustomsIT, MaintenanceIT, VehicleOperationStatusIT, VehicleTourIT, PerformanceScoreIT, IntegrationIT, DeletedTransactionFilterIT, OpenApiContractIT) yeşil; ön yüz 2891/2891 (sözleşme openapi güncellemesiyle), lint/format temiz.
 
+## DA-20b P2 — turun sabit payları sefer kârına (2026-12-03)
+
+- **BE:** `TourSheetService.fixedTotalTl` yalnız sabit pay hesabını çalıştırır (kapalı turda anlık görüntü; `ProfitBasis`'i çağırmaz, döngü yok) ve görüntü para birimindeki toplamı tur bitişi kuruyla TL'ye çevirir. `TourEntitlementSource` turun sabit paylarını `FIXED_SHARE` satırı olarak döndürür (hak edişi olmayan tur da); silinmiş tur atlanır. `ProfitBasis`: `FIXED_SHARE` gider türü, hak edişlerle aynı gelir ağırlığı; `ShipmentProfit.fixedShareTl()` ve `legCostWithoutFixed(leg)`. Araç kârlılığı raporu (VEHICLE) poliçeleri aylık dağıttığından etap giderinden sabit pay orantılı düşülür (çift sayım yok); diğer kırılımlar tam maliyet.
+- **FE:** `costKind.FIXED_SHARE` etiketi; kârlılık sekmesi notları güncellendi (sabit paylar artık marja girer; turda olmayan sefere düşmez).
+- **Doğrulama:** `VehicleTourIT.turSabitPaylariSeferKarinaGirerAracRaporundaCiftSayilmaz` (gelir oranı 11.000 : 3.800, turda olmayan 0, araç raporu = Σ gider − Σ sabit pay); kârı okuyan 13 IT sınıfı yeşil.
+- **Açık:** her `ProfitBasis` çağrısı turda olan seferler için tur başına sabit pay hesabı yapar (birkaç sorgu); büyük listelerde ölçülecek.
+
 ## DA-20b P1 — poliçe → sabit gider tek kaynak (2026-12-03)
 
 - **Plan:** `DA20B_SOFOR_HAKEDIS_PLANI.md` (kullanıcı kararları: avans mahsup, ücret her şey dahil, turdan sefer oluştur + çift yönlü, sabit gider tek kaynak; sefer ücreti şoföre göre seçimli, seçim yoksa resmi + elden maaş).

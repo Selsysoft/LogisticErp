@@ -407,18 +407,19 @@ export default {
     FUEL_ALLOCATED: "Yakıt payı (km oranlı)",
     RECOVERED: "Geri kazanım (sürücü/taşeron)",
     DRIVER_ENTITLEMENT: "Şoför hak edişi (sefer ücreti, karne, T1, yemek)",
+    FIXED_SHARE: "Sabit pay (sigorta, kasko, muayene, amortisman)",
   },
   // 2026-12-03: sefer detayındaki kârlılık sekmesi.
   profitTab: {
     hidden: "Kârlılık tutarları için mali veri görme izni gerekir.",
     summaryTitle: "Sefer kârlılığı (TL, KDV hariç)",
     basisNote:
-      "Operasyon › Kârlılık listesiyle aynı hesap: sefer giderleri, kayıtlı masraflar, onaylı harcırah, km oranlı yakıt payı ve turdaki şoför hak edişleri (sefer ücreti, karne, T1; harcırahı olan seferde yemek sayılmaz) giderdir; sürücü/taşeron payı düşülür, müşteriye yansıtılan pay gelirdir. Avans gider değildir (sürücüye ön ödemedir). Sigorta, kasko, bakım gibi sabit paylar marja girmez; aşağıdaki tur hesabında gösterilir.",
+      "Operasyon › Kârlılık listesiyle aynı hesap: sefer giderleri, kayıtlı masraflar, onaylı harcırah, km oranlı yakıt payı ve turdaki şoför hak edişleri (sefer ücreti, karne, T1; harcırahı olan seferde yemek sayılmaz) giderdir; sürücü/taşeron payı düşülür, müşteriye yansıtılan pay gelirdir. Avans gider değildir (sürücüye ön ödemedir). Turun sabit payları (poliçeden gelen sigorta, kasko, MTV, muayene; amortisman) aynı gelir oranıyla gidere girer; ayrıntısı aşağıdaki tur hesabındadır.",
     costsTitle: "Bu sefere işlenen giderler",
     noCosts: "Bu sefere işlenmiş gider yok.",
     vehicleExpense: "araç masrafı",
     noTour:
-      "Bu sefer bir tura (Sefer Hesabı) bağlı değil. Mazot kartı, sabit paylar (sigorta, kasko, bakım) ve şoför hak edişleri için Filo › Turlar'da tur açıp seferi ekleyin.",
+      "Bu sefer bir tura (Sefer Hesabı) bağlı değil. Turda olmayan sefere sabit pay (sigorta, kasko, muayene, amortisman) ve şoför hak edişi düşmez; bunlar için Filo › Turlar'da tur açıp seferi ekleyin.",
     tourTitle: "Sefer Hesabı · {{no}}",
     openTour: "Sefer Hesabını aç",
     tourNet:

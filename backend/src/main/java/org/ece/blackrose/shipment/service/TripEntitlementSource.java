@@ -13,7 +13,13 @@ import java.util.UUID;
  */
 public interface TripEntitlementSource {
 
-  /** Hak ediş satırının TL karşılığı; {@code kind} {@code EntitlementKind} adıdır. */
+  /** Turun sabit payları satırının türü (DA-20b P2): sigorta, kasko, muayene, amortisman, maaş. */
+  String FIXED_SHARE = "FIXED_SHARE";
+
+  /**
+   * Hak ediş satırının TL karşılığı; {@code kind} {@code EntitlementKind} adıdır ya da turun sabit
+   * payları için {@link #FIXED_SHARE}.
+   */
   record EntitlementTl(UUID tourId, String kind, BigDecimal amountTl) {}
 
   /**

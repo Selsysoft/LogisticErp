@@ -23,7 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Tur hak edişlerinin TL karşılığı (2026-12-03). Kur, hak edişin tarihindeki (yoksa tur bitişi, o
  * da yoksa başlangıcı) kurdur; kur bulunamayan satır atlanır (tur kartı uyarısı ayrıdır). Turun ilk
- * sorgusu dışında en çok üç sorgu.
+ * sorgusu dışında en çok üç sorgu. DA-20b P2: turun sabit payları da {@link
+ * TripEntitlementSource#FIXED_SHARE} satırı olarak döner.
  */
 @Component
 class TourEntitlementSource implements TripEntitlementSource {
@@ -32,12 +33,15 @@ class TourEntitlementSource implements TripEntitlementSource {
   private final VehicleTourEntitlementRepository entitlements;
   private final VehicleTourRepository tours;
   private final ExchangeRateService rates;
+  private final TourSheetService sheets;
 
   TourEntitlementSource(
       VehicleTourShipmentRepository members,
       VehicleTourEntitlementRepository entitlements,
       VehicleTourRepository tours,
-      ExchangeRateService rates) {
+      ExchangeRateService rates,
+      TourSheetService sheets) {
+    this.sheets = sheets;
     this.members = members;
     this.entitlements = entitlements;
     this.tours = tours;
@@ -58,15 +62,24 @@ class TourEntitlementSource implements TripEntitlementSource {
       return Tours.EMPTY;
     }
     List<VehicleTourEntitlement> rows = entitlements.findByTourIdInOrderByCreatedAtAsc(tourIds);
-    if (rows.isEmpty()) {
-      return Tours.EMPTY;
-    }
     Map<UUID, VehicleTour> tourById = new HashMap<>();
     tours.findAllById(tourIds).forEach(tour -> tourById.put(tour.getId(), tour));
     Map<UUID, List<EntitlementTl>> byTour = new LinkedHashMap<>();
+    // DA-20b P2: turun sabit payları (poliçe, amortisman, sabit maaş; tek kaynak) sefer kârına.
+    for (VehicleTour tour : tourById.values()) {
+      if (tour.isDeleted()) {
+        continue;
+      }
+      var fixed = sheets.fixedTotalTl(tour);
+      if (fixed != null && fixed.signum() != 0) {
+        byTour
+            .computeIfAbsent(tour.getId(), key -> new ArrayList<>())
+            .add(new EntitlementTl(tour.getId(), FIXED_SHARE, fixed));
+      }
+    }
     for (VehicleTourEntitlement row : rows) {
       VehicleTour tour = tourById.get(row.getTourId());
-      if (tour == null) {
+      if (tour == null || tour.isDeleted()) {
         continue;
       }
       LocalDate date =
@@ -82,6 +95,9 @@ class TourEntitlementSource implements TripEntitlementSource {
       } catch (BusinessException ex) {
         // Kur yok: satır kâra girmez (tur kartı kur uyarısını gösterir).
       }
+    }
+    if (byTour.isEmpty()) {
+      return Tours.EMPTY;
     }
     Map<UUID, List<UUID>> membersByTour = new LinkedHashMap<>();
     for (VehicleTourShipment member : members.findByTourIdInOrderByCreatedAtAsc(byTour.keySet())) {

@@ -643,6 +643,94 @@ class VehicleTourIT extends SettlementTestSupport {
     send(w.t(), null, get(TOURS + "/by-shipment/" + loose)).andExpect(status().isNoContent());
   }
 
+  /**
+   * DA-20b P2: turun sabit payları (kasko, sürücü sigortası) TL'ye çevrilip turun seferlerine gelir
+   * oranında FIXED_SHARE olarak gidere girer; turda olmayan sefere düşmez. Araç kârlılığı raporu
+   * poliçeleri aylık dağıttığından orada sabit pay giderden düşülür (çift sayım yok).
+   */
+  @Test
+  void turSabitPaylariSeferKarinaGirerAracRaporundaCiftSayilmaz() throws Exception {
+    World w = world("tour-f");
+    usdRate(w);
+    UUID customer = account(w, AccountType.CUSTOMER, null);
+    String truck = vehicle(w, "34TUF01", "TRUCK", w.a1());
+    String trailer = vehicle(w, "34TUF02", "TRAILER", w.a1());
+    String driver = driver(w, "SF1");
+    String out = shipment(w, customer, "11000", START.plusDays(1), truck, driver);
+    String back = shipment(w, customer, "3800", START.plusDays(15), truck, driver);
+    String loose = shipment(w, customer, "500", START.plusDays(20), truck, driver);
+    String id =
+        body(sendJson(w.t(), null, post(TOURS), tour(w.a1(), truck, trailer, driver))
+                .andExpect(status().isCreated()))
+            .get("id")
+            .asText();
+    sendJson(
+            w.t(),
+            null,
+            post(TOURS + "/" + id + "/shipments"),
+            Map.of("shipmentIds", List.of(out, back)))
+        .andExpect(status().isOk());
+    assertThat(fixedTl(w, out)).isEqualByComparingTo("0");
+    fixedCost(w, "VEHICLE", truck, null, "INSURANCE_KASKO", "269", "MONTH");
+    fixedCost(w, "DRIVER", null, driver, "DRIVER_INSURANCE", "240", "MONTH");
+
+    JsonNode sheet = sheet(w, null, id);
+    assertThat(sheet.get("displayCurrency").asText()).isEqualTo("USD");
+    BigDecimal expected = dec(sheet, "fixedTotal").multiply(new BigDecimal("40"));
+    assertThat(expected.signum()).isPositive();
+    BigDecimal outShare = fixedTl(w, out);
+    BigDecimal backShare = fixedTl(w, back);
+    assertThat(outShare.add(backShare)).isEqualByComparingTo(expected);
+    // Gelir oranı 11.000 : 3.800.
+    assertThat(outShare)
+        .isEqualByComparingTo(
+            expected
+                .multiply(new BigDecimal("11000"))
+                .divide(new BigDecimal("14800"), 2, java.math.RoundingMode.HALF_UP));
+    assertThat(fixedTl(w, loose)).isEqualByComparingTo("0");
+
+    // Araç kırılımı: sefer giderleri toplamı − sabit paylar (poliçe aylık dağıtımı ayrı). Rapor
+    // teklif (QUOTED) seferleri saymaz.
+    for (String shipment : List.of(out, back, loose)) {
+      update(
+          w, "update %s.shipment set status = 'PLANNED' where id = ?::uuid", shipment);
+    }
+    BigDecimal withoutFixed = BigDecimal.ZERO;
+    for (String shipment : List.of(out, back, loose)) {
+      JsonNode profit = profit(w, shipment);
+      withoutFixed =
+          withoutFixed.add(dec(profit, "costTl")).subtract(kindTl(profit, "FIXED_SHARE"));
+    }
+    JsonNode report =
+        body(
+            send(
+                    w.t(),
+                    null,
+                    get("/api/v1/reports/profitability")
+                        .param("group", "VEHICLE")
+                        .param("from", START.toString())
+                        .param("to", TODAY.toString()))
+                .andExpect(status().isOk()));
+    boolean found = false;
+    for (JsonNode row : report.get("rows")) {
+      if (row.get("key").asText().equals(truck)) {
+        found = true;
+        assertThat(dec(row, "costTl")).isEqualByComparingTo(withoutFixed);
+      }
+    }
+    assertThat(found).isTrue();
+  }
+
+  private JsonNode profit(World w, String shipment) throws Exception {
+    return body(
+        send(w.t(), null, get(SHIPMENT + "/shipments/" + shipment + "/profit"))
+            .andExpect(status().isOk()));
+  }
+
+  private BigDecimal fixedTl(World w, String shipment) throws Exception {
+    return kindTl(profit(w, shipment), "FIXED_SHARE");
+  }
+
   private BigDecimal entitlementTl(World w, String shipment) throws Exception {
     JsonNode profit =
         body(

@@ -89,8 +89,12 @@ import org.springframework.transaction.annotation.Transactional;
  *       T1, yemek, diğer; {@link TripEntitlementSource}) TL'ye çevrilip turun seferlerine gelir
  *       oranında (gelir yoksa eşit) dağıtılır ve {@code DRIVER_ENTITLEMENT} olarak gidere girer.
  *       Onaylı harcırahı (ya da harcırah gideri) olan seferde yemek payı sayılmaz (çift sayım yok).
- *       Avans gider değildir (sürücü carisine ön ödemedir). Araç sabit payları (sigorta, kasko,
- *       bakım) marja girmez; araç kârlılığı poliçeleri aylık dağıtır.
+ *       Avans gider değildir (sürücü carisine ön ödemedir).
+ *   <li><b>Sabit pay (DA-20b P2):</b> turun sabit payları (poliçeden gelen sigorta/kasko/MTV/
+ *       muayene, amortisman, sabit sürücü maliyeti; kapalı turda anlık görüntü) TL'ye çevrilip aynı
+ *       gelir ağırlığıyla {@code FIXED_SHARE} olarak gidere girer. Turda olmayan seferde sabit pay
+ *       yoktur. Araç kârlılığı raporu poliçeleri aylık dağıttığından orada sabit pay giderden
+ *       düşülür ({@link ShipmentProfit#legCostWithoutFixed}).
  *   <li><b>Etap payı:</b> gelir ve gider etaplara km oranında (gerçek km, yoksa sayaç farkı)
  *       dağıtılır; bir etabın km'si yoksa eşit. Yuvarlama farkı son etaba yazılır, paylar toplamı
  *       sefer toplamına eşittir. Etapsız sefer tek "atanmamış" pay taşır.
@@ -107,6 +111,7 @@ public class ProfitBasis {
   static final String RECOVERED_KIND = "RECOVERED";
   static final String FUEL_ALLOCATED_KIND = "FUEL_ALLOCATED";
   static final String ENTITLEMENT_KIND = "DRIVER_ENTITLEMENT";
+  static final String FIXED_SHARE_KIND = TripEntitlementSource.FIXED_SHARE;
   private static final String MEAL = "MEAL";
   private static final String PER_DIEM_KIND = CostKind.PER_DIEM.name();
 
@@ -188,6 +193,24 @@ public class ProfitBasis {
     /** Km oranlı yakıt payı; gidere dahildir. */
     public BigDecimal fuelAllocatedTl() {
       return kindTotal(FUEL_ALLOCATED_KIND);
+    }
+
+    /** Turun sabit paylarından bu sefere düşen (DA-20b P2); gidere dahildir. */
+    public BigDecimal fixedShareTl() {
+      return kindTotal(FIXED_SHARE_KIND);
+    }
+
+    /**
+     * Etabın gideri, sabit paylar hariç (araç kârlılığı poliçeleri aylık dağıtır; çift sayım yok).
+     * Etap payları aynı ağırlıkla bölündüğünden sabit pay etap giderine orantılı düşülür.
+     */
+    public BigDecimal legCostWithoutFixed(LegShare leg) {
+      BigDecimal fixed = fixedShareTl();
+      if (fixed.signum() == 0 || costTl.signum() == 0) {
+        return leg.costTl();
+      }
+      return leg.costTl()
+          .subtract(fixed.multiply(leg.costTl()).divide(costTl, SCALE, RoundingMode.HALF_UP));
     }
 
     private BigDecimal kindTotal(String kind) {
@@ -420,11 +443,13 @@ public class ProfitBasis {
               }
               for (TripEntitlementSource.EntitlementTl line : lines) {
                 List<BigDecimal> parts = split(line.amountTl(), weights);
+                String kind =
+                    FIXED_SHARE_KIND.equals(line.kind()) ? FIXED_SHARE_KIND : ENTITLEMENT_KIND;
                 for (int i = 0; i < members.size(); i++) {
                   UUID member = members.get(i);
                   if (own.contains(member)
                       && !(MEAL.equals(line.kind()) && hasPerDiem(costByKind, member))) {
-                    add(costByKind, member, ENTITLEMENT_KIND, parts.get(i));
+                    add(costByKind, member, kind, parts.get(i));
                   }
                 }
               }

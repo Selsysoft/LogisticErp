@@ -190,6 +190,27 @@ public class TourSheetService {
   }
 
   /**
+   * DA-20b P2: turun sabit paylarının TL toplamı (kapalı turda anlık görüntü). Yalnız sabit pay
+   * hesabını çalıştırır, {@link ProfitBasis}'i çağırmaz (sefer kârı bunu kullanır; döngü yok). Kur
+   * bulunamazsa boş.
+   */
+  @Transactional(readOnly = true)
+  public BigDecimal fixedTotalTl(VehicleTour tour) {
+    Ctx c = new Ctx(tour);
+    fixedShares(c);
+    if (c.fixedRaw.isEmpty()) {
+      return BigDecimal.ZERO.setScale(2);
+    }
+    if (c.fixedRaw.stream().anyMatch(r -> r.amount() == null)) {
+      return null;
+    }
+    BigDecimal rate = c.rates.tl(tour.getDisplayCurrency(), tour.getEndDate());
+    return rate == null
+        ? null
+        : c.fixedTotal.multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
+  }
+
+  /**
    * Turun maskesiz neti: kapalı ve anlık görüntülü turda saklanan net, değilse hesap. Liste ve
    * ayrıntı yanıtındaki net bunu kullanır.
    */

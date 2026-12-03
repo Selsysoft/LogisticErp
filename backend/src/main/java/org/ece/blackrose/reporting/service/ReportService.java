@@ -344,7 +344,10 @@ public class ReportService {
         default -> {
           for (LegShare leg : shipment.legs()) {
             Bucket bucket = legBucket(buckets, group, leg, names);
-            bucket.add(shipment, leg.billedRevenueTl(), leg.estimatedRevenueTl(), leg.costTl());
+            // Araç kırılımı poliçeleri aylık dağıtır: sefere düşen sabit pay çift sayılmaz.
+            BigDecimal legCost =
+                group == ProfitGroup.VEHICLE ? shipment.legCostWithoutFixed(leg) : leg.costTl();
+            bucket.add(shipment, leg.billedRevenueTl(), leg.estimatedRevenueTl(), legCost);
             if (group == ProfitGroup.VEHICLE && leg.trailerId() != null) {
               String trailer = names.plates().get(leg.trailerId());
               if (trailer != null) {
