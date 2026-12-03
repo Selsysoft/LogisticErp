@@ -692,8 +692,7 @@ class VehicleTourIT extends SettlementTestSupport {
     // Araç kırılımı: sefer giderleri toplamı − sabit paylar (poliçe aylık dağıtımı ayrı). Rapor
     // teklif (QUOTED) seferleri saymaz.
     for (String shipment : List.of(out, back, loose)) {
-      update(
-          w, "update %s.shipment set status = 'PLANNED' where id = ?::uuid", shipment);
+      update(w, "update %s.shipment set status = 'PLANNED' where id = ?::uuid", shipment);
     }
     BigDecimal withoutFixed = BigDecimal.ZERO;
     for (String shipment : List.of(out, back, loose)) {
