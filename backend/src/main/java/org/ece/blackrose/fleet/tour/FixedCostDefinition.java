@@ -13,6 +13,7 @@ import org.ece.blackrose.common.audit.AuditableEntity;
 import org.ece.blackrose.fleet.tour.TourTypes.FixedCostKind;
 import org.ece.blackrose.fleet.tour.TourTypes.FixedCostPeriod;
 import org.ece.blackrose.fleet.tour.TourTypes.FixedCostScope;
+import org.ece.blackrose.fleet.tour.TourTypes.FixedCostSource;
 import org.hibernate.annotations.SQLRestriction;
 
 /** Sabit gider tanımı (14 §5.6, 07 9.6): araç, sürücü ya da kiracı geneli; yıl/ay/tur tutarı. */
@@ -43,7 +44,37 @@ public class FixedCostDefinition extends AuditableEntity {
   private LocalDate validFrom;
   private LocalDate validTo;
 
+  @Enumerated(EnumType.STRING)
+  private FixedCostSource source = FixedCostSource.MANUAL;
+
+  private UUID vehiclePolicyId;
+
   protected FixedCostDefinition() {}
+
+  /** Poliçeden üretilen tanım (DA-20b P1): kaynağı POLICY, poliçeye bağlı. */
+  public static FixedCostDefinition fromPolicy(Fields fields, UUID vehiclePolicyId) {
+    FixedCostDefinition definition = new FixedCostDefinition(fields);
+    definition.source = FixedCostSource.POLICY;
+    definition.vehiclePolicyId = vehiclePolicyId;
+    return definition;
+  }
+
+  /** Poliçe feshi: tanım fesih gününde biter. */
+  public void endOn(LocalDate date) {
+    this.validTo = date;
+  }
+
+  public boolean fromPolicy() {
+    return source == FixedCostSource.POLICY;
+  }
+
+  public FixedCostSource getSource() {
+    return source;
+  }
+
+  public UUID getVehiclePolicyId() {
+    return vehiclePolicyId;
+  }
 
   public FixedCostDefinition(Fields fields) {
     this.id = UUID.randomUUID();

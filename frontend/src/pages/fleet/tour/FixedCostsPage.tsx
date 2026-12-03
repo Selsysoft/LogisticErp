@@ -1,6 +1,8 @@
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import {
+  Alert,
   Button,
+  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -405,6 +407,7 @@ export function FixedCostsPage() {
           {addButton}
         </Stack>
         <FacetFilterBar id="sabit-suzgec" config={config} client={filter.state} />
+        <Alert severity="info">{t(`${S}.policyNote`)}</Alert>
         {remove.isError && <ErrorState error={remove.error} />}
         <FleetBox>
           <QueryState isPending={list.isPending} error={list.error} />
@@ -412,7 +415,13 @@ export function FixedCostsPage() {
             <DataTable
               rows={paging.pageRows}
               rowKey={(row) => row.id}
-              onRowClick={canEdit ? (row) => setEditing(row) : undefined}
+              onRowClick={
+                canEdit
+                  ? (row) => {
+                      if (row.source !== "POLICY") setEditing(row);
+                    }
+                  : undefined
+              }
               pagination={paging.pagination}
               empty={
                 narrowed
@@ -420,7 +429,19 @@ export function FixedCostsPage() {
                   : { title: t(`${S}.empty`), description: t(`${S}.emptyHint`), action: addButton }
               }
               columns={[
-                { id: "label", header: t(`${S}.label`), render: (r) => r.label },
+                {
+                  id: "label",
+                  header: t(`${S}.label`),
+                  render: (r) =>
+                    r.source === "POLICY" ? (
+                      <>
+                        {r.label}{" "}
+                        <Chip size="small" variant="outlined" label={t(`${S}.fromPolicy`)} />
+                      </>
+                    ) : (
+                      r.label
+                    ),
+                },
                 {
                   id: "kind",
                   header: t(`${S}.kind`),
@@ -449,17 +470,18 @@ export function FixedCostsPage() {
                       {
                         id: "actions",
                         header: "",
-                        render: (r: FixedCost) => (
-                          <IconButton
-                            size="small"
-                            aria-label={t(`${S}.delete`, { label: r.label })}
-                            onClick={async () => {
-                              if (await confirm.ask(t(`${S}.deleteConfirm`))) remove.mutate(r.id);
-                            }}
-                          >
-                            <DeleteOutlineIcon fontSize="small" aria-hidden />
-                          </IconButton>
-                        ),
+                        render: (r: FixedCost) =>
+                          r.source === "POLICY" ? null : (
+                            <IconButton
+                              size="small"
+                              aria-label={t(`${S}.delete`, { label: r.label })}
+                              onClick={async () => {
+                                if (await confirm.ask(t(`${S}.deleteConfirm`))) remove.mutate(r.id);
+                              }}
+                            >
+                              <DeleteOutlineIcon fontSize="small" aria-hidden />
+                            </IconButton>
+                          ),
                       },
                     ]
                   : []),

@@ -21,7 +21,7 @@ import { fundsOfCompany, companyOfBranch } from "../../finance/branchOptions";
 import { normalizeAmount, today, useBranches, useCurrencies } from "../../finance/common";
 import { blankToNull, focusFirstError } from "../maintenance/formUtils";
 import type { FleetOptions } from "../types";
-import { POLICY_TYPES, type PolicyType } from "./policyApi";
+import { INSURANCE_TYPES, POLICY_TYPES, type PolicyType } from "./policyApi";
 
 const S = "assets.policy.form";
 type Payer = "SUPPLIER" | "FUND";
@@ -68,7 +68,7 @@ export function PolicyDialog({
   // Sunucu kuralı: masraf ya cariye ya da kasaya yazılır; kasada sigorta şirketi yalnız ad olarak tutulur.
   const supplier = payer === "SUPPLIER" ? supplierId : "";
   const errors = {
-    insurer: type !== "MTV" && supplier === "" && insurerName.trim() === "",
+    insurer: INSURANCE_TYPES.includes(type) && supplier === "" && insurerName.trim() === "",
     start: startDate === "",
     end: endDate === "" || (startDate !== "" && endDate < startDate),
     payment: paymentDate === "",

@@ -321,6 +321,13 @@ Koşu: `06_YURUTME_PROMPTU.md` — Paket 0–3 (E1 kod tarafı). Başlangıç: 2
 - **Yeni sefer formu (kullanıcı bulguları):** tema düzeyinde `<form>` saran pencerelerde içerik kayar, düğmeler görünür (DA-18 `overflow: hidden` gerilemesi; tüm form pencereleri); araç seçilince dorse ve sürücü aramalı, uygunluk gruplu alanlarla değiştirilebilir; fiyat ayrı "Fiyat" grubunda (teklif seçiliyse elle tutar kapalı ve gönderilmez, fiyat kaynağı yazılır); tutarlar Türkçe binlik/ondalık okunur ("24.000" = 24000); ağırlık/miktar/elle tutar > 0; teslim > alınış; açık hata metinleri.
 - **Doğrulama:** hedefli IT (DriverAvailabilityScopeIT yeni, AssignmentSuggestionIT, FleetAssignmentIT, FleetDocumentPolicyIT, ShipmentIT, DriverLeaveRequestIT, FleetRegistryDetailsIT, FleetIT, FleetTrailerDataIT, BranchScope*, CustomsIT, MaintenanceIT, VehicleOperationStatusIT, VehicleTourIT, PerformanceScoreIT, IntegrationIT, DeletedTransactionFilterIT, OpenApiContractIT) yeşil; ön yüz 2891/2891 (sözleşme openapi güncellemesiyle), lint/format temiz.
 
+## DA-20b P1 — poliçe → sabit gider tek kaynak (2026-12-03)
+
+- **Plan:** `DA20B_SOFOR_HAKEDIS_PLANI.md` (kullanıcı kararları: avans mahsup, ücret her şey dahil, turdan sefer oluştur + çift yönlü, sabit gider tek kaynak; sefer ücreti şoföre göre seçimli, seçim yoksa resmi + elden maaş).
+- **BE (V103):** poliçe türlerine `INSPECTION` (muayene; sigortacı istemez). `fixed_cost_definition.source` (MANUAL/POLICY) + `vehicle_policy_id` (tekil); etkin poliçelerden geri doldurma (yıllık karşılık = tutar × 365 ÷ gün; MTV/muayene → HGS/MTV/muayene, diğerleri → sigorta/kasko). Poliçe girişi tanım üretir, fesih tanımı bitirir, iptal siler. Poliçe kaynaklı tanım düzenlenemez/silinemez (409 `FIXED_COST_FROM_POLICY`); aynı araç + tür + kesişen dönemde elle tanım 409 `FIXED_COST_POLICY_OVERLAP`.
+- **FE:** sabit giderler listesinde "Poliçeden" etiketi, satır salt okunur, bilgi notu; poliçe penceresinde muayene türü.
+- **Doğrulama:** hedefli IT 13 sınıf yeşil (P2 ile birlikte koşuldu; tek kırmızı P2'nin yeni testi, test verisi düzeltildi), birim 671/671 (bilinen DA-21a V102 kaynaklı `PersonalDataRekeyRunnerTest` hariç), ön yüz ilgili 268/268, lint/format temiz.
+
 ## DA-20a — sefer kârlılığı sekmesi + operasyondan hızlı masraf ve paylaştırma (2026-12-03)
 
 - **Kullanıcı isteği (müşteri tur tablosu görüntüsüyle):** şoförün sefer başı ücreti kârlılığı etkilemeli; sefer içinde kârlılık tablosu (yakıt, AdBlue, sigorta, kasko, ceza …); operasyon satır menüsünden "Masraf ekle" ile "Sürücü masrafı (ofisten)" penceresi; pencerede "Masrafı paylaştır" anahtarıyla pay düzenleyicisi, paylar müşteri/sürücü carisine ve sefer kârına.

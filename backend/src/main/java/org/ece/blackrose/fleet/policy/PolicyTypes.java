@@ -16,7 +16,9 @@ public final class PolicyTypes {
     CASCO("Kasko", DocumentType.KASKO),
     /** Paket 15 K3: CMR sigortası dorsenin CMR belgesini yeniler. */
     CMR_INSURANCE("CMR sigortası", DocumentType.CMR_INSURANCE),
-    MTV("MTV", null);
+    MTV("MTV", null),
+    /** DA-20b P1: muayene; aracın muayene belgesini yeniler, sigortacı istemez. */
+    INSPECTION("Muayene", DocumentType.INSPECTION);
 
     private final String label;
     private final DocumentType documentType;
@@ -28,6 +30,11 @@ public final class PolicyTypes {
 
     public String label() {
       return label;
+    }
+
+    /** Sigorta türü mü (sigorta şirketi zorunlu). */
+    public boolean insurance() {
+      return this == TRAFFIC_INSURANCE || this == CASCO || this == CMR_INSURANCE;
     }
 
     /** Yenilenen araç belgesi; MTV'de boş. */

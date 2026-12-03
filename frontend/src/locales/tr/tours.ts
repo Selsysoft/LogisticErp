@@ -318,6 +318,9 @@ export default {
     createTitle: "Sabit gider tanımı",
     editTitle: "Sabit gider tanımını düzenle",
     deleteConfirm: "Bu sabit gider tanımı silinsin mi?",
+    fromPolicy: "Poliçeden",
+    policyNote:
+      "Kasko, trafik, CMR sigortası, MTV ve muayene aracın poliçe kaydından otomatik gelir (tek kaynak); bunları araç kartındaki Poliçeler bölümünden girin.",
     delete: "{{label}} tanımını sil",
     scope: "Kapsam",
     kind: "Tür",

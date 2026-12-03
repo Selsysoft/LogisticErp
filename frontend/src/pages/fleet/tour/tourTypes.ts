@@ -268,6 +268,9 @@ export interface FixedCost {
   validTo: string | null;
   updatedAt: string | null;
   updatedBy: string | null;
+  /** DA-20b P1: POLICY ise aracın poliçe kaydından gelir, burada düzenlenmez. */
+  source?: "MANUAL" | "POLICY";
+  vehiclePolicyId?: string | null;
 }
 
 /** Şema `VehiclePurchaseResponse`. */

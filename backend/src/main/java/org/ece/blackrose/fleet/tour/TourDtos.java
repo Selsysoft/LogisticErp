@@ -20,6 +20,7 @@ import org.ece.blackrose.fleet.tour.TourTypes.FixedCostAllocation;
 import org.ece.blackrose.fleet.tour.TourTypes.FixedCostKind;
 import org.ece.blackrose.fleet.tour.TourTypes.FixedCostPeriod;
 import org.ece.blackrose.fleet.tour.TourTypes.FixedCostScope;
+import org.ece.blackrose.fleet.tour.TourTypes.FixedCostSource;
 import org.ece.blackrose.fleet.tour.TourTypes.TourStatus;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
 
@@ -200,7 +201,10 @@ public final class TourDtos {
       LocalDate validFrom,
       LocalDate validTo,
       String updatedBy,
-      Instant updatedAt) {}
+      Instant updatedAt,
+      /** MANUAL ya da POLICY (poliçeden; salt okunur, DA-20b P1). */
+      FixedCostSource source,
+      UUID vehiclePolicyId) {}
 
   // --- araç-ay sabit gider mutabakatı (K12b)
 

@@ -3,7 +3,9 @@ package org.ece.blackrose.fleet.tour;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -12,6 +14,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.ece.blackrose.common.ListFilters;
 import org.ece.blackrose.common.error.BusinessException;
+import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.fleet.domain.Driver;
 import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
@@ -21,7 +24,10 @@ import org.ece.blackrose.fleet.tour.TourDtos.FixedCostResponse;
 import org.ece.blackrose.fleet.tour.TourDtos.VehiclePurchaseRequest;
 import org.ece.blackrose.fleet.tour.TourDtos.VehiclePurchaseResponse;
 import org.ece.blackrose.fleet.tour.TourRepositories.FixedCostDefinitionRepository;
+import org.ece.blackrose.fleet.tour.TourTypes.FixedCostKind;
+import org.ece.blackrose.fleet.tour.TourTypes.FixedCostPeriod;
 import org.ece.blackrose.fleet.tour.TourTypes.FixedCostScope;
+import org.ece.blackrose.fleet.tour.TourTypes.FixedCostSource;
 import org.ece.blackrose.organization.BranchFilter;
 import org.ece.blackrose.organization.BranchScopeService;
 import org.springframework.http.HttpStatus;
@@ -79,22 +85,26 @@ public class FixedCostService {
 
   @Transactional
   public FixedCostResponse create(FixedCostRequest request) {
-    FixedCostDefinition definition = new FixedCostDefinition(validate(request));
+    FixedCostDefinition.Fields fields = validate(request);
+    requireNoPolicyOverlap(fields);
+    FixedCostDefinition definition = new FixedCostDefinition(fields);
     definitions.save(definition);
     return response(definition);
   }
 
   @Transactional
   public FixedCostResponse update(UUID id, FixedCostRequest request) {
-    FixedCostDefinition definition = visible(id);
-    definition.apply(validate(request));
+    FixedCostDefinition definition = editable(id);
+    FixedCostDefinition.Fields fields = validate(request);
+    requireNoPolicyOverlap(fields);
+    definition.apply(fields);
     definitions.save(definition);
     return response(definition);
   }
 
   @Transactional
   public void delete(UUID id) {
-    FixedCostDefinition definition = visible(id);
+    FixedCostDefinition definition = editable(id);
     if (definition.getScope() == FixedCostScope.TENANT) {
       scope.requireAll("fixed-cost");
     }
@@ -155,6 +165,109 @@ public class FixedCostService {
   }
 
   // --- iç
+
+  // --- poliçe senkronu (DA-20b P1): poliçe tek kaynaktır
+
+  /** Poliçe girilince araç kapsamlı yıllık tanım üretilir (yıllık karşılık = tutar × 365 ÷ gün). */
+  @Transactional
+  public void syncPolicyCreated(
+      UUID policyId,
+      UUID vehicleId,
+      UUID companyId,
+      String typeKey,
+      String label,
+      Money money,
+      LocalDate start,
+      LocalDate end) {
+    if (definitions.findByVehiclePolicyId(policyId).isPresent()) {
+      return;
+    }
+    long days = ChronoUnit.DAYS.between(start, end) + 1;
+    BigDecimal yearly =
+        money
+            .amount()
+            .multiply(BigDecimal.valueOf(365))
+            .divide(BigDecimal.valueOf(days), 4, RoundingMode.HALF_UP);
+    FixedCostKind kind =
+        "MTV".equals(typeKey) || "INSPECTION".equals(typeKey)
+            ? FixedCostKind.TOLL_TAX_INSPECTION
+            : FixedCostKind.INSURANCE_KASKO;
+    definitions.save(
+        FixedCostDefinition.fromPolicy(
+            new FixedCostDefinition.Fields(
+                FixedCostScope.VEHICLE,
+                vehicleId,
+                null,
+                companyId,
+                kind,
+                label,
+                yearly,
+                money.currency(),
+                FixedCostPeriod.YEAR,
+                start,
+                end),
+            policyId));
+  }
+
+  /** Poliçe feshi: tanım fesih gününde biter. */
+  @Transactional
+  public void syncPolicyTerminated(UUID policyId, LocalDate on) {
+    definitions
+        .findByVehiclePolicyId(policyId)
+        .ifPresent(
+            definition -> {
+              definition.endOn(on);
+              definitions.save(definition);
+            });
+  }
+
+  /** Poliçe iptali: tanım silinir. */
+  @Transactional
+  public void syncPolicyReversed(UUID policyId) {
+    definitions
+        .findByVehiclePolicyId(policyId)
+        .ifPresent(
+            definition -> {
+              definition.markDeleted();
+              definitions.save(definition);
+            });
+  }
+
+  /** Poliçeden gelen tanım yalnız poliçeden değişir (409 FIXED_COST_FROM_POLICY). */
+  private FixedCostDefinition editable(UUID id) {
+    FixedCostDefinition definition = visible(id);
+    if (definition.fromPolicy()) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "FIXED_COST_FROM_POLICY",
+          "Bu tanım aracın poliçe kaydından gelir; poliçeyi araç kartından düzenleyin.");
+    }
+    return definition;
+  }
+
+  /**
+   * Aracın aynı türde, kesişen dönemli poliçe kaynaklı tanımı varken elle tanım girilmez (çift
+   * sayım; 409 FIXED_COST_POLICY_OVERLAP).
+   */
+  private void requireNoPolicyOverlap(FixedCostDefinition.Fields fields) {
+    if (fields.scope() != FixedCostScope.VEHICLE) {
+      return;
+    }
+    LocalDate to = fields.validTo() == null ? LocalDate.MAX : fields.validTo();
+    boolean overlap =
+        definitions
+            .findByVehicleIdAndKindAndSource(
+                fields.vehicleId(), fields.kind(), FixedCostSource.POLICY)
+            .stream()
+            .filter(definition -> !definition.isDeleted())
+            .anyMatch(definition -> definition.overlaps(fields.validFrom(), to));
+    if (overlap) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "FIXED_COST_POLICY_OVERLAP",
+          "Bu araçta aynı türde poliçe kaydı var; sabit gider poliçeden gelir (tek kaynak).");
+    }
+  }
 
   private FixedCostDefinition visible(UUID id) {
     FixedCostDefinition definition =
@@ -313,7 +426,9 @@ public class FixedCostService {
         d.getValidFrom(),
         d.getValidTo(),
         d.getUpdatedBy(),
-        d.getUpdatedAt());
+        d.getUpdatedAt(),
+        d.getSource(),
+        d.getVehiclePolicyId());
   }
 
   private static BusinessException invalidScope(String message) {

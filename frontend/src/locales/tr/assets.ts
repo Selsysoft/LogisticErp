@@ -145,12 +145,14 @@ export default {
     title: "Poliçeler ve MTV",
     add: "Poliçe ekle",
     empty: "Bu araç için poliçe kaydı yok",
-    emptyHint: "Trafik sigortası, kasko, CMR sigortası ve MTV kayıtları burada listelenir.",
+    emptyHint:
+      "Trafik sigortası, kasko, CMR sigortası, MTV ve muayene kayıtları burada listelenir; her kayıt sefer kârlılığındaki sabit gider tanımını da üretir.",
     type: {
       TRAFFIC_INSURANCE: "Trafik sigortası",
       CASCO: "Kasko",
       CMR_INSURANCE: "CMR sigortası",
       MTV: "MTV",
+      INSPECTION: "Muayene",
     },
     status: { ACTIVE: "Etkin", REVERSED: "İptal" },
     col: {

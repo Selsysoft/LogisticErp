@@ -6150,7 +6150,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "TRAFFIC_INSURANCE", "CASCO", "CMR_INSURANCE", "MTV" ],
+            "enum" : [ "TRAFFIC_INSURANCE", "CASCO", "CMR_INSURANCE", "MTV", "INSPECTION" ],
             "type" : "string"
           }
         },
@@ -9427,6 +9427,10 @@
             "enum" : [ "VEHICLE", "DRIVER", "TENANT" ],
             "type" : "string"
           },
+          "source" : {
+            "enum" : [ "MANUAL", "POLICY" ],
+            "type" : "string"
+          },
           "updatedAt" : {
             "format" : "date-time",
             "type" : "string"
@@ -9447,6 +9451,10 @@
             "type" : "string"
           },
           "vehiclePlate" : {
+            "type" : "string"
+          },
+          "vehiclePolicyId" : {
+            "format" : "uuid",
             "type" : "string"
           }
         },
@@ -18370,7 +18378,7 @@
             "type" : "number"
           },
           "type" : {
-            "enum" : [ "TRAFFIC_INSURANCE", "CASCO", "CMR_INSURANCE", "MTV" ],
+            "enum" : [ "TRAFFIC_INSURANCE", "CASCO", "CMR_INSURANCE", "MTV", "INSPECTION" ],
             "type" : "string"
           }
         },
@@ -29231,7 +29239,7 @@
             "type" : "number"
           },
           "type" : {
-            "enum" : [ "TRAFFIC_INSURANCE", "CASCO", "CMR_INSURANCE", "MTV" ],
+            "enum" : [ "TRAFFIC_INSURANCE", "CASCO", "CMR_INSURANCE", "MTV", "INSPECTION" ],
             "type" : "string"
           },
           "vehicleExpenseId" : {

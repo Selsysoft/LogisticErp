@@ -1,8 +1,10 @@
 package org.ece.blackrose.fleet;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -24,6 +26,7 @@ import org.junit.jupiter.api.Test;
 class VehiclePolicyIT extends SettlementTestSupport {
 
   private static final String POLICIES = "/api/v1/fleet/policies";
+  private static final String FIXED = "/api/v1/fleet/fixed-costs";
 
   @Test
   void tamYilPoliceOnIkiAyaDagilirBelgeBitisiGuncellenirDefterTekKayit() throws Exception {
@@ -347,6 +350,92 @@ class VehiclePolicyIT extends SettlementTestSupport {
             Map.of("date", "2026-06-01")),
         404,
         "POLICY_NOT_FOUND");
+  }
+
+  /**
+   * DA-20b P1: poliçe sabit giderin tek kaynağıdır. Poliçe araç kapsamlı yıllık tanım üretir (salt
+   * okunur; düzenleme/silme 409), aynı türde kesişen elle tanım 409; fesihte tanım biter, iptalde
+   * silinir. Muayene sigortacı istemez ve HGS/MTV/muayene türünde tanım üretir.
+   */
+  @Test
+  void policeSabitGiderTanimininTekKaynagidir() throws Exception {
+    World w = world("pol-fx");
+    UUID insurer = account(w, AccountType.SUPPLIER, null);
+    String vehicle = vehicle(w, "34PL09");
+    Map<String, Object> casco = policy(w, "CASCO", "2026-01-01", "2026-12-31");
+    casco.put("supplierAccountId", insurer.toString());
+    String policyId =
+        id(
+            sendJson(w.t(), null, post(vehicles(vehicle) + "/policies"), casco)
+                .andExpect(status().isCreated()));
+    JsonNode defs = fixedCosts(w, vehicle);
+    assertThat(defs).hasSize(1);
+    JsonNode def = defs.get(0);
+    assertThat(def.get("source").asText()).isEqualTo("POLICY");
+    assertThat(def.get("vehiclePolicyId").asText()).isEqualTo(policyId);
+    assertThat(def.get("kind").asText()).isEqualTo("INSURANCE_KASKO");
+    assertThat(def.get("period").asText()).isEqualTo("YEAR");
+    assertThat(def.get("amount").decimalValue()).isEqualByComparingTo("1000");
+    String defId = def.get("id").asText();
+
+    Map<String, Object> manual = new HashMap<>();
+    manual.put("scope", "VEHICLE");
+    manual.put("vehicleId", vehicle);
+    manual.put("kind", "INSURANCE_KASKO");
+    manual.put("label", "Elle kasko");
+    manual.put("money", Map.of("amount", "100", "currency", "TRY"));
+    manual.put("period", "MONTH");
+    manual.put("validFrom", "2026-03-01");
+    expect(sendJson(w.t(), null, post(FIXED), manual), 409, "FIXED_COST_POLICY_OVERLAP");
+    expect(sendJson(w.t(), null, put(FIXED + "/" + defId), manual), 409, "FIXED_COST_FROM_POLICY");
+    expect(send(w.t(), null, delete(FIXED + "/" + defId)), 409, "FIXED_COST_FROM_POLICY");
+    // Poliçeden önce biten elle tanım çakışmaz.
+    manual.put("validFrom", "2025-01-01");
+    manual.put("validTo", "2025-12-31");
+    sendJson(w.t(), null, post(FIXED), manual).andExpect(status().isCreated());
+
+    sendJson(
+            w.t(),
+            null,
+            post(POLICIES + "/" + policyId + "/terminate"),
+            Map.of("date", "2026-06-30"))
+        .andExpect(status().isOk());
+    assertThat(policyDef(fixedCosts(w, vehicle)).get("validTo").asText()).isEqualTo("2026-06-30");
+
+    // Muayene: sigortacı istemez, HGS/MTV/muayene tanımı üretir.
+    Map<String, Object> inspection = policy(w, "INSPECTION", "2026-01-01", "2026-12-31");
+    inspection.put("fundAccountId", w.fundA1());
+    String inspectionId =
+        id(
+            sendJson(w.t(), null, post(vehicles(vehicle) + "/policies"), inspection)
+                .andExpect(status().isCreated()));
+    boolean found = false;
+    for (JsonNode row : fixedCosts(w, vehicle)) {
+      if (inspectionId.equals(row.path("vehiclePolicyId").asText())) {
+        found = "TOLL_TAX_INSPECTION".equals(row.get("kind").asText());
+      }
+    }
+    assertThat(found).isTrue();
+
+    sendJson(w.t(), null, post(POLICIES + "/" + policyId + "/reverse"), Map.of())
+        .andExpect(status().isOk());
+    for (JsonNode row : fixedCosts(w, vehicle)) {
+      assertThat(row.path("vehiclePolicyId").asText()).isNotEqualTo(policyId);
+    }
+  }
+
+  private JsonNode fixedCosts(World w, String vehicle) throws Exception {
+    return body(
+        send(w.t(), null, get(FIXED).param("vehicleId", vehicle)).andExpect(status().isOk()));
+  }
+
+  private static JsonNode policyDef(JsonNode defs) {
+    for (JsonNode row : defs) {
+      if ("POLICY".equals(row.get("source").asText())) {
+        return row;
+      }
+    }
+    throw new AssertionError("poliçe tanımı yok");
   }
 
   // --- yardımcılar

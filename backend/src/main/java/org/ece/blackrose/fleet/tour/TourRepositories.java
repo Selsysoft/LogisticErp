@@ -131,6 +131,12 @@ public final class TourRepositories {
 
   public interface FixedCostDefinitionRepository extends JpaRepository<FixedCostDefinition, UUID> {
 
+    java.util.Optional<FixedCostDefinition> findByVehiclePolicyId(UUID vehiclePolicyId);
+
+    /** Aracın aynı türdeki poliçe kaynaklı tanımları (elle tanım çakışma denetimi). */
+    List<FixedCostDefinition> findByVehicleIdAndKindAndSource(
+        UUID vehicleId, TourTypes.FixedCostKind kind, TourTypes.FixedCostSource source);
+
     /** Tur hesabı adayları: araç(lar), sürücü ve kiracı geneli; tarih süzgeci çağıranda. */
     @Query(
         """

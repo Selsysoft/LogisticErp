@@ -17,6 +17,7 @@ import org.ece.blackrose.fleet.policy.VehiclePolicyDtos.PolicyResponse;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
 import org.ece.blackrose.fleet.service.FleetRegistryService;
 import org.ece.blackrose.fleet.service.VehicleExpenseService;
+import org.ece.blackrose.fleet.tour.FixedCostService;
 import org.ece.blackrose.fleet.web.FleetDtos.SaveDocumentRequest;
 import org.ece.blackrose.fleet.web.FleetDtos.SaveVehicleExpenseRequest;
 import org.ece.blackrose.identity.domain.AuditEvent;
@@ -44,6 +45,7 @@ public class VehiclePolicyService {
   private final BranchScopeService scope;
   private final TenantClock clock;
   private final AuditService audit;
+  private final FixedCostService fixedCosts;
 
   public VehiclePolicyService(
       VehiclePolicyRepository policies,
@@ -52,7 +54,9 @@ public class VehiclePolicyService {
       VehicleRepository vehicles,
       BranchScopeService scope,
       TenantClock clock,
-      AuditService audit) {
+      AuditService audit,
+      FixedCostService fixedCosts) {
+    this.fixedCosts = fixedCosts;
     this.policies = policies;
     this.expenses = expenses;
     this.registry = registry;
@@ -85,9 +89,7 @@ public class VehiclePolicyService {
           "Bitiş tarihi başlangıç tarihinden önce olamaz.");
     }
     String insurer = blankToNull(request.insurerName());
-    if (request.type().documentType() != null
-        && request.supplierAccountId() == null
-        && insurer == null) {
+    if (request.type().insurance() && request.supplierAccountId() == null && insurer == null) {
       throw new BusinessException(
           HttpStatus.UNPROCESSABLE_ENTITY,
           "POLICY_INSURER_REQUIRED",
@@ -164,7 +166,17 @@ public class VehiclePolicyService {
             expense.getTlAmount(),
             expense.getId(),
             documentId);
-    return toResponse(policies.save(policy), vehicle);
+    VehiclePolicy saved = policies.save(policy);
+    fixedCosts.syncPolicyCreated(
+        saved.getId(),
+        vehicleId,
+        saved.getCompanyId(),
+        request.type().name(),
+        request.type().label() + (policyNo == null ? "" : " · " + policyNo),
+        request.money(),
+        request.startDate(),
+        request.endDate());
+    return toResponse(saved, vehicle);
   }
 
   /** Fesih: dağıtım bu günde durur; finans yazmaz. Gün dönem içinde olmalı. */
@@ -178,6 +190,7 @@ public class VehiclePolicyService {
           "Fesih tarihi poliçe dönemi içinde olmalıdır.");
     }
     policy.terminate(date);
+    fixedCosts.syncPolicyTerminated(policy.getId(), date);
     return toResponse(policy, vehicle(policy.getVehicleId()));
   }
 
@@ -187,6 +200,7 @@ public class VehiclePolicyService {
     VehiclePolicy policy = active(id);
     LocalDate on = date != null ? date : clock.today();
     policy.reverse(on);
+    fixedCosts.syncPolicyReversed(policy.getId());
     // Masraf koruması etkin kayda bakar; durum masraf iptalinden önce yazılır.
     policies.flush();
     expenses.reverse(policy.getVehicleExpenseId(), on);

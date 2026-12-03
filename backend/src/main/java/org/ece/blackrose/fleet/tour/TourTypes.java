@@ -30,6 +30,12 @@ public final class TourTypes {
     }
   }
 
+  /** Tanımın kaynağı (DA-20b P1, V103): elle ya da aracın poliçe kaydından (salt okunur). */
+  public enum FixedCostSource {
+    MANUAL,
+    POLICY
+  }
+
   public enum FixedCostScope {
     VEHICLE,
     DRIVER,

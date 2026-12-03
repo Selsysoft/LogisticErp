@@ -2,7 +2,15 @@ import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "../../../api/client";
 import type { Money } from "../../finance/types";
 
-export const POLICY_TYPES = ["TRAFFIC_INSURANCE", "CASCO", "CMR_INSURANCE", "MTV"] as const;
+export const POLICY_TYPES = [
+  "TRAFFIC_INSURANCE",
+  "CASCO",
+  "CMR_INSURANCE",
+  "MTV",
+  "INSPECTION",
+] as const;
+/** Sigorta şirketi istenen türler (MTV ve muayene istemez). */
+export const INSURANCE_TYPES: readonly string[] = ["TRAFFIC_INSURANCE", "CASCO", "CMR_INSURANCE"];
 export type PolicyType = (typeof POLICY_TYPES)[number];
 
 /** Şema `VehiclePolicyResponse`. `money`/`tlAmount` FINANCIAL_VIEW yoksa null. */
