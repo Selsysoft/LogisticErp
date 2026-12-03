@@ -32,7 +32,8 @@ export default {
     dueDate: "Vade",
     description: "Açıklama",
     rate: "Kur (isteğe bağlı)",
-    rateHint: "Boş bırakılırsa kayıtlı kur kullanılır.",
+    rateHint:
+      "Boş bırakılırsa o günün kuru kullanılır (günlük elle kur, yoksa TCMB; eksikse TCMB arşivinden çekilir).",
     method: "Yöntem",
     number: "Numara",
     kind: "Tür",

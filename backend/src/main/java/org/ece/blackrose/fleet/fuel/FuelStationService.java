@@ -120,6 +120,7 @@ public class FuelStationService {
         station.getAccountId() == null ? null : accountName.apply(station.getAccountId()),
         station.getDiscountRate(),
         station.getAgreementNote(),
-        station.isActive());
+        station.isActive(),
+        station.getCountry());
   }
 }

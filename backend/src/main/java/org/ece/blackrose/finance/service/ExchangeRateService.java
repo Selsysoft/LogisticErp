@@ -18,6 +18,7 @@ import org.ece.blackrose.finance.domain.RateOrigin;
 import org.ece.blackrose.finance.repository.DailyRateOverrideRepository;
 import org.ece.blackrose.finance.repository.FinanceRepositories.ExchangeRateRepository;
 import org.ece.blackrose.tenant.TenantSettings;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -51,6 +52,14 @@ public class ExchangeRateService {
     this.settings = settings;
   }
 
+  /** DA-20b P5b: eksik TCMB kurunu arşivden tamamlar; yoksa (birim testleri) tamamlama yapılmaz. */
+  private RateBackfill backfill;
+
+  @Autowired(required = false)
+  void setBackfill(RateBackfill backfill) {
+    this.backfill = backfill;
+  }
+
   /**
    * Tek kur çözümleyici (P5-B2). Kayıtta elle verilen kur önceliklidir ({@code MANUAL_LINE}); yoksa
    * o günün kiracı genelindeki elle kuru ({@code DAILY_OVERRIDE}); o da yoksa TCMB'nin işlem günü
@@ -75,8 +84,7 @@ public class ExchangeRateService {
           rate, date, round(money.amount().multiply(rate)), RateOrigin.DAILY_OVERRIDE);
     }
     ExchangeRate rate =
-        rates
-            .findFirstByCurrencyAndRateDateLessThanEqualOrderByRateDateDesc(money.currency(), date)
+        tcmbRate(money.currency(), date)
             .orElseThrow(
                 () ->
                     new BusinessException(
@@ -143,9 +151,19 @@ public class ExchangeRateService {
     return result;
   }
 
-  /** TCMB kuru: tarih ya da öncesindeki son kur (elle kur dikkate alınmaz). */
+  /**
+   * TCMB kuru: tarih ya da öncesindeki son kur (elle kur dikkate alınmaz). Kur yoksa ya da tarihten
+   * birkaç gün eskiyse eksik gün TCMB arşivinden çekilir (DA-20b P5b).
+   */
   public Optional<ExchangeRate> tcmbRate(String currency, LocalDate date) {
-    return rates.findFirstByCurrencyAndRateDateLessThanEqualOrderByRateDateDesc(currency, date);
+    Optional<ExchangeRate> found =
+        rates.findFirstByCurrencyAndRateDateLessThanEqualOrderByRateDateDesc(currency, date);
+    if (backfill != null
+        && date != null
+        && backfill.ensure(currency, date, found.map(ExchangeRate::getRateDate).orElse(null))) {
+      return rates.findFirstByCurrencyAndRateDateLessThanEqualOrderByRateDateDesc(currency, date);
+    }
+    return found;
   }
 
   /**

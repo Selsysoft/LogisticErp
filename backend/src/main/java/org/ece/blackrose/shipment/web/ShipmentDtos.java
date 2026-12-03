@@ -1029,7 +1029,38 @@ public final class ShipmentDtos {
       String status,
       MovementEffect effect,
       boolean reversal,
-      @NullableInSchema String pairId) {}
+      @NullableInSchema String pairId,
+      /**
+       * DA-20b USD görünümü: satırın USD karşılığı — USD satırda tutarın kendisi, diğerinde TL
+       * karşılığı satır tarihindeki USD kuruna (günlük elle kur, yoksa TCMB) bölünür. Kur yoksa ya
+       * da mali izin yoksa null. Kayıt değil, gösterimdir.
+       */
+      @NullableInSchema BigDecimal usdAmount,
+      /** Çevrimde kullanılan USD kuru (USD satırda kendi kuru); yoksa null. */
+      @NullableInSchema BigDecimal usdRate) {
+
+    public ShipmentMovementResponse withUsd(BigDecimal amountUsd, BigDecimal rate) {
+      return new ShipmentMovementResponse(
+          id,
+          type,
+          source,
+          sourceId,
+          subtype,
+          date,
+          description,
+          accountId,
+          accountName,
+          amount,
+          currency,
+          tlAmount,
+          status,
+          effect,
+          reversal,
+          pairId,
+          amountUsd,
+          rate);
+    }
+  }
 
   @Schema(name = "ShipmentMovementTypeCountResponse")
   public record ShipmentMovementTypeCountResponse(MovementType type, long count) {}
@@ -1045,7 +1076,25 @@ public final class ShipmentDtos {
       List<ShipmentMovementTypeCountResponse> typeCounts,
       @NullableInSchema BigDecimal revenueTl,
       @NullableInSchema BigDecimal costTl,
-      @NullableInSchema BigDecimal marginTl) {}
+      @NullableInSchema BigDecimal marginTl,
+      /** DA-20b: yükleme ya da varış ülkesi TR dışı (ekran USD görünümüyle açılır). */
+      boolean international,
+      /** Gösterilen satırların USD toplamları (satır tarihindeki kurla); mali izin yoksa null. */
+      @NullableInSchema BigDecimal revenueUsd,
+      @NullableInSchema BigDecimal costUsd,
+      @NullableInSchema BigDecimal marginUsd,
+      /** USD karşılığı bulunamayan (kursuz) satır sayısı; toplamlara girmez. */
+      int usdMissing) {
+
+    public ShipmentMovementListResponse(
+        List<ShipmentMovementResponse> items,
+        List<ShipmentMovementTypeCountResponse> typeCounts,
+        BigDecimal revenueTl,
+        BigDecimal costTl,
+        BigDecimal marginTl) {
+      this(items, typeCounts, revenueTl, costTl, marginTl, false, null, null, null, 0);
+    }
+  }
 
   /**
    * Sefer çekmecesinden tahsilat (P6-B3): cari seferin müşterisi, iş yeri (ve şirket) seferinki;

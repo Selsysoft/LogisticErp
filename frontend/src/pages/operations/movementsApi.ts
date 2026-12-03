@@ -30,6 +30,9 @@ export interface ShipmentMovement {
   pairId: string | null;
   source: string | null;
   sourceId: string | null;
+  /** DA-20b: satır tarihindeki kurla USD karşılığı (gösterim). */
+  usdAmount?: number | null;
+  usdRate?: number | null;
 }
 
 /** Şema `ShipmentMovementListResponse`. */
@@ -39,6 +42,12 @@ export interface ShipmentMovementList {
   revenueTl: number | null;
   costTl: number | null;
   marginTl: number | null;
+  /** DA-20b: yükleme ya da varış ülkesi TR dışı. */
+  international?: boolean;
+  revenueUsd?: number | null;
+  costUsd?: number | null;
+  marginUsd?: number | null;
+  usdMissing?: number;
 }
 
 export function movementsPath(id: string, types: MovementType[], q: string): string {

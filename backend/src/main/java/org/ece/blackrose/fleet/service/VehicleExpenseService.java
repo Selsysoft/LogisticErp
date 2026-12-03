@@ -205,7 +205,8 @@ public class VehicleExpenseService {
     VehicleExpense created =
         new VehicleExpense(vehicleId, request, payer, conversion.tlAmount(), companyId);
     if (station != null) {
-      created.useStation(station.getId(), station.getAccountId(), station.getName());
+      created.useStation(
+          station.getId(), station.getAccountId(), station.getName(), station.getCountry());
     }
     receipts.requireUnique(
         companyId,

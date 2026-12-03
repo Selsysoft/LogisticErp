@@ -1,4 +1,14 @@
-import { Box, Button, Chip, Stack, TextField, Tooltip, Typography } from "@mui/material";
+import {
+  Box,
+  Button,
+  Chip,
+  FormControlLabel,
+  Stack,
+  Switch,
+  TextField,
+  Tooltip,
+  Typography,
+} from "@mui/material";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -121,6 +131,8 @@ export function MovementsTab({ shipment }: { shipment: Shipment }) {
   const [types, setTypes] = useState<MovementType[]>([]);
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
+  // DA-20b: boş = seferin yurt dışı olup olmamasına göre.
+  const [usdChoice, setUsdChoice] = useState<boolean | null>(null);
   const list = useQuery({
     queryKey: ["shipment", "movements", shipment.id, types, q],
     queryFn: () => apiGet<ShipmentMovementList>(movementsPath(shipment.id, types, q)),
@@ -142,6 +154,26 @@ export function MovementsTab({ shipment }: { shipment: Shipment }) {
   const rows = pairRows(list.data?.items ?? []);
   const filtered = types.length > 0 || q.trim() !== "";
   const canAdd = canCollect && shipment.status !== "CANCELLED";
+  const usdView = usdChoice ?? list.data?.international === true;
+  const financial = list.data?.revenueTl !== null && list.data?.revenueTl !== undefined;
+  const usdColumns = usdView
+    ? [
+        {
+          id: "usd",
+          header: t("shipmentMovements.movements.column.usd"),
+          align: "right" as const,
+          render: (m: ShipmentMovement) =>
+            m.usdAmount === null || m.usdAmount === undefined ? "" : formatAmount(m.usdAmount),
+        },
+        {
+          id: "usdRate",
+          header: t("shipmentMovements.movements.column.usdRate"),
+          align: "right" as const,
+          render: (m: ShipmentMovement) =>
+            m.usdRate === null || m.usdRate === undefined ? "" : String(m.usdRate),
+        },
+      ]
+    : [];
 
   return (
     <Box>
@@ -196,6 +228,17 @@ export function MovementsTab({ shipment }: { shipment: Shipment }) {
           />
         ))}
       </Stack>
+      {financial && (
+        <Tooltip title={t("shipmentMovements.movements.usdViewHint")}>
+          <FormControlLabel
+            sx={{ mb: 1 }}
+            control={
+              <Switch checked={usdView} onChange={(event) => setUsdChoice(event.target.checked)} />
+            }
+            label={t("shipmentMovements.movements.usdView")}
+          />
+        </Tooltip>
+      )}
       <QueryState isPending={list.isPending} error={list.error} />
       {list.data && (
         <DataTable
@@ -253,6 +296,7 @@ export function MovementsTab({ shipment }: { shipment: Shipment }) {
               align: "right",
               render: (m) => (m.tlAmount === null ? "" : formatAmount(m.tlAmount)),
             },
+            ...usdColumns,
           ]}
         />
       )}
@@ -267,6 +311,24 @@ export function MovementsTab({ shipment }: { shipment: Shipment }) {
           <Typography variant="subtitle2">
             {t("shipmentMovements.movements.margin")}: {formatAmount(list.data.marginTl ?? 0)}
           </Typography>
+        </Stack>
+      )}
+      {list.data && financial && usdView && (
+        <Stack direction="row" spacing={3} useFlexGap sx={{ mt: 1, flexWrap: "wrap" }}>
+          <Typography variant="body2">
+            {t("shipmentMovements.movements.revenueUsd")}: {formatAmount(list.data.revenueUsd ?? 0)}
+          </Typography>
+          <Typography variant="body2">
+            {t("shipmentMovements.movements.costUsd")}: {formatAmount(list.data.costUsd ?? 0)}
+          </Typography>
+          <Typography variant="subtitle2">
+            {t("shipmentMovements.movements.marginUsd")}: {formatAmount(list.data.marginUsd ?? 0)}
+          </Typography>
+          {(list.data.usdMissing ?? 0) > 0 && (
+            <Typography variant="body2" color="warning.main">
+              {t("shipmentMovements.movements.usdMissing", { count: list.data.usdMissing })}
+            </Typography>
+          )}
         </Stack>
       )}
       {adding && (

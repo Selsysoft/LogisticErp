@@ -30,7 +30,17 @@ export default {
       status: "Durum",
       amount: "Tutar",
       tl: "TL karşılığı",
+      usd: "USD karşılığı",
+      usdRate: "USD kuru",
     },
+    // DA-20b: yurt dışı seferde varsayılan açık; her satır kendi günündeki kurla (kayıt değil).
+    usdView: "USD görünümü",
+    usdViewHint:
+      "Her satır kendi tarihindeki USD kuruyla gösterilir (günlük elle kur, yoksa TCMB). Kayıtlar TL ve asıl para birimiyle kalır.",
+    revenueUsd: "Gelir (USD)",
+    costUsd: "Gider (USD)",
+    marginUsd: "Fark (USD)",
+    usdMissing: "{{count}} satırın USD kuru bulunamadı; USD toplamlarına girmedi.",
     type: {
       FREIGHT_INVOICE: "Nakliye faturası",
       BULK_INVOICE_LINE: "Toplu fatura satırı",

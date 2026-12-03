@@ -77,6 +77,9 @@ public class VehicleExpense extends AuditableEntity {
   /** Yakıtta "depo dolmadı" (P7-B1). */
   private boolean partialFill;
 
+  /** DA-20b P5b: yakıtın alındığı ülke (ISO iki harf); boş = yurt içi. */
+  private String country;
+
   private UUID fuelStationId;
 
   /** Yakıt ekstresi satırıysa ekstre; cari hareketi ekstrenin tek toplamıdır. */
@@ -180,14 +183,22 @@ public class VehicleExpense extends AuditableEntity {
       this.rebillAccountId = request.rebillAccountId();
     }
     this.partialFill = Boolean.TRUE.equals(request.partialFill());
+    this.country =
+        request.country() == null || request.country().isBlank()
+            ? null
+            : request.country().trim().toUpperCase(java.util.Locale.ROOT);
   }
 
   /**
    * İstasyon kartını bağlar (P7-B1): veresiyede tedarikçi boşsa istasyon carisi, istasyon adı boşsa
    * kart adı kullanılır.
    */
-  public void useStation(UUID stationId, UUID accountId, String stationName) {
+  public void useStation(
+      UUID stationId, UUID accountId, String stationName, String stationCountry) {
     this.fuelStationId = stationId;
+    if (country == null) {
+      this.country = stationCountry;
+    }
     if (accountId != null && paidBy == ExpensePayer.SUPPLIER && supplierAccountId == null) {
       this.supplierAccountId = accountId;
     }
@@ -209,6 +220,10 @@ public class VehicleExpense extends AuditableEntity {
 
   public boolean isPartialFill() {
     return partialFill;
+  }
+
+  public String getCountry() {
+    return country;
   }
 
   public UUID getFuelStationId() {

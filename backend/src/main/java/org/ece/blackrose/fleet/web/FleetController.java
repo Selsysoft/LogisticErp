@@ -809,6 +809,7 @@ public class FleetController {
         e.partialFill(),
         e.fuelStationId(),
         e.fuelStatementId(),
-        e.warnings());
+        e.warnings(),
+        e.country());
   }
 }

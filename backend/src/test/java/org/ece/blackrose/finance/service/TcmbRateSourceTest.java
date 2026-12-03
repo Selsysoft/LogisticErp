@@ -62,6 +62,16 @@ class TcmbRateSourceTest {
   }
 
   @Test
+  void arsivAdresiTodayAdresindenTuretilir() {
+    assertThat(
+            TcmbRateSource.archiveUrl(
+                "https://www.tcmb.gov.tr/kurlar/today.xml", java.time.LocalDate.of(2026, 3, 5)))
+        .isEqualTo("https://www.tcmb.gov.tr/kurlar/202603/05032026.xml");
+    assertThat(TcmbRateSource.archiveUrl("http://localhost/kur", java.time.LocalDate.now()))
+        .isNull();
+  }
+
+  @Test
   void rejectsDocumentTypeDeclarations() {
     String malicious =
         """

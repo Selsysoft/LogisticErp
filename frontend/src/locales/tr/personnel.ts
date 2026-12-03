@@ -44,6 +44,7 @@ export default {
     expiryHelp: "Süreli tipte bitiş tarihi zorunlu, süresiz tipte girilmez.",
   },
   country: {
+    TR: "Türkiye",
     DE: "Almanya",
     AT: "Avusturya",
     NL: "Hollanda",

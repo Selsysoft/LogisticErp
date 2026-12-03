@@ -39,6 +39,9 @@ export const INTL_COUNTRIES = [
   "KZ",
 ] as const;
 
+/** DA-20b P5b: yakıt/istasyon ülkesi — Türkiye + sık gidilen ülkeler. */
+export const FUEL_COUNTRIES = ["TR", ...INTL_COUNTRIES] as const;
+
 export interface DriverDocument {
   id: string;
   driverId: string;

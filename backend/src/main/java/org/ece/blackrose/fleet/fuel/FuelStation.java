@@ -26,6 +26,7 @@ public class FuelStation extends AuditableEntity {
   private BigDecimal discountRate;
   private String agreementNote;
   private boolean active = true;
+  private String country = "TR";
 
   protected FuelStation() {}
 
@@ -43,6 +44,10 @@ public class FuelStation extends AuditableEntity {
     this.discountRate = request.discountRate();
     this.agreementNote = blankToNull(request.agreementNote());
     this.active = request.active() == null || request.active();
+    this.country =
+        request.country() == null || request.country().isBlank()
+            ? "TR"
+            : request.country().trim().toUpperCase(java.util.Locale.ROOT);
   }
 
   private static String blankToNull(String value) {
@@ -83,5 +88,10 @@ public class FuelStation extends AuditableEntity {
 
   public boolean isActive() {
     return active;
+  }
+
+  /** DA-20b P5b: istasyonun ülkesi (ISO 3166 iki harf). */
+  public String getCountry() {
+    return country;
   }
 }

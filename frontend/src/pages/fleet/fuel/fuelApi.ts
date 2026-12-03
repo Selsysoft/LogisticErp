@@ -14,6 +14,8 @@ export interface FuelStation {
   discountRate: number | null;
   agreementNote: string | null;
   active: boolean;
+  /** DA-20b P5b: ISO iki harf (varsayılan TR). */
+  country?: string;
 }
 
 /** Şema `FuelStatementLinePreviewResponse`. */

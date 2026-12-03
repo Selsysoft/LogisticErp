@@ -21,6 +21,7 @@ import {
 import type { ShipmentListResponse } from "../operations/types";
 import { stationLabel, useStationOptions } from "./fuel/fuelApi";
 import { TankWarning } from "./fuel/TankWarning";
+import { FUEL_COUNTRIES } from "./personnelTypes";
 import { FleetOptions, Vehicle } from "./types";
 
 /** Araç masrafı türleri (P4b-B3 `ExpenseKind`; eski dört tür başta). */
@@ -271,6 +272,16 @@ export function ExpenseDialog({
       },
       { name: "station", label: t("fleet.field.station") },
       {
+        name: "country",
+        label: t("fuel.field.country"),
+        type: "select",
+        helperText: t("fuel.field.countryHint"),
+        options: FUEL_COUNTRIES.map((code) => ({
+          value: code,
+          label: t(`fleet.personnel.country.${code}`),
+        })),
+      },
+      {
         name: "partialFill",
         label: t("fuel.field.partialFill"),
         type: "checkbox",
@@ -324,6 +335,7 @@ export function ExpenseDialog({
       liters: orNull(values.liters),
       station: values.fuelStationId ? null : orNull(values.station),
       fuelStationId: orNull(values.fuelStationId),
+      country: kind === "FUEL" ? orNull(values.country) : null,
       partialFill: kind === "FUEL" ? flags.partialFill === true : undefined,
       tirePosition: orNull(values.tirePosition),
       nextDueDate: orNull(values.nextDueDate),

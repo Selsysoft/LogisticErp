@@ -19,4 +19,12 @@ public interface RateSource {
   }
 
   List<FetchedRate> fetchLatest();
+
+  /**
+   * Verilen günün yayımlanmış kurları (arşiv). Gün yayımlanmadıysa (hafta sonu, tatil, henüz 15:30
+   * olmadı) boş liste döner. Arşiv desteklemeyen kaynak için boş.
+   */
+  default List<FetchedRate> fetchOn(LocalDate date) {
+    return List.of();
+  }
 }

@@ -348,6 +348,8 @@ class FuelEntryIT extends DriverAdvanceSupport {
     cash.put("fuelStationId", station);
     JsonNode paid = body(owner(w.t(), post(url), cash).andExpect(status().isCreated()));
     assertThat(paid.get("station").asText()).isEqualTo("BP Tuzla");
+    // DA-20b P5b: ülke girilmezse istasyon kartının ülkesi (varsayılan TR).
+    assertThat(paid.get("country").asText()).isEqualTo("TR");
     assertThat(balance(w, d.accountId())).isEqualByComparingTo("-2000");
     assertThat(balance(w, account)).isEqualByComparingTo("0");
 
@@ -355,7 +357,9 @@ class FuelEntryIT extends DriverAdvanceSupport {
     Map<String, Object> credit = fuelBody(w, TODAY, "1100", "30", "1500");
     credit.put("paidBy", "SUPPLIER");
     credit.put("fuelStationId", station);
+    credit.put("country", "de");
     JsonNode onCredit = body(owner(w.t(), post(url), credit).andExpect(status().isCreated()));
+    assertThat(onCredit.get("country").asText()).isEqualTo("DE");
     assertThat(onCredit.get("supplierAccountId").asText()).isEqualTo(account);
     assertThat(balance(w, account)).isEqualByComparingTo("-1500");
 
@@ -364,6 +368,7 @@ class FuelEntryIT extends DriverAdvanceSupport {
     utts.put("paidBy", "UTTS");
     JsonNode u = body(owner(w.t(), post(url), utts).andExpect(status().isCreated()));
     assertThat(u.get("paidBy").asText()).isEqualTo("UTTS");
+    assertThat(u.path("country").asText(null)).isNull();
     assertThat(balance(w, account)).isEqualByComparingTo("-1500");
     assertThat(balance(w, d.accountId())).isEqualByComparingTo("-2000");
     Map<String, Object> uttsToll = fuelBody(w, TODAY, null, null, "50");

@@ -10680,6 +10680,9 @@
           "city" : {
             "type" : "string"
           },
+          "country" : {
+            "type" : "string"
+          },
           "discountRate" : {
             "type" : "number"
           },
@@ -22217,6 +22220,10 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "country" : {
+            "pattern" : "[A-Za-z]{2}",
+            "type" : "string"
+          },
           "discountRate" : {
             "maximum" : 100,
             "minimum" : 0,
@@ -23017,6 +23024,10 @@
           },
           "branchId" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "country" : {
+            "pattern" : "[A-Za-z]{2}",
             "type" : "string"
           },
           "date" : {
@@ -24609,6 +24620,12 @@
           "costTl" : {
             "type" : "number"
           },
+          "costUsd" : {
+            "type" : "number"
+          },
+          "international" : {
+            "type" : "boolean"
+          },
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/ShipmentMovementResponse"
@@ -24618,7 +24635,13 @@
           "marginTl" : {
             "type" : "number"
           },
+          "marginUsd" : {
+            "type" : "number"
+          },
           "revenueTl" : {
+            "type" : "number"
+          },
+          "revenueUsd" : {
             "type" : "number"
           },
           "typeCounts" : {
@@ -24626,6 +24649,10 @@
               "$ref" : "#/components/schemas/ShipmentMovementTypeCountResponse"
             },
             "type" : "array"
+          },
+          "usdMissing" : {
+            "format" : "int32",
+            "type" : "integer"
           }
         },
         "type" : "object"
@@ -24684,6 +24711,12 @@
           "type" : {
             "enum" : [ "FREIGHT_INVOICE", "BULK_INVOICE_LINE", "TRIP_COST", "SUBCONTRACT", "EXPENSE", "COLLECTION", "PAYMENT", "DRIVER_ADVANCE", "COST_SHARE" ],
             "type" : "string"
+          },
+          "usdAmount" : {
+            "type" : "number"
+          },
+          "usdRate" : {
+            "type" : "number"
           }
         },
         "type" : "object"
@@ -28792,6 +28825,9 @@
           },
           "companyId" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "country" : {
             "type" : "string"
           },
           "description" : {

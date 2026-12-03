@@ -8,6 +8,7 @@ import {
   Drawer,
   FormControlLabel,
   IconButton,
+  MenuItem,
   Stack,
   TextField,
   Typography,
@@ -19,6 +20,7 @@ import { apiRequest } from "../../../api/client";
 import { ErrorState } from "../../../components/ErrorState";
 import { SIDE_DRAWER_PAPER_OFFSET } from "../../../components/sideDrawer";
 import { normalizeAmount, useAccounts, useCan } from "../../finance/common";
+import { FUEL_COUNTRIES } from "../personnelTypes";
 import { FuelStation } from "./fuelApi";
 
 const S = "fuel.stations";
@@ -48,6 +50,7 @@ function StationForm({
   );
   const [note, setNote] = useState(station?.agreementNote ?? "");
   const [active, setActive] = useState(station?.active ?? true);
+  const [country, setCountry] = useState(station?.country ?? "TR");
   const [touched, setTouched] = useState(false);
 
   const discountNumber = discount.trim() === "" ? null : Number(normalizeAmount(discount));
@@ -72,6 +75,7 @@ function StationForm({
         discountRate: discountNumber,
         agreementNote: note.trim() || null,
         active,
+        country,
       };
       return station
         ? apiRequest<FuelStation>("PUT", `/fleet/fuel-stations/${station.id}`, payload)
@@ -126,6 +130,18 @@ function StationForm({
             slotProps={{ htmlInput: { maxLength: 60 } }}
           />
         </Stack>
+        <TextField
+          select
+          label={t(`${S}.field.country`)}
+          value={country}
+          onChange={(event) => setCountry(event.target.value)}
+        >
+          {FUEL_COUNTRIES.map((code) => (
+            <MenuItem key={code} value={code}>
+              {t(`fleet.personnel.country.${code}`)}
+            </MenuItem>
+          ))}
+        </TextField>
         <Autocomplete
           options={accountList}
           value={accountValue as (typeof accountList)[number] | null}

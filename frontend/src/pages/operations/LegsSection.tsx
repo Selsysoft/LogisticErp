@@ -94,7 +94,7 @@ function AssignCarrierDialog({
 }
 
 /** D-10: etap başı/sonu sayaç girişi (`PUT /fleet/legs/{id}/odometer`). */
-function OdometerDialog({
+export function OdometerDialog({
   leg,
   onClose,
   onSaved,

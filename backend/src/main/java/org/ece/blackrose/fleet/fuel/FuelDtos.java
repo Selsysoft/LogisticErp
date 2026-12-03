@@ -34,7 +34,22 @@ public final class FuelDtos {
       @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2)
           BigDecimal discountRate,
       @Size(max = 500) String agreementNote,
-      Boolean active) {}
+      Boolean active,
+      /** DA-20b P5b: ülke (ISO iki harf); boşsa TR. */
+      @Pattern(regexp = "[A-Za-z]{2}") String country) {
+
+    public SaveFuelStationRequest(
+        String name,
+        String brand,
+        String city,
+        String district,
+        UUID accountId,
+        BigDecimal discountRate,
+        String agreementNote,
+        Boolean active) {
+      this(name, brand, city, district, accountId, discountRate, agreementNote, active, null);
+    }
+  }
 
   @Schema(name = "FuelStationResponse")
   public record FuelStationResponse(
@@ -47,7 +62,8 @@ public final class FuelDtos {
       String accountName,
       BigDecimal discountRate,
       String agreementNote,
-      boolean active) {}
+      boolean active,
+      String country) {}
 
   /**
    * Ekstre satırı: plaka araca bağlanır; tutar iskonto düşülmüş ödenecek tutardır (ekstre para

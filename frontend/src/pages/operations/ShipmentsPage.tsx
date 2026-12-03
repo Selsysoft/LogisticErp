@@ -57,6 +57,7 @@ import {
 } from "./CancelShipmentDialog";
 import { formatDateTime, STATUS_COLORS, STATUSES } from "./common";
 import { DeliveryIssueChip } from "./DeliveryIssueChip";
+import { OdometerDialog } from "./LegsSection";
 import { useListEmpty } from "./listTools";
 import { OfficeExpenseDialog } from "./OfficeExpenseDialog";
 import { NewShipmentDialog } from "./NewShipmentDialog";
@@ -440,6 +441,10 @@ function RowMenu({
 /** Açılan satır: etaplar (araç/dorse/sürücü ya da taşeron plaka/şoför, km) ve yük kalemleri. */
 function ShipmentExpansion({ id }: { id: string }) {
   const { t } = useTranslation();
+  const client = useQueryClient();
+  // DA-20b P5b: km (sayaç) listeden de girilir; sefer detayındaki etap penceresiyle aynı.
+  const canDispatch = useCan("SHIPMENT_DISPATCH");
+  const [odometerLeg, setOdometerLeg] = useState<Shipment["legs"][number] | null>(null);
   const detail = useQuery({
     queryKey: ["shipment", "detail", id],
     queryFn: () => apiGet<Shipment>(`/shipment/shipments/${id}`),
@@ -449,8 +454,19 @@ function ShipmentExpansion({ id }: { id: string }) {
   }
   const field = (name: string) => t(`operations.field.${name}`);
   const { legs, cargo } = detail.data;
+  const kmAllowed = canDispatch && detail.data.status !== "CANCELLED";
   return (
     <Box sx={{ display: "grid", gap: 2, py: 1 }}>
+      {odometerLeg && (
+        <OdometerDialog
+          leg={odometerLeg}
+          onClose={() => setOdometerLeg(null)}
+          onSaved={() => {
+            setOdometerLeg(null);
+            void client.invalidateQueries({ queryKey: ["shipment"] });
+          }}
+        />
+      )}
       <Box>
         <Typography component="h3" variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>
           {t("operations.sections.legs")}
@@ -491,7 +507,19 @@ function ShipmentExpansion({ id }: { id: string }) {
                     <TableCell>
                       {(carrier ? leg.carrierDriverName : leg.driverName) ?? "—"}
                     </TableCell>
-                    <TableCell align="right">{leg.actualKm ?? "—"}</TableCell>
+                    <TableCell align="right">
+                      {leg.actualKm ?? "—"}
+                      {kmAllowed && leg.vehicleId && (
+                        <Button
+                          size="small"
+                          sx={{ ml: 1 }}
+                          aria-label={`${leg.sequenceNo}. ${t("operations.action.odometer")}`}
+                          onClick={() => setOdometerLeg(leg)}
+                        >
+                          {t("operations.action.odometer")}
+                        </Button>
+                      )}
+                    </TableCell>
                   </TableRow>
                 );
               })}

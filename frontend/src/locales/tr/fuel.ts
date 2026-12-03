@@ -36,6 +36,7 @@ export default {
       discountRate: "İskonto oranı (%)",
       agreementNote: "Anlaşma notu",
       active: "Etkin",
+      country: "Ülke",
     },
     nameRequired: "İstasyon adı zorunlu.",
     discountInvalid: "İskonto 0 ile 100 arasında olmalı.",
@@ -89,6 +90,8 @@ export default {
     reset: "Temizle",
   },
   field: {
+    country: "Yakıt alınan ülke",
+    countryHint: "Boşsa istasyon kartının ülkesi; istasyon da yoksa yurt içi.",
     station: "İstasyon",
     stationHint: "Seçilirse istasyonun carisine yazılır.",
     partialFill: "Depo dolmadı (kısmi dolum)",

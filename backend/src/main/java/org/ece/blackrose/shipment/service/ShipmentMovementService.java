@@ -3,6 +3,7 @@ package org.ece.blackrose.shipment.service;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -21,6 +22,7 @@ import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.security.FinancialMask;
 import org.ece.blackrose.finance.domain.FinanceTypes.SettlementType;
 import org.ece.blackrose.finance.domain.Settlement;
+import org.ece.blackrose.finance.service.ExchangeRateService;
 import org.ece.blackrose.finance.service.SettlementService;
 import org.ece.blackrose.finance.web.FinanceDtos.SettlementRequest;
 import org.ece.blackrose.organization.BranchScopeService;
@@ -56,6 +58,7 @@ public class ShipmentMovementService {
   static final String REVERSAL_SUFFIX = ":R";
 
   private static final Locale TR = Locale.forLanguageTag("tr");
+  private static final String USD = "USD";
 
   /**
    * Tek sorgu, sabit sütun düzeni: kaynak, kimlik, tür, alt tür, tarih, oluşturma anı, açıklama,
@@ -205,16 +208,19 @@ public class ShipmentMovementService {
   private final SettlementService settlements;
   private final BranchScopeService scope;
   private final TenantClock clock;
+  private final ExchangeRateService rates;
 
   public ShipmentMovementService(
       ShipmentService shipments,
       SettlementService settlements,
       BranchScopeService scope,
-      TenantClock clock) {
+      TenantClock clock,
+      ExchangeRateService rates) {
     this.shipments = shipments;
     this.settlements = settlements;
     this.scope = scope;
     this.clock = clock;
+    this.rates = rates;
   }
 
   /**
@@ -233,7 +239,75 @@ public class ShipmentMovementService {
             .setParameter("key", keyPrefix(shipment.getId()) + "%")
             .getResultList();
     List<Raw> raws = rows.stream().map(row -> Raw.of(row, clock::dateOf)).toList();
-    return assemble(raws, types, q, FinancialMask.visible());
+    boolean financial = FinancialMask.visible();
+    return withUsd(assemble(raws, types, q, financial), international(shipment), financial);
+  }
+
+  /** Yükleme ya da varış ülkesi TR dışı (boş ülke yurt içi sayılır). */
+  static boolean international(Shipment shipment) {
+    return isForeign(shipment.getOriginCountry()) || isForeign(shipment.getDestinationCountry());
+  }
+
+  private static boolean isForeign(String country) {
+    return country != null && !country.isBlank() && !"TR".equalsIgnoreCase(country.strip());
+  }
+
+  /**
+   * DA-20b USD görünümü: her satır kendi tarihindeki USD kuruyla (günlük elle kur → TCMB) çevrilir;
+   * USD satır kendi tutarıyla girer. Kayıt yazılmaz (tek finans motoru: hareket TL + asıl para
+   * birimiyle saklıdır).
+   */
+  private ShipmentMovementListResponse withUsd(
+      ShipmentMovementListResponse list, boolean international, boolean financial) {
+    if (!financial) {
+      return new ShipmentMovementListResponse(
+          list.items(), list.typeCounts(), null, null, null, international, null, null, null, 0);
+    }
+    Set<LocalDate> days = new java.util.HashSet<>();
+    list.items().stream()
+        .filter(item -> item.date() != null && item.tlAmount() != null)
+        .forEach(item -> days.add(item.date()));
+    Map<LocalDate, java.util.Optional<BigDecimal>> usd = rates.findRates(USD, days);
+    List<ShipmentMovementResponse> items = new ArrayList<>();
+    int missing = 0;
+    for (ShipmentMovementResponse item : list.items()) {
+      ShipmentMovementResponse converted = item;
+      if (USD.equals(item.currency()) && item.amount() != null) {
+        BigDecimal rate =
+            item.tlAmount() == null || item.amount().signum() == 0
+                ? null
+                : item.tlAmount().divide(item.amount(), 6, RoundingMode.HALF_UP).abs();
+        converted = item.withUsd(item.amount(), rate);
+      } else if (item.tlAmount() != null && item.date() != null) {
+        BigDecimal rate = usd.getOrDefault(item.date(), java.util.Optional.empty()).orElse(null);
+        if (rate == null || rate.signum() == 0) {
+          missing++;
+        } else {
+          converted = item.withUsd(item.tlAmount().divide(rate, 2, RoundingMode.HALF_UP), rate);
+        }
+      }
+      items.add(converted);
+    }
+    BigDecimal revenue = usdTotal(items, MovementEffect.REVENUE);
+    BigDecimal cost = usdTotal(items, MovementEffect.COST);
+    return new ShipmentMovementListResponse(
+        items,
+        list.typeCounts(),
+        list.revenueTl(),
+        list.costTl(),
+        list.marginTl(),
+        international,
+        revenue,
+        cost,
+        revenue.subtract(cost),
+        missing);
+  }
+
+  private static BigDecimal usdTotal(List<ShipmentMovementResponse> items, MovementEffect effect) {
+    return items.stream()
+        .filter(item -> item.effect() == effect && item.usdAmount() != null)
+        .map(ShipmentMovementResponse::usdAmount)
+        .reduce(BigDecimal.ZERO, BigDecimal::add);
   }
 
   /**
@@ -326,7 +400,9 @@ public class ShipmentMovementService {
         status,
         raw.effect(),
         reversal,
-        pairId);
+        pairId,
+        null,
+        null);
   }
 
   private static BigDecimal signed(BigDecimal value, int sign) {

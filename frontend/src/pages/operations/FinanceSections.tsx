@@ -495,6 +495,13 @@ function AddCostDialog({
           defaultValue: "TRY",
           options: currencies.data.map((c) => ({ value: c.code, label: c.code })),
         },
+        // DA-20b P5b: kur para biriminin yanında; boşsa o günün kuru (günlük elle kur → TCMB).
+        {
+          name: "exchangeRate",
+          label: t("finance.field.rate"),
+          type: "amount",
+          helperText: t("finance.field.rateHint"),
+        },
         {
           name: "date",
           label: t("finance.field.date"),
@@ -503,12 +510,6 @@ function AddCostDialog({
           defaultValue: today(),
         },
         { name: "description", label: t("finance.field.description") },
-        {
-          name: "exchangeRate",
-          label: t("finance.field.rate"),
-          type: "amount",
-          helperText: t("finance.field.rateHint"),
-        },
         {
           name: "split",
           label: t("costs.share.splitAfter"),

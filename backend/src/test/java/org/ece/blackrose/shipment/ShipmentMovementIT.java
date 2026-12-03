@@ -199,6 +199,60 @@ class ShipmentMovementIT extends SettlementTestSupport {
 
   // --- yardımcılar
 
+  /** DA-20b: yurt dışı seferde USD görünümü — her satır kendi günündeki kurla, kayıt yazılmaz. */
+  @Test
+  void yurtDisiSeferHareketleriUsdGorunumuyle() throws Exception {
+    World w = world("smv-usd");
+    UUID customer = account(w, AccountType.CUSTOMER, null);
+    UUID supplier = account(w, AccountType.SUPPLIER, null);
+    Trip trip = carrierTrip(w, customer, account(w, AccountType.CARRIER, null));
+    JsonNode domestic = movements(w, null, trip, "");
+    assertThat(domestic.get("international").asBoolean()).isFalse();
+
+    update(
+        w,
+        "update %s.shipment set origin_country = 'TR', destination_country = 'DE'"
+            + " where id = ?::uuid",
+        trip.id());
+    update(
+        w,
+        "insert into %s.daily_rate_override (id, rate_date, currency, rate, set_by, set_at,"
+            + " created_by, created_at, updated_by, updated_at, deleted)"
+            + " values (gen_random_uuid(), ?::date, 'USD', 40, 'test', now(), 'test', now(),"
+            + " 'test', now(), false)",
+        TODAY.toString());
+    String tl = addCost(w, trip, "TOLL", supplier, "400");
+    Map<String, Object> usdBody = new HashMap<>();
+    usdBody.put("kind", "TOLL");
+    usdBody.put("accountId", supplier.toString());
+    usdBody.put("money", Map.of("amount", "5", "currency", "USD"));
+    usdBody.put("exchangeRate", "41");
+    usdBody.put("date", TODAY.toString());
+    String usd =
+        id(sendJson(w.t(), null, post(SHIPMENT + "/shipments/" + trip.id() + "/costs"), usdBody));
+
+    JsonNode list = movements(w, null, trip, "?types=TRIP_COST");
+    assertThat(list.get("international").asBoolean()).isTrue();
+    JsonNode tlLine = line(list, tl);
+    assertThat(tlLine.get("usdAmount").decimalValue()).isEqualByComparingTo("10");
+    assertThat(tlLine.get("usdRate").decimalValue()).isEqualByComparingTo("40");
+    // USD satır kendi tutarıyla; kuru satırın elle kuru.
+    JsonNode usdLine = line(list, usd);
+    assertThat(usdLine.get("usdAmount").decimalValue()).isEqualByComparingTo("5");
+    assertThat(usdLine.get("usdRate").decimalValue()).isEqualByComparingTo("41");
+    assertThat(list.get("costUsd").decimalValue()).isEqualByComparingTo("15");
+    assertThat(list.get("usdMissing").asInt()).isZero();
+  }
+
+  private static JsonNode line(JsonNode list, String sourceId) {
+    for (JsonNode item : list.get("items")) {
+      if (item.get("sourceId").asText().equals(sourceId) && !item.get("reversal").asBoolean()) {
+        return item;
+      }
+    }
+    throw new AssertionError("Satır yok: " + sourceId);
+  }
+
   private JsonNode movements(World w, String token, Trip trip, String query) throws Exception {
     return body(
         send(w.t(), token, get(SHIPMENT + "/shipments/" + trip.id() + "/movements" + query))
