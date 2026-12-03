@@ -83,6 +83,7 @@ export default {
     close: "Turu kapat",
     reopen: "Yeniden aç",
     delete: "Sil",
+    newShipment: "Turdan sefer oluştur",
     deleteConfirm: "Tur silinsin mi? Bağlı seferler serbest kalır.",
     closedReason: "Tur kapalı; değişiklik için önce yeniden açın.",
     hidden: "Tutarlar mali görme izni olmayanlara gizlidir.",

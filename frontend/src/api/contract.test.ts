@@ -133,6 +133,7 @@ const TWELVE_EIGHT_TYPES: Record<string, string> = {
 const LOCAL = new Set([
   "driver/QueuedOp",
   "operations/OfficeExpensePreset",
+  "operations/ShipmentTourPreset",
   "driver/QueueStore",
   "driver/SyncResult",
   "finance/FieldDef",

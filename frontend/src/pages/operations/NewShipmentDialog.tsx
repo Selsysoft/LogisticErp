@@ -233,11 +233,26 @@ export function validate(values: Record<string, string>) {
  * Sade yeni sefer formu (DA-1 1.15): zorunlu az alan önde, gelişmiş alanlar katlanır. Araç seçilirse
  * sefer açıldıktan sonra ilk etaba atanır; sürücü ve dorse aracın geçerli eşlemesinden gelir (DA-2 2.1).
  */
+/** DA-20b P5: turdan sefer — çekici, dorse, şoför, iş yeri ve tarih turdan gelir; sefer tura bağlanır. */
+export interface ShipmentTourPreset {
+  id: string;
+  branchId: string;
+  tractorId: string;
+  tractorPlate: string | null;
+  trailerId: string | null;
+  trailerPlate: string | null;
+  driverId: string | null;
+  driverName: string | null;
+  startDate: string;
+}
+
 export function NewShipmentDialog({
   onClose,
   onCreated,
+  tour,
 }: {
   onClose: () => void;
+  tour?: ShipmentTourPreset;
   /**
    * Varsayılan: sefer listesinde çekmece açılır (`?sefer=<id>`). Atama yapılamadıysa önerilen sekme
    * "etaplar".
@@ -253,17 +268,31 @@ export function NewShipmentDialog({
   const canSeeFleet = useCan("FLEET_VIEW");
   const canDispatch = useCan("SHIPMENT_DISPATCH");
   const canSeeMoney = useCan("FINANCIAL_VIEW");
-  const [values, setValues] = useState<Record<string, string>>({
-    plannedPickup: localDateTime(1),
-    plannedDelivery: localDateTime(2),
-    currency: "TRY",
-  });
+  const [values, setValues] = useState<Record<string, string>>((): Record<string, string> =>
+    tour
+      ? {
+          branchId: tour.branchId,
+          plannedPickup: `${tour.startDate}T08:00`,
+          plannedDelivery: `${tour.startDate}T18:00`,
+          currency: "TRY",
+        }
+      : { plannedPickup: localDateTime(1), plannedDelivery: localDateTime(2), currency: "TRY" },
+  );
   const [adr, setAdr] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [vehicle, setVehicle] = useState<VehicleOption | null>(null);
+  const [vehicle, setVehicle] = useState<VehicleOption | null>(
+    tour ? { id: tour.tractorId, plate: tour.tractorPlate ?? "" } : null,
+  );
   const [plateQuery, setPlateQuery] = useState("");
-  const [team, setTeam] = useState<PickedTeam | null>(null);
+  const [team, setTeam] = useState<PickedTeam | null>(
+    tour
+      ? {
+          trailer: tour.trailerId ? { id: tour.trailerId, plate: tour.trailerPlate ?? "" } : null,
+          driver: tour.driverId ? { id: tour.driverId, fullName: tour.driverName ?? "" } : null,
+        }
+      : null,
+  );
   const [stopRows, setStopRows] = useState<StopRow[]>([]);
   const [waitingRate, setWaitingRate] = useState("");
   const [stopProblem, setStopProblem] = useState<{ error: string; index: number } | null>(null);
@@ -397,6 +426,12 @@ export function NewShipmentDialog({
         } catch {
           assignFailed = true;
         }
+      }
+      if (tour) {
+        // Sefer tura bağlanır (Sefer Hesabı girdileri, sabit pay ve hak ediş dağıtımı).
+        await apiRequest("POST", `/fleet/tours/${tour.id}/shipments`, {
+          shipmentIds: [created.id],
+        });
       }
       const riskWarning =
         (created as { riskWarning?: RiskLimitSummary | null }).riskWarning ?? null;

@@ -761,6 +761,16 @@ describe("Tur detayı (Soner örneği)", { timeout: 45_000 }, () => {
     ).toBeTruthy();
   });
 
+  it("DA-20b P5: sefer sevk izniyle 'Turdan sefer oluştur' düğmesi", async () => {
+    renderAt("/fleet/tours/t1");
+    expect(await screen.findByRole("button", { name: "Turu kapat" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Turdan sefer oluştur" })).toBeNull();
+    cleanup();
+    signIn([...FIN, "SHIPMENT_DISPATCH"]);
+    renderAt("/fleet/tours/t1");
+    expect(await screen.findByRole("button", { name: "Turdan sefer oluştur" })).toBeTruthy();
+  });
+
   it("kapalı turda düzenleme düğmeleri pasif ve nedeni yazılı", async () => {
     tour = makeTour("t1", { status: "CLOSED" });
     sheet = sonerSheet({ status: "CLOSED" });

@@ -50,12 +50,12 @@ import { useAuthStore } from "../../auth/authStore";
 import { ProfitTab } from "./ProfitTab";
 import type { Shipment } from "./types";
 
-function renderTab() {
+function renderTab(shipment: Partial<Shipment> = { id: "s1" }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <ProfitTab shipment={{ id: "s1" } as Shipment} />
+        <ProfitTab shipment={shipment as Shipment} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -90,6 +90,18 @@ describe("sefer kârlılığı sekmesi (2026-12-03)", { timeout: 30_000 }, () =>
     expect(await screen.findByText(/Şoför hak edişi \(sefer ücreti/)).toBeTruthy();
     expect(await screen.findByText("Mazot")).toBeTruthy();
     expect(await screen.findByText(/bir tura \(Sefer Hesabı\) bağlı değil/)).toBeTruthy();
+  });
+
+  it("DA-20b P5: araçlı seferde filo düzenleme izniyle Yakıt ekle düğmesi", async () => {
+    const legs = [{ id: "l1", vehicleId: "v1", vehiclePlate: "34 AB 1", driverId: "d1" }];
+    login(["SHIPMENT_VIEW", "FINANCIAL_VIEW", "FLEET_VIEW", "FLEET_EDIT"]);
+    renderTab({ id: "s1", legs } as unknown as Partial<Shipment>);
+    expect(await screen.findByRole("button", { name: "Yakıt ekle" })).toBeTruthy();
+    cleanup();
+    login(["SHIPMENT_VIEW", "FINANCIAL_VIEW", "FLEET_VIEW"]);
+    renderTab({ id: "s1", legs } as unknown as Partial<Shipment>);
+    expect(await screen.findByText("Mazot")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Yakıt ekle" })).toBeNull();
   });
 
   it("mali izin yoksa yalnız bilgi notu", async () => {

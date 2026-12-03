@@ -417,6 +417,7 @@ export default {
     basisNote:
       "Operasyon › Kârlılık listesiyle aynı hesap: sefer giderleri, kayıtlı masraflar, onaylı harcırah, km oranlı yakıt payı ve turdaki şoför hak edişleri (sefer ücreti, karne, T1; harcırahı olan seferde yemek sayılmaz) giderdir; sürücü/taşeron payı düşülür, müşteriye yansıtılan pay gelirdir. Avans gider değildir (sürücüye ön ödemedir). Turun sabit payları (poliçeden gelen sigorta, kasko, MTV, muayene; amortisman) aynı gelir oranıyla gidere girer; ayrıntısı aşağıdaki tur hesabındadır.",
     costsTitle: "Bu sefere işlenen giderler",
+    addFuel: "Yakıt ekle",
     noCosts: "Bu sefere işlenmiş gider yok.",
     vehicleExpense: "araç masrafı",
     noTour:

@@ -103,7 +103,7 @@ export function ExpenseDialog({
 }: {
   kind: string;
   vehicles: Pick<Vehicle, "id" | "plate">[];
-  initial?: { vehicleId?: string; driverId?: string };
+  initial?: { vehicleId?: string; driverId?: string; shipmentId?: string };
   onClose: () => void;
   /** `split` işaretliyse oluşan masrafla çağrılır (pay penceresi açılır). */
   onSaved: (split: CreatedExpense | null) => void;
@@ -236,6 +236,7 @@ export function ExpenseDialog({
       name: "shipmentId",
       label: t(`${C}.shipment`),
       type: "select",
+      defaultValue: initial.shipmentId ?? "",
       helperText: t(`${C}.shipmentHint`),
       // Araç seçiliyse önce o aracın seferleri; eşleşme yoksa tüm açık seferler.
       optionsFrom: (values) => {

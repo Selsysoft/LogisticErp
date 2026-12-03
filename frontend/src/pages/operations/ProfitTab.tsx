@@ -10,12 +10,14 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
 import { apiGet } from "../../api/client";
 import { SectionBox } from "../../components/SectionBox";
 import { formatAmount, formatMoney, QueryState, useCan } from "../finance/common";
+import { ExpenseDialog } from "../fleet/ExpenseDialog";
 import { TOURS_PATH, useTourSheet } from "../fleet/tour/tourApi";
 import {
   FixedSection,
@@ -40,6 +42,15 @@ export function ProfitTab({ shipment }: { shipment: Shipment }) {
   const { t } = useTranslation();
   const canFinancial = useCan("FINANCIAL_VIEW");
   const canFleet = useCan("FLEET_VIEW");
+  const canFleetEdit = useCan("FLEET_EDIT");
+  const client = useQueryClient();
+  const [fuel, setFuel] = useState(false);
+  // DA-20b P5: seferin etaplarındaki çekiciler (yakıt girişi sefere bağlı yazılır).
+  const legVehicles = (shipment.legs ?? [])
+    .filter((leg) => leg.vehicleId)
+    .map((leg) => ({ id: leg.vehicleId as string, plate: leg.vehiclePlate ?? "" }))
+    .filter((v, i, all) => all.findIndex((x) => x.id === v.id) === i);
+  const firstLeg = (shipment.legs ?? []).find((leg) => leg.vehicleId);
   const profit = useQuery({
     queryKey: ["shipment", "profit", shipment.id],
     queryFn: () => apiGet<Profit>(`/shipment/shipments/${shipment.id}/profit`),
@@ -62,9 +73,35 @@ export function ProfitTab({ shipment }: { shipment: Shipment }) {
   }
   return (
     <Stack spacing={3}>
+      {fuel && (
+        <ExpenseDialog
+          kind="FUEL"
+          vehicles={legVehicles}
+          initial={{
+            vehicleId: firstLeg?.vehicleId ?? undefined,
+            driverId: firstLeg?.driverId ?? undefined,
+            shipmentId: shipment.id,
+          }}
+          onClose={() => setFuel(false)}
+          onSaved={() => {
+            setFuel(false);
+            void client.invalidateQueries({ queryKey: ["shipment"] });
+            void client.invalidateQueries({ queryKey: ["fleet"] });
+          }}
+        />
+      )}
       <QueryState isPending={profit.isPending} error={profit.error} />
       {profit.data && <ProfitSummary profit={profit.data} />}
-      <SectionBox title={t(`${P}.costsTitle`)}>
+      <SectionBox
+        title={t(`${P}.costsTitle`)}
+        actions={
+          canFleetEdit && legVehicles.length > 0 ? (
+            <Button size="small" variant="outlined" onClick={() => setFuel(true)}>
+              {t(`${P}.addFuel`)}
+            </Button>
+          ) : undefined
+        }
+      >
         <QueryState isPending={costs.isPending} error={costs.error} />
         {costs.data && costs.data.length === 0 && (
           <Typography variant="body2" color="text.secondary">

@@ -16,6 +16,7 @@ import {
   FuelChargeDialog,
   FuelReverseDialog,
 } from "./TourActionDialogs";
+import { NewShipmentDialog } from "../../operations/NewShipmentDialog";
 import { TourDialog } from "./TourDialog";
 import {
   FixedSection,
@@ -45,7 +46,8 @@ type Open =
   | { kind: "candidates" }
   | { kind: "entitlement"; entitlement?: VehicleTourEntitlement }
   | { kind: "charge" }
-  | { kind: "reverse" };
+  | { kind: "reverse" }
+  | { kind: "newShipment" };
 
 /**
  * Tur detayı — "Sefer Hesabı" (K12; 14 §5.8): müşterinin tablo düzenine yakın bölümler. Geniş
@@ -60,6 +62,7 @@ export function TourDetailPage() {
   const canEdit = useCan("FLEET_EDIT");
   const canFinance = useCan("FINANCIAL_VIEW");
   const canEditFinance = canEdit && canFinance;
+  const canDispatch = useCan("SHIPMENT_DISPATCH");
   const tour = useTour(id);
   const sheet = useTourSheet(id);
   const entitlements = useTourEntitlements(id);
@@ -196,6 +199,16 @@ export function TourDetailPage() {
                       {t(`${S}.detail.close`)}
                     </Button>
                   )}
+                  {canDispatch && (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      disabled={locked}
+                      onClick={() => setOpen({ kind: "newShipment" })}
+                    >
+                      {t(`${S}.detail.newShipment`)}
+                    </Button>
+                  )}
                   <Button
                     size="small"
                     color="error"
@@ -295,6 +308,16 @@ export function TourDetailPage() {
         />
       )}
       {open?.kind === "reverse" && <FuelReverseDialog tourId={id} onClose={close} />}
+      {data && open?.kind === "newShipment" && (
+        <NewShipmentDialog
+          tour={data}
+          onClose={close}
+          onCreated={() => {
+            close();
+            void client.invalidateQueries({ queryKey: TOURS_KEY });
+          }}
+        />
+      )}
       {confirm.dialog}
     </>
   );
