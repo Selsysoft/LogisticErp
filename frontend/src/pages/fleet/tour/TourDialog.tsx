@@ -1,4 +1,6 @@
 import {
+  Alert,
+  AlertTitle,
   Button,
   Dialog,
   DialogActions,
@@ -17,13 +19,15 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { apiRequest } from "../../../api/client";
+import { SearchSelectField } from "../../../components/SearchSelectField";
+import { ApiError, apiRequest } from "../../../api/client";
 import { DateField } from "../../../components/DateField";
 import { ErrorState } from "../../../components/ErrorState";
 import { useBranchOptions, useCan, useCurrencies } from "../../finance/common";
 import { blankToNull, focusFirstError } from "../maintenance/formUtils";
 import { useVehicleOptions } from "../maintenance/maintenanceApi";
 import { useDriverOptions, useTrailerOptions } from "../vehicleApi";
+import { useAvailability, useAvailabilityOptions } from "../availabilityOptions";
 import { TOURS_KEY, TOURS_PATH, numberOrNull } from "./tourApi";
 import type { VehicleTour } from "./tourTypes";
 
@@ -45,6 +49,11 @@ type NumberField = (typeof NUMBER_FIELDS)[number];
 
 const text = (value: number | null | undefined) =>
   value === null || value === undefined ? "" : String(value).replace(".", ",");
+
+/** 409 TOUR_OVERLAP: aynı çekicide tarihleri çakışan tur (K12b; uçlar dahil). */
+function isOverlap(error: unknown) {
+  return error instanceof ApiError && error.body.code === "TOUR_OVERLAP";
+}
 
 function invalidNumber(raw: string) {
   if (raw.trim() === "") return false;
@@ -100,8 +109,24 @@ export function TourDialog({
   });
   const [note, setNote] = useState(tour?.note ?? "");
   const [touched, setTouched] = useState(false);
+  const [overlapAt, setOverlapAt] = useState<string | null>(null);
 
   const tractors = (vehicles.data ?? []).filter((v) => v.kind !== "TRAILER");
+  // 2026-12-02: tur tarihlerinde seferde, izinde ya da belgesi engelleyenler varsayılan gizlenir.
+  const vehicleAvailability = useAvailability("VEHICLE", startDate, endDate);
+  const driverAvailability = useAvailability("DRIVER", startDate, endDate);
+  const tractorOptions = useAvailabilityOptions(
+    tractors.map((v) => ({ value: v.id, label: v.plate })),
+    vehicleAvailability.data,
+  );
+  const trailerOptions = useAvailabilityOptions(
+    (trailers.data ?? []).map((v) => ({ value: v.id, label: v.plate })),
+    vehicleAvailability.data,
+  );
+  const driverOptions = useAvailabilityOptions(
+    (drivers.data ?? []).map((d) => ({ value: d.id, label: d.fullName })),
+    driverAvailability.data,
+  );
   const chosenBranch = branchId || (branchList.length === 1 ? branchList[0].value : "");
   const errors = {
     branch: chosenBranch === "",
@@ -113,6 +138,7 @@ export function TourDialog({
   const invalid = Object.values(errors).some(Boolean);
 
   const save = useMutation({
+    onMutate: () => setOverlapAt(null),
     mutationFn: () => {
       const reefer = numberOrNull(numbers.reeferValue);
       const body = {
@@ -144,7 +170,16 @@ export function TourDialog({
       void client.invalidateQueries({ queryKey: TOURS_KEY });
       onSaved(saved);
     },
+    onError: (error) => {
+      if (isOverlap(error)) {
+        setOverlapAt(`${tractorId}|${startDate}|${endDate}`);
+        document.getElementById("tur-gidis")?.focus();
+      }
+    },
   });
+  // Çakışma uyarısı yalnız gönderilen çekici/tarihler değişmedikçe alanlarda kalır.
+  const overlap =
+    save.isError && isOverlap(save.error) && overlapAt === `${tractorId}|${startDate}|${endDate}`;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -185,7 +220,15 @@ export function TourDialog({
         <DialogTitle id="tur-form-baslik">{title}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
-            {save.isError && <ErrorState error={save.error} />}
+            {save.isError && isOverlap(save.error) ? (
+              <Alert severity="error" role="alert" data-testid="tur-cakisma">
+                <AlertTitle>{t(`${S}.overlapTitle`)}</AlertTitle>
+                {(save.error as ApiError).message}
+                <div>{t(`${S}.overlapHint`)}</div>
+              </Alert>
+            ) : (
+              save.isError && <ErrorState error={save.error} />
+            )}
             {branchList.length > 1 && (
               <TextField
                 id="tur-isyeri"
@@ -210,58 +253,37 @@ export function TourDialog({
               </Typography>
             )}
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-              <TextField
+              <SearchSelectField
                 id="tur-cekici"
-                select
-                required
-                fullWidth
                 label={t(`${S}.tractor`)}
+                required
                 value={tractorId}
-                onChange={(event) => {
-                  const id = event.target.value;
+                onChange={(value) => {
+                  const id = value;
                   setTractorId(id);
                   const own = vehicles.data?.find((v) => v.id === id)?.branchId;
                   if (own && branchList.some((b) => b.value === own)) setBranchId(own);
                 }}
                 error={touched && errors.tractor}
                 helperText={touched && errors.tractor ? req : undefined}
-              >
-                {tractors.map((v) => (
-                  <MenuItem key={v.id} value={v.id}>
-                    {v.plate}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <TextField
+                options={tractorOptions}
+              />
+              <SearchSelectField
                 id="tur-dorse"
-                select
-                fullWidth
                 label={t(`${S}.trailer`)}
                 value={trailerId}
-                onChange={(event) => setTrailerId(event.target.value)}
-              >
-                <MenuItem value="">{t(`${S}.none`)}</MenuItem>
-                {(trailers.data ?? []).map((v) => (
-                  <MenuItem key={v.id} value={v.id}>
-                    {v.plate}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <TextField
+                onChange={(value) => setTrailerId(value)}
+                options={trailerOptions}
+                placeholder={t(`${S}.none`)}
+              />
+              <SearchSelectField
                 id="tur-sofor"
-                select
-                fullWidth
                 label={t(`${S}.driver`)}
                 value={driverId}
-                onChange={(event) => setDriverId(event.target.value)}
-              >
-                <MenuItem value="">{t(`${S}.none`)}</MenuItem>
-                {(drivers.data ?? []).map((d) => (
-                  <MenuItem key={d.id} value={d.id}>
-                    {d.fullName}
-                  </MenuItem>
-                ))}
-              </TextField>
+                onChange={(value) => setDriverId(value)}
+                options={driverOptions}
+                placeholder={t(`${S}.none`)}
+              />
             </Stack>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
               <DateField
@@ -271,8 +293,10 @@ export function TourDialog({
                 fullWidth
                 value={startDate}
                 onChange={setStartDate}
-                error={touched && errors.start}
-                helperText={touched && errors.start ? req : undefined}
+                error={(touched && errors.start) || overlap}
+                helperText={
+                  touched && errors.start ? req : overlap ? t(`${S}.overlapField`) : undefined
+                }
               />
               <DateField
                 id="tur-donus"
@@ -281,13 +305,15 @@ export function TourDialog({
                 fullWidth
                 value={endDate}
                 onChange={setEndDate}
-                error={touched && errors.end}
+                error={(touched && errors.end) || overlap}
                 helperText={
                   touched && errors.end
                     ? endDate === ""
                       ? req
                       : t(`${S}.endBeforeStart`)
-                    : undefined
+                    : overlap
+                      ? t(`${S}.overlapField`)
+                      : undefined
                 }
               />
               <TextField

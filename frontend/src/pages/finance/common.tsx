@@ -37,6 +37,7 @@ import { Control, Controller, useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { ApiError, apiGet } from "../../api/client";
+import { SearchSelectField } from "../../components/SearchSelectField";
 import { hasPermission, useAuthStore } from "../../auth/authStore";
 import {
   activeCompanies,
@@ -209,6 +210,14 @@ export function useCurrencies() {
 export interface Option {
   value: string;
   label: string;
+  /** Aramalı seçimde etiketin altında gösterilen ek bilgi (ör. eksik belgeler). */
+  hint?: string;
+  /** Aramalı seçimde grup başlığı (ör. "Uygun", "Uyarı"); aynı gruptakiler art arda gelmeli. */
+  group?: string;
+  /** Ek bilginin rengi. */
+  tone?: "warning" | "error";
+  /** Uygun değil: aramalı seçimde varsayılan gizlenir (bkz. `SearchSelectField`). */
+  unavailable?: boolean;
 }
 
 export interface FieldDef {
@@ -224,7 +233,12 @@ export interface FieldDef {
   defaultValue?: string | boolean;
   /** Alan yalnız bu koşulda görünür (formdaki diğer değerlere bağlı; gizliyken değeri korunur). */
   visibleWhen?: (values: Record<string, string | boolean>) => boolean;
+  /** `select` alanı yazarak aranır (ör. plaka); boşluk ve büyük/küçük harf farkı gözetilmez. */
+  searchable?: boolean;
 }
+
+/** Araç, dorse ve sürücü seçimleri her formda aranır (2026-12-02; ~80 çekici/dorse/şoför). */
+const AUTO_SEARCH = /^(vehicle|trailer|driver|tractor)Id$/;
 
 type FormValues = Record<string, string | boolean>;
 
@@ -311,9 +325,15 @@ export function FormDialog({
   notice,
   onValuesChange,
   applyRef,
+  maxWidth = "sm",
+  aside,
 }: {
   title: string;
   fields: FieldDef[];
+  /** Pencere genişliği (yan panelli formlar için `md`). */
+  maxWidth?: "sm" | "md" | "lg";
+  /** Alanların sağında (dar ekranda altında) gösterilen panel (ör. önerilen araçlar). */
+  aside?: ReactNode;
   submitLabel?: string;
   onClose: () => void;
   onSubmit: (values: Record<string, string>, flags: Record<string, boolean>) => Promise<unknown>;
@@ -417,83 +437,104 @@ export function FormDialog({
   const failed = save.isError && !(save.error instanceof SubmitCancelled);
 
   return (
-    <Dialog open fullWidth maxWidth="sm" onClose={onClose}>
+    <Dialog open fullWidth maxWidth={maxWidth} onClose={onClose}>
       <form noValidate onSubmit={handleSubmit((values) => save.mutate(values))}>
         <DialogTitle>{title}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
-            {failed && <ErrorState error={save.error} />}
-            {fields
-              .filter((field) => !field.visibleWhen || field.visibleWhen(current))
-              .map((field) => (
-                <Controller
-                  key={field.name}
-                  name={field.name}
-                  control={control}
-                  render={({ field: input }) =>
-                    field.type === "date" ? (
-                      // P4b-F0: tarih biçimi tarayıcı dilinden bağımsız GG.AA.YYYY; değer ISO kalır.
-                      <DateField
-                        label={field.label}
-                        required={field.required}
-                        value={typeof input.value === "string" ? input.value : ""}
-                        onChange={input.onChange}
-                        onBlur={input.onBlur}
-                        error={!!errors[field.name]}
-                        helperText={
-                          errors[field.name]
-                            ? String(errors[field.name]?.message)
-                            : field.helperText
-                        }
-                      />
-                    ) : field.type === "checkbox" ? (
-                      <FormControlLabel
-                        label={field.label}
-                        control={
-                          <Checkbox
-                            checked={input.value === true}
-                            onChange={(event) => input.onChange(event.target.checked)}
-                          />
-                        }
-                      />
-                    ) : (
-                      <TextField
-                        label={field.label}
-                        select={field.type === "select"}
-                        type={field.type === "datetime" ? "datetime-local" : "text"}
-                        required={field.required}
-                        value={input.value}
-                        onChange={input.onChange}
-                        error={!!errors[field.name]}
-                        helperText={
-                          errors[field.name]
-                            ? String(errors[field.name]?.message)
-                            : field.helperText
-                        }
-                        slotProps={{
-                          inputLabel: field.type === "datetime" ? { shrink: true } : undefined,
-                          htmlInput:
-                            field.type === "amount" || field.type === "signedAmount"
-                              ? { inputMode: "decimal" }
-                              : undefined,
-                        }}
-                      >
-                        {field.type === "select" &&
-                          [
-                            ...(field.required ? [] : [{ value: "", label: "—" }]),
-                            ...((field.optionsFrom ? field.optionsFrom(current) : field.options) ??
-                              []),
-                          ].map((option) => (
-                            <MenuItem key={option.value} value={option.value}>
-                              {option.label}
-                            </MenuItem>
-                          ))}
-                      </TextField>
-                    )
-                  }
-                />
-              ))}
-            {notice && <FormNotice control={control} defaults={defaults} notice={notice} />}
+          <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ pt: 1 }}>
+            <Stack spacing={2} sx={{ flex: 1, minWidth: 0 }}>
+              {failed && <ErrorState error={save.error} />}
+              {fields
+                .filter((field) => !field.visibleWhen || field.visibleWhen(current))
+                .map((field) => (
+                  <Controller
+                    key={field.name}
+                    name={field.name}
+                    control={control}
+                    render={({ field: input }) =>
+                      field.type === "date" ? (
+                        // P4b-F0: tarih biçimi tarayıcı dilinden bağımsız GG.AA.YYYY; değer ISO kalır.
+                        <DateField
+                          label={field.label}
+                          required={field.required}
+                          value={typeof input.value === "string" ? input.value : ""}
+                          onChange={input.onChange}
+                          onBlur={input.onBlur}
+                          error={!!errors[field.name]}
+                          helperText={
+                            errors[field.name]
+                              ? String(errors[field.name]?.message)
+                              : field.helperText
+                          }
+                        />
+                      ) : field.type === "select" &&
+                        (field.searchable ?? AUTO_SEARCH.test(field.name)) ? (
+                        <SearchSelectField
+                          label={field.label}
+                          required={field.required}
+                          options={
+                            (field.optionsFrom ? field.optionsFrom(current) : field.options) ?? []
+                          }
+                          value={typeof input.value === "string" ? input.value : ""}
+                          onChange={input.onChange}
+                          error={!!errors[field.name]}
+                          helperText={
+                            errors[field.name]
+                              ? String(errors[field.name]?.message)
+                              : field.helperText
+                          }
+                        />
+                      ) : field.type === "checkbox" ? (
+                        <FormControlLabel
+                          label={field.label}
+                          control={
+                            <Checkbox
+                              checked={input.value === true}
+                              onChange={(event) => input.onChange(event.target.checked)}
+                            />
+                          }
+                        />
+                      ) : (
+                        <TextField
+                          label={field.label}
+                          select={field.type === "select"}
+                          type={field.type === "datetime" ? "datetime-local" : "text"}
+                          required={field.required}
+                          value={input.value}
+                          onChange={input.onChange}
+                          error={!!errors[field.name]}
+                          helperText={
+                            errors[field.name]
+                              ? String(errors[field.name]?.message)
+                              : field.helperText
+                          }
+                          slotProps={{
+                            inputLabel: field.type === "datetime" ? { shrink: true } : undefined,
+                            htmlInput:
+                              field.type === "amount" || field.type === "signedAmount"
+                                ? { inputMode: "decimal" }
+                                : undefined,
+                          }}
+                        >
+                          {field.type === "select" &&
+                            [
+                              ...(field.required ? [] : [{ value: "", label: "—" }]),
+                              ...((field.optionsFrom
+                                ? field.optionsFrom(current)
+                                : field.options) ?? []),
+                            ].map((option) => (
+                              <MenuItem key={option.value} value={option.value}>
+                                {option.label}
+                              </MenuItem>
+                            ))}
+                        </TextField>
+                      )
+                    }
+                  />
+                ))}
+              {notice && <FormNotice control={control} defaults={defaults} notice={notice} />}
+            </Stack>
+            {aside}
           </Stack>
         </DialogContent>
         <DialogActions>

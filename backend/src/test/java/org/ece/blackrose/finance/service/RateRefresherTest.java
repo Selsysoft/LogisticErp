@@ -42,6 +42,23 @@ class RateRefresherTest {
   }
 
   @Test
+  void satisKuruDaSaklanir() {
+    LocalDate date = LocalDate.of(2026, 11, 4);
+    when(source.fetchLatest())
+        .thenReturn(
+            List.of(new FetchedRate("USD", date, new BigDecimal("40"), new BigDecimal("40.2"))));
+    org.mockito.ArgumentCaptor<org.ece.blackrose.finance.domain.ExchangeRate> saved =
+        org.mockito.ArgumentCaptor.forClass(org.ece.blackrose.finance.domain.ExchangeRate.class);
+
+    new RateRefresher(source, rates, true, clockAt(START)).refresh();
+
+    verify(rates).save(saved.capture());
+    assertThat(saved.getValue().getRate()).isEqualByComparingTo("40");
+    assertThat(saved.getValue().getSellingRate()).isEqualByComparingTo("40.2");
+    assertThat(saved.getValue().getSource()).isEqualTo("TCMB");
+  }
+
+  @Test
   void doesNotRetryUntilBackoffPasses() {
     when(source.fetchLatest()).thenThrow(new IllegalStateException("kapalı"));
     MutableClock clock = new MutableClock(START);

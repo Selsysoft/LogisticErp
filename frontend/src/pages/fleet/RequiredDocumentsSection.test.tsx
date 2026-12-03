@@ -31,6 +31,9 @@ const SETTINGS: FleetSettings = {
   reminderEmail: true,
   requiredTrailerDocuments: ["INSPECTION", "KASKO", "CMR_INSURANCE"],
   criticalDays: 7,
+  fuelAllocationToTrips: false,
+  fixedCostAllocation: "TOUR_MONTHLY",
+  restGapDays: 5,
 };
 
 function renderSection(canEdit = true, onSaved = vi.fn()) {

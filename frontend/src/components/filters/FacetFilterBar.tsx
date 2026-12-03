@@ -101,9 +101,17 @@ export function FacetFilterBar({
   queryKey = [],
   fetchFacets,
   client,
+  toolbarStart,
+  toolbarEnd,
 }: {
   id: string;
   config: FacetFilterConfig;
+  /**
+   * Verilirse en üstte tek satırlık araç çubuğu çizilir: solda bu öğeler (ör. arama, ek seçim),
+   * ardından tarih aralığı, sağda `toolbarEnd` (ör. dışa aktarım). Kartlar da sıkı (tek satır) dizilir.
+   */
+  toolbarStart?: ReactNode;
+  toolbarEnd?: ReactNode;
 } & (
   | {
       queryKey: readonly unknown[];
@@ -228,6 +236,43 @@ export function FacetFilterBar({
   const chipFacet = chips ? byField.get(chips.field) : undefined;
   const selectedChips = chips ? search.getAll(chips.urlKey) : [];
 
+  const hasToolbar = toolbarStart !== undefined || toolbarEnd !== undefined;
+  const dateBlock = (inGrid: boolean): ReactNode =>
+    range ? (
+      <Box
+        component="section"
+        aria-labelledby={`${id}-tarih-baslik`}
+        sx={{
+          display: "flex",
+          flexDirection: "column",
+          gap: 0.5,
+          ...(inGrid ? { gridColumn: { sm: "span 2" } } : { width: { xs: "100%", sm: 340 } }),
+          minWidth: 0,
+        }}
+      >
+        <Typography id={`${id}-tarih-baslik`} component="h3" sx={FILTER_LABEL_SX}>
+          {range.label}
+        </Typography>
+        <Box sx={{ display: "flex", gap: 1, pt: 0.75 }}>
+          <DateField
+            id={`${id}-${range.fromKey}`}
+            label={range.fromLabel}
+            size="small"
+            fullWidth
+            value={search.get(range.fromKey) ?? ""}
+            onChange={(value) => setSingle(range.fromKey, value)}
+          />
+          <DateField
+            id={`${id}-${range.toKey}`}
+            label={range.toLabel}
+            size="small"
+            fullWidth
+            value={search.get(range.toKey) ?? ""}
+            onChange={(value) => setSingle(range.toKey, value)}
+          />
+        </Box>
+      </Box>
+    ) : null;
   const panelId = `${id}-kartlar`;
   // Değeri ve seçimi olmayan kart çizilmez (yüklenirken de; boş kutu kalabalığı olmasın).
   const visibleCards = config.cards.filter(
@@ -235,14 +280,15 @@ export function FacetFilterBar({
       (byField.get(def.field)?.values.length ?? 0) > 0 || search.getAll(def.urlKey).length > 0,
   );
   const grid: ReactNode =
-    visibleCards.length > 0 || range ? (
+    visibleCards.length > 0 || (range && !hasToolbar) ? (
       <Box
         sx={{
           ...FILTER_PANEL_SX,
           display: "grid",
           columnGap: 2,
           rowGap: 1.5,
-          gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 170px), 1fr))",
+          // 2026-12-02: tüm listelerde sıkı ızgara; geniş ekranda kartlar tek satıra sığar.
+          gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 125px), 1fr))",
           alignItems: "end",
         }}
       >
@@ -260,46 +306,22 @@ export function FacetFilterBar({
             clientSearch={client !== undefined}
           />
         ))}
-        {range && (
-          <Box
-            component="section"
-            aria-labelledby={`${id}-tarih-baslik`}
-            sx={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 0.5,
-              gridColumn: { sm: "span 2" },
-              minWidth: 0,
-            }}
-          >
-            <Typography id={`${id}-tarih-baslik`} component="h3" sx={FILTER_LABEL_SX}>
-              {range.label}
-            </Typography>
-            <Box sx={{ display: "flex", gap: 1, pt: 0.75 }}>
-              <DateField
-                id={`${id}-${range.fromKey}`}
-                label={range.fromLabel}
-                size="small"
-                fullWidth
-                value={search.get(range.fromKey) ?? ""}
-                onChange={(value) => setSingle(range.fromKey, value)}
-              />
-              <DateField
-                id={`${id}-${range.toKey}`}
-                label={range.toLabel}
-                size="small"
-                fullWidth
-                value={search.get(range.toKey) ?? ""}
-                onChange={(value) => setSingle(range.toKey, value)}
-              />
-            </Box>
-          </Box>
-        )}
+        {range && !hasToolbar && dateBlock(true)}
       </Box>
     ) : null;
 
   return (
     <Stack id={id} data-testid="facet-filter-bar" spacing={1.5} sx={{ mb: 2 }}>
+      {hasToolbar && (
+        <Box
+          data-testid={`${id}-arac-cubugu`}
+          sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, alignItems: "flex-end" }}
+        >
+          {toolbarStart}
+          {dateBlock(false)}
+          {toolbarEnd && <Box sx={{ ml: { sm: "auto" } }}>{toolbarEnd}</Box>}
+        </Box>
+      )}
       {chips && (
         <Box
           role="group"

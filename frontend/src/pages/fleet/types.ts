@@ -279,6 +279,12 @@ export interface FleetSettings {
   requiredTrailerDocuments: string[];
   /** Kritik eşik (gün): bitişe bu kadar ya da daha az gün kalan belge kırmızıdır. */
   criticalDays: number;
+  /** Paket 16b: km oranlı yakıt payı sefer kârına girer. */
+  fuelAllocationToTrips: boolean;
+  /** K12b: sabit giderin tura dağıtımı. */
+  fixedCostAllocation: "TOUR_MONTHLY" | "DAILY_PRORATA";
+  /** K12b: önceki turla arası bundan kısaysa dinlenme günleri tura eklenir (yalnız günlük oranda). */
+  restGapDays: number;
 }
 
 /** P6-B10: aracın operasyon durumu (müsait/yolda/boş dönüşte/garajda…); `VehicleOperationResponse`. */

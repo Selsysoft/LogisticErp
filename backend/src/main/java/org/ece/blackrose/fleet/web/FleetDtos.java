@@ -38,6 +38,7 @@ import org.ece.blackrose.fleet.domain.FleetTypes.ReminderType;
 import org.ece.blackrose.fleet.domain.FleetTypes.SubjectType;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleKind;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleStatus;
+import org.ece.blackrose.fleet.tour.TourTypes.FixedCostAllocation;
 
 public final class FleetDtos {
 
@@ -577,7 +578,13 @@ public final class FleetDtos {
       /** Dorsenin zorunlu belge kümesi (Paket 15 K3); diğer araçlar araç kümesini kullanır. */
       List<DocumentType> requiredTrailerDocuments,
       /** Kritik eşik (gün): bitişe bu kadar ya da daha az gün kalan belge kırmızıdır. */
-      int criticalDays) {}
+      int criticalDays,
+      /** Km oranlı yakıt payı sefer kârına girer mi (Paket 16b, V95). */
+      boolean fuelAllocationToTrips,
+      /** Sabit giderin tura dağıtımı (K12b): TOUR_MONTHLY ya da DAILY_PRORATA. */
+      FixedCostAllocation fixedCostAllocation,
+      /** Dinlenme eşiği (gün, K12b): önceki turla arası bundan kısaysa boş günler tura eklenir. */
+      int restGapDays) {}
 
   /**
    * Boş alan mevcut değeri korur. {@code documentPolicy} verilmezse {@code blockOnExpired} (eski
@@ -597,7 +604,13 @@ public final class FleetDtos {
       /** Dorse kümesi (yalnız araç belge tipleri); boşsa mevcut değer korunur. */
       @Size(max = 20) List<@NotNull DocumentType> requiredTrailerDocuments,
       /** Kritik eşik (gün, 1–90); boşsa mevcut değer korunur. */
-      @Min(1) @Max(90) Integer criticalDays) {}
+      @Min(1) @Max(90) Integer criticalDays,
+      /** Km oranlı yakıt payı sefer kârına; boşsa mevcut değer korunur. */
+      Boolean fuelAllocationToTrips,
+      /** Sabit gider dağıtımı; boşsa mevcut değer korunur. */
+      FixedCostAllocation fixedCostAllocation,
+      /** Dinlenme eşiği (gün, 0–60); boşsa mevcut değer korunur. */
+      @Min(0) @Max(60) Integer restGapDays) {}
 
   public record Option(UUID id, String label) {}
 

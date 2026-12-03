@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.UUID;
 import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.fleet.tour.TourTypes.EntitlementKind;
+import org.ece.blackrose.fleet.tour.TourTypes.FixedCostAllocation;
 import org.ece.blackrose.fleet.tour.TourTypes.FixedCostKind;
 import org.ece.blackrose.fleet.tour.TourTypes.FixedCostPeriod;
 import org.ece.blackrose.fleet.tour.TourTypes.FixedCostScope;
@@ -56,7 +57,11 @@ public final class TourDtos {
       @PositiveOrZero BigDecimal shortageToleranceLiters,
       @Size(max = 1000) String note) {}
 
-  /** Mali izni olmayana depo fiyatı boş döner. */
+  /**
+   * Mali izni olmayana depo fiyatı, elle açık fiyatı ve {@code net} boş döner. {@code net} (K12b):
+   * kapalı turda kapanış anlık görüntüsü, açık turda anlık hesap; {@code displayCurrency}
+   * biriminde.
+   */
   @Schema(name = "VehicleTourResponse")
   public record TourResponse(
       UUID id,
@@ -83,10 +88,14 @@ public final class TourDtos {
       BigDecimal reeferLitersPerUnit,
       BigDecimal heaterLiters,
       BigDecimal shortageToleranceLiters,
+      BigDecimal shortageLitersManual,
+      BigDecimal shortagePriceManual,
+      String shortagePriceCurrency,
       TourStatus status,
       String note,
       UUID fuelDeductionId,
       int shipmentCount,
+      BigDecimal net,
       Instant closedAt,
       String closedBy,
       String createdBy,
@@ -121,19 +130,31 @@ public final class TourDtos {
       Boolean paidByCompany,
       @Size(max = 500) String note) {}
 
+  /** {@code label}: türün ekran adı (T1 → "Sınır geçiş ücreti (T1)"). */
   @Schema(name = "VehicleTourEntitlementResponse")
   public record EntitlementResponse(
       UUID id,
       EntitlementKind kind,
+      String label,
       BigDecimal amount,
       String currency,
       LocalDate date,
       boolean paidByCompany,
       String note) {}
 
-  /** Yakıt açığını şoföre kes; tutar boşsa hesaplanan açık tutarı (görüntü para biriminde). */
+  /**
+   * Yakıt açığını şoföre kes (K12b). {@code liters}/{@code unitPrice}/{@code currency} elle açık
+   * değerleridir, verilenler turda saklanır ({@code currency} boşsa görüntü para birimi). {@code
+   * amount} verilirse o tutar (görüntü para biriminde) kesilir; verilmezse elle litre × elle fiyat
+   * (eksik olan öneriden), elle değer yoksa hesaplanan açık.
+   */
   @Schema(name = "VehicleTourFuelChargeRequest")
-  public record FuelChargeRequest(@Positive BigDecimal amount, @NotNull LocalDate date) {}
+  public record FuelChargeRequest(
+      @PositiveOrZero BigDecimal liters,
+      @Positive BigDecimal unitPrice,
+      @Pattern(regexp = CURRENCY) String currency,
+      @Positive BigDecimal amount,
+      @NotNull LocalDate date) {}
 
   @Schema(name = "VehicleTourFuelReverseRequest")
   public record FuelReverseRequest(@NotNull LocalDate date, @Size(max = 500) String reason) {}
@@ -180,6 +201,41 @@ public final class TourDtos {
       LocalDate validTo,
       String updatedBy,
       Instant updatedAt) {}
+
+  // --- araç-ay sabit gider mutabakatı (K12b)
+
+  /**
+   * Araç-ay sabit gider mutabakatı (14 §7). F: ayın sabit gideri (tanımın aylık karşılığı × ayda
+   * geçerli gün ÷ ayın günü; TUR dönemli tanımda turlara yazılan), Y: turlara yazılan (pay ×
+   * gün(tur ∩ ay) ÷ gün(tur)), fark = F − Y. Yalnız çekicinin araç tanımları, kiracı geneli
+   * tanımlar (araç başına) ve varsayılan amortisman; dorse ve sürücü tanımları çekiciye
+   * bağlanamadığı için dışarıda. Tutarlar {@code currency} biriminde; kur yoksa satır tutarı boş ve
+   * uyarı.
+   */
+  @Schema(name = "FixedCostReconciliationResponse")
+  public record FixedCostReconciliationResponse(
+      String month,
+      String currency,
+      int monthDays,
+      FixedCostAllocation allocation,
+      List<FixedCostReconciliationRow> rows,
+      BigDecimal fixedTotal,
+      BigDecimal allocatedTotal,
+      BigDecimal differenceTotal,
+      List<String> warnings) {}
+
+  @Schema(name = "FixedCostReconciliationRow")
+  public record FixedCostReconciliationRow(
+      UUID vehicleId,
+      String plate,
+      UUID companyId,
+      int tourCount,
+      int tourDays,
+      int idleDays,
+      BigDecimal utilizationPct,
+      BigDecimal fixedCost,
+      BigDecimal allocated,
+      BigDecimal difference) {}
 
   /** Araç alış bilgisi (07 9.6 amortisman tabanı); üçü birlikte boşaltılabilir. */
   @Schema(name = "VehiclePurchaseRequest")

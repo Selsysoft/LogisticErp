@@ -1,11 +1,12 @@
 import { Box, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
+import { hasPermission, useAuthStore } from "../../auth/authStore";
 import { SuspenseOutlet } from "../../components/lazyPage";
 import { ModuleTabs } from "../../components/ModuleTabs";
 import { type FinanceFeature, useFinanceFeatures } from "./financeFeatures";
 
-const TABS: { path: string; label: string; feature?: FinanceFeature }[] = [
+const TABS: { path: string; label: string; feature?: FinanceFeature; permission?: string }[] = [
   { path: "/finance", label: "finance.tabs.dashboard" },
   { path: "/finance/accounts", label: "finance.tabs.accounts" },
   { path: "/finance/funds", label: "finance.tabs.funds" },
@@ -16,6 +17,13 @@ const TABS: { path: string; label: string; feature?: FinanceFeature }[] = [
   { path: "/finance/plans", label: "finance.tabs.plans", feature: "paymentPlanning" },
   { path: "/finance/daily-rates", label: "finance.tabs.dailyRates" },
   { path: "/finance/approvals", label: "approvals.tab" },
+  // DA 13.9/13.10: uçlar FINANCE_APPROVE / FINANCE_MANAGE ister; izinsiz kullanıcıda sekme yok.
+  {
+    path: "/finance/payment-instructions",
+    label: "finance.tabs.paymentInstructions",
+    permission: "FINANCE_APPROVE",
+  },
+  { path: "/finance/journal", label: "finance.tabs.journal", permission: "FINANCE_MANAGE" },
   { path: "/finance/reports", label: "finance.tabs.reports" },
   { path: "/finance/definitions", label: "finance.tabs.definitions" },
 ];
@@ -24,7 +32,10 @@ export function FinanceLayout() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const enabled = useFinanceFeatures();
-  const tabs = TABS.filter((tab) => !tab.feature || enabled(tab.feature));
+  const me = useAuthStore((state) => state.me);
+  const tabs = TABS.filter(
+    (tab) => (!tab.feature || enabled(tab.feature)) && hasPermission(me, tab.permission),
+  );
   const current =
     tabs.slice(1).find((tab) => pathname === tab.path || pathname.startsWith(`${tab.path}/`))
       ?.path ?? "/finance";

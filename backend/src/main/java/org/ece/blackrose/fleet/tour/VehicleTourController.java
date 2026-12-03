@@ -2,11 +2,16 @@ package org.ece.blackrose.fleet.tour;
 
 import jakarta.validation.Valid;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import org.ece.blackrose.common.web.PageResponse;
 import org.ece.blackrose.fleet.tour.TourDtos.EntitlementRequest;
 import org.ece.blackrose.fleet.tour.TourDtos.EntitlementResponse;
+import org.ece.blackrose.fleet.tour.TourDtos.FixedCostReconciliationResponse;
+import org.ece.blackrose.fleet.tour.TourDtos.FixedCostReconciliationRow;
 import org.ece.blackrose.fleet.tour.TourDtos.FuelChargeRequest;
 import org.ece.blackrose.fleet.tour.TourDtos.FuelChargeResponse;
 import org.ece.blackrose.fleet.tour.TourDtos.FuelReverseRequest;
@@ -18,6 +23,7 @@ import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetResponse;
 import org.ece.blackrose.fleet.tour.TourTypes.TourStatus;
 import org.ece.blackrose.reporting.service.ExportBranding;
 import org.ece.blackrose.reporting.service.TableDownload;
+import org.ece.blackrose.reporting.service.TableExporter.Table;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -37,7 +43,8 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * "Sefer Hesabı" tur kartı (K12; 14 §5.8). Okuma FLEET_VIEW (mali alanlar FINANCIAL_VIEW ile,
  * FinancialMask), düzenleme FLEET_EDIT; ek hak ediş ve yakıt açığı kesintisi ayrıca FINANCIAL_VIEW,
- * dışa aktarım FLEET_VIEW + FINANCIAL_VIEW. İş yeri kapsamı serviste.
+ * dışa aktarım FLEET_VIEW + FINANCIAL_VIEW. İş yeri kapsamı serviste. Araç-ay sabit gider
+ * mutabakatı (K12b) FLEET_VIEW + FINANCIAL_VIEW.
  */
 @RestController
 @RequestMapping("/api/v1/fleet/tours")
@@ -51,10 +58,15 @@ public class VehicleTourController {
       "hasAuthority('FLEET_VIEW') and hasAuthority('FINANCIAL_VIEW')";
 
   private final VehicleTourService service;
+  private final FixedCostReconciliationService reconciliation;
   private final ExportBranding branding;
 
-  public VehicleTourController(VehicleTourService service, ExportBranding branding) {
+  public VehicleTourController(
+      VehicleTourService service,
+      FixedCostReconciliationService reconciliation,
+      ExportBranding branding) {
     this.service = service;
+    this.reconciliation = reconciliation;
     this.branding = branding;
   }
 
@@ -76,6 +88,79 @@ public class VehicleTourController {
         new VehicleTourService.ListQuery(
             companyId, branchId, vehicleId, driverId, status, from, to, search);
     return PageResponse.from(service.list(query, pageable), row -> row);
+  }
+
+  /**
+   * Araç-ay sabit gider mutabakatı (K12b; 14 §7): çekici başına F (ayın sabit gideri), Y (turlara
+   * yazılan), fark, boş gün ve kullanım %. {@code currency} boşsa USD.
+   */
+  @GetMapping("/fixed-cost-reconciliation")
+  @PreAuthorize(VIEW_FIN)
+  FixedCostReconciliationResponse fixedCostReconciliation(
+      @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
+      @RequestParam(required = false) UUID vehicleId,
+      @RequestParam(required = false) UUID companyId,
+      @RequestParam(required = false) String currency) {
+    return reconciliation.reconcile(month, vehicleId, companyId, currency);
+  }
+
+  /** Mutabakatın dosyası ({@code format=xlsx|pdf|csv}). */
+  @GetMapping("/fixed-cost-reconciliation/export")
+  @PreAuthorize(VIEW_FIN)
+  ResponseEntity<byte[]> exportFixedCostReconciliation(
+      @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
+      @RequestParam(required = false) UUID vehicleId,
+      @RequestParam(required = false) UUID companyId,
+      @RequestParam(required = false) String currency,
+      @RequestParam String format) {
+    TableDownload.requireFormat(format);
+    FixedCostReconciliationResponse r =
+        reconciliation.reconcile(month, vehicleId, companyId, currency);
+    List<List<Object>> rows = new ArrayList<>();
+    for (FixedCostReconciliationRow row : r.rows()) {
+      rows.add(
+          Arrays.asList(
+              row.plate(),
+              (long) row.tourCount(),
+              (long) row.tourDays(),
+              (long) row.idleDays(),
+              row.utilizationPct(),
+              row.fixedCost(),
+              row.allocated(),
+              row.difference()));
+    }
+    String cur = r.currency();
+    Table table =
+        new Table(
+                "Sabit Gider Mutabakatı",
+                r.month() + " · " + r.allocation(),
+                List.of(
+                    "Plaka",
+                    "Tur",
+                    "Tur günü",
+                    "Boş gün",
+                    "Kullanım %",
+                    "Ayın sabit gideri F (" + cur + ")",
+                    "Turlara yazılan Y (" + cur + ")",
+                    "Fark F − Y (" + cur + ")"),
+                rows)
+            .withTotals(
+                Arrays.asList(
+                    "Toplam",
+                    null,
+                    null,
+                    null,
+                    null,
+                    r.fixedTotal(),
+                    r.allocatedTotal(),
+                    r.differenceTotal()));
+    return TableDownload.respond(
+        branding.brand(
+            table,
+            companyId,
+            ExportBranding.summary("Ay", r.month(), "Para birimi", cur, "Araç", vehicleId)),
+        format,
+        "sabit-gider-mutabakati-" + r.month());
   }
 
   @GetMapping("/{id}")

@@ -42,7 +42,13 @@ public final class TourSheetDtos {
       List<TourSheetPayableLine> payable,
       BigDecimal payableTotal,
       BigDecimal net,
-      List<TourSheetWarning> warnings) {}
+      List<TourSheetWarning> warnings,
+      /** Sabit pay yöntemi (TOUR_MONTHLY, DAILY_PRORATA); anlık görüntüden okunduysa boş. */
+      String fixedAllocation,
+      /** DAILY_PRORATA'da dinlenme günleri dahil tur günü. */
+      Integer allocationDays,
+      /** Kapalı turun sabit payları kapanış anlık görüntüsünden. */
+      boolean fixedFromSnapshot) {}
 
   /** Girdi: turun seferinin geliri (ProfitBasis faturalı + tahmini, TL'den çevrilmiş). */
   @Schema(name = "TourSheetIncome")
@@ -99,7 +105,13 @@ public final class TourSheetDtos {
       String priceSource,
       BigDecimal adjustment) {}
 
-  /** {@code shortagePrice}: turdaki en yüksek yurt dışı litre fiyatı (yoksa depo fiyatı). */
+  /**
+   * {@code shortageLiters}/{@code shortagePrice}: sistemin hesapladığı açık (öneri; fiyat turdaki
+   * en yüksek yurt dışı litre fiyatı, yoksa depo fiyatı) ve {@code suggestedAmount} tutarı. Elle
+   * değer varsa ({@code manual}) {@code shortageAmount} elle litre × elle fiyat (eksik olan
+   * öneriden; fiyat tur bitiş kuruyla görüntü para birimine, {@code manualPriceDisplay}). Tolerans
+   * yalnız bilgidir.
+   */
   @Schema(name = "TourSheetFuelCheck")
   public record TourSheetFuelCheck(
       BigDecimal purchased,
@@ -114,9 +126,18 @@ public final class TourSheetDtos {
       BigDecimal shortageAmount,
       BigDecimal litersPer100Km,
       UUID chargedDeductionId,
-      BigDecimal chargedAmount) {}
+      BigDecimal chargedAmount,
+      BigDecimal suggestedAmount,
+      boolean manual,
+      BigDecimal manualLiters,
+      BigDecimal manualPrice,
+      String manualPriceCurrency,
+      BigDecimal manualPriceDisplay) {}
 
-  /** {@code definitionId} boşsa varsayılan amortisman (alış ÷ 60). */
+  /**
+   * {@code definitionId} boşsa varsayılan amortisman (alış ÷ 60). {@code days}: DAILY_PRORATA'da
+   * tanımın pay aldığı gün; aylık payda boş.
+   */
   @Schema(name = "TourSheetFixedShare")
   public record TourSheetFixedShare(
       UUID definitionId,
@@ -125,7 +146,8 @@ public final class TourSheetDtos {
       String period,
       BigDecimal originalAmount,
       String originalCurrency,
-      BigDecimal amount) {}
+      BigDecimal amount,
+      Integer days) {}
 
   /**
    * Şoför ödenecek satırı: {@code direction} ENTITLEMENT (hak ediş, +) ya da DEDUCTION (kesinti,

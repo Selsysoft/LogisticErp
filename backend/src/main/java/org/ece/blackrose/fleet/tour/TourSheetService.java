@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -22,15 +23,20 @@ import java.util.UUID;
 import org.ece.blackrose.common.security.FinancialMask;
 import org.ece.blackrose.finance.service.ExchangeRateService;
 import org.ece.blackrose.fleet.domain.Driver;
+import org.ece.blackrose.fleet.domain.FleetSettings;
 import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
+import org.ece.blackrose.fleet.repository.FleetRepositories.FleetSettingsRepository;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
 import org.ece.blackrose.fleet.tour.TourRepositories.FixedCostDefinitionRepository;
 import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourEntitlementRepository;
+import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourFixedShareRepository;
 import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourShipmentRepository;
 import org.ece.blackrose.fleet.tour.TourSheetCalculator.FuelCheck;
 import org.ece.blackrose.fleet.tour.TourSheetCalculator.FuelInputs;
 import org.ece.blackrose.fleet.tour.TourSheetCalculator.PricePoint;
+import org.ece.blackrose.fleet.tour.TourSheetCalculator.ShareInput;
+import org.ece.blackrose.fleet.tour.TourSheetCalculator.ShareResult;
 import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetFixedShare;
 import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetFuelCheck;
 import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetFuelLine;
@@ -40,7 +46,9 @@ import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetPayableLine;
 import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetResponse;
 import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetTank;
 import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetWarning;
+import org.ece.blackrose.fleet.tour.TourTypes.FixedCostAllocation;
 import org.ece.blackrose.fleet.tour.TourTypes.FixedCostKind;
+import org.ece.blackrose.fleet.tour.TourTypes.FixedCostPeriod;
 import org.ece.blackrose.fleet.tour.TourTypes.FixedCostScope;
 import org.ece.blackrose.organization.BranchFilter;
 import org.ece.blackrose.shipment.domain.Shipment;
@@ -72,7 +80,12 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p><b>Yakıt açığı fiyatı:</b> turdaki en yüksek yurt dışı litre fiyatı (müşteri örneğinde E100
  * 0,69 $ yerine Lukoil 0,923 $ kullanılmış: açık en pahalı yurt dışı fiyattan kesiliyor); yurt dışı
- * alım yoksa depo fiyatı. Kullanıcı müşteriye soracak (açık nokta).
+ * alım yoksa depo fiyatı. Elle açık (K12b): turda elle litre/fiyat varsa açık tutarı onlardan
+ * (fiyat tur bitiş kuruyla görüntü para birimine), hesaplanan açık öneri olarak yanında kalır.
+ *
+ * <p><b>Sabit paylar (K12b):</b> filo ayarı {@code fixedCostAllocation} ile TOUR_MONTHLY (her tura
+ * bir aylık pay) ya da DAILY_PRORATA (gün oranı, dinlenme kuralı); tür başına tek pay ({@link
+ * TourSheetCalculator#allocate}). Kapalı turda paylar kapanış anlık görüntüsünden okunur.
  */
 @Service
 public class TourSheetService {
@@ -86,6 +99,8 @@ public class TourSheetService {
   private final VehicleTourShipmentRepository links;
   private final VehicleTourEntitlementRepository entitlements;
   private final FixedCostDefinitionRepository fixedCosts;
+  private final VehicleTourFixedShareRepository snapshots;
+  private final FleetSettingsRepository fleetSettings;
   private final ShipmentRepository shipments;
   private final VehicleRepository vehicles;
   private final DriverRepository drivers;
@@ -100,6 +115,8 @@ public class TourSheetService {
       VehicleTourShipmentRepository links,
       VehicleTourEntitlementRepository entitlements,
       FixedCostDefinitionRepository fixedCosts,
+      VehicleTourFixedShareRepository snapshots,
+      FleetSettingsRepository fleetSettings,
       ShipmentRepository shipments,
       VehicleRepository vehicles,
       DriverRepository drivers,
@@ -109,6 +126,8 @@ public class TourSheetService {
     this.links = links;
     this.entitlements = entitlements;
     this.fixedCosts = fixedCosts;
+    this.snapshots = snapshots;
+    this.fleetSettings = fleetSettings;
     this.shipments = shipments;
     this.vehicles = vehicles;
     this.drivers = drivers;
@@ -117,9 +136,72 @@ public class TourSheetService {
     this.clock = clock;
   }
 
+  /**
+   * Ham (maskesiz) sabit pay: anlık görüntü ve araç-ay mutabakatı içindir. {@code amount} turun
+   * görüntü para birimindedir (kur yoksa boş); {@code originalAmount} tanımın tutarıdır.
+   */
+  public record RawShare(
+      UUID definitionId,
+      FixedCostScope scope,
+      UUID vehicleId,
+      UUID driverId,
+      String kind,
+      String label,
+      String period,
+      BigDecimal originalAmount,
+      String originalCurrency,
+      BigDecimal amount,
+      Integer days) {
+
+    RawShare with(BigDecimal newAmount, Integer newDays) {
+      return new RawShare(
+          definitionId,
+          scope,
+          vehicleId,
+          driverId,
+          kind,
+          label,
+          period,
+          originalAmount,
+          originalCurrency,
+          newAmount,
+          newDays);
+    }
+  }
+
+  /** Kapanış anlık görüntüsü: maskesiz net (görüntü para biriminde) ve sabit paylar. */
+  public record Snapshot(BigDecimal net, List<RawShare> shares) {}
+
+  /** Varsayılan amortisman tabanı (araç alış bilgisi). */
+  public record Purchase(
+      UUID vehicleId, String plate, BigDecimal price, String currency, LocalDate date) {}
+
   /** Kapsam denetimi çağıranda ({@link VehicleTourService#visible}). */
   @Transactional(readOnly = true)
   public TourSheetResponse sheet(VehicleTour tour) {
+    return compute(tour, true).response();
+  }
+
+  /** Kapanış anlık görüntüsü için maskesiz hesap (mali izinden bağımsız). */
+  @Transactional(readOnly = true)
+  public Snapshot snapshot(VehicleTour tour) {
+    Ctx c = compute(tour, false);
+    return new Snapshot(c.rawNet(), List.copyOf(c.fixedRaw));
+  }
+
+  /**
+   * Turun maskesiz neti: kapalı ve anlık görüntülü turda saklanan net, değilse hesap. Liste ve
+   * ayrıntı yanıtındaki net bunu kullanır.
+   */
+  @Transactional(readOnly = true)
+  public BigDecimal net(VehicleTour tour) {
+    if (tour.hasSnapshot()) {
+      return tour.getClosedNet();
+    }
+    return compute(tour, false).rawNet();
+  }
+
+  private Ctx compute(VehicleTour tour, boolean full) {
     Ctx c = new Ctx(tour);
     c.rates.prefetch(
         tour.getDisplayCurrency(),
@@ -131,8 +213,10 @@ public class TourSheetService {
     tank(c);
     fixedShares(c);
     payable(c);
-    warnings(c);
-    return c.response();
+    if (full) {
+      warnings(c);
+    }
+    return c;
   }
 
   // ------------------------------------------------------------------ girdiler
@@ -458,7 +542,22 @@ public class TourSheetService {
     if (shortagePrice == null) {
       shortagePrice = price;
     }
-    c.shortageAmount = TourSheetCalculator.shortageAmount(check.shortageLiters(), shortagePrice);
+    BigDecimal suggested =
+        TourSheetCalculator.shortageAmount(check.shortageLiters(), shortagePrice);
+    BigDecimal manualPrice =
+        t.getShortagePriceManual() == null
+            ? null
+            : c.rates.convertPrice(
+                t.getShortagePriceManual(), t.getShortagePriceCurrency(), t.getEndDate());
+    boolean manual = t.getShortageLitersManual() != null || t.getShortagePriceManual() != null;
+    c.shortageAmount =
+        manual
+            ? TourSheetCalculator.shortageAmount(
+                t.getShortageLitersManual() != null
+                    ? t.getShortageLitersManual()
+                    : check.shortageLiters(),
+                manualPrice != null ? manualPrice : shortagePrice)
+            : suggested;
     Charged charged = charged(t);
     c.charged = charged;
     c.fuelCheck =
@@ -475,7 +574,13 @@ public class TourSheetService {
             m(c.shortageAmount),
             check.litersPer100Km(),
             charged == null ? null : charged.id(),
-            charged == null ? null : m(charged.amount()));
+            charged == null ? null : m(charged.amount()),
+            m(suggested),
+            manual,
+            t.getShortageLitersManual(),
+            m(t.getShortagePriceManual()),
+            FinancialMask.value(t.getShortagePriceCurrency()),
+            m(manualPrice));
   }
 
   private BigDecimal lastAbroadPrice(Ctx c) {
@@ -527,67 +632,163 @@ public class TourSheetService {
 
   private void fixedShares(Ctx c) {
     VehicleTour t = c.tour;
+    if (t.hasSnapshot()) {
+      c.fixedFromSnapshot = true;
+      for (VehicleTourFixedShare row : snapshots.findByTourIdOrderByLineNoAsc(t.getId())) {
+        c.addFixed(row.toRaw());
+      }
+      return;
+    }
+    FleetSettings settings = fleetSettings.findById(FleetSettings.SINGLETON_ID).orElseThrow();
+    FixedCostAllocation method = settings.getFixedCostAllocation();
     List<UUID> tourVehicles = c.vehicleIds();
     UUID driver = t.getDriverId() == null ? BranchFilter.NONE : t.getDriverId();
+    List<ShareInput<RawShare>> inputs =
+        shareInputs(
+            fixedCosts.candidates(t.getCompanyId(), tourVehicles, driver),
+            purchases(tourVehicles),
+            t.getStartDate(),
+            t.getEndDate(),
+            method == FixedCostAllocation.TOUR_MONTHLY);
+    LocalDate effective = t.getStartDate();
+    if (method == FixedCostAllocation.DAILY_PRORATA) {
+      effective =
+          TourSheetCalculator.effectiveStart(
+              t.getStartDate(), previousEnd(t), settings.getRestGapDays());
+      c.allocationDays = TourSheetCalculator.days(effective, t.getEndDate());
+    }
+    c.allocation = method;
+    for (ShareResult<RawShare> r :
+        TourSheetCalculator.allocate(inputs, t.getStartDate(), t.getEndDate(), effective, method)) {
+      RawShare base = r.input().ref();
+      BigDecimal amount = c.rates.convert(r.amount(), base.originalCurrency(), t.getEndDate());
+      c.addFixed(base.with(amount, r.days()));
+    }
+  }
+
+  /** Aynı çekicinin bu turdan önce biten son turunun bitişi (dinlenme kuralı). */
+  private LocalDate previousEnd(VehicleTour t) {
+    Object value =
+        entityManager
+            .createNativeQuery(
+                "select max(end_date) from vehicle_tour where deleted = false"
+                    + " and tractor_id = :tractor and id <> :id and end_date < :start")
+            .setParameter("tractor", t.getTractorId())
+            .setParameter("id", t.getId())
+            .setParameter("start", t.getStartDate())
+            .getSingleResult();
+    return value == null ? null : date(value);
+  }
+
+  /** Araçların alış bilgisi (tek sorgu); alış bedeli olmayan dönmez. */
+  List<Purchase> purchases(Collection<UUID> vehicleIds) {
+    if (vehicleIds.isEmpty()) {
+      return List.of();
+    }
+    List<Purchase> result = new ArrayList<>();
+    for (Object item :
+        entityManager
+            .createNativeQuery(
+                "select id, plate, purchase_price, purchase_price_currency, purchase_date"
+                    + " from vehicle where id in (:ids) and purchase_price is not null"
+                    + " order by plate")
+            .setParameter("ids", vehicleIds)
+            .getResultList()) {
+      Object[] r = (Object[]) item;
+      result.add(
+          new Purchase(
+              uuid(r[0]),
+              String.valueOf(r[1]),
+              (BigDecimal) r[2],
+              r[3].toString().trim(),
+              r[4] == null ? null : date(r[4])));
+    }
+    return result;
+  }
+
+  /**
+   * Sabit pay girdileri: tanımlar (tür başına tek pay grubu) ve amortisman tanımı olmayan araçlar
+   * için varsayılan amortisman (alış ÷ 60, alıştan 60 ay). {@code activeAtEnd}: TOUR_MONTHLY'de
+   * varsayılan amortisman yalnız dönem sonunda sürüyorsa yazılır (K12 davranışı).
+   */
+  static List<ShareInput<RawShare>> shareInputs(
+      List<FixedCostDefinition> definitions,
+      List<Purchase> purchases,
+      LocalDate from,
+      LocalDate to,
+      boolean activeAtEnd) {
+    List<ShareInput<RawShare>> inputs = new ArrayList<>();
     Set<UUID> depreciationDefined = new HashSet<>();
-    for (FixedCostDefinition d : fixedCosts.candidates(t.getCompanyId(), tourVehicles, driver)) {
-      if (!d.overlaps(t.getStartDate(), t.getEndDate())) {
-        continue;
-      }
-      if (d.getKind() == FixedCostKind.DEPRECIATION && d.getScope() == FixedCostScope.VEHICLE) {
+    for (FixedCostDefinition d : definitions) {
+      if (d.getKind() == FixedCostKind.DEPRECIATION
+          && d.getScope() == FixedCostScope.VEHICLE
+          && d.overlaps(from, to)) {
         depreciationDefined.add(d.getVehicleId());
       }
-      BigDecimal share = TourSheetCalculator.tourShare(d.getAmount(), d.getPeriod());
-      BigDecimal amount = c.rates.convert(share, d.getCurrency(), t.getEndDate());
-      c.fixedTotal = add(c.fixedTotal, amount);
-      c.fixed.add(
-          new TourSheetFixedShare(
-              d.getId(),
-              d.getKind().name(),
-              d.getLabel(),
-              d.getPeriod().name(),
-              m(d.getAmount()),
-              d.getCurrency(),
-              m(amount)));
+      inputs.add(
+          new ShareInput<>(
+              new RawShare(
+                  d.getId(),
+                  d.getScope(),
+                  d.getVehicleId(),
+                  d.getDriverId(),
+                  d.getKind().name(),
+                  d.getLabel(),
+                  d.getPeriod().name(),
+                  d.getAmount(),
+                  d.getCurrency(),
+                  null,
+                  null),
+              group(d),
+              d.getValidFrom(),
+              d.getValidTo(),
+              d.getAmount(),
+              d.getPeriod()));
     }
-    for (UUID vehicle : tourVehicles) {
-      if (depreciationDefined.contains(vehicle)) {
+    for (Purchase p : purchases) {
+      if (depreciationDefined.contains(p.vehicleId())
+          || (activeAtEnd && !TourSheetCalculator.depreciating(p.date(), to))) {
         continue;
       }
-      List<?> rows =
-          entityManager
-              .createNativeQuery(
-                  "select purchase_price, purchase_price_currency, purchase_date, plate"
-                      + " from vehicle where id = :id and purchase_price is not null")
-              .setParameter("id", vehicle)
-              .getResultList();
-      if (rows.isEmpty()) {
-        continue;
-      }
-      Object[] r = (Object[]) rows.get(0);
-      LocalDate purchased = r[2] == null ? null : date(r[2]);
-      if (!TourSheetCalculator.depreciating(purchased, t.getEndDate())) {
-        continue;
-      }
-      BigDecimal price = (BigDecimal) r[0];
-      String currency = r[1].toString().trim();
-      BigDecimal monthly = TourSheetCalculator.monthlyDepreciation(price);
-      BigDecimal amount = c.rates.convert(monthly, currency, t.getEndDate());
-      c.fixedTotal = add(c.fixedTotal, amount);
-      c.fixed.add(
-          new TourSheetFixedShare(
+      BigDecimal monthly = TourSheetCalculator.monthlyDepreciation(p.price());
+      inputs.add(
+          new ShareInput<>(
+              new RawShare(
+                  null,
+                  FixedCostScope.VEHICLE,
+                  p.vehicleId(),
+                  null,
+                  FixedCostKind.DEPRECIATION.name(),
+                  "Amortisman · "
+                      + p.plate()
+                      + " (alış ÷ "
+                      + TourSheetCalculator.DEPRECIATION_MONTHS
+                      + " ay)",
+                  FixedCostPeriod.MONTH.name(),
+                  monthly,
+                  p.currency(),
+                  null,
+                  null),
+              "DEFAULT_DEPRECIATION|" + p.vehicleId(),
               null,
-              FixedCostKind.DEPRECIATION.name(),
-              "Amortisman · "
-                  + r[3]
-                  + " (alış ÷ "
-                  + TourSheetCalculator.DEPRECIATION_MONTHS
-                  + " ay)",
-              "MONTH",
-              m(monthly),
-              currency,
-              m(amount)));
+              p.date() == null
+                  ? null
+                  : p.date().plusMonths(TourSheetCalculator.DEPRECIATION_MONTHS).minusDays(1),
+              monthly,
+              FixedCostPeriod.MONTH));
     }
+    return inputs;
+  }
+
+  /**
+   * "Tür başına tek pay" grubu: kapsam + araç/sürücü + tür; OTHER türünde etiket de ayırır (farklı
+   * "diğer" giderler ayrı paydır).
+   */
+  static String group(FixedCostDefinition d) {
+    String key = d.getScope() + "|" + d.getVehicleId() + "|" + d.getDriverId() + "|" + d.getKind();
+    return d.getKind() == FixedCostKind.OTHER
+        ? key + "|" + d.getLabel().trim().toLowerCase(Locale.ROOT)
+        : key;
   }
 
   // ------------------------------------------------------------------ şoför ödenecek
@@ -932,7 +1133,11 @@ public class TourSheetService {
     BigDecimal shortageAmount;
     Charged charged;
     final List<TourSheetFixedShare> fixed = new ArrayList<>();
+    final List<RawShare> fixedRaw = new ArrayList<>();
     BigDecimal fixedTotal = BigDecimal.ZERO.setScale(2);
+    FixedCostAllocation allocation;
+    Integer allocationDays;
+    boolean fixedFromSnapshot;
     final List<TourSheetPayableLine> payable = new ArrayList<>();
     BigDecimal payPlus = BigDecimal.ZERO.setScale(2);
     BigDecimal payMinus = BigDecimal.ZERO.setScale(2);
@@ -959,6 +1164,26 @@ public class TourSheetService {
 
     void warn(String code, String message) {
       warnings.add(new TourSheetWarning(code, message));
+    }
+
+    void addFixed(RawShare r) {
+      fixedRaw.add(r);
+      fixedTotal = add(fixedTotal, r.amount());
+      fixed.add(
+          new TourSheetFixedShare(
+              r.definitionId(),
+              r.kind(),
+              r.label(),
+              r.period(),
+              m(r.originalAmount()),
+              r.originalCurrency(),
+              m(r.amount()),
+              r.days()));
+    }
+
+    BigDecimal rawNet() {
+      return TourSheetCalculator.net(
+          inputsTotal, outputsTotal, recovered, fuelTotal, fixedTotal, tankAdjustment);
     }
 
     void addOutput(Out o) {
@@ -1058,9 +1283,7 @@ public class TourSheetService {
           tour.getTrailerId() == null ? null : vehicles.findById(tour.getTrailerId()).orElse(null);
       Driver driver =
           tour.getDriverId() == null ? null : drivers.findById(tour.getDriverId()).orElse(null);
-      BigDecimal net =
-          TourSheetCalculator.net(
-              inputsTotal, outputsTotal, recovered, fuelTotal, fixedTotal, tankAdjustment);
+      BigDecimal net = rawNet();
       BigDecimal payableTotal = TourSheetCalculator.payable(payPlus, payMinus);
       return new TourSheetResponse(
           tour.getId(),
@@ -1087,7 +1310,10 @@ public class TourSheetService {
           payable,
           m(payableTotal),
           m(net),
-          warnings);
+          warnings,
+          allocation == null ? null : allocation.name(),
+          allocationDays,
+          fixedFromSnapshot);
     }
   }
 }

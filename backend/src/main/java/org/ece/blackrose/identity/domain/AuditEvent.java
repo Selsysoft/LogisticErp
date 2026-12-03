@@ -231,5 +231,10 @@ public enum AuditEvent {
   /** Araç turu kapatıldı (K12); hedef {@code VEHICLE_TOUR:<id>}, ayrıntıda tur no. */
   VEHICLE_TOUR_CLOSED,
   /** Kapalı araç turu yeniden açıldı (K12); hedef {@code VEHICLE_TOUR:<id>}, ayrıntıda tur no. */
-  VEHICLE_TOUR_REOPENED
+  VEHICLE_TOUR_REOPENED,
+  /**
+   * Ödeme talimat listesi bankaya dosya olarak dışa aktarıldı (P3 K11, 13.4); hedef {@code
+   * PAYMENT_INSTRUCTIONS:<banka hesabı id>}, ayrıntıda satır sayısı (IBAN yok).
+   */
+  PAYMENT_INSTRUCTIONS_EXPORTED
 }

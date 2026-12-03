@@ -136,7 +136,8 @@ describe("bileşen ayarları", () => {
     expect(overrides("MuiTabs")?.styleOverrides?.indicator).toMatchObject({ height: 3 });
     expect(overrides("MuiTab")?.styleOverrides?.root).toMatchObject({ textTransform: "none" });
     expect(overrides("MuiAlert")?.styleOverrides?.root).toMatchObject({ borderRadius: 4 });
-    expect(overrides("MuiDialog")?.styleOverrides?.paper).toMatchObject({ borderRadius: 4 });
+    expect(overrides("MuiDialog")?.styleOverrides?.paper).toMatchObject({ borderRadius: 8 });
+    expect(overrides("MuiButtonBase")?.defaultProps).toMatchObject({ disableRipple: true });
   });
 });
 

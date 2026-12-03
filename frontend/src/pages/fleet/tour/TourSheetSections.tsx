@@ -24,9 +24,17 @@ import { Link as RouterLink } from "react-router-dom";
 import { SectionBox } from "../../../components/SectionBox";
 import { TOKENS } from "../../../theme";
 import { formatDate } from "../../finance/common";
-import { liters, money, plainNumber, signedLiters, signedMoney } from "./tourApi";
+import {
+  FIXED_COST_RECONCILIATION_ROUTE,
+  liters,
+  money,
+  plainNumber,
+  signedLiters,
+  signedMoney,
+} from "./tourApi";
 import type {
   TourSheet,
+  TourSheetFixedShare,
   TourSheetFuelLine,
   TourSheetOutput,
   TourSheetPayableLine,
@@ -276,20 +284,27 @@ export function OutputsSection({
     ? expenses.reduce((sum, o) => sum + (o.amount ?? 0), 0)
     : null;
   type Row = { key: string; label: ReactNode; amount: number | null; output?: TourSheetOutput };
-  const rows: Row[] = [
-    { key: "expenses", label: t(`${S}.outputs.expenses`), amount: expenseSum },
-    ...others.map((o, index) => ({
-      key: `${o.source}-${o.sourceId ?? index}`,
-      label:
-        o.source === "ENTITLEMENT" && o.kind
-          ? t(`${S}.entitlementKind.${o.kind}`, { defaultValue: o.description ?? o.kind })
-          : (o.description ?? t(`${S}.outputs.perDiem`)),
-      amount: o.amount,
-      output: o,
-    })),
-  ];
   const entitlementOf = (o?: TourSheetOutput) =>
     o?.source === "ENTITLEMENT" ? entitlements.find((e) => e.id === o.sourceId) : undefined;
+  /** Hak ediş satırının adı sunucudaki `label` (T1 → "Sınır geçiş ücreti (T1)"), yoksa yerel ad. */
+  const kindLabel = (entitlement: VehicleTourEntitlement) =>
+    entitlement.label ?? t(`${S}.entitlementKind.${entitlement.kind}`);
+  const rows: Row[] = [
+    { key: "expenses", label: t(`${S}.outputs.expenses`), amount: expenseSum },
+    ...others.map((o, index) => {
+      const entitlement = entitlementOf(o);
+      return {
+        key: `${o.source}-${o.sourceId ?? index}`,
+        label: entitlement
+          ? kindLabel(entitlement)
+          : o.source === "ENTITLEMENT" && o.kind
+            ? (o.description ?? t(`${S}.entitlementKind.${o.kind}`, { defaultValue: o.kind }))
+            : (o.description ?? t(`${S}.outputs.perDiem`)),
+        amount: o.amount,
+        output: o,
+      };
+    }),
+  ];
   const share = (o: TourSheetOutput) => (
     <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
       {o.customerShare ? (
@@ -364,7 +379,7 @@ export function OutputsSection({
                   render: (r: Row) => {
                     const entitlement = entitlementOf(r.output);
                     if (!entitlement) return null;
-                    const kind = t(`${S}.entitlementKind.${entitlement.kind}`);
+                    const kind = kindLabel(entitlement);
                     return (
                       <Stack direction="row" spacing={0.5}>
                         <IconButton
@@ -499,10 +514,19 @@ export function TankSection({ sheet }: { sheet: TourSheet }) {
   );
 }
 
+/**
+ * Sabit paylar (K12b): dağıtım yöntemi (tur başına aylık pay / günlük oran) ve günlük oranda tur
+ * günü (dinlenme dahil) ile tanım başına gün; kapalı turda kapanış anlık görüntüsü notu.
+ */
 export function FixedSection({ sheet, canManage }: { sheet: TourSheet; canManage: boolean }) {
   const { t } = useTranslation();
   const id = useId();
   const cur = sheet.displayCurrency;
+  const daily = sheet.fixedAllocation === "DAILY_PRORATA";
+  const withDays = daily || sheet.fixedShares.some((r) => r.days !== null && r.days !== undefined);
+  const method = sheet.fixedAllocation
+    ? t(`${S}.fixed.method.${sheet.fixedAllocation}`, { defaultValue: sheet.fixedAllocation })
+    : null;
   return (
     <SectionBox
       title={t(`${S}.fixed.title`)}
@@ -510,12 +534,32 @@ export function FixedSection({ sheet, canManage }: { sheet: TourSheet; canManage
       disablePadding
       actions={
         canManage ? (
-          <Link component={RouterLink} to="/fleet/tours/fixed-costs" variant="body2">
-            {t(`${S}.fixed.manage`)}
-          </Link>
+          <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: "wrap" }}>
+            <Link component={RouterLink} to="/fleet/tours/fixed-costs" variant="body2">
+              {t(`${S}.fixed.manage`)}
+            </Link>
+            <Link component={RouterLink} to={FIXED_COST_RECONCILIATION_ROUTE} variant="body2">
+              {t(`${S}.reconciliation.link`)}
+            </Link>
+          </Stack>
         ) : undefined
       }
     >
+      <Stack spacing={0.5} sx={{ px: 2, py: 1 }} data-testid="tur-sabit-yontem">
+        {method && (
+          <Typography variant="body2">
+            {`${t(`${S}.fixed.methodLabel`)}: ${method}`}
+            {daily && sheet.allocationDays !== null
+              ? ` · ${t(`${S}.fixed.allocationDays`, { count: sheet.allocationDays })}`
+              : ""}
+          </Typography>
+        )}
+        {sheet.fixedFromSnapshot && (
+          <Typography variant="body2" color="text.secondary">
+            {t(`${S}.fixed.snapshot`)}
+          </Typography>
+        )}
+      </Stack>
       <SheetTable
         labelId={id}
         rows={sheet.fixedShares}
@@ -544,6 +588,17 @@ export function FixedSection({ sheet, canManage }: { sheet: TourSheet; canManage
             align: "right",
             render: (r) => <Original amount={r.originalAmount} currency={r.originalCurrency} />,
           },
+          ...(withDays
+            ? [
+                {
+                  id: "days",
+                  header: t(`${S}.fixed.days`),
+                  align: "right" as const,
+                  render: (r: TourSheetFixedShare) =>
+                    r.days === null || r.days === undefined ? "—" : r.days,
+                },
+              ]
+            : []),
           {
             id: "amount",
             header: t(`${S}.fixed.amount`),
@@ -551,7 +606,13 @@ export function FixedSection({ sheet, canManage }: { sheet: TourSheet; canManage
             render: (r) => money(r.amount, cur),
           },
         ]}
-        total={[t(`${S}.fixed.total`), "", "", money(sheet.fixedTotal, cur)]}
+        total={[
+          t(`${S}.fixed.total`),
+          "",
+          "",
+          ...(withDays ? [""] : []),
+          money(sheet.fixedTotal, cur),
+        ]}
       />
     </SectionBox>
   );
@@ -649,7 +710,10 @@ export function FuelCheckSection({
   const c = sheet.fuelCheck;
   const cur = sheet.displayCurrency;
   const charged = c.chargedDeductionId !== null;
-  const shortage = (c.shortageLiters ?? 0) > 0;
+  const suggested = (c.shortageLiters ?? 0) > 0;
+  const shortage = suggested || (c.manual && (c.manualLiters ?? 0) > 0);
+  const suggestionLabel = (key: string) =>
+    `${t(`${S}.fuelCheck.${key}`)} (${t(`${S}.fuelCheck.suggestion`)})`;
   let action: ReactNode = undefined;
   if (canEditFinance && charged) {
     action = (
@@ -657,9 +721,16 @@ export function FuelCheckSection({
         {t(`${S}.fuelCheck.reverse`)}
       </Button>
     );
-  } else if (canEditFinance && shortage) {
+  } else if (canEditFinance) {
+    // Açık takip verisinden ve depo ölçümünden elle de girilebilir: öneri yokken de kesilebilir.
     action = (
-      <Button size="small" color="error" variant="contained" disabled={locked} onClick={onCharge}>
+      <Button
+        size="small"
+        color="error"
+        variant={shortage ? "contained" : "outlined"}
+        disabled={locked}
+        onClick={onCharge}
+      >
         {t(`${S}.fuelCheck.charge`)}
       </Button>
     );
@@ -675,22 +746,58 @@ export function FuelCheckSection({
           rows={[
             { label: t(`${S}.fuelCheck.purchased`), value: liters(c.purchased) },
             { label: t(`${S}.fuelCheck.consumed`), value: liters(c.consumed), strong: true },
-            { label: t(`${S}.fuelCheck.telemetry`), value: liters(c.telemetryLiters) },
+            { label: suggestionLabel("telemetry"), value: liters(c.telemetryLiters) },
             { label: t(`${S}.fuelCheck.reefer`), value: liters(c.reeferLiters) },
             { label: t(`${S}.fuelCheck.heater`), value: liters(c.heaterLiters) },
             { label: t(`${S}.fuelCheck.expected`), value: liters(c.expected), strong: true },
-            { label: t(`${S}.fuelCheck.tolerance`), value: liters(c.toleranceLiters) },
             {
-              label: t(`${S}.fuelCheck.shortageLiters`),
-              value: liters(c.shortageLiters),
-              strong: true,
+              label: `${t(`${S}.fuelCheck.tolerance`)} (${t(`${S}.fuelCheck.info`)})`,
+              value: liters(c.toleranceLiters),
             },
+            { label: suggestionLabel("shortageLiters"), value: liters(c.shortageLiters) },
             {
-              label: t(`${S}.fuelCheck.shortagePrice`),
+              label: suggestionLabel("shortagePrice"),
               value: c.shortagePrice === null ? "—" : `${money(c.shortagePrice, cur)} / L`,
             },
-            { label: t(`${S}.fuelCheck.shortageAmount`), value: money(c.shortageAmount, cur) },
+            { label: suggestionLabel("shortageAmount"), value: money(c.suggestedAmount, cur) },
             { label: t(`${S}.fuelCheck.per100`), value: plainNumber(c.litersPer100Km) },
+          ]}
+        />
+        <Typography variant="body2" color="text.secondary">
+          {t(`${S}.fuelCheck.toleranceInfo`)}
+        </Typography>
+        {c.manual && (
+          <Box data-testid="tur-elle-acik">
+            <Typography component="h3" variant="subtitle2" sx={{ mb: 0.5 }}>
+              {t(`${S}.fuelCheck.manualTitle`)}
+            </Typography>
+            <Facts
+              rows={[
+                { label: t(`${S}.fuelCheck.manualLiters`), value: liters(c.manualLiters) },
+                {
+                  label: t(`${S}.fuelCheck.manualPrice`),
+                  value:
+                    c.manualPrice === null
+                      ? "—"
+                      : `${money(c.manualPrice, c.manualPriceCurrency ?? cur)} / L${
+                          c.manualPriceCurrency &&
+                          c.manualPriceCurrency !== cur &&
+                          c.manualPriceDisplay !== null
+                            ? ` (${money(c.manualPriceDisplay, cur)} / L)`
+                            : ""
+                        }`,
+                },
+              ]}
+            />
+          </Box>
+        )}
+        <Facts
+          rows={[
+            {
+              label: t(`${S}.fuelCheck.effectiveAmount`),
+              value: money(c.shortageAmount, cur),
+              strong: true,
+            },
           ]}
         />
         {charged && (

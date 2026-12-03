@@ -20,6 +20,7 @@ import { apiGet, apiRequest } from "../../api/client";
 import { useAuthStore } from "../../auth/authStore";
 import { session } from "../../auth/session";
 import { ErrorState } from "../../components/ErrorState";
+import { ReportSubscriptionsCard } from "./ReportSubscriptionsCard";
 
 export function AccountPage() {
   const { t } = useTranslation();
@@ -31,6 +32,7 @@ export function AccountPage() {
       <ChangePasswordCard />
       <TwoFactorCard />
       <NotificationCard />
+      <ReportSubscriptionsCard />
     </Stack>
   );
 }

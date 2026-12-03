@@ -122,14 +122,17 @@ describe("Araç masrafları (P4b-F4)", { timeout: 30_000 }, () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Geçiş ücreti gideri")).toBeTruthy();
     await waitFor(() =>
-      expect(within(dialog).getByRole("combobox", { name: "Sürücü" }).textContent).toContain(
-        "Ali Veli",
-      ),
+      // 2026-12-02: sürücü alanı aramalı (Autocomplete); seçili ad girişin değeridir.
+      expect(
+        (within(dialog).getByRole("combobox", { name: "Sürücü" }) as HTMLInputElement).value,
+      ).toContain("Ali Veli"),
     );
     expect(within(dialog).getByRole("combobox", { name: /Kim ödedi/ }).textContent).toContain(
       "Sürücü ödedi",
     );
-    expect(within(dialog).getByRole("combobox", { name: /Araç/ }).textContent).toContain("34 AB 1");
+    expect(
+      (within(dialog).getByRole("combobox", { name: /Araç/ }) as HTMLInputElement).value,
+    ).toContain("34 AB 1");
     fireEvent.click(within(dialog).getByRole("button", { name: "Vazgeç" }));
     await waitFor(() => expect(screen.getByTestId("adres").textContent).not.toContain("yeni"));
   });

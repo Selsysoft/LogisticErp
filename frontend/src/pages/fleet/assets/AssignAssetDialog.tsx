@@ -17,6 +17,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SearchSelectField } from "../../../components/SearchSelectField";
 import { apiRequest } from "../../../api/client";
 import { useDriverOptions } from "../../../components/costs/costsApi";
 import { DateField } from "../../../components/DateField";
@@ -166,38 +167,25 @@ export function AssignAssetDialog({
                 {t(`${S}.${target.kind}`)}: <strong>{target.label}</strong>
               </Typography>
             ) : (
-              <TextField
+              <SearchSelectField
                 id="zimmet-hedef"
-                select
-                required
                 label={t(`${S}.${kind === "VEHICLE" ? "vehicle" : "driver"}`)}
+                required
                 value={targetId}
-                onChange={(event) => setTargetId(event.target.value)}
+                onChange={(value) => setTargetId(value)}
                 error={touched && errors.target}
                 helperText={touched && errors.target ? required : undefined}
-              >
-                {targetOptions.map((option) => (
-                  <MenuItem key={option.id} value={option.id}>
-                    {option.label}
-                  </MenuItem>
-                ))}
-              </TextField>
+                options={targetOptions.map((o) => ({ value: o.id, label: o.label }))}
+              />
             )}
             {kind === "VEHICLE" && (
-              <TextField
+              <SearchSelectField
                 id="zimmet-surucu"
-                select
                 label={t(`${S}.driverOptional`)}
                 value={driverId}
-                onChange={(event) => setDriverId(event.target.value)}
-              >
-                <MenuItem value="">—</MenuItem>
-                {(drivers.data ?? []).map((driver) => (
-                  <MenuItem key={driver.id} value={driver.id}>
-                    {driver.fullName}
-                  </MenuItem>
-                ))}
-              </TextField>
+                onChange={(value) => setDriverId(value)}
+                options={(drivers.data ?? []).map((d) => ({ value: d.id, label: d.fullName }))}
+              />
             )}
             {chosen && serial && (
               <Typography variant="body2" color="text.secondary">

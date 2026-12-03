@@ -289,7 +289,7 @@ export function TourDetailPage() {
       {sh && open?.kind === "charge" && (
         <FuelChargeDialog
           tourId={id}
-          suggested={sh.fuelCheck.shortageAmount}
+          check={sh.fuelCheck}
           currency={sh.displayCurrency}
           onClose={close}
         />

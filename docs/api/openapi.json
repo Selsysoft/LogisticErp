@@ -1718,6 +1718,74 @@
         },
         "type" : "object"
       },
+      "AccountingMappingRequest" : {
+        "properties" : {
+          "accountCode" : {
+            "maxLength" : 30,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "accountName" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "sourceKind" : {
+            "minLength" : 1,
+            "pattern" : "^[A-Z][A-Z0-9_]{1,59}$",
+            "type" : "string"
+          }
+        },
+        "required" : [ "accountCode", "companyId", "sourceKind" ],
+        "type" : "object"
+      },
+      "AccountingMappingResponse" : {
+        "properties" : {
+          "accountCode" : {
+            "type" : "string"
+          },
+          "accountName" : {
+            "type" : "string"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "sourceKind" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AccountingMappingUpdateRequest" : {
+        "properties" : {
+          "accountCode" : {
+            "maxLength" : 30,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "accountName" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "sourceKind" : {
+            "minLength" : 1,
+            "pattern" : "^[A-Z][A-Z0-9_]{1,59}$",
+            "type" : "string"
+          }
+        },
+        "required" : [ "accountCode", "sourceKind" ],
+        "type" : "object"
+      },
       "ActivityResponse" : {
         "properties" : {
           "accountId" : {
@@ -6688,6 +6756,9 @@
           "tcmbRateDate" : {
             "format" : "date",
             "type" : "string"
+          },
+          "tcmbSellingRate" : {
+            "type" : "number"
           }
         },
         "type" : "object"
@@ -8369,6 +8440,9 @@
             "format" : "date",
             "type" : "string"
           },
+          "sellingRate" : {
+            "type" : "number"
+          },
           "source" : {
             "type" : "string"
           }
@@ -9160,6 +9234,86 @@
         },
         "type" : "object"
       },
+      "FixedCostReconciliationResponse" : {
+        "properties" : {
+          "allocatedTotal" : {
+            "type" : "number"
+          },
+          "allocation" : {
+            "enum" : [ "TOUR_MONTHLY", "DAILY_PRORATA" ],
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "differenceTotal" : {
+            "type" : "number"
+          },
+          "fixedTotal" : {
+            "type" : "number"
+          },
+          "month" : {
+            "type" : "string"
+          },
+          "monthDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FixedCostReconciliationRow"
+            },
+            "type" : "array"
+          },
+          "warnings" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "FixedCostReconciliationRow" : {
+        "properties" : {
+          "allocated" : {
+            "type" : "number"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "difference" : {
+            "type" : "number"
+          },
+          "fixedCost" : {
+            "type" : "number"
+          },
+          "idleDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "plate" : {
+            "type" : "string"
+          },
+          "tourCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "tourDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "utilizationPct" : {
+            "type" : "number"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "FixedCostRequest" : {
         "properties" : {
           "companyId" : {
@@ -9751,6 +9905,13 @@
             "enum" : [ "BLOCK", "WARN" ],
             "type" : "string"
           },
+          "fixedCostAllocation" : {
+            "enum" : [ "TOUR_MONTHLY", "DAILY_PRORATA" ],
+            "type" : "string"
+          },
+          "fuelAllocationToTrips" : {
+            "type" : "boolean"
+          },
           "fuelAnomalyPct" : {
             "type" : "number"
           },
@@ -9784,6 +9945,10 @@
               "type" : "string"
             },
             "type" : "array"
+          },
+          "restGapDays" : {
+            "format" : "int32",
+            "type" : "integer"
           }
         },
         "type" : "object"
@@ -13237,6 +13402,52 @@
           }
         },
         "required" : [ "dueDate", "from", "invoiceDate", "to" ],
+        "type" : "object"
+      },
+      "JournalSummaryResponse" : {
+        "properties" : {
+          "balanced" : {
+            "type" : "boolean"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "creditTotal" : {
+            "type" : "number"
+          },
+          "debitTotal" : {
+            "type" : "number"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "missingKinds" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "voucherCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "warnings" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
         "type" : "object"
       },
       "KindFacetResponse" : {
@@ -16782,6 +16993,101 @@
         "required" : [ "date", "fundAccountId", "method" ],
         "type" : "object"
       },
+      "PaymentInstructionBatch" : {
+        "properties" : {
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "bankAccountName" : {
+            "type" : "string"
+          },
+          "bankName" : {
+            "type" : "string"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "debitIban" : {
+            "type" : "string"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PaymentInstructionLine"
+            },
+            "type" : "array"
+          },
+          "missingIbanCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "total" : {
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "PaymentInstructionLine" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "holder" : {
+            "type" : "string"
+          },
+          "iban" : {
+            "type" : "string"
+          },
+          "payeeName" : {
+            "type" : "string"
+          },
+          "referenceNo" : {
+            "type" : "string"
+          },
+          "requestedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "self" : {
+            "type" : "boolean"
+          },
+          "sourceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "sourceType" : {
+            "enum" : [ "ADVANCE_REQUEST", "DRIVER_EXPENSE", "PAYMENT_REQUEST", "RISK_LIMIT" ],
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDING", "AWAITING_APPROVAL", "APPROVED", "INSTRUCTED", "COMPLETED", "REJECTED" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "PaymentWarningResponse" : {
         "properties" : {
           "code" : {
@@ -19483,6 +19789,115 @@
         },
         "type" : "object"
       },
+      "ReportSubscriptionParams" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "companyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "periodDays" : {
+            "format" : "int32",
+            "maximum" : 366,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "ReportSubscriptionRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "dayOfMonth" : {
+            "format" : "int32",
+            "maximum" : 31,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "dayOfWeek" : {
+            "format" : "int32",
+            "maximum" : 7,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "format" : {
+            "pattern" : "xlsx|pdf",
+            "type" : "string"
+          },
+          "frequency" : {
+            "enum" : [ "DAILY", "WEEKLY", "MONTHLY" ],
+            "type" : "string"
+          },
+          "hour" : {
+            "format" : "int32",
+            "maximum" : 23,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "params" : {
+            "$ref" : "#/components/schemas/ReportSubscriptionParams"
+          },
+          "reportKey" : {
+            "enum" : [ "TRIP_PROFITABILITY", "CUSTOMER_SCORECARD", "VEHICLE_TCO", "DRIVER_LEDGER", "FINANCE_EXPENSE_DISTRIBUTION", "FINANCE_ALL_EXPENSES", "FINANCE_TREASURY", "FINANCE_POSITION" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "format", "frequency", "reportKey" ],
+        "type" : "object"
+      },
+      "ReportSubscriptionResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "dayOfMonth" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "dayOfWeek" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "deactivatedReason" : {
+            "type" : "string"
+          },
+          "format" : {
+            "type" : "string"
+          },
+          "frequency" : {
+            "enum" : [ "DAILY", "WEEKLY", "MONTHLY" ],
+            "type" : "string"
+          },
+          "hour" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lastSentAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "params" : {
+            "$ref" : "#/components/schemas/ReportSubscriptionParams"
+          },
+          "reportKey" : {
+            "enum" : [ "TRIP_PROFITABILITY", "CUSTOMER_SCORECARD", "VEHICLE_TCO", "DRIVER_LEDGER", "FINANCE_EXPENSE_DISTRIBUTION", "FINANCE_ALL_EXPENSES", "FINANCE_TREASURY", "FINANCE_POSITION" ],
+            "type" : "string"
+          },
+          "reportTitle" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ResetSaasAdminPasswordRequest" : {
         "properties" : {
           "newPassword" : {
@@ -21588,6 +22003,13 @@
             "enum" : [ "BLOCK", "WARN" ],
             "type" : "string"
           },
+          "fixedCostAllocation" : {
+            "enum" : [ "TOUR_MONTHLY", "DAILY_PRORATA" ],
+            "type" : "string"
+          },
+          "fuelAllocationToTrips" : {
+            "type" : "boolean"
+          },
           "fuelAnomalyPct" : {
             "maximum" : 500,
             "minimum" : 1,
@@ -21630,6 +22052,12 @@
             "maxItems" : 20,
             "minItems" : 0,
             "type" : "array"
+          },
+          "restGapDays" : {
+            "format" : "int32",
+            "maximum" : 60,
+            "minimum" : 0,
+            "type" : "integer"
           }
         },
         "required" : [ "reminderDays" ],
@@ -25457,6 +25885,21 @@
         },
         "type" : "object"
       },
+      "SubscribableReportResponse" : {
+        "properties" : {
+          "key" : {
+            "enum" : [ "TRIP_PROFITABILITY", "CUSTOMER_SCORECARD", "VEHICLE_TCO", "DRIVER_LEDGER", "FINANCE_EXPENSE_DISTRIBUTION", "FINANCE_ALL_EXPENSES", "FINANCE_TREASURY", "FINANCE_POSITION" ],
+            "type" : "string"
+          },
+          "periodic" : {
+            "type" : "boolean"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "SuggestionDriverRef" : {
         "properties" : {
           "fullName" : {
@@ -25983,6 +26426,10 @@
           "amount" : {
             "type" : "number"
           },
+          "days" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "definitionId" : {
             "format" : "uuid",
             "type" : "string"
@@ -26026,6 +26473,21 @@
           "litersPer100Km" : {
             "type" : "number"
           },
+          "manual" : {
+            "type" : "boolean"
+          },
+          "manualLiters" : {
+            "type" : "number"
+          },
+          "manualPrice" : {
+            "type" : "number"
+          },
+          "manualPriceCurrency" : {
+            "type" : "string"
+          },
+          "manualPriceDisplay" : {
+            "type" : "number"
+          },
           "purchased" : {
             "type" : "number"
           },
@@ -26039,6 +26501,9 @@
             "type" : "number"
           },
           "shortagePrice" : {
+            "type" : "number"
+          },
+          "suggestedAmount" : {
             "type" : "number"
           },
           "telemetryLiters" : {
@@ -26200,6 +26665,10 @@
       },
       "TourSheetResponse" : {
         "properties" : {
+          "allocationDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "displayCurrency" : {
             "type" : "string"
           },
@@ -26209,6 +26678,12 @@
           "endDate" : {
             "format" : "date",
             "type" : "string"
+          },
+          "fixedAllocation" : {
+            "type" : "string"
+          },
+          "fixedFromSnapshot" : {
+            "type" : "boolean"
           },
           "fixedShares" : {
             "items" : {
@@ -29083,6 +29558,9 @@
             "enum" : [ "TRIP_FEE", "MEAL", "CARNET", "T1", "OTHER" ],
             "type" : "string"
           },
+          "label" : {
+            "type" : "string"
+          },
           "note" : {
             "type" : "string"
           },
@@ -29097,9 +29575,19 @@
           "amount" : {
             "type" : "number"
           },
+          "currency" : {
+            "pattern" : "^[A-Z]{3}$",
+            "type" : "string"
+          },
           "date" : {
             "format" : "date",
             "type" : "string"
+          },
+          "liters" : {
+            "type" : "number"
+          },
+          "unitPrice" : {
+            "type" : "number"
           }
         },
         "required" : [ "date" ],
@@ -29271,6 +29759,9 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "net" : {
+            "type" : "number"
+          },
           "note" : {
             "type" : "string"
           },
@@ -29286,6 +29777,15 @@
           "shipmentCount" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "shortageLitersManual" : {
+            "type" : "number"
+          },
+          "shortagePriceCurrency" : {
+            "type" : "string"
+          },
+          "shortagePriceManual" : {
+            "type" : "number"
           },
           "shortageToleranceLiters" : {
             "type" : "number"
@@ -30057,7 +30557,7 @@
     },
     "/api/v1/admin/saas-admins" : {
       "get" : {
-        "operationId" : "list_20",
+        "operationId" : "list_22",
         "responses" : {
           "200" : {
             "content" : {
@@ -30076,7 +30576,7 @@
         "tags" : [ "admin-saas-admins-controller" ]
       },
       "post" : {
-        "operationId" : "create_21",
+        "operationId" : "create_23",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -30173,7 +30673,7 @@
         "tags" : [ "admin-saas-controller" ]
       },
       "post" : {
-        "operationId" : "create_20",
+        "operationId" : "create_22",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -30286,7 +30786,7 @@
     },
     "/api/v1/admin/tenants/{id}/export" : {
       "get" : {
-        "operationId" : "export_9",
+        "operationId" : "export_11",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -30600,7 +31100,7 @@
     },
     "/api/v1/alerts" : {
       "get" : {
-        "operationId" : "list_29",
+        "operationId" : "list_31",
         "parameters" : [ {
           "in" : "query",
           "name" : "severity",
@@ -30743,7 +31243,7 @@
     },
     "/api/v1/alerts/summary" : {
       "get" : {
-        "operationId" : "summary_5",
+        "operationId" : "summary_6",
         "responses" : {
           "200" : {
             "content" : {
@@ -33798,7 +34298,7 @@
     },
     "/api/v1/files" : {
       "get" : {
-        "operationId" : "list_19",
+        "operationId" : "list_21",
         "parameters" : [ {
           "in" : "query",
           "name" : "ownerType",
@@ -33883,7 +34383,7 @@
     },
     "/api/v1/files/{id}" : {
       "delete" : {
-        "operationId" : "delete_4",
+        "operationId" : "delete_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -33931,7 +34431,7 @@
     },
     "/api/v1/files/{id}/preview" : {
       "get" : {
-        "operationId" : "preview_6",
+        "operationId" : "preview_7",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -34415,7 +34915,7 @@
         "tags" : [ "account-transfer-controller" ]
       },
       "post" : {
-        "operationId" : "create_19",
+        "operationId" : "create_21",
         "parameters" : [ {
           "in" : "header",
           "name" : "Idempotency-Key",
@@ -34512,6 +35012,220 @@
           }
         },
         "tags" : [ "account-transfer-controller" ]
+      }
+    },
+    "/api/v1/finance/accounting/journal/export" : {
+      "get" : {
+        "operationId" : "export_10",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "companyId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "format",
+          "required" : false,
+          "schema" : {
+            "default" : "xlsx",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "program",
+          "required" : false,
+          "schema" : {
+            "default" : "NEUTRAL",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "accounting-controller" ]
+      }
+    },
+    "/api/v1/finance/accounting/journal/summary" : {
+      "get" : {
+        "operationId" : "summary_5",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "companyId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JournalSummaryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "accounting-controller" ]
+      }
+    },
+    "/api/v1/finance/accounting/mappings" : {
+      "get" : {
+        "operationId" : "list_20",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "companyId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/AccountingMappingResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "accounting-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_20",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AccountingMappingRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountingMappingResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "accounting-controller" ]
+      }
+    },
+    "/api/v1/finance/accounting/mappings/{id}" : {
+      "delete" : {
+        "operationId" : "delete_5",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "accounting-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_12",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AccountingMappingUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountingMappingResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "accounting-controller" ]
       }
     },
     "/api/v1/finance/accounts" : {
@@ -34646,7 +35360,7 @@
     },
     "/api/v1/finance/accounts/export" : {
       "get" : {
-        "operationId" : "export_8",
+        "operationId" : "export_9",
         "parameters" : [ {
           "in" : "query",
           "name" : "format",
@@ -35323,7 +36037,7 @@
     },
     "/api/v1/finance/accounts/{id}/fx-conversions" : {
       "post" : {
-        "operationId" : "create_18",
+        "operationId" : "create_19",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -35553,7 +36267,7 @@
     },
     "/api/v1/finance/accounts/{id}/reconciliations" : {
       "get" : {
-        "operationId" : "list_18",
+        "operationId" : "list_19",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -35581,7 +36295,7 @@
         "tags" : [ "account-reconciliation-controller" ]
       },
       "post" : {
-        "operationId" : "create_17",
+        "operationId" : "create_18",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -35672,7 +36386,7 @@
     },
     "/api/v1/finance/accounts/{id}/rollovers" : {
       "get" : {
-        "operationId" : "list_17",
+        "operationId" : "list_18",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -35708,7 +36422,7 @@
         "tags" : [ "account-rollover-controller" ]
       },
       "post" : {
-        "operationId" : "create_16",
+        "operationId" : "create_17",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -35973,7 +36687,7 @@
     },
     "/api/v1/finance/approvals" : {
       "get" : {
-        "operationId" : "list_28",
+        "operationId" : "list_30",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -36584,7 +37298,7 @@
         "tags" : [ "check-book-controller" ]
       },
       "post" : {
-        "operationId" : "create_15",
+        "operationId" : "create_16",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -38379,7 +39093,7 @@
     },
     "/api/v1/finance/funds/transfers" : {
       "get" : {
-        "operationId" : "list_16",
+        "operationId" : "list_17",
         "parameters" : [ {
           "in" : "query",
           "name" : "companyId",
@@ -38471,7 +39185,7 @@
         "tags" : [ "fund-transfer-controller" ]
       },
       "post" : {
-        "operationId" : "create_14",
+        "operationId" : "create_15",
         "parameters" : [ {
           "in" : "header",
           "name" : "Idempotency-Key",
@@ -39948,6 +40662,109 @@
           }
         },
         "tags" : [ "opening-invoice-controller" ]
+      }
+    },
+    "/api/v1/finance/payment-instructions" : {
+      "get" : {
+        "operationId" : "preview_6",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "bankAccountId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentInstructionBatch"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "payment-instruction-controller" ]
+      }
+    },
+    "/api/v1/finance/payment-instructions/export" : {
+      "get" : {
+        "operationId" : "export_8",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "bankAccountId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "format",
+          "required" : false,
+          "schema" : {
+            "default" : "xlsx",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "layout",
+          "required" : false,
+          "schema" : {
+            "default" : "NEUTRAL",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "payment-instruction-controller" ]
       }
     },
     "/api/v1/finance/payment-plans" : {
@@ -42254,7 +43071,7 @@
     },
     "/api/v1/finance/rollovers/{id}" : {
       "delete" : {
-        "operationId" : "delete_3",
+        "operationId" : "delete_4",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -42280,7 +43097,7 @@
         "tags" : [ "account-rollover-controller" ]
       },
       "put" : {
-        "operationId" : "update_10",
+        "operationId" : "update_11",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -42629,7 +43446,7 @@
     },
     "/api/v1/fleet/advance-requests" : {
       "get" : {
-        "operationId" : "list_27",
+        "operationId" : "list_29",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -43370,7 +44187,7 @@
     },
     "/api/v1/fleet/assets" : {
       "get" : {
-        "operationId" : "list_15",
+        "operationId" : "list_16",
         "parameters" : [ {
           "in" : "query",
           "name" : "category",
@@ -43448,7 +44265,7 @@
         "tags" : [ "fleet-asset-controller" ]
       },
       "post" : {
-        "operationId" : "create_13",
+        "operationId" : "create_14",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -43522,7 +44339,7 @@
         "tags" : [ "fleet-asset-controller" ]
       },
       "put" : {
-        "operationId" : "update_9",
+        "operationId" : "update_10",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -44844,7 +45661,7 @@
     },
     "/api/v1/fleet/fixed-costs" : {
       "get" : {
-        "operationId" : "list_14",
+        "operationId" : "list_15",
         "parameters" : [ {
           "in" : "query",
           "name" : "scope",
@@ -44904,7 +45721,7 @@
         "tags" : [ "fixed-cost-controller" ]
       },
       "post" : {
-        "operationId" : "create_12",
+        "operationId" : "create_13",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -44994,7 +45811,7 @@
     },
     "/api/v1/fleet/fixed-costs/{id}" : {
       "delete" : {
-        "operationId" : "delete_2",
+        "operationId" : "delete_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -45012,7 +45829,7 @@
         "tags" : [ "fixed-cost-controller" ]
       },
       "put" : {
-        "operationId" : "update_8",
+        "operationId" : "update_9",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -45376,7 +46193,7 @@
     },
     "/api/v1/fleet/incidents" : {
       "get" : {
-        "operationId" : "list_13",
+        "operationId" : "list_14",
         "parameters" : [ {
           "in" : "query",
           "name" : "type",
@@ -45474,7 +46291,7 @@
         "tags" : [ "fleet-incident-controller" ]
       },
       "post" : {
-        "operationId" : "create_11",
+        "operationId" : "create_12",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -45709,7 +46526,7 @@
     },
     "/api/v1/fleet/leave-requests" : {
       "get" : {
-        "operationId" : "list_26",
+        "operationId" : "list_28",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -47141,7 +47958,7 @@
     },
     "/api/v1/fleet/tours" : {
       "get" : {
-        "operationId" : "list_12",
+        "operationId" : "list_13",
         "parameters" : [ {
           "in" : "query",
           "name" : "companyId",
@@ -47243,7 +48060,7 @@
         "tags" : [ "vehicle-tour-controller" ]
       },
       "post" : {
-        "operationId" : "create_10",
+        "operationId" : "create_11",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -47269,9 +48086,115 @@
         "tags" : [ "vehicle-tour-controller" ]
       }
     },
+    "/api/v1/fleet/tours/fixed-cost-reconciliation" : {
+      "get" : {
+        "operationId" : "fixedCostReconciliation",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "vehicleId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "companyId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "currency",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FixedCostReconciliationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "vehicle-tour-controller" ]
+      }
+    },
+    "/api/v1/fleet/tours/fixed-cost-reconciliation/export" : {
+      "get" : {
+        "operationId" : "exportFixedCostReconciliation",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "vehicleId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "companyId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "currency",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "format",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "vehicle-tour-controller" ]
+      }
+    },
     "/api/v1/fleet/tours/{id}" : {
       "delete" : {
-        "operationId" : "delete_1",
+        "operationId" : "delete_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -47314,7 +48237,7 @@
         "tags" : [ "vehicle-tour-controller" ]
       },
       "put" : {
-        "operationId" : "update_7",
+        "operationId" : "update_8",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -48680,7 +49603,7 @@
     },
     "/api/v1/fleet/vehicles/{id}/policies" : {
       "get" : {
-        "operationId" : "list_11",
+        "operationId" : "list_12",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -48708,7 +49631,7 @@
         "tags" : [ "vehicle-policy-controller" ]
       },
       "post" : {
-        "operationId" : "create_9",
+        "operationId" : "create_10",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -50514,6 +51437,129 @@
         "tags" : [ "integration-controller" ]
       }
     },
+    "/api/v1/me/report-subscriptions" : {
+      "get" : {
+        "operationId" : "list_11",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ReportSubscriptionResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "report-subscription-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_9",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReportSubscriptionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReportSubscriptionResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "report-subscription-controller" ]
+      }
+    },
+    "/api/v1/me/report-subscriptions/reports" : {
+      "get" : {
+        "operationId" : "reports",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SubscribableReportResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "report-subscription-controller" ]
+      }
+    },
+    "/api/v1/me/report-subscriptions/{id}" : {
+      "delete" : {
+        "operationId" : "delete_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "report-subscription-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_7",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReportSubscriptionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReportSubscriptionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "report-subscription-controller" ]
+      }
+    },
     "/api/v1/notifications/preferences" : {
       "get" : {
         "operationId" : "list_1",
@@ -51667,7 +52713,7 @@
     },
     "/api/v1/personnel/payroll" : {
       "get" : {
-        "operationId" : "list_25",
+        "operationId" : "list_27",
         "parameters" : [ {
           "in" : "query",
           "name" : "period",
@@ -52002,7 +53048,7 @@
     },
     "/api/v1/personnel/per-diems" : {
       "get" : {
-        "operationId" : "list_24",
+        "operationId" : "list_26",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -52220,7 +53266,7 @@
     },
     "/api/v1/personnel/salary-definitions" : {
       "get" : {
-        "operationId" : "list_23",
+        "operationId" : "list_25",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -56469,7 +57515,7 @@
     },
     "/api/v1/shipment/freight-invoices" : {
       "get" : {
-        "operationId" : "list_22",
+        "operationId" : "list_24",
         "parameters" : [ {
           "in" : "query",
           "name" : "kind",
@@ -57246,7 +58292,7 @@
     },
     "/api/v1/shipment/rebill-costs" : {
       "get" : {
-        "operationId" : "list_21",
+        "operationId" : "list_23",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -58218,7 +59264,7 @@
         "tags" : [ "shipment-controller" ]
       },
       "patch" : {
-        "operationId" : "update_11",
+        "operationId" : "update_13",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",

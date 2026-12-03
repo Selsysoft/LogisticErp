@@ -54,6 +54,17 @@ public class VehicleTour extends AuditableEntity {
   private Instant closedAt;
   private String closedBy;
 
+  /** Elle yakıt açığı (K12b, V100): litre, birim fiyat ve para birimi; boşsa öneri kullanılır. */
+  private BigDecimal shortageLitersManual;
+
+  private BigDecimal shortagePriceManual;
+  private String shortagePriceCurrency;
+
+  /** Kapanış anlık görüntüsünün neti (K12b, V100); boşsa anlık görüntü yok. */
+  private BigDecimal closedNet;
+
+  private String closedCurrency;
+
   @Version private Long version;
 
   protected VehicleTour() {}
@@ -111,16 +122,37 @@ public class VehicleTour extends AuditableEntity {
     this.note = f.note();
   }
 
-  public void close(String user, Instant at) {
+  /** Kapanış: anlık görüntünün neti turun görüntü para birimindedir. */
+  public void close(String user, Instant at, BigDecimal net) {
     this.status = TourStatus.CLOSED;
     this.closedAt = at;
     this.closedBy = user;
+    this.closedNet = net;
+    this.closedCurrency = net == null ? null : displayCurrency;
   }
 
   public void reopen() {
     this.status = TourStatus.DRAFT;
     this.closedAt = null;
     this.closedBy = null;
+    this.closedNet = null;
+    this.closedCurrency = null;
+  }
+
+  /** Elle yakıt açığı; verilen (boş olmayan) alanlar yazılır, fiyatın para birimi fiyatla gelir. */
+  public void recordManualShortage(BigDecimal liters, BigDecimal unitPrice, String currency) {
+    if (liters != null) {
+      this.shortageLitersManual = liters;
+    }
+    if (unitPrice != null) {
+      this.shortagePriceManual = unitPrice;
+      this.shortagePriceCurrency = currency;
+    }
+  }
+
+  /** Kapanış anlık görüntüsü var mı (V100 öncesi kapanmış turlarda yok). */
+  public boolean hasSnapshot() {
+    return isClosed() && closedNet != null;
   }
 
   public void linkFuelDeduction(UUID deductionId) {
@@ -233,6 +265,26 @@ public class VehicleTour extends AuditableEntity {
 
   public String getClosedBy() {
     return closedBy;
+  }
+
+  public BigDecimal getShortageLitersManual() {
+    return shortageLitersManual;
+  }
+
+  public BigDecimal getShortagePriceManual() {
+    return shortagePriceManual;
+  }
+
+  public String getShortagePriceCurrency() {
+    return shortagePriceCurrency;
+  }
+
+  public BigDecimal getClosedNet() {
+    return closedNet;
+  }
+
+  public String getClosedCurrency() {
+    return closedCurrency;
   }
 
   public Long getVersion() {

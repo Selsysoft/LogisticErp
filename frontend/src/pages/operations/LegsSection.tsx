@@ -1,201 +1,23 @@
 import { Alert, Box, Button, Stack, Typography } from "@mui/material";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiError, apiGet, apiRequest } from "../../api/client";
+import { apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
 import { orNull } from "../crm/common";
 import {
   DataTable,
-  FieldDef,
   FormDialog,
   formatAmount,
   SectionHeader,
   useCan,
   useCurrencies,
 } from "../finance/common";
-import { AvailabilityRow } from "../fleet/types";
 import { canEditLegs, formatDateTime, toInstant, useShipmentOptions } from "./common";
+import { AssignFleetDialog, useIssueText, warningText } from "./AssignFleetDialog";
 import { LegTransportDialog } from "./LegTransportDialog";
 import { editLevel } from "./shipmentEdit";
-import { Candidates, Leg, Shipment } from "./types";
-
-type IssueText = (issue: string, subject: "VEHICLE" | "DRIVER") => string;
-
-/** Kaynağın durumunu seçim listesinde okunur metne çevirir. */
-function useIssueText(): IssueText {
-  const { t } = useTranslation();
-  return (issue: string, subject: "VEHICLE" | "DRIVER") => {
-    const [code, value] = issue.split(":");
-    if (code === "EXPIRED" || code === "MISSING") {
-      return `${t(`fleet.issue.${code}`)}: ${t(`fleet.docType.${value}`, { defaultValue: value })}`;
-    }
-    if (code === "STATUS") {
-      return t(`fleet.${subject === "VEHICLE" ? "vehicleStatus" : "driverStatus"}.${value}`);
-    }
-    return t(`fleet.issue.${code}`);
-  };
-}
-
-/** Sunucu "Ad · KOD:DEĞER" döner (uyarı ve 422 DOCUMENTS_INVALID ayrıntısı); kodu okunur metne çevirir. */
-function warningText(issueText: IssueText, warning: string) {
-  const [name, issue] = warning.split(" · ");
-  return issue ? `${name}: ${issueText(issue, "VEHICLE")}` : warning;
-}
-
-/**
- * Belge politikası BLOCK iken atama/değişim 422 DOCUMENTS_INVALID döner (P3-F1); pencerede eksik
- * listesi okunur metinle gösterilsin diye hata yerel iletiyle yeniden fırlatılır.
- */
-async function withDocumentList<T>(
-  call: () => Promise<T>,
-  issueText: IssueText,
-  message: string,
-): Promise<T> {
-  try {
-    return await call();
-  } catch (error) {
-    if (error instanceof ApiError && error.body.code === "DOCUMENTS_INVALID") {
-      throw new ApiError(error.status, {
-        ...error.body,
-        message,
-        details: (error.body.details ?? []).map((detail) => warningText(issueText, detail)),
-      });
-    }
-    throw error;
-  }
-}
-
-function useCandidateOptions(leg: Leg) {
-  const issueText = useIssueText();
-  const candidates = useQuery({
-    queryKey: ["shipment", "candidates", leg.id],
-    queryFn: () => apiGet<Candidates>(`/shipment/legs/${leg.id}/candidates`),
-  });
-  const toOption = (row: AvailabilityRow) => ({
-    value: row.subjectId,
-    label:
-      row.issues.length === 0
-        ? row.name
-        : `${row.name} — ${row.issues.map((issue) => issueText(issue, row.subjectType)).join(", ")}`,
-  });
-  return { candidates, toOption };
-}
-
-/** Araç, dorse, sürücü ve "varsayılanları eşlemeden al" alanları (atama ve değişim ortak). */
-function resourceFields(
-  t: (key: string) => string,
-  leg: Leg,
-  data: Candidates,
-  toOption: (row: AvailabilityRow) => { value: string; label: string },
-): FieldDef[] {
-  return [
-    {
-      name: "vehicleId",
-      label: t("operations.field.vehicle"),
-      type: "select",
-      required: true,
-      defaultValue: leg.vehicleId ?? "",
-      options: data.vehicles.map(toOption),
-    },
-    {
-      name: "trailerId",
-      label: t("operations.field.trailer"),
-      type: "select",
-      defaultValue: leg.trailerId ?? "",
-      options: data.trailers.map(toOption),
-    },
-    {
-      name: "driverId",
-      label: t("operations.field.driver"),
-      type: "select",
-      defaultValue: leg.driverId ?? "",
-      options: data.drivers.map(toOption),
-    },
-    {
-      name: "useFleetDefaults",
-      label: t("operations.field.useFleetDefaults"),
-      type: "checkbox",
-      defaultValue: true,
-    },
-  ];
-}
-
-function AssignFleetDialog({
-  leg,
-  swap,
-  onClose,
-  onAssigned,
-}: {
-  leg: Leg;
-  /** Yüklenen/yoldaki seferde araç değişimi (`POST /legs/{id}/swap`, neden zorunlu). */
-  swap: boolean;
-  onClose: () => void;
-  onAssigned: (warnings: string[]) => void;
-}) {
-  const { t } = useTranslation();
-  const issueText = useIssueText();
-  const warnings = useRef<string[]>([]);
-  const { candidates, toOption } = useCandidateOptions(leg);
-  if (candidates.error) {
-    return <ErrorState error={candidates.error} />;
-  }
-  if (!candidates.data) {
-    return null;
-  }
-  const fields = resourceFields(t, leg, candidates.data, toOption);
-  if (swap) {
-    fields.push(
-      { name: "location", label: t("operations.field.swapLocation") },
-      {
-        name: "plannedEnd",
-        label: t("operations.field.swapPlannedEnd"),
-        type: "datetime",
-        helperText: t("operations.notice.swapPlannedEnd"),
-      },
-      {
-        name: "reason",
-        label: t("operations.field.reason"),
-        required: true,
-        helperText: t("operations.notice.swapExplain"),
-      },
-    );
-  }
-  return (
-    <FormDialog
-      title={t(swap ? "operations.action.swap" : "operations.action.assignFleet")}
-      fields={fields}
-      onClose={onClose}
-      onSubmit={async (values, flags) => {
-        const body = {
-          vehicleId: values.vehicleId,
-          trailerId: orNull(values.trailerId),
-          driverId: orNull(values.driverId),
-          useFleetDefaults: flags.useFleetDefaults,
-          ...(swap
-            ? {
-                location: orNull(values.location),
-                reason: values.reason,
-                plannedEnd: values.plannedEnd ? toInstant(values.plannedEnd) : null,
-              }
-            : {}),
-        };
-        const result = await withDocumentList(
-          () =>
-            apiRequest<{ warnings: string[] }>(
-              "POST",
-              `/shipment/legs/${leg.id}/${swap ? "swap" : "assign"}`,
-              body,
-            ),
-          issueText,
-          t("operations.notice.documentsInvalid"),
-        );
-        warnings.current = result.warnings ?? [];
-      }}
-      onSaved={() => onAssigned(warnings.current)}
-    />
-  );
-}
+import { Leg, Shipment } from "./types";
 
 function AssignCarrierDialog({
   leg,
@@ -498,6 +320,7 @@ export function LegsSection({ shipment }: { shipment: Shipment }) {
       {(dialog?.kind === "fleet" || dialog?.kind === "swap") && (
         <AssignFleetDialog
           leg={dialog.leg}
+          shipment={shipment}
           swap={dialog.kind === "swap"}
           onClose={() => setDialog(null)}
           onAssigned={(result) => {

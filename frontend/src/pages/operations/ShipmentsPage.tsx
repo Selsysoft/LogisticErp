@@ -151,7 +151,6 @@ function useShipmentFilterConfig(): FacetFilterConfig {
         searchable: true,
       },
       { field: "ownership", urlKey: "sahiplik", apiParam: "ownership", label: label("ownership") },
-      { field: "source", urlKey: "kaynak", apiParam: "source", label: label("source") },
       // P6-F3: etap taşıma şekli süzgeci.
       {
         field: "transportMode",
@@ -159,14 +158,8 @@ function useShipmentFilterConfig(): FacetFilterConfig {
         apiParam: "transportMode",
         label: t("legTransport.filter"),
       },
-      // P4-UI2a: açan kullanıcı (e-posta) ve taşeron plakası (D-16).
-      {
-        field: "createdBy",
-        urlKey: "acan",
-        apiParam: "createdBy",
-        label: t("operations.listExtra.createdBy"),
-        searchable: true,
-      },
+      // P4-UI2a: taşeron plakası (D-16). Kaynak ve açan kullanıcı süzgeçleri kullanıcı isteğiyle
+      // kaldırıldı (2026-12-02; süzgeç tek satır).
       {
         field: "carrierPlate",
         urlKey: "tasplaka",
@@ -805,47 +798,6 @@ export function ShipmentsPage() {
       <Stack spacing={2}>
         <SectionBox title={t("operations.lists.filterTitle")}>
           <Stack spacing={1.5} sx={FILTER_BOX_SX}>
-            <TextField
-              id="sefer-ara"
-              size="small"
-              label={t("operations.lists.search")}
-              placeholder={t("operations.lists.shipments.searchHint")}
-              title={t("operations.lists.shipments.searchHint")}
-              value={search.get(SEARCH_KEY) ?? ""}
-              onChange={(event) =>
-                setParams({ [SEARCH_KEY]: event.target.value, [PAGE_KEY]: null }, true)
-              }
-              slotProps={{ inputLabel: { shrink: true }, htmlInput: { spellCheck: false } }}
-              sx={{ width: { xs: "100%", sm: 320 } }}
-            />
-            <TextField
-              id="sefer-fatura-durumu"
-              select
-              size="small"
-              label={t("bulkInvoice.invoiceStatus.filter")}
-              value={invoiceFilter ?? ""}
-              onChange={(event) =>
-                setParams({
-                  [INVOICE_KEY]: event.target.value
-                    ? INVOICE_URL[event.target.value as InvoiceState]
-                    : null,
-                })
-              }
-              slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
-              sx={{ width: { xs: "100%", sm: 320 } }}
-            >
-              <MenuItem value="">{t("bulkInvoice.invoiceStatus.all")}</MenuItem>
-              {INVOICE_STATES.map((state) => (
-                <MenuItem key={state} value={state}>
-                  {t(`bulkInvoice.invoiceStatus.${state}`)}
-                </MenuItem>
-              ))}
-            </TextField>
-            <ExportButtons
-              path="/shipment/shipments/export"
-              params={exportParams}
-              fileBase="sefer-listesi"
-            />
             {statusFilter && (
               <Box>
                 <Chip
@@ -869,6 +821,53 @@ export function ShipmentsPage() {
             <FacetFilterBar
               id="sefer-suzgec"
               config={config}
+              toolbarStart={
+                <>
+                  <TextField
+                    id="sefer-ara"
+                    size="small"
+                    label={t("operations.lists.search")}
+                    placeholder={t("operations.lists.shipments.searchHint")}
+                    title={t("operations.lists.shipments.searchHint")}
+                    value={search.get(SEARCH_KEY) ?? ""}
+                    onChange={(event) =>
+                      setParams({ [SEARCH_KEY]: event.target.value, [PAGE_KEY]: null }, true)
+                    }
+                    slotProps={{ inputLabel: { shrink: true }, htmlInput: { spellCheck: false } }}
+                    sx={{ width: { xs: "100%", sm: 260 } }}
+                  />
+                  <TextField
+                    id="sefer-fatura-durumu"
+                    select
+                    size="small"
+                    label={t("bulkInvoice.invoiceStatus.filter")}
+                    value={invoiceFilter ?? ""}
+                    onChange={(event) =>
+                      setParams({
+                        [INVOICE_KEY]: event.target.value
+                          ? INVOICE_URL[event.target.value as InvoiceState]
+                          : null,
+                      })
+                    }
+                    slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
+                    sx={{ width: { xs: "100%", sm: 260 } }}
+                  >
+                    <MenuItem value="">{t("bulkInvoice.invoiceStatus.all")}</MenuItem>
+                    {INVOICE_STATES.map((state) => (
+                      <MenuItem key={state} value={state}>
+                        {t(`bulkInvoice.invoiceStatus.${state}`)}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </>
+              }
+              toolbarEnd={
+                <ExportButtons
+                  path="/shipment/shipments/export"
+                  params={exportParams}
+                  fileBase="sefer-listesi"
+                />
+              }
               queryKey={["shipment", "list", statusFilter, invoiceFilter]}
               fetchFacets={fetchFacets}
             />

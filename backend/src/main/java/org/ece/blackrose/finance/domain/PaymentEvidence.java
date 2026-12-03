@@ -151,6 +151,11 @@ public class PaymentEvidence extends AuditableEntity {
     return instructionHolder;
   }
 
+  /** Şifreli alıcı IBAN'ı; düz değer yalnız talimat dosyasında açılır (DA 13.4). */
+  public String getInstructionIbanEnc() {
+    return instructionIbanEnc;
+  }
+
   public String getInstructionNote() {
     return instructionNote;
   }

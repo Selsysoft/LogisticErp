@@ -9,6 +9,8 @@ export default {
     invoices: "Faturalar",
     plans: "Ödeme Planı",
     dailyRates: "Günlük Kur",
+    paymentInstructions: "Ödeme Talimatı",
+    journal: "Yevmiye Aktarımı",
     reports: "Raporlar",
     definitions: "Tanımlar",
   },

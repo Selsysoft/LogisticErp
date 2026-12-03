@@ -28,7 +28,9 @@ import org.junit.jupiter.api.Test;
  * K12 (Paket 17) "Sefer Hesabı" tur kartı (14 §5): müşterinin Soner Fansa turu (net 6.849,20 $,
  * şoföre ödenecek 676 $) ve Emrah Kasım turu (yakıt açığı 125 L, 115,38 $ şoföre kesinti); sabit
  * gider tanımları ve 9.6 amortisman (alış ÷ 60); yetki 403, mali maske, LIMITED iş yeri kapsamı,
- * dışa aktarım. Kur: tenant günlük elle kuru USD = 40 TL (tur boyunca sabit).
+ * dışa aktarım. Kur: tenant günlük elle kuru USD = 40 TL (tur boyunca sabit). K12b: liste/ayrıntı
+ * neti, T1 etiketi, çakışan tur 409, kapanış anlık görüntüsü, elle yakıt açığı (tolerans yalnız
+ * bilgi).
  */
 class VehicleTourIT extends SettlementTestSupport {
 
@@ -110,7 +112,7 @@ class VehicleTourIT extends SettlementTestSupport {
     fuel(w, truck, "FUEL", START.plusDays(5), "3575", "2482", "USD", "E100");
     fuel(w, truck, "ADBLUE", START.plusDays(6), "200", "91", "USD", "E100");
     // Sabit paylar: kasko 269/ay, şoför sigortası 240/ay, bakım 230/tur, HGS+MTV+muayene 1.560/yıl.
-    fixedCost(w, "VEHICLE", truck, null, "INSURANCE_KASKO", "269", "MONTH");
+    String kasko = fixedCost(w, "VEHICLE", truck, null, "INSURANCE_KASKO", "269", "MONTH");
     fixedCost(w, "DRIVER", null, driver, "DRIVER_INSURANCE", "240", "MONTH");
     fixedCost(w, "VEHICLE", trailer, null, "MAINTENANCE_SHARE", "230", "TOUR");
     String tenantWide = fixedCost(w, "TENANT", null, null, "TOLL_TAX_INSPECTION", "1560", "YEAR");
@@ -142,6 +144,24 @@ class VehicleTourIT extends SettlementTestSupport {
       }
     }
     assertThat(tlExpense).isEqualByComparingTo("76");
+    assertThat(sheet.get("fixedAllocation").asText()).isEqualTo("TOUR_MONTHLY");
+    assertThat(sheet.get("fixedFromSnapshot").asBoolean()).isFalse();
+
+    // K12b: liste ve ayrıntıda net (açık turda anlık hesap); mali izin yoksa boş.
+    JsonNode listed =
+        body(send(w.t(), null, get(TOURS).param("search", "34tur01")).andExpect(status().isOk()));
+    JsonNode row = listed.get("content").get(0);
+    assertThat(dec(row, "net")).isEqualByComparingTo("6849.20");
+    assertThat(row.get("displayCurrency").asText()).isEqualTo("USD");
+    assertThat(dec(body(send(w.t(), null, get(TOURS + "/" + id))), "net"))
+        .isEqualByComparingTo("6849.20");
+    JsonNode viewerList = body(send(w.t(), viewer, get(TOURS)).andExpect(status().isOk()));
+    assertThat(viewerList.get("content").get(0).get("net").isNull()).isTrue();
+    // T1 etiketi: sınır geçiş ücreti.
+    JsonNode rights =
+        body(send(w.t(), null, get(TOURS + "/" + id + "/entitlements")).andExpect(status().isOk()));
+    assertThat(ids(rights, "label")).contains("Sınır geçiş ücreti (T1)", "Sefer ücreti");
+    assertThat(ids(sheet.get("outputs"), "description")).contains("Sınır geçiş ücreti (T1)");
 
     // Mali maske: tutarlar boş, litreler görünür; dışa aktarım mali izin ister.
     JsonNode masked = sheet(w, viewer, id);
@@ -206,6 +226,28 @@ class VehicleTourIT extends SettlementTestSupport {
     send(w.t(), null, post(TOURS + "/" + id + "/close"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("CLOSED"));
+    // K12b anlık görüntü: kapanıştaki paylar (kasko, sürücü sigortası, bakım, amortisman) ve net
+    // saklanır; tanım değişse de kapalı tur değişmez.
+    String shares =
+        "select count(*) from %s.vehicle_tour_fixed_share where tour_id = ?::uuid"
+            + " and deleted = false";
+    assertThat(count(w, shares, id)).isEqualTo(4);
+    JsonNode closedSheet = sheet(w, null, id);
+    assertThat(closedSheet.get("fixedFromSnapshot").asBoolean()).isTrue();
+    assertThat(dec(closedSheet, "fixedTotal")).isEqualByComparingTo("839");
+    assertThat(dec(closedSheet, "net")).isEqualByComparingTo("6879.20");
+    sendJson(
+            w.t(),
+            null,
+            put(FIXED + "/" + kasko),
+            fixedBody("VEHICLE", truck, null, "INSURANCE_KASKO", "500", "MONTH"))
+        .andExpect(status().isOk());
+    assertThat(dec(sheet(w, null, id), "fixedTotal")).isEqualByComparingTo("839");
+    assertThat(dec(body(send(w.t(), null, get(TOURS + "/" + id))), "net"))
+        .isEqualByComparingTo("6879.20");
+    JsonNode closedList =
+        body(send(w.t(), null, get(TOURS).param("status", "CLOSED")).andExpect(status().isOk()));
+    assertThat(dec(closedList.get("content").get(0), "net")).isEqualByComparingTo("6879.20");
     expect(sendJson(w.t(), null, put(TOURS + "/" + id), tourBody), 409, "TOUR_CLOSED");
     expect(
         sendJson(
@@ -218,14 +260,30 @@ class VehicleTourIT extends SettlementTestSupport {
     send(w.t(), null, post(TOURS + "/" + id + "/reopen"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("DRAFT"));
+    // Yeniden açınca anlık görüntü silinir; güncel tanım (kasko 500) hesaba girer.
+    assertThat(count(w, shares, id)).isZero();
+    JsonNode reopened = sheet(w, null, id);
+    assertThat(reopened.get("fixedFromSnapshot").asBoolean()).isFalse();
+    assertThat(dec(reopened, "fixedTotal")).isEqualByComparingTo("1070");
     tourBody.put("note", "Rusya dönüşü");
     sendJson(w.t(), null, put(TOURS + "/" + id), tourBody)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.note").value("Rusya dönüşü"));
+    // K12b: aynı çekicide tarihleri çakışan tur açılamaz (uçlar dahil); çakışmayan serbest.
+    Map<String, Object> clash = tour(w.a1(), truck, null, driver);
+    clash.put("startDate", END.toString());
+    clash.put("endDate", TODAY.toString());
+    expect(sendJson(w.t(), null, post(TOURS), clash), 409, "TOUR_OVERLAP");
+    Map<String, Object> next = tour(w.a1(), truck, null, driver);
+    next.put("startDate", END.plusDays(1).toString());
+    next.put("endDate", TODAY.toString());
     String other =
-        body(sendJson(w.t(), null, post(TOURS), tour(w.a1(), truck, null, driver)))
+        body(sendJson(w.t(), null, post(TOURS), next).andExpect(status().isCreated()))
             .get("id")
             .asText();
+    Map<String, Object> moved = new HashMap<>(next);
+    moved.put("startDate", END.minusDays(3).toString());
+    expect(sendJson(w.t(), null, put(TOURS + "/" + other), moved), 409, "TOUR_OVERLAP");
     expect(
         sendJson(
             w.t(),
@@ -327,7 +385,8 @@ class VehicleTourIT extends SettlementTestSupport {
     assertThat(payableLines(sheet(w, null, id), "FUEL_SHORTAGE")).isEmpty();
 
     // Açık yoksa kesinti istenemez; şoförsüz turda kesinti yok.
-    Map<String, Object> noDriver = tour(w.a1(), truck, null, null);
+    String spare = vehicle(w, "34EMR02", "TRUCK", w.a1());
+    Map<String, Object> noDriver = tour(w.a1(), spare, null, null);
     String bare = body(sendJson(w.t(), null, post(TOURS), noDriver)).get("id").asText();
     expect(
         sendJson(
@@ -353,13 +412,14 @@ class VehicleTourIT extends SettlementTestSupport {
     World w = world("tour-c");
     usdRate(w);
     String truck = vehicle(w, "34LIM01", "TRUCK", w.a1());
+    String otherTruck = vehicle(w, "34LIM02", "TRUCK", w.a1());
     String driver = driver(w, "LM1");
     String mine =
         body(sendJson(w.t(), null, post(TOURS), tour(w.a1(), truck, null, driver)))
             .get("id")
             .asText();
     String foreign =
-        body(sendJson(w.t(), null, post(TOURS), tour(w.a2(), truck, null, driver)))
+        body(sendJson(w.t(), null, post(TOURS), tour(w.a2(), otherTruck, null, driver)))
             .get("id")
             .asText();
     sendJson(
@@ -391,6 +451,84 @@ class VehicleTourIT extends SettlementTestSupport {
             w.t(), null, post(FIXED), fixedBody("VEHICLE", null, null, "OTHER", "10", "MONTH")),
         400,
         "FIXED_COST_SCOPE_INVALID");
+  }
+
+  @Test
+  void elleYakitAcigiOneriYanindaKalirToleransYalnizBilgi() throws Exception {
+    World w = world("tour-d");
+    usdRate(w);
+    String truck = vehicle(w, "34ELL01", "TRUCK", w.a1());
+    String driver = driver(w, "EL1");
+    Map<String, Object> body = tour(w.a1(), truck, null, driver);
+    body.put("startTankLiters", "1053");
+    body.put("endTankLiters", "260");
+    body.put("telemetryLiters", "3049");
+    body.put("telemetryKm", "12553");
+    body.put("reeferDays", "10");
+    body.put("reeferLitersPerUnit", "50");
+    body.put("heaterLiters", "290");
+    body.put("shortageToleranceLiters", "50");
+    String id = body(sendJson(w.t(), null, post(TOURS), body)).get("id").asText();
+    fuel(w, truck, "FUEL", START.plusDays(4), "1000", "923", "USD", "Lukoil");
+    fuel(w, truck, "FUEL", START.plusDays(8), "2171", "1497.99", "USD", "E100");
+
+    // Öneri: tolerans (50 L) düşülmez, açık 125 L × 0,923 = 115,38.
+    JsonNode check = sheet(w, null, id).get("fuelCheck");
+    assertThat(dec(check, "shortageLiters")).isEqualByComparingTo("125");
+    assertThat(dec(check, "toleranceLiters")).isEqualByComparingTo("50");
+    assertThat(check.get("manual").asBoolean()).isFalse();
+    assertThat(dec(check, "suggestedAmount")).isEqualByComparingTo("115.38");
+    assertThat(dec(check, "shortageAmount")).isEqualByComparingTo("115.38");
+
+    // Elle: 100 L × 36,92 TL (tur bitiş kuru 40 → 0,923 USD) = 92,30 USD; turda saklanır.
+    JsonNode charged =
+        body(
+            sendJson(
+                    w.t(),
+                    null,
+                    post(TOURS + "/" + id + "/fuel-shortage/charge"),
+                    Map.of(
+                        "liters", "100",
+                        "unitPrice", "36.92",
+                        "currency", "TRY",
+                        "date", END.toString()))
+                .andExpect(status().isOk()));
+    assertThat(dec(charged, "amount")).isEqualByComparingTo("92.30");
+    JsonNode after = sheet(w, null, id).get("fuelCheck");
+    assertThat(after.get("manual").asBoolean()).isTrue();
+    assertThat(dec(after, "manualLiters")).isEqualByComparingTo("100");
+    assertThat(dec(after, "manualPrice")).isEqualByComparingTo("36.92");
+    assertThat(after.get("manualPriceCurrency").asText()).isEqualTo("TRY");
+    assertThat(dec(after, "manualPriceDisplay")).isEqualByComparingTo("0.923");
+    assertThat(dec(after, "shortageAmount")).isEqualByComparingTo("92.30");
+    assertThat(dec(after, "shortageLiters")).isEqualByComparingTo("125");
+    assertThat(dec(after, "suggestedAmount")).isEqualByComparingTo("115.38");
+    assertThat(dec(after, "telemetryLiters")).isEqualByComparingTo("3049");
+    assertThat(dec(after, "litersPer100Km")).isEqualByComparingTo("31.58");
+    assertThat(dec(after, "chargedAmount")).isEqualByComparingTo("92.30");
+    JsonNode saved = body(send(w.t(), null, get(TOURS + "/" + id)).andExpect(status().isOk()));
+    assertThat(dec(saved, "shortageLitersManual")).isEqualByComparingTo("100");
+    assertThat(saved.get("shortagePriceCurrency").asText()).isEqualTo("TRY");
+
+    // Tutar verilirse o kesilir; yalnız litre de saklanır.
+    String second = vehicle(w, "34ELL02", "TRUCK", w.a1());
+    String plain =
+        body(sendJson(w.t(), null, post(TOURS), tour(w.a1(), second, null, driver)))
+            .get("id")
+            .asText();
+    JsonNode fixedAmount =
+        body(
+            sendJson(
+                    w.t(),
+                    null,
+                    post(TOURS + "/" + plain + "/fuel-shortage/charge"),
+                    Map.of("liters", "40", "amount", "50", "date", END.toString()))
+                .andExpect(status().isOk()));
+    assertThat(dec(fixedAmount, "amount")).isEqualByComparingTo("50");
+    JsonNode plainCheck = sheet(w, null, plain).get("fuelCheck");
+    assertThat(plainCheck.get("manual").asBoolean()).isTrue();
+    assertThat(dec(plainCheck, "manualLiters")).isEqualByComparingTo("40");
+    assertThat(plainCheck.get("manualPrice").isNull()).isTrue();
   }
 
   // ------------------------------------------------------------------ yardımcılar

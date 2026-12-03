@@ -3,6 +3,7 @@ import { Box, Button, Drawer, IconButton, Link, Stack, Tab, Tabs, Typography } f
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyboardEvent, ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAvailability, useAvailabilityOptions } from "./availabilityOptions";
 import { Link as RouterLink } from "react-router-dom";
 import { MissingStatusIcon } from "../../components/completeness/MissingStatusIcon";
 import { RecordTrail } from "../../components/RecordTrail";
@@ -148,6 +149,12 @@ function DriverAssignmentsTab({ driverId }: { driverId: string }) {
     select: (page) => page.content.filter((v) => v.kind !== "TRAILER"),
     enabled: assigning,
   });
+  // 2026-12-02: bugün seferde ya da belgesi engelleyen araçlar varsayılan gizlenir.
+  const vehicleAvailability = useAvailability("VEHICLE", undefined, undefined, assigning);
+  const vehiclePickOptions = useAvailabilityOptions(
+    (vehicles.data ?? []).map((v) => ({ value: v.id, label: v.plate })),
+    vehicleAvailability.data,
+  );
   const current = history.data?.find((a) => a.validTo === null);
   return (
     <Stack spacing={2}>
@@ -171,10 +178,11 @@ function DriverAssignmentsTab({ driverId }: { driverId: string }) {
           fields={[
             {
               name: "vehicleId",
+              searchable: true,
               label: t("fleet.card.vehicle"),
               type: "select",
               required: true,
-              options: vehicles.data.map((v) => ({ value: v.id, label: v.plate })),
+              options: vehiclePickOptions,
             },
             {
               name: "validFrom",

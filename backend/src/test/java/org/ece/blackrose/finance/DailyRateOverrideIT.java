@@ -43,10 +43,25 @@ class DailyRateOverrideIT extends SettlementTestSupport {
   void elleKurOncelikliYoksaTcmbGiderSakliKuruKorurDenetimVeYetki() throws Exception {
     World w = world("dro");
     // (2) Elle kur yokken TCMB (sahte kaynak).
-    when(rateSource.fetchLatest()).thenReturn(List.of(new FetchedRate(CUR, TODAY, bd("10"))));
+    // DA 11.21: TCMB satış kuru saklanır ve yalnız bilgi olarak görünür; etkin kur alıştır.
+    when(rateSource.fetchLatest())
+        .thenReturn(List.of(new FetchedRate(CUR, TODAY, bd("10"), bd("10.5"))));
     send(w.t(), null, post(FINANCE + "/exchange-rates/refresh")).andExpect(status().isAccepted());
     JsonNode before = body(daily(w, null).andExpect(status().isOk()));
     assertThat(before.get("tcmbRate").decimalValue()).isEqualByComparingTo("10");
+    assertThat(before.get("tcmbSellingRate").decimalValue()).isEqualByComparingTo("10.5");
+    JsonNode listed = null;
+    for (JsonNode rate :
+        body(
+            send(w.t(), null, get(FINANCE + "/exchange-rates").param("date", TODAY.toString()))
+                .andExpect(status().isOk()))) {
+      if (CUR.equals(rate.get("currency").asText())) {
+        listed = rate;
+      }
+    }
+    assertThat(listed).isNotNull();
+    assertThat(listed.get("rate").decimalValue()).isEqualByComparingTo("10");
+    assertThat(listed.get("sellingRate").decimalValue()).isEqualByComparingTo("10.5");
     assertThat(before.get("overrideRate").isNull()).isTrue();
     assertThat(before.get("effectiveRate").decimalValue()).isEqualByComparingTo("10");
     assertThat(before.get("effectiveSource").asText()).isEqualTo("TCMB");

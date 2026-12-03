@@ -28,6 +28,7 @@ import {
 import { DocumentMatrix } from "./DocumentMatrix";
 import { RequiredDocumentsSection } from "./RequiredDocumentsSection";
 import { SCORE_SETTINGS_ANCHOR } from "./score/ScoreSettingsSection";
+import { FIXED_COST_ALLOCATIONS } from "./tour/tourTypes";
 import { FleetSettings, Reminder } from "./types";
 import { DOCS_MISSING, useDocumentIssues, useDriverOptions } from "./vehicleApi";
 
@@ -238,6 +239,16 @@ export function FleetDashboardPage() {
                 ? t("fleet.settings.emailOn")
                 : t("fleet.settings.emailOff")}
             </div>
+            <div>
+              {settings.data.fuelAllocationToTrips
+                ? t("fleet.settings.fuelAllocationOn")
+                : t("fleet.settings.fuelAllocationOff")}
+            </div>
+            <div>
+              {settings.data.fixedCostAllocation === "DAILY_PRORATA"
+                ? t("fleet.settings.fixedCostDailyInfo", { days: settings.data.restGapDays })
+                : t("fleet.settings.fixedCostMonthlyInfo")}
+            </div>
           </Stack>
         )}
       </Box>
@@ -266,14 +277,50 @@ export function FleetDashboardPage() {
               type: "checkbox",
               defaultValue: settings.data.reminderEmail,
             },
+            {
+              name: "fuelAllocationToTrips",
+              label: t("fleet.settings.fuelAllocationLabel"),
+              type: "checkbox",
+              defaultValue: settings.data.fuelAllocationToTrips ?? false,
+            },
+            {
+              name: "fixedCostAllocation",
+              label: t("fleet.settings.fixedCostAllocation"),
+              type: "select",
+              required: true,
+              defaultValue: settings.data.fixedCostAllocation ?? "TOUR_MONTHLY",
+              helperText: t("fleet.settings.fixedCostAllocationHint"),
+              options: FIXED_COST_ALLOCATIONS.map((value) => ({
+                value,
+                label: t(`fleet.settings.fixedCostAllocationOption.${value}`),
+              })),
+            },
+            {
+              name: "restGapDays",
+              label: t("fleet.settings.restGapDays"),
+              type: "integer",
+              required: true,
+              defaultValue: String(settings.data.restGapDays ?? 5),
+              helperText: t("fleet.settings.restGapDaysHint"),
+              visibleWhen: (values) => values.fixedCostAllocation === "DAILY_PRORATA",
+            },
           ]}
           onClose={() => setEditing(false)}
-          onSubmit={(values, flags) =>
-            apiRequest("PUT", "/fleet/settings", {
+          onSubmit={(values, flags) => {
+            const daily = values.fixedCostAllocation === "DAILY_PRORATA";
+            const restGap = Number(values.restGapDays);
+            if (daily && (!/^\d+$/.test(values.restGapDays) || restGap > 60)) {
+              return Promise.reject(new Error(t("fleet.settings.restGapDaysInvalid")));
+            }
+            return apiRequest("PUT", "/fleet/settings", {
               reminderDays: values.reminderDays,
               reminderEmail: flags.reminderEmail,
-            })
-          }
+              fuelAllocationToTrips: flags.fuelAllocationToTrips,
+              fixedCostAllocation: values.fixedCostAllocation,
+              // Günlük oran dışında eşik değiştirilmez (boş = mevcut değer korunur).
+              restGapDays: daily ? restGap : null,
+            });
+          }}
           onSaved={() => {
             setEditing(false);
             void refresh();

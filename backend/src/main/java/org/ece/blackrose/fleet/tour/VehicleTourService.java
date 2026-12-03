@@ -30,6 +30,7 @@ import org.ece.blackrose.fleet.tour.TourDtos.TourRequest;
 import org.ece.blackrose.fleet.tour.TourDtos.TourResponse;
 import org.ece.blackrose.fleet.tour.TourDtos.TourShipmentResponse;
 import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourEntitlementRepository;
+import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourFixedShareRepository;
 import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourRepository;
 import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourShipmentRepository;
 import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetResponse;
@@ -65,6 +66,16 @@ import org.springframework.transaction.annotation.Transactional;
  * iptali kapalı turda da yapılabilir. Kesinti K9 {@link DriverDeductionService} ile yazılır (tek
  * finans motoru, işlem anahtarı {@code tour-fuel:<tur>}: tur başına tek kesinti, iptali ters
  * kayıt).
+ *
+ * <p>K12b: aynı çekicide tarihleri çakışan (silinmemiş) tur açılamaz/taşınamaz (409 {@code
+ * TOUR_OVERLAP}; çekici başına danışma kilidi; uçlar dahil: bir turun bitiş günü diğerinin
+ * başlangıcı olamaz). Kapanışta net ve sabit paylar anlık görüntü olarak saklanır, yeniden açınca
+ * silinir.
+ *
+ * <p><b>Liste neti:</b> kapalı turda saklanan net (sorgusuz); açık turda tur başına hesap ({@link
+ * TourSheetService#net}). Toplu (sayfa boyutundan bağımsız) hesap tur hesabının tümüyle yeniden
+ * yazılmasını gerektirirdi; geçmiş turların çoğu kapalı olduğundan sayfada hesaplanan yalnız açık
+ * turlardır (çekici başına bir-iki). Mali izni olmayana hesap yapılmaz, net boş döner.
  */
 @Service
 public class VehicleTourService {
@@ -87,6 +98,7 @@ public class VehicleTourService {
   private final VehicleTourRepository tours;
   private final VehicleTourShipmentRepository links;
   private final VehicleTourEntitlementRepository entitlements;
+  private final VehicleTourFixedShareRepository snapshots;
   private final VehicleRepository vehicles;
   private final DriverRepository drivers;
   private final ShipmentRepository shipments;
@@ -104,6 +116,7 @@ public class VehicleTourService {
       VehicleTourRepository tours,
       VehicleTourShipmentRepository links,
       VehicleTourEntitlementRepository entitlements,
+      VehicleTourFixedShareRepository snapshots,
       VehicleRepository vehicles,
       DriverRepository drivers,
       ShipmentRepository shipments,
@@ -116,6 +129,7 @@ public class VehicleTourService {
     this.tours = tours;
     this.links = links;
     this.entitlements = entitlements;
+    this.snapshots = snapshots;
     this.vehicles = vehicles;
     this.drivers = drivers;
     this.shipments = shipments;
@@ -149,7 +163,7 @@ public class VehicleTourService {
     Map<UUID, String> plates = plates(page.getContent());
     Map<UUID, String> names = driverNames(page.getContent());
     Map<UUID, Integer> counts = shipmentCounts(page.getContent());
-    return page.map(t -> toResponse(t, plates, names, counts.getOrDefault(t.getId(), 0)));
+    return page.map(t -> toResponse(t, plates, names, counts.getOrDefault(t.getId(), 0), net(t)));
   }
 
   @Transactional(readOnly = true)
@@ -211,6 +225,7 @@ public class VehicleTourService {
   public TourResponse create(TourRequest request) {
     scope.requireNew(request.branchId());
     VehicleTour.Fields fields = validate(request, null);
+    requireNoOverlap(fields, null);
     UUID company = companies.companyOf(request.branchId());
     VehicleTour tour = new VehicleTour("TUR-%06d".formatted(tours.nextNumber()), company, fields);
     tours.save(tour);
@@ -228,7 +243,9 @@ public class VehicleTourService {
           "TOUR_COMPANY_CHANGE",
           "Tur başka şirketin iş yerine taşınamaz.");
     }
-    tour.apply(validate(request, tour));
+    VehicleTour.Fields fields = validate(request, tour);
+    requireNoOverlap(fields, tour.getId());
+    tour.apply(fields);
     tours.save(tour);
     return response(tour);
   }
@@ -357,7 +374,14 @@ public class VehicleTourService {
   public TourResponse close(UUID id) {
     VehicleTour tour = visible(id);
     if (!tour.isClosed()) {
-      tour.close(currentUser(), Instant.now());
+      // Anlık görüntü: kapanıştaki net ve sabit paylar (maskesiz; kapatanın mali izninden
+      // bağımsız).
+      TourSheetService.Snapshot snapshot = sheets.snapshot(tour);
+      int line = 0;
+      for (TourSheetService.RawShare share : snapshot.shares()) {
+        snapshots.save(new VehicleTourFixedShare(tour, ++line, share));
+      }
+      tour.close(currentUser(), Instant.now(), TourSheetCalculator.money(snapshot.net()));
       tours.save(tour);
       audit.record(AuditEvent.VEHICLE_TOUR_CLOSED, target(tour), tour.getTourNo());
     }
@@ -368,6 +392,10 @@ public class VehicleTourService {
   public TourResponse reopen(UUID id) {
     VehicleTour tour = visible(id);
     if (tour.isClosed()) {
+      for (VehicleTourFixedShare share : snapshots.findByTourIdOrderByLineNoAsc(tour.getId())) {
+        share.markDeleted();
+        snapshots.save(share);
+      }
       tour.reopen();
       tours.save(tour);
       audit.record(AuditEvent.VEHICLE_TOUR_REOPENED, target(tour), tour.getTourNo());
@@ -381,8 +409,9 @@ public class VehicleTourService {
 
   /**
    * Yakıt açığını şoföre keser: K9 sürücü kesintisi (tür OTHER, ödemesiz → sürücü carisine borç,
-   * {@code LedgerService}). Tutar verilmezse hesaplanan açık tutarı; görüntü para biriminde. Tur
-   * başına tek kesinti: tekrar çağrı aynı kaydı döner (iptal edilmişse 409).
+   * {@code LedgerService}). Elle litre/fiyat verilirse turda saklanır (K12b). Tutar verilmezse açık
+   * tutarı (elle değerlerden, yoksa hesaplanan öneri); görüntü para biriminde. Tur başına tek
+   * kesinti: tekrar çağrı aynı kaydı döner (iptal edilmişse 409).
    */
   @Transactional
   public FuelChargeResponse chargeFuelShortage(UUID id, FuelChargeRequest request) {
@@ -403,6 +432,12 @@ public class VehicleTourService {
       if (existing != null) {
         return toCharge(tour, existing);
       }
+    }
+    if (request.liters() != null || request.unitPrice() != null) {
+      tour.recordManualShortage(
+          request.liters(),
+          request.unitPrice(),
+          request.currency() == null ? tour.getDisplayCurrency() : request.currency());
     }
     BigDecimal amount = request.amount();
     if (amount == null) {
@@ -608,7 +643,45 @@ public class VehicleTourService {
         tour,
         plates(one),
         driverNames(one),
-        links.findByTourIdOrderByCreatedAtAsc(tour.getId()).size());
+        links.findByTourIdOrderByCreatedAtAsc(tour.getId()).size(),
+        net(tour));
+  }
+
+  /** Turun neti; mali izin yoksa hesaplanmaz (boş). */
+  private BigDecimal net(VehicleTour tour) {
+    if (!FinancialMask.visible()) {
+      return null;
+    }
+    return TourSheetCalculator.money(sheets.net(tour));
+  }
+
+  /**
+   * Aynı çekicide tarih aralığı çakışan (silinmemiş, taslak ya da kapalı) başka tur varsa 409
+   * {@code TOUR_OVERLAP}. Çekici başına işlem sonuna dek danışma kilidi: eşzamanlı iki kayıt da
+   * denetimi geçemez.
+   */
+  private void requireNoOverlap(VehicleTour.Fields fields, UUID exclude) {
+    entityManager
+        .createNativeQuery("select cast(pg_advisory_xact_lock(hashtextextended(:key, 0)) as text)")
+        .setParameter("key", "vehicle_tour:" + fields.tractorId())
+        .getSingleResult();
+    List<?> clash =
+        entityManager
+            .createNativeQuery(
+                "select tour_no from vehicle_tour where deleted = false and tractor_id = :tractor"
+                    + " and id <> :id and start_date <= :to and end_date >= :from"
+                    + " order by start_date limit 1")
+            .setParameter("tractor", fields.tractorId())
+            .setParameter("id", exclude == null ? BranchFilter.NONE : exclude)
+            .setParameter("from", fields.startDate())
+            .setParameter("to", fields.endDate())
+            .getResultList();
+    if (!clash.isEmpty()) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "TOUR_OVERLAP",
+          "Çekicinin bu tarihlerle çakışan turu var: " + clash.get(0) + ".");
+    }
   }
 
   private Map<UUID, String> plates(Collection<VehicleTour> list) {
@@ -651,7 +724,11 @@ public class VehicleTourService {
   }
 
   private static TourResponse toResponse(
-      VehicleTour t, Map<UUID, String> plates, Map<UUID, String> names, int shipmentCount) {
+      VehicleTour t,
+      Map<UUID, String> plates,
+      Map<UUID, String> names,
+      int shipmentCount,
+      BigDecimal net) {
     return new TourResponse(
         t.getId(),
         t.getTourNo(),
@@ -677,10 +754,14 @@ public class VehicleTourService {
         t.getReeferLitersPerUnit(),
         t.getHeaterLiters(),
         t.getShortageToleranceLiters(),
+        t.getShortageLitersManual(),
+        FinancialMask.value(t.getShortagePriceManual()),
+        FinancialMask.value(t.getShortagePriceCurrency()),
         t.getStatus(),
         t.getNote(),
         t.getFuelDeductionId(),
         shipmentCount,
+        FinancialMask.value(net),
         t.getClosedAt(),
         t.getClosedBy(),
         t.getCreatedBy(),
@@ -693,6 +774,7 @@ public class VehicleTourService {
     return new EntitlementResponse(
         e.getId(),
         e.getKind(),
+        e.getKind().label(),
         FinancialMask.value(e.getAmount()),
         e.getCurrency(),
         e.getEntitlementDate(),

@@ -5,6 +5,7 @@ import { formatAmount } from "../../finance/common";
 import type { Page } from "../../finance/types";
 import type {
   FixedCost,
+  FixedCostReconciliation,
   TourSheet,
   VehiclePurchase,
   VehicleTour,
@@ -14,6 +15,9 @@ import type {
 
 export const TOURS_PATH = "/fleet/tours";
 export const FIXED_COSTS_PATH = "/fleet/fixed-costs";
+/** Araç-ay sabit gider mutabakatı ucu (K12b) ve ön yüz rotası. */
+export const FIXED_COST_RECONCILIATION_PATH = `${TOURS_PATH}/fixed-cost-reconciliation`;
+export const FIXED_COST_RECONCILIATION_ROUTE = "/fleet/tours/fixed-cost-reconciliation";
 /** Sorgu anahtarı kökü: tur yazımlarından sonra hepsi tazelenir. */
 export const TOURS_KEY = ["fleet", "tours"] as const;
 export const FIXED_COSTS_KEY = ["fleet", "fixed-costs"] as const;
@@ -73,6 +77,33 @@ export function useFixedCosts(search: string) {
       const query = params.toString();
       return apiGet<FixedCost[]>(`${FIXED_COSTS_PATH}${query ? `?${query}` : ""}`);
     },
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Mutabakat süzgeci: ay (YYYY-MM), isteğe bağlı araç ve şirket (yerel sorgu tipi, API yanıtı değil). */
+export type ReconciliationFilter = {
+  month: string;
+  vehicleId?: string;
+  companyId?: string;
+};
+
+/** Süzgeçten sorgu dizgesi (boş değerler yazılmaz); dışa aktarımda `format` eklenir. */
+export function reconciliationQuery(filter: ReconciliationFilter, format?: string) {
+  const params = new URLSearchParams({ month: filter.month });
+  if (filter.vehicleId) params.set("vehicleId", filter.vehicleId);
+  if (filter.companyId) params.set("companyId", filter.companyId);
+  if (format) params.set("format", format);
+  return params.toString();
+}
+
+export function useFixedCostReconciliation(filter: ReconciliationFilter) {
+  return useQuery({
+    queryKey: [...TOURS_KEY, "reconciliation", filter.month, filter.vehicleId, filter.companyId],
+    queryFn: () =>
+      apiGet<FixedCostReconciliation>(
+        `${FIXED_COST_RECONCILIATION_PATH}?${reconciliationQuery(filter)}`,
+      ),
     placeholderData: keepPreviousData,
   });
 }

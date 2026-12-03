@@ -16,6 +16,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SearchSelectField } from "../../../components/SearchSelectField";
 import { apiGet, apiRequest } from "../../../api/client";
 import { ErrorState } from "../../../components/ErrorState";
 import { useBranchOptions, useCan } from "../../finance/common";
@@ -168,15 +169,13 @@ export function BreakdownDialog({
           <Stack spacing={2} sx={{ pt: 1 }}>
             {save.isError && <ErrorState error={save.error} />}
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-              <TextField
+              <SearchSelectField
                 id="ariza-arac"
-                select
-                required
-                fullWidth
                 label={t(`${S}.field.vehicle`)}
+                required
                 value={vehicleId}
-                onChange={(event) => {
-                  const id = event.target.value;
+                onChange={(value) => {
+                  const id = value;
                   setVehicleId(id);
                   setShipmentId("");
                   const ownBranch = vehicles.data?.find((v) => v.id === id)?.branchId;
@@ -186,13 +185,8 @@ export function BreakdownDialog({
                 }}
                 error={touched && errors.vehicle}
                 helperText={touched && errors.vehicle ? req : undefined}
-              >
-                {(vehicles.data ?? []).map((v) => (
-                  <MenuItem key={v.id} value={v.id}>
-                    {v.plate}
-                  </MenuItem>
-                ))}
-              </TextField>
+                options={(vehicles.data ?? []).map((v) => ({ value: v.id, label: v.plate }))}
+              />
               <TextField
                 id="ariza-isyeri"
                 select

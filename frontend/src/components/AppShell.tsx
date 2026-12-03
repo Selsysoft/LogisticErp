@@ -3,6 +3,7 @@ import AccountBalanceWalletIcon from "@mui/icons-material/AccountBalanceWallet";
 import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import AssessmentIcon from "@mui/icons-material/Assessment";
 import BadgeIcon from "@mui/icons-material/Badge";
+import CalculateIcon from "@mui/icons-material/Calculate";
 import CardMembershipIcon from "@mui/icons-material/CardMembership";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
@@ -220,6 +221,14 @@ const FLEET_SHORTCUTS: NavItem[] = [
     label: "nav.drivers",
     permission: "FLEET_VIEW",
     Icon: BadgeIcon,
+    section: "logistics",
+  },
+  // K12b (14 §6): "Sefer Hesabı" tur listesine kısayol.
+  {
+    path: "/fleet/tours",
+    label: "nav.tours",
+    permission: "FLEET_VIEW",
+    Icon: CalculateIcon,
     section: "logistics",
   },
 ];

@@ -83,6 +83,23 @@ export default {
     emailOn:
       "Hatırlatmalar her sabah 07:00'den sonra filo düzenleme yetkisi olan kullanıcılara günlük özet e-postasında gider; kullanıcı Hesabım ekranından kapatabilir.",
     emailOff: "Hatırlatma e-postası kapalı; liste yalnız uygulamada görünür.",
+    fuelAllocationLabel: "Km oranlı yakıt paylaştırma (sefer kârına yakıt payı)",
+    fuelAllocationOn: "Araç yakıtı seferlere km oranıyla paylaştırılır ve sefer kârından düşer.",
+    fuelAllocationOff: "Km oranlı yakıt paylaştırma kapalı; sefer kârına yakıt payı girmez.",
+    fixedCostAllocation: "Sabit gider dağıtımı",
+    fixedCostAllocationHint:
+      "Sefer Hesabı'nda tura yazılan sabit pay. Tur başına aylık pay: her tura bir aylık pay; günlük oran: yıllık ÷ 365 × tur günü.",
+    fixedCostAllocationOption: {
+      TOUR_MONTHLY: "Tur başına aylık pay",
+      DAILY_PRORATA: "Günlük oran",
+    },
+    fixedCostMonthlyInfo: "Sabit gider dağıtımı: tur başına aylık pay.",
+    fixedCostDailyInfo:
+      "Sabit gider dağıtımı: günlük oran; turlar arası {{days}} günden kısa dinlenme tura eklenir.",
+    restGapDays: "Dinlenme günü eşiği (gün)",
+    restGapDaysHint:
+      "Önceki turla arası bu kadar günden kısaysa aradaki günler tura eklenir, uzunsa boşta sayılır (0–60).",
+    restGapDaysInvalid: "Dinlenme günü eşiği 0 ile 60 arasında bir tam sayı olmalıdır.",
   },
   docMatrix: {
     title: "Araç belge takibi",

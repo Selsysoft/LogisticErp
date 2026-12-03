@@ -613,6 +613,14 @@ public class FleetRegistryService {
             ? requireSubject(request.requiredTrailerDocuments(), SubjectType.VEHICLE)
             : List.copyOf(current.getRequiredTrailerDocuments()),
         request.criticalDays() != null ? request.criticalDays() : current.getCriticalDays());
+    if (request.fuelAllocationToTrips() != null) {
+      current.setFuelAllocationToTrips(request.fuelAllocationToTrips());
+    }
+    current.updateFixedCostAllocation(
+        request.fixedCostAllocation() != null
+            ? request.fixedCostAllocation()
+            : current.getFixedCostAllocation(),
+        request.restGapDays() != null ? request.restGapDays() : current.getRestGapDays());
     audit.record(
         AuditEvent.FLEET_SETTINGS_UPDATED,
         "FLEET_SETTINGS",
@@ -629,7 +637,13 @@ public class FleetRegistryService {
             + " criticalDays="
             + current.getCriticalDays()
             + " fuelAnomalyPct="
-            + current.getFuelAnomalyPct().toPlainString());
+            + current.getFuelAnomalyPct().toPlainString()
+            + " fuelAllocationToTrips="
+            + current.isFuelAllocationToTrips()
+            + " fixedCostAllocation="
+            + current.getFixedCostAllocation()
+            + " restGapDays="
+            + current.getRestGapDays());
     return current;
   }
 

@@ -19,7 +19,11 @@ import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
 
-/** TCMB günlük kur dosyası. Kur olarak döviz alış (ForexBuying) kullanılır. */
+/**
+ * TCMB günlük kur dosyası. Kur olarak döviz alış (ForexBuying) kullanılır; döviz satış
+ * (ForexSelling) ayrıca saklanır (DA 11.21) ve yalnız kiracı değerleme ayarı SELLING ise
+ * kullanılır.
+ */
 @Component
 public class TcmbRateSource implements RateSource {
 
@@ -57,10 +61,14 @@ public class TcmbRateSource implements RateSource {
         if (buying.isEmpty()) {
           continue;
         }
-        BigDecimal rate =
-            new BigDecimal(buying)
-                .divide(new BigDecimal(text(currency, "Unit")), RATE_SCALE, RoundingMode.HALF_UP);
-        rates.add(new FetchedRate(currency.getAttribute("Kod"), date, rate));
+        BigDecimal unit = new BigDecimal(text(currency, "Unit"));
+        BigDecimal rate = new BigDecimal(buying).divide(unit, RATE_SCALE, RoundingMode.HALF_UP);
+        String selling = text(currency, "ForexSelling");
+        BigDecimal sellingRate =
+            selling.isEmpty()
+                ? null
+                : new BigDecimal(selling).divide(unit, RATE_SCALE, RoundingMode.HALF_UP);
+        rates.add(new FetchedRate(currency.getAttribute("Kod"), date, rate, sellingRate));
       }
       return rates;
     } catch (ParserConfigurationException | SAXException | IOException ex) {

@@ -58,7 +58,13 @@ export function AssignmentSuggestionPanel({
   request,
   chosenVehicleId,
   onAssign,
+  embedded = false,
+  hint,
 }: {
+  /** Atama penceresinde: çerçevesiz, tam genişlik, başlık küçük bölüm başlığı (2026-12-02). */
+  embedded?: boolean;
+  /** İstek yokken gösterilecek ipucu (varsayılan: yeni sefer formu ipucu). */
+  hint?: string;
   request: AssignmentSuggestionRequest | null;
   chosenVehicleId: string | null;
   onAssign: (suggestion: AssignmentSuggestion) => void;
@@ -80,14 +86,34 @@ export function AssignmentSuggestionPanel({
       component="section"
       aria-labelledby={titleId}
       variant="outlined"
-      sx={{ p: 2, width: { xs: "100%", md: 300 }, flexShrink: 0, alignSelf: "flex-start" }}
+      sx={
+        embedded
+          ? { p: 0, border: 0, bgcolor: "transparent", width: "100%" }
+          : { p: 2, width: { xs: "100%", md: 300 }, flexShrink: 0, alignSelf: "flex-start" }
+      }
     >
-      <Typography id={titleId} component="h3" variant="subtitle1" sx={{ mb: 1 }}>
+      <Typography
+        id={titleId}
+        component="h3"
+        variant="subtitle1"
+        sx={
+          embedded
+            ? {
+                mb: 1.5,
+                fontSize: 12,
+                fontWeight: 700,
+                letterSpacing: ".04em",
+                textTransform: "uppercase",
+                color: "#64748b",
+              }
+            : { mb: 1 }
+        }
+      >
         {t("vehicleStatus.suggest.title")}
       </Typography>
       {!request && (
         <Typography variant="body2" color="text.secondary">
-          {t("vehicleStatus.suggest.hint")}
+          {hint ?? t("vehicleStatus.suggest.hint")}
         </Typography>
       )}
       {request && suggestions.isError && <ErrorState error={suggestions.error} />}
@@ -156,11 +182,13 @@ function SuggestionCard({
     <Box
       component="li"
       sx={{
-        border: 1,
-        borderColor: "divider",
-        borderRadius: 1,
+        border: "1px solid #e2e8f0",
+        borderLeft: chosen ? "3px solid" : "1px solid #e2e8f0",
+        borderLeftColor: chosen ? "primary.main" : "#e2e8f0",
+        borderRadius: "8px",
         p: 1.5,
-        bgcolor: item.eligible ? undefined : "action.disabledBackground",
+        bgcolor: item.eligible ? (chosen ? "#f0f7ff" : "#fff") : "#f8fafc",
+        opacity: item.eligible ? 1 : 0.85,
       }}
     >
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
@@ -248,7 +276,9 @@ function SuggestionCard({
           size="small"
           variant={chosen ? "outlined" : "contained"}
           disabled={chosen}
-          sx={{ mt: 1 }}
+          disableRipple
+          disableElevation
+          sx={{ mt: 1, textTransform: "none", borderRadius: "6px", boxShadow: "none" }}
           aria-label={t("vehicleStatus.suggest.assignLabel", { plate })}
           onClick={() => onAssign(item)}
         >

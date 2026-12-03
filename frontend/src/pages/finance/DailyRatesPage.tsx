@@ -99,6 +99,7 @@ export function DailyRatesPage() {
               <TableRow>
                 <TableCell>{t("dailyRates.currency")}</TableCell>
                 <TableCell align="right">{t("dailyRates.tcmb")}</TableCell>
+                <TableCell align="right">{t("dailyRates.tcmbSelling")}</TableCell>
                 <TableCell sx={{ minWidth: 200 }}>{t("dailyRates.override")}</TableCell>
                 <TableCell align="right">{t("dailyRates.effective")}</TableCell>
                 <TableCell>{t("dailyRates.setBy")}</TableCell>
@@ -180,6 +181,9 @@ function RateRow({
             {t("dailyRates.tcmbDate")}: {formatDate(data.tcmbRateDate)}
           </Typography>
         )}
+      </TableCell>
+      <TableCell align="right">
+        {data?.tcmbSellingRate != null ? formatRate(data.tcmbSellingRate) : dash}
       </TableCell>
       <TableCell>
         {canManage ? (

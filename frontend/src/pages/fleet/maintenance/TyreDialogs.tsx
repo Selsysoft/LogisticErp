@@ -12,6 +12,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SearchSelectField } from "../../../components/SearchSelectField";
 import { apiRequest } from "../../../api/client";
 import { DateField } from "../../../components/DateField";
 import { ErrorState } from "../../../components/ErrorState";
@@ -262,27 +263,21 @@ export function TyreMountDialog({
             </Typography>
             {save.isError && <ErrorState error={save.error} />}
             {mode === "mount" && (
-              <TextField
+              <SearchSelectField
                 id="lastik-takma-arac"
-                select
-                required
                 label={t(`${S}.field.vehicle`)}
+                required
                 value={vehicleId}
-                onChange={(event) => {
-                  const id = event.target.value;
+                onChange={(value) => {
+                  const id = value;
                   setVehicleId(id);
                   const current = vehicles.data?.find((v) => v.id === id)?.odometerKm;
                   if (km === "" && current != null) setKm(String(current));
                 }}
                 error={touched && errors.vehicle}
                 helperText={touched && errors.vehicle ? t(`${S}.required`) : undefined}
-              >
-                {(vehicles.data ?? []).map((v) => (
-                  <MenuItem key={v.id} value={v.id}>
-                    {v.plate}
-                  </MenuItem>
-                ))}
-              </TextField>
+                options={(vehicles.data ?? []).map((v) => ({ value: v.id, label: v.plate }))}
+              />
             )}
             <DateField
               id="lastik-takma-tarih"

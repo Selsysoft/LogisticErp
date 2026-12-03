@@ -1312,6 +1312,13 @@ public final class FinanceDtos {
 
   public record CurrencyResponse(String code, String name) {}
 
+  /**
+   * {@code rate} TCMB döviz alış; {@code sellingRate} döviz satış (DA 11.21; eski kayıtta null).
+   */
   public record ExchangeRateResponse(
-      String currency, LocalDate rateDate, BigDecimal rate, String source) {}
+      String currency,
+      LocalDate rateDate,
+      BigDecimal rate,
+      BigDecimal sellingRate,
+      String source) {}
 }

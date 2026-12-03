@@ -18,7 +18,8 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router-dom";
+import { SearchSelectField } from "../../../components/SearchSelectField";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { apiRequest } from "../../../api/client";
 import { activeCompanies } from "../../../auth/companyStore";
 import { useAuthStore } from "../../../auth/authStore";
@@ -46,7 +47,14 @@ import {
 import { useDriverOptions } from "../vehicleApi";
 import { useVehicleOptions } from "../maintenance/maintenanceApi";
 import { FleetBox } from "../vehicleForm";
-import { FIXED_COSTS_KEY, FIXED_COSTS_PATH, money, numberOrNull, useFixedCosts } from "./tourApi";
+import {
+  FIXED_COST_RECONCILIATION_ROUTE,
+  FIXED_COSTS_KEY,
+  FIXED_COSTS_PATH,
+  money,
+  numberOrNull,
+  useFixedCosts,
+} from "./tourApi";
 import {
   FIXED_COST_KINDS,
   FIXED_COST_PERIODS,
@@ -168,40 +176,28 @@ export function FixedCostDialog({ cost, onClose }: { cost?: FixedCost; onClose: 
               </RadioGroup>
             </FormControl>
             {scope === "VEHICLE" && (
-              <TextField
+              <SearchSelectField
                 id="sabit-arac"
-                select
-                required
                 label={t(`${S}.vehicle`)}
+                required
                 value={vehicleId}
-                onChange={(event) => setVehicleId(event.target.value)}
+                onChange={(value) => setVehicleId(value)}
                 error={touched && errors.vehicle}
                 helperText={touched && errors.vehicle ? req : undefined}
-              >
-                {(vehicles.data ?? []).map((v) => (
-                  <MenuItem key={v.id} value={v.id}>
-                    {v.plate}
-                  </MenuItem>
-                ))}
-              </TextField>
+                options={(vehicles.data ?? []).map((v) => ({ value: v.id, label: v.plate }))}
+              />
             )}
             {scope === "DRIVER" && (
-              <TextField
+              <SearchSelectField
                 id="sabit-surucu"
-                select
-                required
                 label={t(`${S}.driver`)}
+                required
                 value={driverId}
-                onChange={(event) => setDriverId(event.target.value)}
+                onChange={(value) => setDriverId(value)}
                 error={touched && errors.driver}
                 helperText={touched && errors.driver ? req : undefined}
-              >
-                {(drivers.data ?? []).map((d) => (
-                  <MenuItem key={d.id} value={d.id}>
-                    {d.fullName}
-                  </MenuItem>
-                ))}
-              </TextField>
+                options={(drivers.data ?? []).map((d) => ({ value: d.id, label: d.fullName }))}
+              />
             )}
             {multiCompany && (
               <TextField
@@ -397,6 +393,11 @@ export function FixedCostsPage() {
         subtitle={t(`${S}.subtitle`)}
         module={t("nav.fleet")}
         trail={[{ label: t("tours.tab"), to: "/fleet/tours" }, { label: t(`${S}.title`) }]}
+        actions={
+          <Button component={RouterLink} to={FIXED_COST_RECONCILIATION_ROUTE} variant="outlined">
+            {t("tours.reconciliation.link")}
+          </Button>
+        }
       />
       <Stack spacing={2}>
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>

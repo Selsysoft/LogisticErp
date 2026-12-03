@@ -1,4 +1,4 @@
-import { Button, Chip, Stack } from "@mui/material";
+import { Box, Button, Chip, Stack, Tooltip } from "@mui/material";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
@@ -20,7 +20,7 @@ import {
 } from "../../finance/common";
 import { FleetBox } from "../vehicleForm";
 import { TourDialog } from "./TourDialog";
-import { useTourList } from "./tourApi";
+import { FIXED_COST_RECONCILIATION_ROUTE, money, useTourList } from "./tourApi";
 import { TOUR_STATUSES, type VehicleTour } from "./tourTypes";
 
 const S = "tours";
@@ -69,8 +69,29 @@ function useTourFilter(multiCompany: boolean): FacetFilterConfig {
 }
 
 /**
+ * Net kâr hücresi (K12b): kapalı turda kapanış anlık görüntüsü, açık turda anlık hesap; hangisi
+ * olduğu ipucunda ve ekran okuyucu adında yazar. Eksi net metinle ("-") ve renkle ayrışır.
+ */
+function NetCell({ tour }: { tour: VehicleTour }) {
+  const { t } = useTranslation();
+  const hint = t(`${S}.netHint.${tour.status === "CLOSED" ? "closed" : "open"}`);
+  const text = money(tour.net, tour.displayCurrency);
+  return (
+    <Tooltip title={hint}>
+      <Box
+        component="span"
+        aria-label={`${text} · ${hint}`}
+        sx={{ color: tour.net !== null && tour.net < 0 ? "error.main" : "text.primary" }}
+      >
+        {text}
+      </Box>
+    </Tooltip>
+  );
+}
+
+/**
  * "Sefer Hesabı" tur listesi (P3 Paket 17 K12): aramalı dinamik süzgeç (çekici, şoför, durum,
- * şirket, gidiş tarihi), boş durumda "Yeni tur". Net kâr liste yanıtında yok; tur detayında görünür.
+ * şirket, gidiş tarihi), boş durumda "Yeni tur". Net sütunu (K12b) yalnız FINANCIAL_VIEW ile.
  */
 export function ToursPage() {
   const { t } = useTranslation();
@@ -123,9 +144,18 @@ export function ToursPage() {
         module={t("nav.fleet")}
         actions={
           canFinance ? (
-            <Button component={RouterLink} to="/fleet/tours/fixed-costs" variant="outlined">
-              {t(`${S}.fixedCosts`)}
-            </Button>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+              <Button component={RouterLink} to="/fleet/tours/fixed-costs" variant="outlined">
+                {t(`${S}.fixedCosts`)}
+              </Button>
+              <Button
+                component={RouterLink}
+                to={FIXED_COST_RECONCILIATION_ROUTE}
+                variant="outlined"
+              >
+                {t(`${S}.reconciliation.link`)}
+              </Button>
+            </Stack>
           ) : undefined
         }
       />
@@ -173,6 +203,16 @@ export function ToursPage() {
                         id: "company",
                         header: t(`${S}.col.company`),
                         render: (r: VehicleTour) => companyName(r.companyId),
+                      },
+                    ]
+                  : []),
+                ...(canFinance
+                  ? [
+                      {
+                        id: "net",
+                        header: t(`${S}.col.net`),
+                        align: "right" as const,
+                        render: (r: VehicleTour) => <NetCell tour={r} />,
                       },
                     ]
                   : []),

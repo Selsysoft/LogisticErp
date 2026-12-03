@@ -74,6 +74,14 @@ const InstrumentsPage = lazyPage(
   "InstrumentsPage",
 );
 const InvoicesPage = lazyPage(() => import("./pages/finance/InvoicesPage"), "InvoicesPage");
+const PaymentInstructionsPage = lazyPage(
+  () => import("./pages/finance/PaymentInstructionsPage"),
+  "PaymentInstructionsPage",
+);
+const JournalExportPage = lazyPage(
+  () => import("./pages/finance/JournalExportPage"),
+  "JournalExportPage",
+);
 const DailyRatesPage = lazyPage(() => import("./pages/finance/DailyRatesPage"), "DailyRatesPage");
 const PersonnelPage = lazyPage(() => import("./pages/personnel/PersonnelPage"), "PersonnelPage");
 const SalaryPage = lazyPage(() => import("./pages/personnel/SalaryPage"), "SalaryPage");
@@ -144,6 +152,10 @@ const ToursPage = lazyPage(() => import("./pages/fleet/tour/ToursPage"), "ToursP
 const TourDetailPage = lazyPage(
   () => import("./pages/fleet/tour/TourDetailPage"),
   "TourDetailPage",
+);
+const FixedCostReconciliationPage = lazyPage(
+  () => import("./pages/fleet/tour/FixedCostReconciliationPage"),
+  "FixedCostReconciliationPage",
 );
 const FixedCostsPage = lazyPage(
   () => import("./pages/fleet/tour/FixedCostsPage"),
@@ -662,6 +674,22 @@ export function App() {
               />
               <Route path="daily-rates" element={<DailyRatesPage />} />
               <Route path="approvals" element={<ApprovalsPage />} />
+              <Route
+                path="payment-instructions"
+                element={
+                  <RequirePermission permission="FINANCE_APPROVE">
+                    <PaymentInstructionsPage />
+                  </RequirePermission>
+                }
+              />
+              <Route
+                path="journal"
+                element={
+                  <RequirePermission permission="FINANCE_MANAGE">
+                    <JournalExportPage />
+                  </RequirePermission>
+                }
+              />
               <Route path="reports" element={<ReportsPage />} />
               <Route path="definitions" element={<DefinitionsPage />} />
             </Route>
@@ -1023,6 +1051,14 @@ export function App() {
                 element={
                   <RequirePermission permission="FINANCIAL_VIEW">
                     <FixedCostsPage />
+                  </RequirePermission>
+                }
+              />
+              <Route
+                path="tours/fixed-cost-reconciliation"
+                element={
+                  <RequirePermission permission="FINANCIAL_VIEW">
+                    <FixedCostReconciliationPage />
                   </RequirePermission>
                 }
               />

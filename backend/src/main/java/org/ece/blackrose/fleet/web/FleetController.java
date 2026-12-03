@@ -757,7 +757,10 @@ public class FleetController {
         settings.isReminderEmail(),
         settings.getFuelAnomalyPct(),
         List.copyOf(settings.getRequiredTrailerDocuments()),
-        settings.getCriticalDays());
+        settings.getCriticalDays(),
+        settings.isFuelAllocationToTrips(),
+        settings.getFixedCostAllocation(),
+        settings.getRestGapDays());
   }
 
   /** P5-B1: {@code FINANCIAL_VIEW} yoksa masraf tutarları (tutar, TL, net) boş. */

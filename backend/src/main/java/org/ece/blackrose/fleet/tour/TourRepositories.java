@@ -89,6 +89,27 @@ public final class TourRepositories {
           ListFilters.likeTerm(search),
           pageable);
     }
+
+    /** Araç-ay mutabakatı: çekicilerin [from, to] ile kesişen turları. */
+    @Query(
+        """
+        select t from VehicleTour t
+        where t.tractorId in :tractorIds and t.startDate <= :to and t.endDate >= :from
+        order by t.tractorId, t.startDate
+        """)
+    List<VehicleTour> overlappingMonth(
+        @Param("tractorIds") Collection<UUID> tractorIds,
+        @Param("from") LocalDate from,
+        @Param("to") LocalDate to);
+  }
+
+  /** Kapanış anlık görüntüsü (K12b). */
+  public interface VehicleTourFixedShareRepository
+      extends JpaRepository<VehicleTourFixedShare, UUID> {
+
+    List<VehicleTourFixedShare> findByTourIdOrderByLineNoAsc(UUID tourId);
+
+    List<VehicleTourFixedShare> findByTourIdInOrderByLineNoAsc(Collection<UUID> tourIds);
   }
 
   public interface VehicleTourShipmentRepository extends JpaRepository<VehicleTourShipment, UUID> {
@@ -133,6 +154,25 @@ public final class TourRepositories {
           TourTypes.FixedCostScope.TENANT,
           TourTypes.FixedCostScope.VEHICLE,
           TourTypes.FixedCostScope.DRIVER);
+    }
+
+    /**
+     * Araç-ay mutabakatı: kiracı geneli ve verilen araçların tanımları (tarih süzgeci çağıranda).
+     */
+    @Query(
+        """
+        select f from FixedCostDefinition f
+        where f.scope = :tenant or (f.scope = :vehicle and f.vehicleId in :vehicleIds)
+        order by f.kind, f.label
+        """)
+    List<FixedCostDefinition> forVehicles(
+        @Param("vehicleIds") Collection<UUID> vehicleIds,
+        @Param("tenant") TourTypes.FixedCostScope tenant,
+        @Param("vehicle") TourTypes.FixedCostScope vehicle);
+
+    default List<FixedCostDefinition> forVehicles(Collection<UUID> vehicleIds) {
+      return forVehicles(
+          vehicleIds, TourTypes.FixedCostScope.TENANT, TourTypes.FixedCostScope.VEHICLE);
     }
 
     /** Liste: boş liste bayrağı "hepsi"; vehicleId/driverId süzgeci kapsamla birlikte. */

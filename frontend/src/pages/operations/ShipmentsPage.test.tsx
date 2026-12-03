@@ -465,14 +465,17 @@ describe("Sefer listesi (DA-1 1.14)", { timeout: 30_000 }, () => {
 });
 
 describe("Sefer listesi P4-UI2a (1.14 kalanı, D-15)", { timeout: 30_000 }, () => {
-  it("açan kullanıcı ve taşeron plakası kartları süzer, adrese yazılır", async () => {
+  it("taşeron plakası süzer; kaynak ve açan kullanıcı kartı yok; araç çubuğu tek satır", async () => {
     renderPage("/operations?tasplaka=06TS123");
     await screen.findByRole("table", { name: "Seferler" });
     expect(lastList().getAll("carrierPlate")).toEqual(["06TS123"]);
-    fireEvent.click(await screen.findByRole("button", { name: /^Açan kullanıcı( \(\d+\))? / }));
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Ayşe Yılmaz (3)" }));
-    await waitFor(() => expect(lastList().getAll("createdBy")).toEqual(["ayse@acme.test"]));
-    expect(location).toContain("acan=ayse%40acme.test");
+    await screen.findByRole("button", { name: /^Müşteri( \(\d+\))? / });
+    expect(screen.queryByRole("button", { name: /^Açan kullanıcı/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Kaynak/ })).toBeNull();
+    const toolbar = screen.getByTestId("sefer-suzgec-arac-cubugu");
+    expect(within(toolbar).getByLabelText("Ara")).toBeTruthy();
+    expect(within(toolbar).getByRole("combobox", { name: "Fatura durumu" })).toBeTruthy();
+    expect(within(toolbar).getByRole("button", { name: /Excel/ })).toBeTruthy();
     expect(screen.getByPlaceholderText(/fatura\/irsaliye no, taşeron plakası/)).toBeTruthy();
     expect(screen.getByLabelText("Ara")).toBeTruthy();
   });

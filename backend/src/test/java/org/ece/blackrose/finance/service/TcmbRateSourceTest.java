@@ -35,6 +35,30 @@ class TcmbRateSourceTest {
     assertThat(rates.get(0).date()).isEqualTo(LocalDate.of(2026, 11, 4));
     assertThat(rates.get(0).rate()).isEqualByComparingTo("40.1234");
     assertThat(rates.get(1).rate()).isEqualByComparingTo("0.265");
+    // DA 11.21: satış kuru da birim başına okunur.
+    assertThat(rates.get(0).sellingRate()).isEqualByComparingTo("40.2");
+    assertThat(rates.get(1).sellingRate()).isEqualByComparingTo("0.266");
+  }
+
+  @Test
+  void ornekTcmbDosyasindanAlisVeSatisOkunurSatisYoksaNull() throws Exception {
+    String xml;
+    try (var in = getClass().getResourceAsStream("/tcmb/today-sample.xml")) {
+      xml = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    List<FetchedRate> rates = TcmbRateSource.parse(xml);
+
+    assertThat(rates).extracting(FetchedRate::currency).containsExactly("USD", "EUR", "JPY", "KWD");
+    FetchedRate usd = rates.get(0);
+    assertThat(usd.date()).isEqualTo(LocalDate.of(2026, 12, 1));
+    assertThat(usd.rate()).isEqualByComparingTo("42.5103");
+    assertThat(usd.sellingRate()).isEqualByComparingTo("42.5869");
+    assertThat(rates.get(2).rate()).isEqualByComparingTo("0.272844");
+    assertThat(rates.get(2).sellingRate()).isEqualByComparingTo("0.274651");
+    // Satış kuru boş verilen para biriminde satış kuru null, alış okunur.
+    assertThat(rates.get(3).rate()).isEqualByComparingTo("138.1");
+    assertThat(rates.get(3).sellingRate()).isNull();
   }
 
   @Test

@@ -29,6 +29,7 @@ import { apiRequest } from "../../../api/client";
 import { DateField } from "../../../components/DateField";
 import { ErrorState } from "../../../components/ErrorState";
 import {
+  formatAmount,
   formatDate,
   normalizeAmount,
   QueryState,
@@ -37,7 +38,12 @@ import {
 } from "../../finance/common";
 import { blankToNull } from "../maintenance/formUtils";
 import { numberOrNull, TOURS_KEY, TOURS_PATH, useTourCandidates } from "./tourApi";
-import { ENTITLEMENT_KINDS, type EntitlementKind, type VehicleTourEntitlement } from "./tourTypes";
+import {
+  ENTITLEMENT_KINDS,
+  type EntitlementKind,
+  type TourSheetFuelCheck,
+  type VehicleTourEntitlement,
+} from "./tourTypes";
 
 const MAX_SHIPMENTS = 20;
 
@@ -323,32 +329,59 @@ export function EntitlementDialog({
   );
 }
 
-/** Yakıt açığını şoföre kesme onayı: tutar önerisi değiştirilebilir (K9 sürücü kesintisi). */
+const decimalText = (value: number | null | undefined) =>
+  value === null || value === undefined ? "" : String(value).replace(".", ",");
+
+/**
+ * Yakıt açığını şoföre kesme (K12b; 14 §6): açık litresi, birim fiyat ve para birimi elle yazılır;
+ * öntanımlar turda saklı elle değerler, yoksa sistemin önerisi (hesaplanan açık, görüntü para
+ * biriminde fiyat). Tutar = litre × fiyat seçilen para biriminde görüntülenir; sunucu görüntü para
+ * birimine tur bitiş kuruyla çevirir. Gövde {liters, unitPrice, currency, date}.
+ */
 export function FuelChargeDialog({
   tourId,
-  suggested,
-  currency,
+  check,
+  currency: displayCurrency,
   onClose,
 }: {
   tourId: string;
-  suggested: number | null;
+  check: TourSheetFuelCheck;
   currency: string;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const S = "tours.fuelCheck";
-  const [amount, setAmount] = useState(
-    suggested != null ? String(suggested).replace(".", ",") : "",
+  const currencies = useCurrencies();
+  const [litersText, setLitersText] = useState(
+    decimalText(check.manualLiters ?? check.shortageLiters),
   );
+  const [priceText, setPriceText] = useState(decimalText(check.manualPrice ?? check.shortagePrice));
+  const [currency, setCurrency] = useState(check.manualPriceCurrency ?? displayCurrency);
   const [date, setDate] = useState(today());
   const [touched, setTouched] = useState(false);
-  const value = numberOrNull(amount);
-  const amountError = amount.trim() !== "" && (value === null || value <= 0);
+  const litersValue = numberOrNull(litersText);
+  const priceValue = numberOrNull(priceText);
+  const litersError = litersValue === null || litersValue <= 0;
+  const priceError = priceValue === null || priceValue <= 0;
   const dateError = date === "";
+  const amount =
+    litersError || priceError ? null : Math.round(litersValue! * priceValue! * 100) / 100;
+  const codes = (currencies.data ?? [{ code: displayCurrency, name: displayCurrency }]).map(
+    (c) => c.code,
+  );
+  if (!codes.includes(currency)) codes.unshift(currency);
   const charge = useTourMutation(
     (body: unknown) => apiRequest("POST", `${TOURS_PATH}/${tourId}/fuel-shortage/charge`, body),
     onClose,
   );
+  const suggestion =
+    check.shortageLiters !== null && check.shortagePrice !== null
+      ? t(`${S}.chargeSuggestion`, {
+          liters: decimalText(check.shortageLiters),
+          price: decimalText(check.shortagePrice),
+          currency: displayCurrency,
+        })
+      : t(`${S}.chargeNoSuggestion`);
   return (
     <FormShell
       id="tur-acik-kes"
@@ -360,20 +393,70 @@ export function FuelChargeDialog({
       danger
       onSubmit={() => {
         setTouched(true);
-        if (amountError || dateError) return;
-        charge.mutate({ amount: value, date });
+        if (litersError) {
+          document.getElementById("tur-acik-litre")?.focus();
+          return;
+        }
+        if (priceError) {
+          document.getElementById("tur-acik-fiyat")?.focus();
+          return;
+        }
+        if (dateError) return;
+        charge.mutate({ liters: litersValue, unitPrice: priceValue, currency, date });
       }}
     >
       <Typography variant="body2">{t(`${S}.chargeHint`)}</Typography>
-      <TextField
-        id="tur-acik-tutar"
-        label={`${t(`${S}.chargeAmount`)} (${currency})`}
-        value={amount}
-        onChange={(event) => setAmount(event.target.value)}
-        error={touched && amountError}
-        helperText={touched && amountError ? t("tours.entitlement.amountInvalid") : undefined}
-        slotProps={{ htmlInput: { inputMode: "decimal" } }}
-      />
+      <Typography variant="body2" color="text.secondary">
+        {suggestion}
+      </Typography>
+      <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+        <TextField
+          id="tur-acik-litre"
+          required
+          fullWidth
+          label={t(`${S}.chargeLiters`)}
+          value={litersText}
+          onChange={(event) => setLitersText(event.target.value)}
+          error={touched && litersError}
+          helperText={touched && litersError ? t("tours.entitlement.amountInvalid") : undefined}
+          slotProps={{ htmlInput: { inputMode: "decimal" } }}
+        />
+        <TextField
+          id="tur-acik-fiyat"
+          required
+          fullWidth
+          label={t(`${S}.chargePrice`)}
+          value={priceText}
+          onChange={(event) => setPriceText(event.target.value)}
+          error={touched && priceError}
+          helperText={touched && priceError ? t("tours.entitlement.amountInvalid") : undefined}
+          slotProps={{ htmlInput: { inputMode: "decimal" } }}
+        />
+        <TextField
+          id="tur-acik-para"
+          select
+          fullWidth
+          label={t(`${S}.chargeCurrency`)}
+          value={currency}
+          onChange={(event) => setCurrency(event.target.value)}
+        >
+          {codes.map((code) => (
+            <MenuItem key={code} value={code}>
+              {code}
+            </MenuItem>
+          ))}
+        </TextField>
+      </Stack>
+      <Typography data-testid="tur-acik-hesap" sx={{ fontWeight: 700 }} role="status">
+        {amount === null
+          ? t(`${S}.chargeAmountPending`)
+          : t(`${S}.chargeAmountValue`, { amount: formatAmount(amount), currency })}
+      </Typography>
+      {currency !== displayCurrency && (
+        <Typography variant="body2" color="text.secondary">
+          {t(`${S}.chargeConverted`, { currency: displayCurrency })}
+        </Typography>
+      )}
       <DateField
         id="tur-acik-tarih"
         label={t(`${S}.chargeDate`)}

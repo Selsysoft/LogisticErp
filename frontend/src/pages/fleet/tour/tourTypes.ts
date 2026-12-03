@@ -21,6 +21,8 @@ export const FIXED_COST_KINDS = [
   "OTHER",
 ] as const;
 export const FIXED_COST_PERIODS = ["YEAR", "MONTH", "TOUR"] as const;
+export const FIXED_COST_ALLOCATIONS = ["TOUR_MONTHLY", "DAILY_PRORATA"] as const;
+export type FixedCostAllocation = (typeof FIXED_COST_ALLOCATIONS)[number];
 
 /** Şema `VehicleTourResponse`. */
 export interface VehicleTour {
@@ -48,10 +50,16 @@ export interface VehicleTour {
   reeferLitersPerUnit: number | null;
   heaterLiters: number | null;
   shortageToleranceLiters: number | null;
+  /** K12b: yakıt açığının elle değerleri (fiyat mali alan). */
+  shortageLitersManual: number | null;
+  shortagePriceManual: number | null;
+  shortagePriceCurrency: string | null;
   note: string | null;
   status: TourStatus;
   shipmentCount: number;
   fuelDeductionId: string | null;
+  /** K12b: net kâr (görüntü para biriminde); kapalı turda kapanış anlık görüntüsü; mali izin yoksa boş. */
+  net: number | null;
   closedAt: string | null;
   closedBy: string | null;
   createdAt: string | null;
@@ -78,6 +86,8 @@ export interface VehicleTourShipment {
 export interface VehicleTourEntitlement {
   id: string;
   kind: EntitlementKind;
+  /** Türün sunucudaki ekran adı (T1 → "Sınır geçiş ücreti (T1)"). */
+  label: string | null;
   amount: number | null;
   currency: string | null;
   date: string | null;
@@ -162,6 +172,15 @@ export interface TourSheetFuelCheck {
   litersPer100Km: number | null;
   chargedDeductionId: string | null;
   chargedAmount: number | null;
+  /** Sistemin hesapladığı açık tutarı (öneri); `shortageLiters`/`shortagePrice` da öneridir. */
+  suggestedAmount: number | null;
+  /** Elle açık değeri varsa `shortageAmount` elle litre × elle fiyattır. */
+  manual: boolean;
+  manualLiters: number | null;
+  manualPrice: number | null;
+  manualPriceCurrency: string | null;
+  /** Elle fiyatın görüntü para birimindeki karşılığı. */
+  manualPriceDisplay: number | null;
 }
 
 /** Şema `TourSheetFixedShare`; `definitionId` boşsa varsayılan amortisman. */
@@ -173,6 +192,8 @@ export interface TourSheetFixedShare {
   originalAmount: number | null;
   originalCurrency: string | null;
   amount: number | null;
+  /** DAILY_PRORATA'da tanımın pay aldığı gün; aylık payda boş. */
+  days: number | null;
 }
 
 /** Şema `TourSheetPayableLine`; `direction` ENTITLEMENT (+) ya da DEDUCTION (−). */
@@ -221,6 +242,12 @@ export interface TourSheet {
   payableTotal: number | null;
   net: number | null;
   warnings: TourSheetWarning[];
+  /** Sabit pay yöntemi (TOUR_MONTHLY, DAILY_PRORATA); anlık görüntüden okunduysa boş. */
+  fixedAllocation: FixedCostAllocation | null;
+  /** DAILY_PRORATA'da dinlenme günleri dahil tur günü. */
+  allocationDays: number | null;
+  /** Kapalı turun sabit payları kapanış anlık görüntüsünden. */
+  fixedFromSnapshot: boolean;
 }
 
 /** Şema `FixedCostResponse`. */
@@ -250,4 +277,31 @@ export interface VehiclePurchase {
   currency: string | null;
   purchaseDate: string | null;
   monthlyDepreciation: number | null;
+}
+
+/** Şema `FixedCostReconciliationRow` (araç-ay sabit gider mutabakatı satırı, K12b). */
+export interface FixedCostReconciliationRow {
+  vehicleId: string;
+  plate: string | null;
+  companyId: string | null;
+  tourCount: number;
+  tourDays: number;
+  idleDays: number;
+  utilizationPct: number | null;
+  fixedCost: number | null;
+  allocated: number | null;
+  difference: number | null;
+}
+
+/** Şema `FixedCostReconciliationResponse`: F ayın sabit gideri, Y turlara yazılan, fark F − Y. */
+export interface FixedCostReconciliation {
+  month: string;
+  currency: string;
+  monthDays: number;
+  allocation: FixedCostAllocation | null;
+  rows: FixedCostReconciliationRow[];
+  fixedTotal: number | null;
+  allocatedTotal: number | null;
+  differenceTotal: number | null;
+  warnings: string[];
 }

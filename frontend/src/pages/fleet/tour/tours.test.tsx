@@ -11,16 +11,19 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { ApiError } from "../../../api/client";
 import "../../../i18n";
 import { facetOption } from "../../../components/filters/facetTestUtils";
 import { today } from "../../finance/common";
 import { branch, page, pick, signIn } from "../maintenance/testHelpers";
+import { FixedCostReconciliationPage, recentMonths } from "./FixedCostReconciliationPage";
 import { FixedCostsPage } from "./FixedCostsPage";
 import { VehiclePurchaseSection } from "./VehiclePurchaseSection";
 import { TourDetailPage } from "./TourDetailPage";
 import { ToursPage } from "./ToursPage";
-import type { TourSheet, VehicleTour } from "./tourTypes";
+import type { FixedCostReconciliation, TourSheet, VehicleTour } from "./tourTypes";
 
+// Tam paket koşusunda (2 işçi) diyalog çizimleri yavaş: test zaman aşımı describe başına 45 sn.
 configure({ asyncUtilTimeout: 5000 });
 
 type Call = { method: string; path: string; body?: unknown };
@@ -29,6 +32,9 @@ let tours: VehicleTour[] = [];
 let sheet: TourSheet;
 let tour: VehicleTour;
 let fixedCosts: unknown[] = [];
+let reconciliation: FixedCostReconciliation;
+/** Doluysa apiRequest bu hatayı fırlatır (409 TOUR_OVERLAP gibi). */
+let requestError: ApiError | null = null;
 
 const FIN = ["FLEET_VIEW", "FLEET_EDIT", "FINANCIAL_VIEW"];
 
@@ -58,10 +64,14 @@ function makeTour(id: string, over: Partial<VehicleTour> = {}): VehicleTour {
     reeferLitersPerUnit: 3.31,
     heaterLiters: 290,
     shortageToleranceLiters: 0,
+    shortageLitersManual: null,
+    shortagePriceManual: null,
+    shortagePriceCurrency: null,
     note: null,
     status: "DRAFT",
     shipmentCount: 2,
     fuelDeductionId: null,
+    net: 6849.2,
     closedAt: null,
     closedBy: null,
     createdAt: null,
@@ -229,6 +239,12 @@ function sonerSheet(over: Partial<TourSheet> = {}): TourSheet {
       litersPer100Km: 31.56,
       chargedDeductionId: null,
       chargedAmount: null,
+      suggestedAmount: 115.38,
+      manual: false,
+      manualLiters: null,
+      manualPrice: null,
+      manualPriceCurrency: null,
+      manualPriceDisplay: null,
     },
     fixedShares: [
       fixed("INSURANCE_KASKO", "Sigorta + kasko", 269),
@@ -246,6 +262,9 @@ function sonerSheet(over: Partial<TourSheet> = {}): TourSheet {
     payableTotal: 676,
     net: 6849.2,
     warnings: [{ code: "TELEMETRY_MISSING", message: "Seyir verisi eksik: dönüş km yok." }],
+    fixedAllocation: "TOUR_MONTHLY",
+    allocationDays: null,
+    fixedFromSnapshot: false,
     ...over,
   };
 }
@@ -259,6 +278,7 @@ function fixed(kind: string, label: string, amount: number) {
     originalAmount: amount,
     originalCurrency: "USD",
     amount,
+    days: null as number | null,
   };
 }
 
@@ -289,7 +309,12 @@ function maskedSheet(): TourSheet {
     payableTotal: null,
     net: null,
     tank: { ...base.tank, price: null, adjustment: null },
-    fuelCheck: { ...base.fuelCheck, shortageAmount: null, shortagePrice: null },
+    fuelCheck: {
+      ...base.fuelCheck,
+      shortageAmount: null,
+      shortagePrice: null,
+      suggestedAmount: null,
+    },
   };
 }
 
@@ -300,11 +325,13 @@ vi.mock("../../../api/client", async (importOriginal) => {
     apiGet: async (path: string) => {
       calls.push({ method: "GET", path });
       if (path.startsWith("/fleet/tours/t1/sheet")) return sheet;
+      if (path.startsWith("/fleet/tours/fixed-cost-reconciliation")) return reconciliation;
       if (path.startsWith("/fleet/tours/t1/entitlements")) {
         return [
           {
             id: "e1",
             kind: "T1",
+            label: "Sınır geçiş ücreti (T1)",
             amount: 60,
             currency: "USD",
             date: "2026-10-18",
@@ -364,6 +391,7 @@ vi.mock("../../../api/client", async (importOriginal) => {
     },
     apiRequest: async (method: string, path: string, body?: unknown) => {
       calls.push({ method, path, body });
+      if (requestError) throw requestError;
       return method === "POST" && path === "/fleet/tours" ? makeTour("t9") : {};
     },
     apiDownload: async () => undefined,
@@ -385,6 +413,10 @@ function renderAt(url: string) {
         <Routes>
           <Route path="/fleet/tours" element={<ToursPage />} />
           <Route path="/fleet/tours/fixed-costs" element={<FixedCostsPage />} />
+          <Route
+            path="/fleet/tours/fixed-cost-reconciliation"
+            element={<FixedCostReconciliationPage />}
+          />
           <Route path="/fleet/tours/:id" element={<TourDetailPage />} />
         </Routes>
         <Probe />
@@ -416,11 +448,48 @@ beforeEach(() => {
   tour = makeTour("t1");
   sheet = sonerSheet();
   fixedCosts = [];
+  requestError = null;
+  reconciliation = {
+    month: "2026-10",
+    currency: "USD",
+    monthDays: 31,
+    allocation: "TOUR_MONTHLY",
+    rows: [
+      {
+        vehicleId: "v1",
+        plate: "34 ABC 123",
+        companyId: "c1",
+        tourCount: 1,
+        tourDays: 30,
+        idleDays: 1,
+        utilizationPct: 96.77,
+        fixedCost: 869,
+        allocated: 840.97,
+        difference: 28.03,
+      },
+      {
+        vehicleId: "v2",
+        plate: "34 XYZ 9",
+        companyId: "c1",
+        tourCount: 2,
+        tourDays: 31,
+        idleDays: 0,
+        utilizationPct: 100,
+        fixedCost: 869,
+        allocated: 1738,
+        difference: -869,
+      },
+    ],
+    fixedTotal: 1738,
+    allocatedTotal: 2578.97,
+    differenceTotal: -840.97,
+    warnings: [],
+  };
 });
 
 afterEach(cleanup);
 
-describe("Sefer Hesabı listesi", () => {
+describe("Sefer Hesabı listesi", { timeout: 45_000 }, () => {
   it("satırları gösterir; durum süzgeci adrese yazılır ve listeyi daraltır", async () => {
     renderAt("/fleet/tours");
     expect(await screen.findByText("TUR-t1")).toBeTruthy();
@@ -485,7 +554,7 @@ describe("Sefer Hesabı listesi", () => {
   });
 });
 
-describe("Tur detayı (Soner örneği)", () => {
+describe("Tur detayı (Soner örneği)", { timeout: 45_000 }, () => {
   it("bölümleri ve rakamları müşteri tablosu düzeninde gösterir", async () => {
     renderAt("/fleet/tours/t1");
     const net = await screen.findByTestId("tur-net");
@@ -530,21 +599,91 @@ describe("Tur detayı (Soner örneği)", () => {
     expect(screen.getByRole("button", { name: "Excel" })).toBeTruthy();
   });
 
-  it("açığı şoföre kes: önerilen tutar değiştirilebilir, onaylanınca kesinti yazılır", async () => {
+  it("açığı şoföre kes (K12b): litre + fiyat önerisi değiştirilir, tutar = litre × fiyat", async () => {
     renderAt("/fleet/tours/t1");
     fireEvent.click(await screen.findByRole("button", { name: "Açığı şoföre kes" }));
     const dialog = await screen.findByRole("dialog", { name: "Yakıt açığını şoföre kes" });
-    const amount = within(dialog).getByLabelText(/^Kesinti tutarı/) as HTMLInputElement;
-    expect(amount.value).toBe("115,38");
-    fireEvent.change(amount, { target: { value: "100" } });
+    const litre = within(dialog).getByLabelText(/^Açık litresi/) as HTMLInputElement;
+    const price = within(dialog).getByLabelText(/^Birim fiyat/) as HTMLInputElement;
+    expect(litre.value).toBe("125");
+    expect(price.value).toBe("0,923");
+    expect(within(dialog).getByText("Sistem önerisi: 125 L × 0,923 USD.")).toBeTruthy();
+    expect(within(dialog).getByTestId("tur-acik-hesap").textContent).toBe("Tutar: 115,38 USD");
+    fireEvent.change(litre, { target: { value: "120" } });
+    fireEvent.change(price, { target: { value: "1" } });
+    expect(within(dialog).getByTestId("tur-acik-hesap").textContent).toBe("Tutar: 120,00 USD");
+    // Geçersiz fiyat gönderilmez.
+    fireEvent.change(price, { target: { value: "0" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Açığı şoföre kes" }));
+    expect(sent("POST", "/fleet/tours/t1/fuel-shortage/charge")).toHaveLength(0);
+    fireEvent.change(price, { target: { value: "0,95" } });
+    await pick(dialog, /^Para birimi/, "TRY");
+    expect(within(dialog).getByText("Tutar tur bitiş kuruyla USD olarak kesilir.")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Açığı şoföre kes" }));
     await waitFor(() =>
       expect(sent("POST", "/fleet/tours/t1/fuel-shortage/charge")).toHaveLength(1),
     );
     expect(sent("POST", "/fleet/tours/t1/fuel-shortage/charge")[0].body).toEqual({
-      amount: 100,
+      liters: 120,
+      unitPrice: 0.95,
+      currency: "TRY",
       date: today(),
     });
+  });
+
+  it("yakıt kontrolü (K12b): öneri etiketleri, tolerans bilgi; elle değerler ve kesinti iptal", async () => {
+    renderAt("/fleet/tours/t1");
+    const check = await screen.findByRole("region", { name: "Yakıt kontrolü" });
+    expect(within(check).getByText("Takip (Seyir) tüketimi (öneri)")).toBeTruthy();
+    expect(within(check).getByText("Açık (öneri)")).toBeTruthy();
+    expect(within(check).getByText("Tolerans (bilgi)")).toBeTruthy();
+    expect(within(check).getByText(/Tolerans yalnız bilgi amaçlıdır/)).toBeTruthy();
+    expect(within(check).queryByTestId("tur-elle-acik")).toBeNull();
+    cleanup();
+    sheet = sonerSheet({
+      fuelCheck: {
+        ...sonerSheet().fuelCheck,
+        manual: true,
+        manualLiters: 100,
+        manualPrice: 30,
+        manualPriceCurrency: "TRY",
+        manualPriceDisplay: 0.75,
+        shortageAmount: 75,
+        chargedDeductionId: "dd1",
+        chargedAmount: 75,
+      },
+    });
+    renderAt("/fleet/tours/t1");
+    const manual = await screen.findByTestId("tur-elle-acik");
+    expect(within(manual).getByText("100 L")).toBeTruthy();
+    expect(within(manual).getByText("30,00 TRY / L (0,75 USD / L)")).toBeTruthy();
+    const region = screen.getByRole("region", { name: "Yakıt kontrolü" });
+    expect(within(region).getByText("75,00 USD")).toBeTruthy();
+    expect(within(region).getByText("115,38 USD")).toBeTruthy();
+    expect(screen.getByText("Şoföre kesildi: 75,00 USD")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Kesinti iptal" })).toBeTruthy();
+  });
+
+  it("sistem açık hesaplamadıysa da açık elle kesilebilir", async () => {
+    sheet = sonerSheet({
+      fuelCheck: {
+        ...sonerSheet().fuelCheck,
+        shortageLiters: 0,
+        shortagePrice: null,
+        shortageAmount: 0,
+        suggestedAmount: 0,
+      },
+    });
+    renderAt("/fleet/tours/t1");
+    expect(await screen.findByText("Yakıt açığı yok.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Açığı şoföre kes" }));
+    const dialog = await screen.findByRole("dialog", { name: "Yakıt açığını şoföre kes" });
+    expect(
+      within(dialog).getByText("Sistem açık hesaplamadı; litre ve fiyatı elle yazın."),
+    ).toBeTruthy();
+    expect(within(dialog).getByTestId("tur-acik-hesap").textContent).toBe(
+      "Tutar: litre ve fiyat girilince hesaplanır.",
+    );
   });
 
   it("kesinti iptal: gerekçe zorunlu", async () => {
@@ -576,7 +715,7 @@ describe("Tur detayı (Soner örneği)", () => {
     renderAt("/fleet/tours/t1");
     fireEvent.click(await screen.findByRole("button", { name: "Hak ediş ekle" }));
     const dialog = await screen.findByRole("dialog", { name: "Ek hak ediş" });
-    fireEvent.click(within(dialog).getByRole("radio", { name: "T1" }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Sınır geçiş ücreti (T1)" }));
     const company = within(dialog).getByRole("checkbox", {
       name: /Şirket öder/,
     }) as HTMLInputElement;
@@ -669,7 +808,11 @@ describe("Tur detayı (Soner örneği)", () => {
 
   it("ek hak ediş satırı düzenlenir ve silinir", async () => {
     renderAt("/fleet/tours/t1");
-    fireEvent.click(await screen.findByRole("button", { name: "T1 satırını düzenle" }));
+    const outputs = await screen.findByRole("region", { name: "Çıktılar" });
+    expect(within(outputs).getByText("Sınır geçiş ücreti (T1)")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Sınır geçiş ücreti (T1) satırını düzenle" }),
+    );
     const dialog = await screen.findByRole("dialog", { name: "Hak ediş satırını düzenle" });
     expect((within(dialog).getByLabelText(/^Tutar/) as HTMLInputElement).value).toBe("60");
     fireEvent.change(within(dialog).getByLabelText(/^Tutar/), { target: { value: "105" } });
@@ -680,7 +823,7 @@ describe("Tur detayı (Soner örneği)", () => {
       money: { amount: "105", currency: "USD" },
       paidByCompany: true,
     });
-    fireEvent.click(screen.getByRole("button", { name: "T1 satırını sil" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sınır geçiş ücreti (T1) satırını sil" }));
     const confirm = await screen.findByRole("dialog", { name: "Sil" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Sil" }));
     await waitFor(() => expect(sent("DELETE", "/fleet/tours/t1/entitlements/e1")).toHaveLength(1));
@@ -697,7 +840,7 @@ describe("Tur detayı (Soner örneği)", () => {
   });
 });
 
-describe("Sabit gider tanımları", () => {
+describe("Sabit gider tanımları", { timeout: 45_000 }, () => {
   it("diyalog araç kapsamında tanım yazar", async () => {
     renderAt("/fleet/tours/fixed-costs");
     fireEvent.click((await screen.findAllByRole("button", { name: "Sabit gider ekle" }))[0]);
@@ -730,7 +873,7 @@ describe("Sabit gider tanımları", () => {
   });
 });
 
-describe("Sabit gider listesi ve araç alış bedeli", () => {
+describe("Sabit gider listesi ve araç alış bedeli", { timeout: 45_000 }, () => {
   it("liste satırı gösterilir ve silinir", async () => {
     fixedCosts = [
       {
@@ -789,5 +932,163 @@ describe("Sabit gider listesi ve araç alış bedeli", () => {
       </QueryClientProvider>,
     );
     expect(container.textContent).toBe("");
+  });
+});
+
+describe("K12b: Sefer Hesabı eklemeleri", { timeout: 45_000 }, () => {
+  it("tur listesinde Net sütunu; kapalı turda ipucu kapanış neti; mali izin yoksa sütun yok", async () => {
+    tours = [
+      makeTour("t1", { net: 6849.2 }),
+      makeTour("t2", { tourNo: "TUR-t2", status: "CLOSED", net: -120.5, tractorId: "v2" }),
+    ];
+    renderAt("/fleet/tours");
+    expect(await screen.findByText("TUR-t1")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Net" })).toBeTruthy();
+    expect(screen.getByLabelText("6.849,20 USD · Açık tur: güncel hesaptan net kâr.")).toBeTruthy();
+    expect(
+      screen.getByLabelText(
+        "-120,50 USD · Kapalı tur: kapanıştaki net kâr (sonraki değişiklikler etkilemez).",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Sabit gider mutabakatı" }).getAttribute("href")).toBe(
+      "/fleet/tours/fixed-cost-reconciliation",
+    );
+    cleanup();
+    signIn(["FLEET_VIEW", "FLEET_EDIT"]);
+    tours = [makeTour("t1", { net: null })];
+    renderAt("/fleet/tours");
+    expect(await screen.findByText("TUR-t1")).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: "Net" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Sabit gider mutabakatı" })).toBeNull();
+  });
+
+  it("409 TOUR_OVERLAP tur diyaloğunda başlıklı uyarı ve tarih alanlarında gösterilir", async () => {
+    requestError = new ApiError(409, {
+      code: "TOUR_OVERLAP",
+      message: "Çekicinin bu tarihlerle çakışan turu var: TUR-t2.",
+      details: [],
+      traceId: null,
+    });
+    renderAt("/fleet/tours/t1");
+    fireEvent.click(await screen.findByRole("button", { name: "Düzenle" }));
+    const dialog = await screen.findByRole("dialog", { name: "Turu düzenle" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    const alert = await within(dialog).findByTestId("tur-cakisma");
+    expect(alert.textContent).toContain("Tarihler çakışıyor");
+    expect(alert.textContent).toContain("Çekicinin bu tarihlerle çakışan turu var: TUR-t2.");
+    expect(within(dialog).getAllByText("Bu çekicinin başka turuyla çakışıyor.")).toHaveLength(2);
+    // Tarih değişince alan uyarısı kalkar.
+    fireEvent.change(within(dialog).getByLabelText(/^Dönüş tarihi/), {
+      target: { value: "29.10.2026" },
+    });
+    await waitFor(() =>
+      expect(within(dialog).queryAllByText("Bu çekicinin başka turuyla çakışıyor.")).toHaveLength(
+        0,
+      ),
+    );
+    // Başka hatalar genel hata kutusunda kalır.
+    requestError = new ApiError(400, {
+      code: "VALIDATION",
+      message: "Geçersiz",
+      details: [],
+      traceId: null,
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    expect(await within(dialog).findByText("Geçersiz")).toBeTruthy();
+    expect(within(dialog).queryByTestId("tur-cakisma")).toBeNull();
+  });
+
+  it("sabit paylar: günlük oranda yöntem, tur günü ve tanım günü; kapalı turda kapanış notu", async () => {
+    renderAt("/fleet/tours/t1");
+    let method = await screen.findByTestId("tur-sabit-yontem");
+    expect(method.textContent).toBe("Dağıtım yöntemi: Tur başına aylık pay");
+    let box = screen.getByRole("region", { name: "Sabit paylar" });
+    expect(within(box).queryByRole("columnheader", { name: "Gün" })).toBeNull();
+    cleanup();
+    sheet = sonerSheet({
+      status: "CLOSED",
+      fixedAllocation: "DAILY_PRORATA",
+      allocationDays: 33,
+      fixedFromSnapshot: true,
+      fixedShares: [{ ...fixed("INSURANCE_KASKO", "Sigorta + kasko", 290), days: 33 }],
+      fixedTotal: 290,
+    });
+    tour = makeTour("t1", { status: "CLOSED" });
+    renderAt("/fleet/tours/t1");
+    method = await screen.findByTestId("tur-sabit-yontem");
+    expect(method.textContent).toContain("Dağıtım yöntemi: Günlük oran · 33 gün (dinlenme dahil)");
+    expect(method.textContent).toContain("Kapanıştaki değerler");
+    box = screen.getByRole("region", { name: "Sabit paylar" });
+    expect(within(box).getByRole("columnheader", { name: "Gün" })).toBeTruthy();
+    expect(within(box).getByText("33")).toBeTruthy();
+    expect(within(box).getAllByText("290,00 USD").length).toBeGreaterThan(0);
+  });
+});
+
+describe("K12b: sabit gider mutabakatı", { timeout: 45_000 }, () => {
+  it("ay seçimi, F/Y/fark satırları (boşta/fazla metinle), toplam ve Excel; süzgeç adreste", async () => {
+    renderAt("/fleet/tours/fixed-cost-reconciliation?ay=2026-10");
+    expect(await screen.findByText("34 ABC 123")).toBeTruthy();
+    const first = calls.find((call) =>
+      call.path.startsWith("/fleet/tours/fixed-cost-reconciliation"),
+    );
+    expect(first?.path).toBe("/fleet/tours/fixed-cost-reconciliation?month=2026-10");
+    expect(screen.getByText("Boşta")).toBeTruthy();
+    expect(screen.getByText("Fazla yüklendi")).toBeTruthy();
+    expect(screen.getByText("28,03 USD")).toBeTruthy();
+    expect(screen.getByText("-869,00 USD")).toBeTruthy();
+    expect(screen.getByText("%96,77")).toBeTruthy();
+    expect(screen.getByTestId("mutabakat-ozet").textContent).toContain(
+      "Dağıtım yöntemi: Tur başına aylık pay · Ay 31 gün · USD",
+    );
+    expect(screen.getByTestId("mutabakat-toplam").textContent).toContain(
+      "Toplam fark: -840,97 USD",
+    );
+    expect(screen.getByRole("button", { name: "Excel" })).toBeTruthy();
+
+    // Araç süzgeci sunucuya gider ve adrese yazılır.
+    await pick(document.body, /^Çekici/, "34 ABC 123");
+    await waitFor(() => expect(screen.getByTestId("konum").textContent).toContain("arac=v1"));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) =>
+            call.path === "/fleet/tours/fixed-cost-reconciliation?month=2026-10&vehicleId=v1",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("plaka araması istemcide süzer; boş sonuçta süzgeç mesajı; boş ayda tanım bağlantısı", async () => {
+    renderAt("/fleet/tours/fixed-cost-reconciliation?ay=2026-10&ara=xyz");
+    expect(await screen.findByText("34 XYZ 9")).toBeTruthy();
+    expect(screen.queryByText("34 ABC 123")).toBeNull();
+    cleanup();
+    renderAt("/fleet/tours/fixed-cost-reconciliation?ay=2026-10&ara=qqq");
+    expect(await screen.findByText("Süzgece uyan çekici yok.")).toBeTruthy();
+    cleanup();
+    reconciliation = { ...reconciliation, rows: [], warnings: ["Kur yok: EUR"] };
+    renderAt("/fleet/tours/fixed-cost-reconciliation?ay=2026-10");
+    expect(await screen.findByText("Bu ay için sabit gideri olan çekici yok.")).toBeTruthy();
+    expect(screen.getByText("Kur yok: EUR")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "Sabit gider tanımları" }).length).toBeGreaterThan(
+      0,
+    );
+  });
+
+  it("geçersiz ay adresi bu aya döner; ay listesi yeniden eskiye 24 ay", async () => {
+    expect(recentMonths("2026-02", 4)).toEqual(["2026-02", "2026-01", "2025-12", "2025-11"]);
+    renderAt("/fleet/tours/fixed-cost-reconciliation?ay=bozuk");
+    expect(await screen.findByText("34 ABC 123")).toBeTruthy();
+    const first = calls.find((call) =>
+      call.path.startsWith("/fleet/tours/fixed-cost-reconciliation"),
+    );
+    expect(first?.path).toBe(`/fleet/tours/fixed-cost-reconciliation?month=${today().slice(0, 7)}`);
+  });
+
+  it("sabit gider tanımları sayfasından mutabakata bağlantı", async () => {
+    renderAt("/fleet/tours/fixed-costs");
+    const link = await screen.findByRole("link", { name: "Sabit gider mutabakatı" });
+    expect(link.getAttribute("href")).toBe("/fleet/tours/fixed-cost-reconciliation");
   });
 });

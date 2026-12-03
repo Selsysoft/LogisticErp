@@ -17,6 +17,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChangeEvent, FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SearchSelectField } from "../../../components/SearchSelectField";
 import { apiGet, apiRequest, apiUpload } from "../../../api/client";
 import { DateField } from "../../../components/DateField";
 import { ErrorState } from "../../../components/ErrorState";
@@ -181,15 +182,13 @@ export function IncidentDialog({ onClose, onSaved }: { onClose: () => void; onSa
               />
             </Stack>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-              <TextField
+              <SearchSelectField
                 id="olay-arac"
-                select
-                required
-                fullWidth
                 label={t(`${S}.field.vehicle`)}
+                required
                 value={vehicleId}
-                onChange={(event) => {
-                  const id = event.target.value;
+                onChange={(value) => {
+                  const id = value;
                   setVehicleId(id);
                   setDriverPick(null);
                   const own = vehicles.data?.find((v) => v.id === id)?.branchId;
@@ -197,13 +196,8 @@ export function IncidentDialog({ onClose, onSaved }: { onClose: () => void; onSa
                 }}
                 error={touched && errors.vehicle}
                 helperText={touched && errors.vehicle ? req : undefined}
-              >
-                {(vehicles.data ?? []).map((v) => (
-                  <MenuItem key={v.id} value={v.id}>
-                    {v.plate}
-                  </MenuItem>
-                ))}
-              </TextField>
+                options={(vehicles.data ?? []).map((v) => ({ value: v.id, label: v.plate }))}
+              />
               <TextField
                 id="olay-isyeri"
                 select
@@ -222,22 +216,14 @@ export function IncidentDialog({ onClose, onSaved }: { onClose: () => void; onSa
                 ))}
               </TextField>
             </Stack>
-            <TextField
+            <SearchSelectField
               id="olay-surucu"
-              select
               label={t(`${S}.field.driver`)}
               value={driverId}
-              onChange={(event) => setDriverPick(event.target.value)}
+              onChange={(value) => setDriverPick(value)}
               helperText={driverHelper}
-              slotProps={{ formHelperText: { role: "status" } }}
-            >
-              <MenuItem value="">—</MenuItem>
-              {driverList.map((d) => (
-                <MenuItem key={d.id} value={d.id}>
-                  {`${d.fullName} (${d.code})`}
-                </MenuItem>
-              ))}
-            </TextField>
+              options={driverList.map((d) => ({ value: d.id, label: `${d.fullName} (${d.code})` }))}
+            />
             <TextField
               id="olay-yer"
               label={t(`${S}.field.location`)}
@@ -300,40 +286,27 @@ export function IncidentDialog({ onClose, onSaved }: { onClose: () => void; onSa
                 ))}
               </RadioGroup>
             </FormControl>
-            <TextField
+            <SearchSelectField
               id="olay-odeme-hedef"
-              select
-              required
               label={t(`${S}.payee.${paidBy}`)}
+              required
               value={payeeValue}
-              onChange={(event) => {
-                const next = event.target.value;
+              onChange={(value) => {
+                const next = value;
                 if (paidBy === "SUPPLIER") setSupplierId(next);
                 else if (paidBy === "FUND") setFundId(next);
                 else setDriverPick(next);
               }}
               error={touched && errors.payee}
               helperText={touched && errors.payee ? req : t(`${S}.paidByHint.${paidBy}`)}
-            >
-              {paidBy === "SUPPLIER" &&
-                (options.data?.suppliers ?? []).map((s) => (
-                  <MenuItem key={s.id} value={s.id}>
-                    {s.label}
-                  </MenuItem>
-                ))}
-              {paidBy === "FUND" &&
-                funds.map((f) => (
-                  <MenuItem key={f.id} value={f.id}>
-                    {`${f.label} (${f.currency})`}
-                  </MenuItem>
-                ))}
-              {paidBy === "DRIVER" &&
-                driverList.map((d) => (
-                  <MenuItem key={d.id} value={d.id}>
-                    {`${d.fullName} (${d.code})`}
-                  </MenuItem>
-                ))}
-            </TextField>
+              options={
+                paidBy === "SUPPLIER"
+                  ? (options.data?.suppliers ?? []).map((s) => ({ value: s.id, label: s.label }))
+                  : paidBy === "FUND"
+                    ? funds.map((f) => ({ value: f.id, label: `${f.label} (${f.currency})` }))
+                    : driverList.map((d) => ({ value: d.id, label: `${d.fullName} (${d.code})` }))
+              }
+            />
             <TextField
               id="olay-belge-no"
               label={t(`${S}.field.documentNo`)}

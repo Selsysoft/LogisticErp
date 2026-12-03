@@ -254,7 +254,7 @@ describe("AppShell kabuk (DA-T T2)", () => {
     expect(logout).toHaveBeenCalledTimes(1);
   });
 
-  it("Lojistik: Operasyon · Araçlar · Sürücüler · Filo sırası; /driver ofis menüsünde yok (P4b-F0)", () => {
+  it("Lojistik: Operasyon · Araçlar · Sürücüler · Sefer Hesabı · Filo sırası; /driver ofis menüsünde yok (P4b-F0, K12b)", () => {
     useAuthStore.setState({
       me: {
         ...me,
@@ -272,6 +272,7 @@ describe("AppShell kabuk (DA-T T2)", () => {
       ["Operasyon", "/operations"],
       ["Araçlar", "/fleet/vehicles"],
       ["Sürücüler", "/fleet/drivers"],
+      ["Sefer Hesabı", "/fleet/tours"],
       ["Filo", "/fleet"],
       ["Satış/CRM", "/crm"],
     ]);
@@ -302,6 +303,14 @@ describe("AppShell kabuk (DA-T T2)", () => {
     expect(within(nav).getByRole("link", { name: "Araçlar" }).getAttribute("aria-current")).toBe(
       "page",
     );
+    expect(within(nav).getByRole("link", { name: "Filo" }).getAttribute("aria-current")).toBeNull();
+    cleanup();
+    // K12b: tur kartı alt sayfası da "Sefer Hesabı" kısayolunu seçer.
+    renderShell("/fleet/tours/t1");
+    nav = screen.getByRole("navigation", { name: "Ana menü" });
+    expect(
+      within(nav).getByRole("link", { name: "Sefer Hesabı" }).getAttribute("aria-current"),
+    ).toBe("page");
     expect(within(nav).getByRole("link", { name: "Filo" }).getAttribute("aria-current")).toBeNull();
   });
 

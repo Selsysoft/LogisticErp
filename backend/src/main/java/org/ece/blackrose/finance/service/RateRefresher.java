@@ -97,7 +97,9 @@ public class RateRefresher {
       int added = 0;
       for (FetchedRate rate : source.fetchLatest()) {
         if (!rates.existsByCurrencyAndRateDate(rate.currency(), rate.date())) {
-          rates.save(new ExchangeRate(rate.currency(), rate.date(), rate.rate(), "TCMB"));
+          rates.save(
+              new ExchangeRate(
+                  rate.currency(), rate.date(), rate.rate(), rate.sellingRate(), "TCMB"));
           added++;
         }
       }

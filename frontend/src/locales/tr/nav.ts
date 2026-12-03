@@ -20,6 +20,8 @@ export default {
   // P4b-F0: Lojistik bölümünde Filo sekmelerine kısayollar (kullanıcı kararı 3 ve 5).
   vehicles: "Araçlar",
   drivers: "Sürücüler",
+  // K12b: tur kartı listesine kısayol (14 §6 müşteri isteği).
+  tours: "Sefer Hesabı",
   users: "Kullanıcılar",
   roles: "Roller ve İzinler",
   audit: "Denetim Günlüğü",

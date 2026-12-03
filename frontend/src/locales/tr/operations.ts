@@ -98,6 +98,21 @@ export default {
     },
     empty: "Henüz değişiklik yok.",
   },
+  // 2026-12-02: araç/sürücü atama penceresi (MUI dışı yerleşim).
+  assignDialog: {
+    leg: "Etap {{no}}",
+    weight: "{{kg}} kg",
+    adr: "ADR",
+    suggestions: "Önerilen takımlar",
+    selection: "Seçilen takım",
+    searchHint: "Plaka veya ad yazarak arayın",
+    loading: "Araç ve sürücüler yükleniyor…",
+    retry: "Yeniden dene",
+    summaryEmpty: "Henüz araç seçilmedi",
+    summary: "Seçim: {{team}}",
+    noDates: "Etapta planlanan tarih girilince öneriler burada listelenir.",
+    noOption: "Eşleşen kayıt yok",
+  },
   action: {
     newShipment: "Yeni sefer",
     addLeg: "Etap ekle",

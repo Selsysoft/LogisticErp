@@ -121,23 +121,40 @@ final class TourSheetExport {
     rows.add(row("MAZOT HESABI", "Seyir tüketimi", null, fuel.telemetryLiters(), null, null, null));
     rows.add(row("MAZOT HESABI", "Frigo", null, fuel.reeferLiters(), null, null, null));
     rows.add(row("MAZOT HESABI", "Webasto", null, fuel.heaterLiters(), null, null, null));
+    rows.add(
+        row("MAZOT HESABI", "Tolerans (bilgi)", null, fuel.toleranceLiters(), null, null, null));
     rows.add(row("MAZOT HESABI", "Beklenen", null, fuel.expected(), null, null, null));
     rows.add(
         row(
             "MAZOT HESABI",
-            "Yakıt açığı",
+            fuel.manual() ? "Yakıt açığı (öneri)" : "Yakıt açığı",
             null,
             fuel.shortageLiters(),
             fuel.shortagePrice(),
             cur,
-            fuel.shortageAmount()));
+            fuel.suggestedAmount()));
+    if (fuel.manual()) {
+      rows.add(
+          row(
+              "MAZOT HESABI",
+              "Yakıt açığı (elle)",
+              null,
+              fuel.manualLiters(),
+              fuel.manualPrice(),
+              fuel.manualPriceCurrency(),
+              fuel.shortageAmount()));
+    }
     rows.add(row("MAZOT HESABI", "100 km'de litre", null, fuel.litersPer100Km(), null, null, null));
 
     for (TourSheetFixedShare f : s.fixedShares()) {
       rows.add(
           row(
               "SABİT PAYLAR",
-              f.label() + " (" + f.period() + ")",
+              f.label()
+                  + " ("
+                  + f.period()
+                  + (f.days() == null ? "" : " · " + f.days() + " gün")
+                  + ")",
               null,
               null,
               f.originalAmount(),

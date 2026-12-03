@@ -14,6 +14,7 @@ import org.ece.blackrose.common.audit.AuditableEntity;
 import org.ece.blackrose.fleet.domain.FleetTypes.DocumentPolicy;
 import org.ece.blackrose.fleet.domain.FleetTypes.DocumentType;
 import org.ece.blackrose.fleet.domain.FleetTypes.VehicleKind;
+import org.ece.blackrose.fleet.tour.TourTypes.FixedCostAllocation;
 
 /** Firma başına tek satırlık filo ayarları. */
 @Entity
@@ -53,7 +54,28 @@ public class FleetSettings extends AuditableEntity {
    */
   private boolean fuelAllocationToTrips = true;
 
+  /** Sabit giderin tura dağıtımı (K12b, V100); varsayılan TOUR_MONTHLY (müşteri yöntemi). */
+  @Enumerated(EnumType.STRING)
+  private FixedCostAllocation fixedCostAllocation = FixedCostAllocation.TOUR_MONTHLY;
+
+  /** Dinlenme eşiği (gün, V100): önceki turla arası bundan kısaysa boş günler tura eklenir. */
+  private int restGapDays = 5;
+
   protected FleetSettings() {}
+
+  public FixedCostAllocation getFixedCostAllocation() {
+    return fixedCostAllocation == null ? FixedCostAllocation.TOUR_MONTHLY : fixedCostAllocation;
+  }
+
+  public int getRestGapDays() {
+    return restGapDays;
+  }
+
+  /** Sabit gider dağıtım ayarı (K12b). */
+  public void updateFixedCostAllocation(FixedCostAllocation allocation, int restGapDays) {
+    this.fixedCostAllocation = allocation;
+    this.restGapDays = restGapDays;
+  }
 
   public boolean isFuelAllocationToTrips() {
     return fuelAllocationToTrips;

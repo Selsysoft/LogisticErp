@@ -15,9 +15,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Paralel koşuda (tüm paket) çekmece + süzgeç çizimi 1 sn varsayılanı aşabilir.
 configure({ asyncUtilTimeout: 5000 });
 
+const requests: { method: string; path: string; body?: unknown }[] = [];
+
 vi.mock("../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof import("../../api/client")>();
-  return { ...original, apiGet: async (path: string) => respond(path) };
+  return {
+    ...original,
+    apiGet: async (path: string) => respond(path),
+    apiRequest: async (method: string, path: string, body?: unknown) => {
+      requests.push({ method, path, body });
+      return {};
+    },
+  };
 });
 
 import "../../i18n";
@@ -86,6 +95,9 @@ function respond(path: string): unknown {
       personnelDocumentsRequired: false,
       reminderDays: 30,
       reminderEmail: false,
+      fuelAllocationToTrips: false,
+      fixedCostAllocation: "TOUR_MONTHLY",
+      restGapDays: 5,
     };
   }
   if (path.startsWith("/fleet/personnel-document-types")) return [];
@@ -127,6 +139,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   reminders = [];
+  requests.length = 0;
 });
 
 describe("Filo Özet eksik belge kartları (P4b-F2)", { timeout: 30_000 }, () => {
@@ -190,3 +203,58 @@ describe("Filo Özet hatırlatma araması (Paket 13)", { timeout: 30_000 }, () =
     expect(screen.queryByLabelText("Hatırlatmalarda ara")).toBeNull();
   });
 });
+
+describe(
+  "Filo ayarları: yakıt paylaştırma ve sabit gider dağıtımı (K12b)",
+  { timeout: 30_000 },
+  () => {
+    it("üç alan düzenlenir; eşik yalnız günlük oranda görünür ve doğrulanır", async () => {
+      useAuthStore.setState({
+        me: { ...useAuthStore.getState().me!, permissions: ["FLEET_VIEW", "FLEET_EDIT"] },
+      });
+      renderPage(<FleetDashboardPage />);
+      expect(
+        await screen.findByText(
+          "Km oranlı yakıt paylaştırma kapalı; sefer kârına yakıt payı girmez.",
+        ),
+      ).toBeTruthy();
+      expect(screen.getByText("Sabit gider dağıtımı: tur başına aylık pay.")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Düzenle" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).queryByLabelText(/Dinlenme günü eşiği/)).toBeNull();
+      fireEvent.click(
+        within(dialog).getByRole("checkbox", {
+          name: "Km oranlı yakıt paylaştırma (sefer kârına yakıt payı)",
+        }),
+      );
+      fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: /Sabit gider dağıtımı/ }));
+      fireEvent.click(
+        within(await screen.findByRole("listbox")).getByRole("option", { name: "Günlük oran" }),
+      );
+      const gap = (await within(dialog).findByLabelText(/Dinlenme günü eşiği/)) as HTMLInputElement;
+      expect(gap.value).toBe("5");
+      fireEvent.change(gap, { target: { value: "61" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+      expect(
+        await within(dialog).findByText(
+          "Dinlenme günü eşiği 0 ile 60 arasında bir tam sayı olmalıdır.",
+        ),
+      ).toBeTruthy();
+      expect(requests).toHaveLength(0);
+      fireEvent.change(gap, { target: { value: "7" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+      await waitFor(() => expect(requests).toHaveLength(1));
+      expect(requests[0]).toEqual({
+        method: "PUT",
+        path: "/fleet/settings",
+        body: {
+          reminderDays: "30",
+          reminderEmail: false,
+          fuelAllocationToTrips: true,
+          fixedCostAllocation: "DAILY_PRORATA",
+          restGapDays: 7,
+        },
+      });
+    });
+  },
+);

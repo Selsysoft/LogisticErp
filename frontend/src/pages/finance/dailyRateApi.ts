@@ -9,6 +9,8 @@ export interface DailyRate {
   currency: string;
   tcmbRate: number | null;
   tcmbRateDate: string | null;
+  /** TCMB döviz satış kuru; yalnız bilgi (etkin kur alış kurundan). */
+  tcmbSellingRate: number | null;
   overrideRate: number | null;
   effectiveRate: number | null;
   effectiveSource: DailyRateSource | null;

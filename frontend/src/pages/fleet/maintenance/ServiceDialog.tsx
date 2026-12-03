@@ -20,6 +20,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SearchSelectField } from "../../../components/SearchSelectField";
 import { apiGet, apiRequest } from "../../../api/client";
 import { DateField } from "../../../components/DateField";
 import { ErrorState } from "../../../components/ErrorState";
@@ -196,28 +197,21 @@ export function ServiceDialog({ onClose, onSaved }: { onClose: () => void; onSav
           <Stack spacing={2} sx={{ pt: 1 }}>
             {save.isError && <ErrorState error={save.error} />}
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-              <TextField
+              <SearchSelectField
                 id="servis-arac"
-                select
-                required
-                fullWidth
                 label={t(`${S}.field.vehicle`)}
+                required
                 value={vehicleId}
-                onChange={(event) => {
-                  const id = event.target.value;
+                onChange={(value) => {
+                  const id = value;
                   setVehicleId(id);
                   const own = vehicles.data?.find((v) => v.id === id)?.branchId;
                   if (own && branchList.some((b) => b.value === own)) setBranchId(own);
                 }}
                 error={touched && errors.vehicle}
                 helperText={touched && errors.vehicle ? req : undefined}
-              >
-                {(vehicles.data ?? []).map((v) => (
-                  <MenuItem key={v.id} value={v.id}>
-                    {v.plate}
-                  </MenuItem>
-                ))}
-              </TextField>
+                options={(vehicles.data ?? []).map((v) => ({ value: v.id, label: v.plate }))}
+              />
               <TextField
                 id="servis-isyeri"
                 select
@@ -334,40 +328,30 @@ export function ServiceDialog({ onClose, onSaved }: { onClose: () => void; onSav
                 ))}
               </RadioGroup>
             </FormControl>
-            <TextField
+            <SearchSelectField
               id="servis-odeme-hedef"
-              select
-              required
               label={t(`${S}.payee.${paidBy}`)}
+              required
               value={payeeValue}
-              onChange={(event) => {
-                const next = event.target.value;
+              onChange={(value) => {
+                const next = value;
                 if (paidBy === "SUPPLIER") setSupplierId(next);
                 else if (paidBy === "FUND") setFundId(next);
                 else setDriverId(next);
               }}
               error={touched && errors.payee}
               helperText={touched && errors.payee ? req : undefined}
-            >
-              {paidBy === "SUPPLIER" &&
-                (options.data?.suppliers ?? []).map((s) => (
-                  <MenuItem key={s.id} value={s.id}>
-                    {s.label}
-                  </MenuItem>
-                ))}
-              {paidBy === "FUND" &&
-                funds.map((f) => (
-                  <MenuItem key={f.id} value={f.id}>
-                    {`${f.label} (${f.currency})`}
-                  </MenuItem>
-                ))}
-              {paidBy === "DRIVER" &&
-                (drivers.data ?? []).map((d) => (
-                  <MenuItem key={d.id} value={d.id}>
-                    {`${d.fullName} (${d.code})`}
-                  </MenuItem>
-                ))}
-            </TextField>
+              options={
+                paidBy === "SUPPLIER"
+                  ? (options.data?.suppliers ?? []).map((s) => ({ value: s.id, label: s.label }))
+                  : paidBy === "FUND"
+                    ? funds.map((f) => ({ value: f.id, label: `${f.label} (${f.currency})` }))
+                    : (drivers.data ?? []).map((d) => ({
+                        value: d.id,
+                        label: `${d.fullName} (${d.code})`,
+                      }))
+              }
+            />
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
               <TextField
                 id="servis-sonraki-km"

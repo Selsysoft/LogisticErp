@@ -527,6 +527,7 @@ function OfficeExpenseDialog({ onClose, onSaved }: { onClose: () => void; onSave
   const fields: FieldDef[] = [
     {
       name: "driverId",
+      searchable: true,
       label: t("driver.review.driver"),
       type: "select",
       required: true,

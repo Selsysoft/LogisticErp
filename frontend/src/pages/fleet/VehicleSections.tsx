@@ -2,6 +2,7 @@ import { Alert, Box, Button, Chip, Link, Stack, Typography } from "@mui/material
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAvailability, useAvailabilityOptions } from "./availabilityOptions";
 import { Link as RouterLink } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
 import { useAuthStore } from "../../auth/authStore";
@@ -210,6 +211,22 @@ export function AssignmentsTab({ vehicle }: { vehicle: Vehicle }) {
   const trailers = useTrailerAssignments(vehicle.id);
   const driverOptions = useDriverOptions(dialog === "driver");
   const trailerOptions = useTrailerOptions(dialog === "trailer");
+  // 2026-12-02: bugün seferde, izinde ya da belgesi engelleyenler varsayılan gizlenir.
+  const driverAvailability = useAvailability("DRIVER", undefined, undefined, dialog === "driver");
+  const trailerAvailability = useAvailability(
+    "VEHICLE",
+    undefined,
+    undefined,
+    dialog === "trailer",
+  );
+  const driverPickOptions = useAvailabilityOptions(
+    (driverOptions.data ?? []).map((d) => ({ value: d.id, label: d.fullName })),
+    driverAvailability.data,
+  );
+  const trailerPickOptions = useAvailabilityOptions(
+    (trailerOptions.data ?? []).map((v) => ({ value: v.id, label: v.plate })),
+    trailerAvailability.data,
+  );
   const hasDriver = drivers.data?.some((a) => a.validTo === null) ?? false;
   const hasTrailer = trailers.data?.some((a) => a.validTo === null) ?? false;
   const close = () => setDialog(null);
@@ -340,10 +357,11 @@ export function AssignmentsTab({ vehicle }: { vehicle: Vehicle }) {
           fields={[
             {
               name: "driverId",
+              searchable: true,
               label: t("fleet.vehicleField.driver"),
               type: "select",
               required: true,
-              options: driverOptions.data.map((d) => ({ value: d.id, label: d.fullName })),
+              options: driverPickOptions,
             },
             { ...fromField, helperText: t("fleet.vehicleCard.assignHint") },
             noteField,
@@ -367,10 +385,11 @@ export function AssignmentsTab({ vehicle }: { vehicle: Vehicle }) {
           fields={[
             {
               name: "trailerId",
+              searchable: true,
               label: t("fleet.vehicleField.trailer"),
               type: "select",
               required: true,
-              options: trailerOptions.data.map((v) => ({ value: v.id, label: v.plate })),
+              options: trailerPickOptions,
             },
             fromField,
             noteField,

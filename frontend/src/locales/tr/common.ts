@@ -18,6 +18,11 @@ export default {
   // ZTO cari aramalarının istek hatası (alltransactions.js "Hata oluştu").
   searchError: "Hata oluştu",
   // DA-1 1.14: ortak dinamik süzgeç çubuğu (components/filters).
+  searchSelect: {
+    placeholder: "Yazarak arayın",
+    noOption: "Eşleşen kayıt yok",
+    showUnavailable: "Uygun olmayanları da göster ({{count}})",
+  },
   filters: {
     active: "Etkin süzgeçler",
     clear: "Temizle",

@@ -33,6 +33,7 @@ import {
   useCurrencies,
   useMultiCompany,
 } from "./common";
+import { AccountingMappingsSection } from "./AccountingMappingsSection";
 import { FINANCE_SETTINGS_KEY, useFinanceSettings } from "./financeFeatures";
 import { useExchangeRates, useRefreshRates } from "./reportApi";
 import {
@@ -54,6 +55,7 @@ export function DefinitionsPage() {
       <ThresholdsSection />
       <ExpenseSection />
       <RatesSection />
+      <AccountingMappingsSection />
       {canViewFleet && <ScoreSettingsSection canEdit={canEditFleet} />}
     </Stack>
   );

@@ -27,11 +27,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DailyRateService {
 
-  /** Bir günün kur görünümü; TCMB ya da elle kur yoksa ilgili alanlar boştur. */
+  /**
+   * Bir günün kur görünümü; TCMB ya da elle kur yoksa ilgili alanlar boştur. {@code
+   * tcmbSellingRate} TCMB döviz satış kurudur (DA 11.21; yalnız bilgi — etkin kur hesabına girmez).
+   */
   public record DailyRate(
       LocalDate date,
       String currency,
       BigDecimal tcmbRate,
+      BigDecimal tcmbSellingRate,
       LocalDate tcmbRateDate,
       BigDecimal overrideRate,
       String setBy,
@@ -99,6 +103,7 @@ public class DailyRateService {
   private DailyRate view(LocalDate date, String code, Optional<DailyRateOverride> override) {
     Optional<ExchangeRate> tcmb = rates.tcmbRate(code, date);
     BigDecimal tcmbRate = tcmb.map(ExchangeRate::getRate).orElse(null);
+    BigDecimal tcmbSelling = tcmb.map(ExchangeRate::getSellingRate).orElse(null);
     LocalDate tcmbDate = tcmb.map(ExchangeRate::getRateDate).orElse(null);
     if (override.isPresent()) {
       DailyRateOverride o = override.get();
@@ -106,6 +111,7 @@ public class DailyRateService {
           date,
           code,
           tcmbRate,
+          tcmbSelling,
           tcmbDate,
           o.getRate(),
           o.getSetBy(),
@@ -117,6 +123,7 @@ public class DailyRateService {
         date,
         code,
         tcmbRate,
+        tcmbSelling,
         tcmbDate,
         null,
         null,

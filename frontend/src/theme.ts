@@ -54,6 +54,13 @@ export const TOKENS = {
     },
   },
   divider: "#e2e8f0",
+  /** Pencere kabuğu (2026-12-02): bantlar, köşe, gölge, perde. */
+  dialog: {
+    radius: 8,
+    shadow: "0 10px 30px rgba(15,23,42,.18)",
+    band: "#f8fafc",
+    backdrop: "rgba(15,23,42,.45)",
+  },
   tableHead: { background: "#f8fafc", text: "#475569" },
   /**
    * Liste süzgeç paneli: ZTO finans `.erp-filter-card`, `.filter-label`, `.filter-field` ile aynı
@@ -173,6 +180,8 @@ export const theme = createTheme(
         },
       },
       MuiButtonBase: {
+        // 2026-12-02 (MUI görünümünden uzaklaşma): dalga efekti yok; odak halkası `outline` ile kalır.
+        defaultProps: { disableRipple: true },
         styleOverrides: { root: { "&.Mui-focusVisible": focusOutline } },
       },
       MuiButton: {
@@ -303,11 +312,81 @@ export const theme = createTheme(
           standardInfo: { color: STATUS_CHIP.info.color },
         },
       },
+      // 2026-12-02 (MUI görünümünden uzaklaşma): bantlı başlık ve alt bant, 8 px köşe, koyu perde;
+      // pencere içindeki alanlarda etiket kutunun üstünde (yüzen etiket yok). Etiket/`htmlFor` bağı
+      // değişmez, erişilebilir adlar aynı kalır. Liste süzgeçleri (pencere dışı) etkilenmez.
       MuiDialog: {
-        styleOverrides: { paper: { borderRadius: TOKENS.radius, boxShadow: TOKENS.box.shadow } },
+        styleOverrides: {
+          paper: {
+            borderRadius: TOKENS.dialog.radius,
+            boxShadow: TOKENS.dialog.shadow,
+            overflow: "hidden",
+            "& .MuiFormControl-root > .MuiInputLabel-root": {
+              position: "static",
+              transform: "none",
+              fontSize: 13,
+              fontWeight: 600,
+              color: TOKENS.text.primary,
+              marginBottom: 4,
+              maxWidth: "100%",
+              whiteSpace: "normal",
+            },
+            "& .MuiFormControl-root > .MuiInputLabel-root.Mui-error": { color: TOKENS.error },
+            "& .MuiOutlinedInput-notchedOutline legend": { maxWidth: 0 },
+            "& label[data-shrink=false] + .MuiInputBase-formControl .MuiInputBase-input::placeholder":
+              { opacity: "0.6 !important" },
+          },
+        },
+      },
+      MuiBackdrop: {
+        styleOverrides: {
+          root: { "&:not(.MuiBackdrop-invisible)": { backgroundColor: TOKENS.dialog.backdrop } },
+        },
       },
       MuiDialogTitle: {
-        styleOverrides: { root: { fontSize: TOKENS.font.boxTitle, fontWeight: 600 } },
+        styleOverrides: {
+          root: {
+            fontSize: TOKENS.font.boxTitle,
+            fontWeight: 700,
+            padding: "14px 24px",
+            backgroundColor: TOKENS.dialog.band,
+            borderBottom: `1px solid ${TOKENS.divider}`,
+          },
+        },
+      },
+      MuiDialogContent: {
+        styleOverrides: {
+          root: { ".MuiDialogTitle-root + &": { paddingTop: 20 } },
+        },
+      },
+      MuiDialogActions: {
+        styleOverrides: {
+          root: {
+            padding: "12px 24px",
+            backgroundColor: TOKENS.dialog.band,
+            borderTop: `1px solid ${TOKENS.divider}`,
+          },
+        },
+      },
+      MuiAutocomplete: {
+        defaultProps: { autoHighlight: true },
+        styleOverrides: {
+          paper: {
+            border: `1px solid ${TOKENS.divider}`,
+            borderRadius: TOKENS.dialog.radius,
+            boxShadow: "0 10px 30px rgba(15,23,42,.12)",
+          },
+          groupLabel: {
+            fontSize: 11,
+            fontWeight: 700,
+            letterSpacing: ".04em",
+            textTransform: "uppercase",
+            color: TOKENS.filterPanel.label,
+            backgroundColor: TOKENS.dialog.band,
+            lineHeight: "28px",
+          },
+          option: { minHeight: 33 },
+        },
       },
       MuiTextField: { defaultProps: { size: "small" } },
       MuiFormControl: { defaultProps: { size: "small" } },

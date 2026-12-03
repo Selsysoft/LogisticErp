@@ -272,6 +272,47 @@ Koşu: `06_YURUTME_PROMPTU.md` — Paket 0–3 (E1 kod tarafı). Başlangıç: 2
 - **Orta kapı v2 (base 0ffbf11):** birim 646/646; IT 107/107 sınıf 8 grupta; tek kırmızı ExpenseMigrationIT — Paket 16b'nin V95 ADBLUE sistem kalemi beklenen listede yoktu (Paket 16 kapısında koşmamıştı) → liste güncellendi, tek başına yeşil. Ön yüz 1644/1644, build temiz, OpenAPI farkı 0.
 - **D-31:** iso kopyası Windows geçici klasöründe (AppData\Local\Temp) dosya kaybetti (812 kaynaktan 299 kaldı; disk temizliği). Yalıtılmış kopya kalıcı olarak `F:\blackrose-iso`'ya taşındı; betikler ve ajan başlığı güncellendi.
 
+- **K12 (V98) — Sefer Hesabı tur kartı:**
+  - `vehicle_tour`, `vehicle_tour_shipment`, `vehicle_tour_entitlement` (T1 şirket öder), `fixed_cost_definition` (YIL/AY/TUR; 9.6 amortisman: alış ÷ 60 ay) ve aracın alış bilgisi.
+  - Tur sayfası: girdiler, çıktılar, mazot hesabı, depo farkı, mazot kartı, yakıt kontrolü, sabit paylar, şoför ödenecek, net. Excel/PDF; yakıt açığı tek tuşla şoföre kesinti (`tour-fuel:`).
+  - Müşteri rakamları IT'de birebir: Soner turu net 6849,20 / ödenecek 676; Emrah turu açık 125 L = 115,38 $.
+  - Orta kapı v2 (base 8418bca): birim 655/655, IT 64/64, ön yüz 1485/1485, build temiz, OpenAPI farkı 0.
+- **Müşteri yanıtları ve sabit gider dağıtımı:** `14_SEFER_HESABI_KARSILASTIRMA.md` §6–7. Bunlar K12b kartına alındı:
+  - yakıt açığı elle girilir;
+  - T1 = sınır geçiş ücreti;
+  - tur listesinde net sütunu ve menü kısayolu;
+  - km yakıt ayar ekranı;
+  - `fixedCostAllocation` ayarı (TOUR_MONTHLY / DAILY_PRORATA) ve dinlenme kuralı;
+  - araç-ay mutabakat raporu;
+  - tür başına tek pay;
+  - tur çakışma denetimi;
+  - kapanışta pay anlık görüntüsü.
+- **Plan:** Paket 18'den sonra araç takip gelir; kalan P3 ve PWA P4'e.
+
+## Paket 18 + K12b + arayüz (2026-12-02)
+
+- **K11 (V99, admin V15):**
+  - TCMB satış kuru da tutulur. Admin günlük kuru elle yazar, yanında TCMB değerini görür; elle yazılan geçerlidir, yoksa TCMB kullanılır.
+  - Ödeme talimat listesi (dışa aktarım ve denetim kaydı).
+  - Muhasebe hesap eşlemesi ve fiş dökümü.
+  - Rapor abonelikleri (zamanlanmış e-posta).
+- **K12b (V100) — tur kartı uyarlaması:**
+  - Yakıt açığı elle girilir: litre, birim fiyat, para birimi. Sistemin hesabı ve takip tüketimi yanında öneri olarak durur; tolerans yalnız bilgi.
+  - T1 = "Sınır geçiş ücreti".
+  - Tur listesinde net sütunu (kapalı turda kapanıştaki net).
+  - Menüde "Sefer Hesabı" kısayolu.
+  - Filo ayarları: km oranlı yakıt, sabit gider dağıtımı (TOUR_MONTHLY / DAILY_PRORATA), dinlenme eşiği.
+  - Araç-ay sabit gider mutabakat raporu (Excel/PDF).
+  - Aynı çekiciye çakışan tur 409 TOUR_OVERLAP. Tur ortasında poliçe yenilenirse çift pay yazılmaz; kapanışta paylar dondurulur.
+- **Orta kapı v2 (base 9fafd79):** birim 671/671; IT 125/125 sınıf, 9 grupta, kırmızı yok.
+- **Arayüz (kullanıcı testi, 2026-12-02):**
+  - Sefer listesinde Kaynak ve Açan kullanıcı süzgeçleri kaldırıldı. Arama, fatura durumu, tarih aralığı ve Excel/PDF tek satırda (`FacetFilterBar` `toolbarStart/End`). Bütün listelerde kart ızgarası sıkı (125 px), geniş ekranda tek satır.
+  - MUI görünümünden uzaklaşma, tema düzeyinde (`theme.ts`): bantlı pencere başlığı ve alt bant, 8 px köşe, koyu perde, dalga efekti yok, pencere içinde etiket kutunun üstünde, Autocomplete listesi kenarlı ve gruplu.
+  - Araç ve sürücü atama penceresi yeniden yazıldı (`AssignFleetDialog`): etap özeti bandı, solda önerilen takımlar, sağda aramalı araç/dorse/sürücü, altta seçim özeti.
+  - `SearchSelectField`: plaka/ad araması; uygun olmayanlar varsayılan gizli, "Uygun olmayanları da göster (n)". FormDialog'da `vehicleId/trailerId/driverId/tractorId` alanları kendiliğinden aramalı. 12 özel pencerede araç/sürücü seçimi aramalı (olay, bakım, arıza, lastik, zimmet, tur, sabit gider, mutabakat, pay düzenleyici, filo raporu).
+  - Uygunluk (`availabilityOptions.ts`, `GET /fleet/availability`): tur (tur tarihleri), araca şoför/dorse eşleştirme ve sürücüye araç atama (bugün) pencerelerinde Uygun / Uyarı / Kullanılamaz grupları.
+  - Danışman: Fable (ilk plan); Fable aylık harcama sınırına takılınca opus.
+
 ## Paket 7 — filo izlenebilirliği ve zimmet (2026-11-23)
 
 - İş akışı `wf_55879011-0ed`: 15 ajan, hata yok (~6 sa 6 dk; ilk yarısı Paket 6 tam doğrulamasıyla paralel). Kartlar B1 (V71 yakıt istasyonu/ekstre/depo/km), B2 (km oranlı paylaştırma, sürücü tüketimi yalnız seferlerden), B3 (araç/şoför dökümü, `LedgerEntrySource`), B4 (V72 ceza/hasar + sürücüye yaz payı), B5 (V73 servis/parça/garanti/lastik/arıza), B6 (V74 poliçe + aylara dağıtım), B7 (V75 demirbaş/zimmet), F0–F5.
@@ -318,20 +359,3 @@ Koşu: `06_YURUTME_PROMPTU.md` — Paket 0–3 (E1 kod tarafı). Başlangıç: 2
 - **D-12 (P2):** İçe aktarma önizlemesinde plan sınırı yalnız uyarı; kayıtta 409. Müşteri kiracısının planı 75 aracın (+dorseler) üzerinde olmalı (0.1). Sürücü belge tipleri ve takip cihazı içe aktarmada yok.
 - **D-13 (P2):** Canlıya çıkmadan (DA-0/DA-14): kiracı başına iş yerisiz sürücü ve LIMITED kullanıcı sayımı; T.C. no araması URL'de gidiyor → IIS günlüğünde maskeleme ya da POST ucu.
 - **D-14 (P2):** `VehicleResponse` listede de piyasa şoförü telefonunu taşıyor (liste DTO'su ayrılmalı). Araç/sürücü süzgeci 200 kayıtla sınırlı (sunucu araması P3-UI). 2.10 Z39 paylaşım izni, 2.11 avans/maaş şirket türetmesi yapılmadı.
-
-- **K12 (V98) — Sefer Hesabı tur kartı:**
-  - `vehicle_tour`, `vehicle_tour_shipment`, `vehicle_tour_entitlement` (T1 şirket öder), `fixed_cost_definition` (YIL/AY/TUR; 9.6 amortisman: alış ÷ 60 ay) ve aracın alış bilgisi.
-  - Tur sayfası: girdiler, çıktılar, mazot hesabı, depo farkı, mazot kartı, yakıt kontrolü, sabit paylar, şoför ödenecek, net. Excel/PDF; yakıt açığı tek tuşla şoföre kesinti (`tour-fuel:`).
-  - Müşteri rakamları IT'de birebir: Soner turu net 6849,20 / ödenecek 676; Emrah turu açık 125 L = 115,38 $.
-  - Orta kapı v2 (base 8418bca): birim 655/655, IT 64/64, ön yüz 1485/1485, build temiz, OpenAPI farkı 0.
-- **Müşteri yanıtları ve sabit gider dağıtımı:** `14_SEFER_HESABI_KARSILASTIRMA.md` §6–7. Bunlar K12b kartına alındı:
-  - yakıt açığı elle girilir;
-  - T1 = sınır geçiş ücreti;
-  - tur listesinde net sütunu ve menü kısayolu;
-  - km yakıt ayar ekranı;
-  - `fixedCostAllocation` ayarı (TOUR_MONTHLY / DAILY_PRORATA) ve dinlenme kuralı;
-  - araç-ay mutabakat raporu;
-  - tür başına tek pay;
-  - tur çakışma denetimi;
-  - kapanışta pay anlık görüntüsü.
-- **Plan:** Paket 18'den sonra araç takip gelir; kalan P3 ve PWA P4'e.

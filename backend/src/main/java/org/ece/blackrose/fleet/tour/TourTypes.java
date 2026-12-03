@@ -16,7 +16,7 @@ public final class TourTypes {
     TRIP_FEE("Sefer ücreti"),
     MEAL("Yemek"),
     CARNET("Karne"),
-    T1("T1"),
+    T1("Sınır geçiş ücreti (T1)"),
     OTHER("Diğer hak ediş");
 
     private final String label;
@@ -44,6 +44,16 @@ public final class TourTypes {
     DEPRECIATION,
     DRIVER_WAGE,
     OTHER
+  }
+
+  /**
+   * Sabit giderin tura dağıtımı (K12b, V100; 14 §7): TOUR_MONTHLY her tura bir aylık pay (müşteri
+   * yöntemi, varsayılan); DAILY_PRORATA yıllık karşılık ÷ 365 × tur günü (önceki turla arası {@code
+   * restGapDays}'ten kısaysa dinlenme günleri tura eklenir).
+   */
+  public enum FixedCostAllocation {
+    TOUR_MONTHLY,
+    DAILY_PRORATA
   }
 
   /** Tanım tutarının dönemi: tur payı YEAR → /12, MONTH → aynen, TOUR → aynen. */

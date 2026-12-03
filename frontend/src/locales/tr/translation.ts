@@ -1,6 +1,9 @@
 // "translation" (varsayılan) ad alanı: modül parçaları tek anahtar ağacında birleşir.
 // Anahtar ağacı eski tek dosya i18n.ts ile birebir aynıdır; t("finance.title") gibi çağrılar değişmez.
 import account from "./account";
+import accounting from "./accounting";
+import paymentInstructions from "./paymentInstructions";
+import reportSubscriptions from "./reportSubscriptions";
 import alerts from "./alerts";
 import approvals from "./approvals";
 import assets from "./assets";
@@ -66,6 +69,9 @@ export default {
   permissions,
   audit,
   account,
+  accounting,
+  paymentInstructions,
+  reportSubscriptions,
   finance,
   crm,
   operations,

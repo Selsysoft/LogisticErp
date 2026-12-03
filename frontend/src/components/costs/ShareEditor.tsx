@@ -20,6 +20,7 @@ import {
 } from "@mui/material";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SearchSelectField } from "../SearchSelectField";
 import { formatAmount } from "../../pages/finance/common";
 import { evaluateShares, newDraft, type ShareEvaluation } from "./shareMath";
 import {
@@ -154,23 +155,16 @@ export function ShareEditor({
                   </TextField>
                 )}
                 {row.party === "DRIVER" && (
-                  <TextField
+                  <SearchSelectField
                     id={`${id}-surucu`}
-                    select
-                    required
-                    size="small"
                     label={t(`${S}.driver`)}
+                    required
                     value={row.driverId}
-                    onChange={(event) => update(row.key, { driverId: event.target.value })}
+                    onChange={(value) => update(row.key, { driverId: value })}
                     error={error !== null && evaluation.errors[row.key] === "driverRequired"}
                     sx={{ minWidth: 220, flex: 1 }}
-                  >
-                    {options.drivers.map((option) => (
-                      <MenuItem key={option.id} value={option.id}>
-                        {option.label}
-                      </MenuItem>
-                    ))}
-                  </TextField>
+                    options={options.drivers.map((o) => ({ value: o.id, label: o.label }))}
+                  />
                 )}
                 <ToggleButtonGroup
                   exclusive

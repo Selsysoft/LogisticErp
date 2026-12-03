@@ -144,6 +144,7 @@ export function ExpenseDialog({
   const fields: FieldDef[] = [
     {
       name: "vehicleId",
+      searchable: true,
       label: t("fleet.field.vehicle"),
       type: "select",
       required: true,
@@ -219,6 +220,7 @@ export function ExpenseDialog({
     },
     {
       name: "driverId",
+      searchable: true,
       label: t(`${C}.driver`),
       type: "select",
       defaultValue: initial.driverId ?? "",

@@ -12,6 +12,7 @@ import {
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SearchSelectField } from "../../../components/SearchSelectField";
 import { apiDownload, apiGet } from "../../../api/client";
 import { hasPermission, useAuthStore } from "../../../auth/authStore";
 import { DateField } from "../../../components/DateField";
@@ -339,27 +340,19 @@ export function ExtReportView({ tab, defs }: { tab: string; defs: ExtReportDef[]
         );
       case "vehicle":
         return (
-          <TextField
+          <SearchSelectField
             key="vehicle"
-            size="small"
-            select
             label={t("reportsExt.fleetExt.field.vehicle")}
             value={read(filter)}
-            onChange={(event) => write("vehicleId", event.target.value)}
+            onChange={(value) => write("vehicleId", value)}
             sx={{ minWidth: 160 }}
-            slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
-          >
-            <MenuItem value="">
-              {filter.required
+            options={(vehicles.data ?? []).map((v) => ({ value: v.id, label: v.plate }))}
+            placeholder={
+              filter.required
                 ? t("reportsExt.fleetExt.field.pickVehicle")
-                : t("reportsExt.fleetExt.field.allVehicles")}
-            </MenuItem>
-            {(vehicles.data ?? []).map((vehicle) => (
-              <MenuItem key={vehicle.id} value={vehicle.id}>
-                {vehicle.plate}
-              </MenuItem>
-            ))}
-          </TextField>
+                : t("reportsExt.fleetExt.field.allVehicles")
+            }
+          />
         );
       case "station":
         return (
