@@ -46,6 +46,7 @@ import org.ece.blackrose.shipment.web.ShipmentDtos.SaveInternationalRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.StopRequest;
 import org.ece.blackrose.shipment.web.ShipmentDtos.UpdateShipmentRequest;
 import org.ece.blackrose.tenant.TenantClock;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -82,6 +83,7 @@ public class ShipmentService {
 
   private final org.ece.blackrose.saas.service.PlanLimitService planLimits;
   private final DeliveryNotifier deliveryNotifier;
+  private final ApplicationEventPublisher publisher;
   private final CompanyResolver companies;
   private final BranchScopeService scope;
   private final FreightInvoiceRepository invoices;
@@ -114,7 +116,9 @@ public class ShipmentService {
       DispatchService dispatch,
       ShipmentRouteSupport routes,
       ShipmentStopRepository stops,
-      DuplicateTripGuard duplicates) {
+      DuplicateTripGuard duplicates,
+      ApplicationEventPublisher publisher) {
+    this.publisher = publisher;
     this.duplicates = duplicates;
     this.routes = routes;
     this.stops = stops;
@@ -274,6 +278,8 @@ public class ShipmentService {
     shipment.moveTo(target);
     events.save(new ShipmentEvent(shipment.getId(), EventType.STATUS, from, target, message));
     audit.record(AuditEvent.SHIPMENT_STATUS_CHANGED, shipment.getNumber(), from + " -> " + target);
+    // DA-20b P3: aynı işlemde dinlenir (sefer ücreti tahakkuku teslimle birlikte yazılır).
+    publisher.publishEvent(new ShipmentStatusChanged(shipment.getId(), from, target));
   }
 
   @Transactional

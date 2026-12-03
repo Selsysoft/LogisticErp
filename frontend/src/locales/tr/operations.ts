@@ -408,6 +408,7 @@ export default {
     RECOVERED: "Geri kazanım (sürücü/taşeron)",
     DRIVER_ENTITLEMENT: "Şoför hak edişi (sefer ücreti, karne, T1, yemek)",
     FIXED_SHARE: "Sabit pay (sigorta, kasko, muayene, amortisman)",
+    DRIVER_TRIP_FEE: "Şoför sefer ücreti (ücret her şey dahil)",
   },
   // 2026-12-03: sefer detayındaki kârlılık sekmesi.
   profitTab: {

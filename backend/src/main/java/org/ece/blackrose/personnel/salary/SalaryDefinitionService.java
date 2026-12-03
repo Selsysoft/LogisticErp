@@ -156,7 +156,9 @@ public class SalaryDefinitionService {
               def == null ? null : def.getCashNet(),
               def == null ? null : def.getCurrency(),
               def == null ? null : def.getValidFrom(),
-              def == null ? null : def.getValidTo()));
+              def == null ? null : def.getValidTo(),
+              def == null ? null : def.getPayModel(),
+              def == null ? null : def.getTripFee()));
     }
     return new PageImpl<>(content, pageable, query.count(criteria));
   }
@@ -258,6 +260,14 @@ public class SalaryDefinitionService {
           "SALARY_RANGE_INVALID",
           "Bitiş tarihi başlangıç tarihinden önce olamaz.");
     }
+    boolean tripFee = request.payModel() == SalaryDefinition.PayModel.TRIP_FEE;
+    if (tripFee != (request.tripFee() != null) || (tripFee && request.cashNet().signum() != 0)) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "SALARY_TRIP_FEE_INVALID",
+          "Sefer ücretli modelde sefer ücreti girilir ve elden maaş 0 olur (ücret her şey dahil);"
+              + " aylık modelde sefer ücreti boş kalır.");
+    }
     SalaryDefinition replaced = null;
     SalaryDefinition closing = null;
     for (SalaryDefinition existing : definitions.findByPersonnelIdOrderByValidFrom(card.getId())) {
@@ -291,7 +301,8 @@ public class SalaryDefinitionService {
             request.cashNet(),
             currency,
             from,
-            to));
+            to,
+            tripFee ? request.tripFee() : null));
   }
 
   static boolean overlaps(LocalDate fromA, LocalDate toA, LocalDate fromB, LocalDate toB) {
@@ -311,7 +322,9 @@ public class SalaryDefinitionService {
         + ", validFrom="
         + def.getValidFrom()
         + ", validTo="
-        + (def.getValidTo() == null ? "-" : def.getValidTo());
+        + (def.getValidTo() == null ? "-" : def.getValidTo())
+        + ", payModel="
+        + def.getPayModel();
   }
 
   private void record(Personnel card, SalaryDefinition def) {
@@ -357,7 +370,9 @@ public class SalaryDefinitionService {
               def.getCurrency(),
               def.getValidFrom(),
               def.getValidTo(),
-              debt.signum() > 0 ? debt : BigDecimal.ZERO));
+              debt.signum() > 0 ? debt : BigDecimal.ZERO,
+              def.getPayModel(),
+              def.getTripFee()));
     }
     return result;
   }

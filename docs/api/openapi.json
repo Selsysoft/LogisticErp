@@ -20600,9 +20600,16 @@
           "officialNet" : {
             "type" : "number"
           },
+          "payModel" : {
+            "enum" : [ "MONTHLY", "TRIP_FEE" ],
+            "type" : "string"
+          },
           "personnelId" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "tripFee" : {
+            "type" : "number"
           },
           "validFrom" : {
             "format" : "date",
@@ -20660,6 +20667,13 @@
           "officialNet" : {
             "type" : "number"
           },
+          "payModel" : {
+            "enum" : [ "MONTHLY", "TRIP_FEE" ],
+            "type" : "string"
+          },
+          "tripFee" : {
+            "type" : "number"
+          },
           "validFrom" : {
             "format" : "date",
             "type" : "string"
@@ -20694,9 +20708,16 @@
           "openDebt" : {
             "type" : "number"
           },
+          "payModel" : {
+            "enum" : [ "MONTHLY", "TRIP_FEE" ],
+            "type" : "string"
+          },
           "personnelId" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "tripFee" : {
+            "type" : "number"
           },
           "validFrom" : {
             "format" : "date",
@@ -20744,12 +20765,19 @@
           "officialNet" : {
             "type" : "number"
           },
+          "payModel" : {
+            "enum" : [ "MONTHLY", "TRIP_FEE" ],
+            "type" : "string"
+          },
           "personnelId" : {
             "format" : "uuid",
             "type" : "string"
           },
           "position" : {
             "type" : "string"
+          },
+          "tripFee" : {
+            "type" : "number"
           },
           "validFrom" : {
             "format" : "date",

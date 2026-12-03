@@ -35,6 +35,7 @@ import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourFixedShareReposi
 import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourRepository;
 import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourShipmentRepository;
 import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetResponse;
+import org.ece.blackrose.fleet.tour.TourTypes.EntitlementKind;
 import org.ece.blackrose.fleet.tour.TourTypes.TourStatus;
 import org.ece.blackrose.identity.domain.AuditEvent;
 import org.ece.blackrose.identity.service.AuditService;
@@ -46,6 +47,7 @@ import org.ece.blackrose.personnel.deduction.DeductionDtos.DriverDeductionRespon
 import org.ece.blackrose.personnel.deduction.DeductionDtos.DriverDeductionReverseRequest;
 import org.ece.blackrose.personnel.deduction.DeductionTypes.DeductionKind;
 import org.ece.blackrose.personnel.deduction.DriverDeductionService;
+import org.ece.blackrose.personnel.payroll.TripFeeService;
 import org.ece.blackrose.shipment.domain.Shipment;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
 import org.ece.blackrose.tenant.TenantClock;
@@ -109,6 +111,7 @@ public class VehicleTourService {
   private final DriverDeductionService deductions;
   private final TenantClock clock;
   private final AuditService audit;
+  private final TripFeeService tripFees;
 
   @PersistenceContext private EntityManager entityManager;
 
@@ -126,7 +129,9 @@ public class VehicleTourService {
       TourSheetService sheets,
       DriverDeductionService deductions,
       TenantClock clock,
-      AuditService audit) {
+      AuditService audit,
+      TripFeeService tripFees) {
+    this.tripFees = tripFees;
     this.tours = tours;
     this.links = links;
     this.entitlements = entitlements;
@@ -350,6 +355,15 @@ public class VehicleTourService {
     VehicleTour tour = editable(id);
     requireFinancialView();
     requirePositive(request.money());
+    // DA-20b P3: sefer ücretli şoförün ücreti seferden otomatik gelir; elle girilirse çift sayılır.
+    if (request.kind() == EntitlementKind.TRIP_FEE
+        && tripFees.automatic(
+            tour.getDriverId(), request.date() == null ? tour.getStartDate() : request.date())) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "TRIP_FEE_AUTOMATIC",
+          "Bu şoför sefer ücretli; ücret teslim edilen her seferden otomatik hak edilir.");
+    }
     VehicleTourEntitlement row =
         new VehicleTourEntitlement(
             tour.getId(),

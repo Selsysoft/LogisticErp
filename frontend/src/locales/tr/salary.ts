@@ -13,8 +13,13 @@ export default {
     position: "Görev",
     official: "Ana ödeme",
     cash: "Ek ödeme",
+    tripFee: "Sefer ücreti",
+    currency: "Para birimi",
     validFrom: "Geçerlilik başlangıcı",
   },
+  tripFeeSwitch: "Sefer ücretli",
+  tripFeeHint:
+    "Seçilirse ücret her şey dahildir: teslim edilen her sefer bu ücret kadar hak edilir, ayın ilk seferinden ana ödeme düşülür, ek ödeme 0 olur. Seçilmezse hak ediş ana + ek ödemeden hesaplanır.",
   filters: {
     company: "Şirket",
     branch: "İş yeri",
@@ -33,5 +38,7 @@ export default {
     amount: "{{name}}: tutar geçerli değil (ör. 12500,50).",
     bothEmpty: "{{name}}: ana ya da ek ödeme girilmeli.",
     validFrom: "{{name}}: geçerlilik başlangıcı girilmeli.",
+    tripFee: "{{name}}: sefer ücreti girilmeli (ör. 3000).",
+    tripFeeCash: "{{name}}: sefer ücretli şoförde ek ödeme 0 olmalı (ücret her şey dahil).",
   },
 };

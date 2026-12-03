@@ -16,6 +16,7 @@ import org.ece.blackrose.finance.service.ExchangeRateService;
 import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourEntitlementRepository;
 import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourRepository;
 import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourShipmentRepository;
+import org.ece.blackrose.personnel.payroll.TripFeeService;
 import org.ece.blackrose.shipment.service.TripEntitlementSource;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,13 +35,16 @@ class TourEntitlementSource implements TripEntitlementSource {
   private final VehicleTourRepository tours;
   private final ExchangeRateService rates;
   private final TourSheetService sheets;
+  private final TripFeeService tripFees;
 
   TourEntitlementSource(
       VehicleTourShipmentRepository members,
       VehicleTourEntitlementRepository entitlements,
       VehicleTourRepository tours,
       ExchangeRateService rates,
-      TourSheetService sheets) {
+      TourSheetService sheets,
+      TripFeeService tripFees) {
+    this.tripFees = tripFees;
     this.sheets = sheets;
     this.members = members;
     this.entitlements = entitlements;
@@ -86,6 +90,11 @@ class TourEntitlementSource implements TripEntitlementSource {
           row.getEntitlementDate() != null
               ? row.getEntitlementDate()
               : tour.getEndDate() != null ? tour.getEndDate() : tour.getStartDate();
+      if (row.getKind() == TourTypes.EntitlementKind.TRIP_FEE
+          && tripFees.automatic(tour.getDriverId(), date)) {
+        // DA-20b P3: sefer ücretli şoförde ücret ProfitBasis'e seferden gelir (çift sayım yok).
+        continue;
+      }
       try {
         var tl =
             rates.convert(new Money(row.getAmount(), row.getCurrency()), date, null).tlAmount();

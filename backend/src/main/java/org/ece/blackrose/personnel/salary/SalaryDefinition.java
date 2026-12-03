@@ -1,6 +1,8 @@
 package org.ece.blackrose.personnel.salary;
 
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
@@ -28,7 +30,47 @@ public class SalaryDefinition extends AuditableEntity {
   private LocalDate validFrom;
   private LocalDate validTo;
 
+  @Enumerated(EnumType.STRING)
+  private PayModel payModel = PayModel.MONTHLY;
+
+  private BigDecimal tripFee;
+
+  /**
+   * Ödeme modeli (DA-20b P3, V104). MONTHLY: resmi + elden aylık maaş (varsayılan). TRIP_FEE: ücret
+   * her şey dahil; teslim edilen her sefer {@code tripFee} hak ediş, ayın ilk seferinden resmi maaş
+   * düşülür, elden sabit 0.
+   */
+  public enum PayModel {
+    MONTHLY,
+    TRIP_FEE
+  }
+
   protected SalaryDefinition() {}
+
+  /** Sefer ücretli tanım (DA-20b P3); {@code tripFee} boşsa aylık model. */
+  public SalaryDefinition(
+      UUID personnelId,
+      UUID companyId,
+      BigDecimal officialNet,
+      BigDecimal cashNet,
+      String currency,
+      LocalDate validFrom,
+      LocalDate validTo,
+      BigDecimal tripFee) {
+    this(personnelId, companyId, officialNet, cashNet, currency, validFrom, validTo);
+    if (tripFee != null) {
+      this.payModel = PayModel.TRIP_FEE;
+      this.tripFee = tripFee;
+    }
+  }
+
+  public PayModel getPayModel() {
+    return payModel;
+  }
+
+  public BigDecimal getTripFee() {
+    return tripFee;
+  }
 
   public SalaryDefinition(
       UUID personnelId,

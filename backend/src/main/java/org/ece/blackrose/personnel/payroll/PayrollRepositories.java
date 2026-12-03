@@ -25,6 +25,15 @@ public final class PayrollRepositories {
 
   private PayrollRepositories() {}
 
+  /** Sefer ücreti tahakkuku (DA-20b P3). */
+  public interface TripFeeAccrualRepository extends JpaRepository<TripFeeAccrual, UUID> {
+
+    List<TripFeeAccrual> findByPersonnelIdAndPeriodAndStatus(
+        UUID personnelId, String period, String status);
+
+    List<TripFeeAccrual> findByShipmentIdAndStatus(UUID shipmentId, String status);
+  }
+
   public interface SalaryAccrualRepository extends JpaRepository<SalaryAccrual, UUID> {
 
     Optional<SalaryAccrual> findByPersonnelIdAndPeriodAndPartAndStatus(

@@ -90,6 +90,11 @@ import org.springframework.transaction.annotation.Transactional;
  *       oranında (gelir yoksa eşit) dağıtılır ve {@code DRIVER_ENTITLEMENT} olarak gidere girer.
  *       Onaylı harcırahı (ya da harcırah gideri) olan seferde yemek payı sayılmaz (çift sayım yok).
  *       Avans gider değildir (sürücü carisine ön ödemedir).
+ *   <li><b>Sefer ücreti (DA-20b P3):</b> maaş tanımı sefer ücretli (TRIP_FEE) şoförün ücreti, etap
+ *       şoförü başına bir kez, seferin günündeki kurla {@code DRIVER_TRIP_FEE} olarak gidere girer
+ *       (ücret her şey dahil: ilk seferdeki resmi maaş mahsubu cari içindir, kâr tam ücreti görür).
+ *       Aylık modeldeki şoförde satır yoktur; turda elle sefer ücreti hak edişi bu şoförde
+ *       sayılmaz.
  *   <li><b>Sabit pay (DA-20b P2):</b> turun sabit payları (poliçeden gelen sigorta/kasko/MTV/
  *       muayene, amortisman, sabit sürücü maliyeti; kapalı turda anlık görüntü) TL'ye çevrilip aynı
  *       gelir ağırlığıyla {@code FIXED_SHARE} olarak gidere girer. Turda olmayan seferde sabit pay
@@ -112,6 +117,7 @@ public class ProfitBasis {
   static final String FUEL_ALLOCATED_KIND = "FUEL_ALLOCATED";
   static final String ENTITLEMENT_KIND = "DRIVER_ENTITLEMENT";
   static final String FIXED_SHARE_KIND = TripEntitlementSource.FIXED_SHARE;
+  static final String TRIP_FEE_KIND = "DRIVER_TRIP_FEE";
   private static final String MEAL = "MEAL";
   private static final String PER_DIEM_KIND = CostKind.PER_DIEM.name();
 
@@ -357,6 +363,7 @@ public class ProfitBasis {
       billedById.put(id, round(billed));
       estimatedById.put(id, estimated == null ? null : round(estimated));
     }
+    addTripFees(list, costByKind);
     if (entitlements) {
       addEntitlements(ids, billedById, estimatedById, costByKind);
     }
@@ -454,6 +461,70 @@ public class ProfitBasis {
                 }
               }
             });
+  }
+
+  /**
+   * DA-20b P3: sefer ücretli şoförün (maaş tanımı TRIP_FEE, seferin gününde geçerli) ücreti, etap
+   * şoförü başına bir kez, seferin günündeki kurla TL. Teslim beklemeden tahmindir; iptal edilen
+   * sefere girmez. Aylık modeldeki şoförde satır yoktur.
+   */
+  private void addTripFees(List<Shipment> list, Map<UUID, Map<String, BigDecimal>> costByKind) {
+    List<UUID> ids =
+        list.stream()
+            .filter(s -> s.getStatus() != ShipmentStatus.CANCELLED)
+            .map(Shipment::getId)
+            .toList();
+    if (ids.isEmpty()) {
+      return;
+    }
+    for (Object item :
+        entityManager
+            .createNativeQuery(
+                "with t as (select s.id, coalesce(min(l.planned_start), s.planned_pickup) as at"
+                    + " from shipment s left join shipment_leg l on l.shipment_id = s.id"
+                    + " and l.deleted = false where s.id in (:ids) group by s.id, s.planned_pickup),"
+                    + " x as (select distinct l.shipment_id, l.driver_id from shipment_leg l"
+                    + " where l.shipment_id in (:ids) and l.deleted = false"
+                    + " and l.driver_id is not null)"
+                    + " select t.id, t.at, p.id as personnel_id from t"
+                    + " join x on x.shipment_id = t.id"
+                    + " join personnel p on p.driver_id = x.driver_id and p.deleted = false"
+                    + " where exists (select 1 from salary_definition d where d.personnel_id = p.id"
+                    + " and d.deleted = false and d.pay_model = 'TRIP_FEE')")
+            .setParameter("ids", ids)
+            .getResultList()) {
+      Object[] row = (Object[]) item;
+      UUID shipment = toUuid(row[0]);
+      java.time.Instant at =
+          row[1] instanceof java.time.Instant i
+              ? i
+              : row[1] instanceof java.time.OffsetDateTime o
+                  ? o.toInstant()
+                  : ((java.sql.Timestamp) row[1]).toInstant();
+      LocalDate day = clock.dateOf(at);
+      List<?> defs =
+          entityManager
+              .createNativeQuery(
+                  "select trip_fee, currency from salary_definition where personnel_id = :p"
+                      + " and deleted = false and pay_model = 'TRIP_FEE' and valid_from <= :day"
+                      + " and (valid_to is null or valid_to >= :day)")
+              .setParameter("p", toUuid(row[2]))
+              .setParameter("day", day)
+              .getResultList();
+      if (defs.isEmpty()) {
+        continue;
+      }
+      Object[] def = (Object[]) defs.get(0);
+      try {
+        BigDecimal tl =
+            rates
+                .convert(new Money(toDecimal(def[0]), def[1].toString().trim()), day, null)
+                .tlAmount();
+        add(costByKind, shipment, TRIP_FEE_KIND, tl);
+      } catch (BusinessException ex) {
+        // Kur yok: ücret kâra girmez (kur uyarısı sefer ekranında).
+      }
+    }
   }
 
   private static boolean hasPerDiem(Map<UUID, Map<String, BigDecimal>> costByKind, UUID shipment) {

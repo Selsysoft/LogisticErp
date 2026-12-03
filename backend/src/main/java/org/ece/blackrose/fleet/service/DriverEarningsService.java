@@ -63,6 +63,7 @@ public class DriverEarningsService {
       select x.account_id as account_id, x.currency as currency,
              case when x.cat = 'SALARY_ACCRUAL' and a.part = 'OFFICIAL' then 'OFFICIAL'
                   when x.cat = 'SALARY_ACCRUAL' then 'CASH'
+                  when x.cat = 'TRIP_FEE' then 'CASH'
                   when x.cat = 'PER_DIEM' then 'PER_DIEM'
                   when x.cat = 'SALARY_BONUS' then 'BONUS'
                   when x.cat in ('SALARY_DEDUCTION', 'SALARY_DEDUCTION_CARRY') then 'DEDUCTION'

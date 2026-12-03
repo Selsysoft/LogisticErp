@@ -1,4 +1,16 @@
-import { Alert, Box, Button, Paper, Snackbar, Stack, TextField, Typography } from "@mui/material";
+import {
+  Alert,
+  Box,
+  Button,
+  Checkbox,
+  FormControlLabel,
+  MenuItem,
+  Paper,
+  Snackbar,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -38,6 +50,9 @@ export interface SalaryRow {
   currency: string | null;
   validFrom: string | null;
   validTo: string | null;
+  /** DA-20b P3: MONTHLY (boş) ya da TRIP_FEE (sefer ücreti her şey dahil). */
+  payModel?: "MONTHLY" | "TRIP_FEE" | null;
+  tripFee?: number | null;
 }
 
 interface BulkResponse {
@@ -49,7 +64,12 @@ interface Draft {
   official: string;
   cash: string;
   validFrom: string;
+  trip: boolean;
+  tripFee: string;
+  currency: string;
 }
+
+const CURRENCIES = ["TRY", "USD", "EUR"];
 
 const SEARCH_KEY = "ara";
 const PAGE_KEY = "sayfa";
@@ -72,10 +92,18 @@ const baseDraft = (row: SalaryRow): Draft => ({
   official: toText(row.officialNet),
   cash: toText(row.cashNet),
   validFrom: row.validFrom ?? today(),
+  trip: row.payModel === "TRIP_FEE",
+  tripFee: toText(row.tripFee),
+  currency: row.currency ?? "TRY",
 });
 
 const sameDraft = (a: Draft, b: Draft) =>
-  a.official === b.official && a.cash === b.cash && a.validFrom === b.validFrom;
+  a.official === b.official &&
+  a.cash === b.cash &&
+  a.validFrom === b.validFrom &&
+  a.trip === b.trip &&
+  a.tripFee === b.tripFee &&
+  a.currency === b.currency;
 
 function useSalaryFilters(): FacetFilterConfig {
   const { t } = useTranslation();
@@ -151,7 +179,6 @@ export function SalaryDefinitionPage() {
     },
   });
 
-  const currencies = new Map(rows.map((row) => [row.personnelId, row.currency]));
   const submit = () => {
     const errors: string[] = [];
     const body: Record<string, unknown>[] = [];
@@ -159,9 +186,14 @@ export function SalaryDefinitionPage() {
       const name = names[id] ?? id;
       const official = draft.official.trim() === "" ? 0 : parseMoneyInput(draft.official);
       const cash = draft.cash.trim() === "" ? 0 : parseMoneyInput(draft.cash);
+      const tripFee = draft.trip ? parseMoneyInput(draft.tripFee) : null;
       if (official === null || cash === null) {
         errors.push(t("salary.errors.amount", { name }));
-      } else if (draft.official.trim() === "" && draft.cash.trim() === "") {
+      } else if (draft.trip && (tripFee === null || tripFee <= 0)) {
+        errors.push(t("salary.errors.tripFee", { name }));
+      } else if (draft.trip && cash !== 0) {
+        errors.push(t("salary.errors.tripFeeCash", { name }));
+      } else if (!draft.trip && draft.official.trim() === "" && draft.cash.trim() === "") {
         errors.push(t("salary.errors.bothEmpty", { name }));
       } else if (!draft.validFrom) {
         errors.push(t("salary.errors.validFrom", { name }));
@@ -170,9 +202,11 @@ export function SalaryDefinitionPage() {
           personnelId: id,
           officialNet: official,
           cashNet: cash,
-          currency: currencies.get(id) ?? DEFAULT_CURRENCY,
+          currency: draft.currency,
           validFrom: draft.validFrom,
           validTo: null,
+          payModel: draft.trip ? "TRIP_FEE" : "MONTHLY",
+          tripFee: draft.trip ? tripFee : null,
         });
       }
     }
@@ -226,6 +260,63 @@ export function SalaryDefinitionPage() {
     );
   };
   const debtOf = (row: SalaryRow) => Number(debts[row.personnelId] ?? 0);
+  const tripCell = (row: SalaryRow) => {
+    if (!canManage) {
+      return row.payModel === "TRIP_FEE" ? money(row, row.tripFee ?? null) : "—";
+    }
+    const draft = draftOf(row);
+    return (
+      <Stack direction="row" spacing={1} alignItems="center" justifyContent="flex-end">
+        <FormControlLabel
+          control={
+            <Checkbox
+              size="small"
+              checked={draft.trip}
+              onChange={(event) =>
+                edit(row, {
+                  trip: event.target.checked,
+                  ...(event.target.checked ? { cash: "0" } : { tripFee: "" }),
+                })
+              }
+            />
+          }
+          label={t("salary.tripFeeSwitch")}
+        />
+        {draft.trip && (
+          <TextField
+            size="small"
+            value={draft.tripFee}
+            onChange={(event) => edit(row, { tripFee: event.target.value })}
+            error={draft.tripFee.trim() !== "" && parseMoneyInput(draft.tripFee) === null}
+            inputProps={{
+              inputMode: "decimal",
+              "aria-label": `${t("salary.columns.tripFee")} — ${row.fullName}`,
+            }}
+            sx={{ minWidth: 110 }}
+          />
+        )}
+      </Stack>
+    );
+  };
+  const currencyCell = (row: SalaryRow) =>
+    canManage ? (
+      <TextField
+        select
+        size="small"
+        value={draftOf(row).currency}
+        onChange={(event) => edit(row, { currency: event.target.value })}
+        inputProps={{ "aria-label": `${t("salary.columns.currency")} — ${row.fullName}` }}
+        sx={{ minWidth: 80 }}
+      >
+        {CURRENCIES.map((code) => (
+          <MenuItem key={code} value={code}>
+            {code}
+          </MenuItem>
+        ))}
+      </TextField>
+    ) : (
+      (row.currency ?? DEFAULT_CURRENCY)
+    );
 
   return (
     <>
@@ -261,6 +352,7 @@ export function SalaryDefinitionPage() {
           fetchFacets={facets}
         />
         {!canManage && <Alert severity="info">{t("salary.readOnly")}</Alert>}
+        <Alert severity="info">{t("salary.tripFeeHint")}</Alert>
         {problems.length > 0 && (
           <Alert severity="error">
             {problems.map((problem) => (
@@ -325,6 +417,17 @@ export function SalaryDefinitionPage() {
                       )}
                     </Box>
                   ),
+                },
+                {
+                  id: "tripFee",
+                  header: t("salary.columns.tripFee"),
+                  align: "right",
+                  render: (r) => tripCell(r),
+                },
+                {
+                  id: "currency",
+                  header: t("salary.columns.currency"),
+                  render: (r) => currencyCell(r),
                 },
                 {
                   id: "validFrom",

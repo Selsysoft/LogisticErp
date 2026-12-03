@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
@@ -34,7 +35,23 @@ public final class SalaryDtos {
       @NotNull @PositiveOrZero @Digits(integer = 15, fraction = 2) BigDecimal cashNet,
       @Pattern(regexp = "^[A-Z]{3}$") String currency,
       @NotNull LocalDate validFrom,
-      LocalDate validTo) {}
+      LocalDate validTo,
+      /**
+       * DA-20b P3: MONTHLY (boş = aylık; resmi + elden) ya da TRIP_FEE (sefer ücreti her şey dahil;
+       * {@code tripFee} zorunlu, elden 0).
+       */
+      SalaryDefinition.PayModel payModel,
+      @Positive @Digits(integer = 15, fraction = 2) BigDecimal tripFee) {
+
+    public SalaryDefinitionRequest(
+        BigDecimal officialNet,
+        BigDecimal cashNet,
+        String currency,
+        LocalDate validFrom,
+        LocalDate validTo) {
+      this(officialNet, cashNet, currency, validFrom, validTo, null, null);
+    }
+  }
 
   /** Toplu giriş satırı. */
   @Schema(name = "SalaryBulkRow")
@@ -44,10 +61,14 @@ public final class SalaryDtos {
       @NotNull @PositiveOrZero @Digits(integer = 15, fraction = 2) BigDecimal cashNet,
       @Pattern(regexp = "^[A-Z]{3}$") String currency,
       @NotNull LocalDate validFrom,
-      LocalDate validTo) {
+      LocalDate validTo,
+      /** DA-20b P3: boş = MONTHLY. */
+      SalaryDefinition.PayModel payModel,
+      @Positive @Digits(integer = 15, fraction = 2) BigDecimal tripFee) {
 
     SalaryDefinitionRequest request() {
-      return new SalaryDefinitionRequest(officialNet, cashNet, currency, validFrom, validTo);
+      return new SalaryDefinitionRequest(
+          officialNet, cashNet, currency, validFrom, validTo, payModel, tripFee);
     }
   }
 
@@ -70,7 +91,9 @@ public final class SalaryDtos {
       String currency,
       LocalDate validFrom,
       LocalDate validTo,
-      BigDecimal openDebt) {}
+      BigDecimal openDebt,
+      SalaryDefinition.PayModel payModel,
+      BigDecimal tripFee) {}
 
   @Schema(name = "SalaryBulkResponse")
   public record SalaryBulkResponse(int saved, List<SalaryDefinitionResponse> rows) {}
@@ -91,7 +114,9 @@ public final class SalaryDtos {
       BigDecimal cashNet,
       String currency,
       LocalDate validFrom,
-      LocalDate validTo) {}
+      LocalDate validTo,
+      SalaryDefinition.PayModel payModel,
+      BigDecimal tripFee) {}
 
   @Schema(name = "SalaryDefinitionFacetValue")
   public record SalaryFacetValue(String value, String label, long count) {}
