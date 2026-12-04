@@ -49,6 +49,8 @@ import shipmentMovements from "./shipmentMovements";
 import subscription from "./subscription";
 import tours from "./tours";
 import tracking from "./tracking";
+import trackingProviders from "./trackingProviders";
+import fleetMap from "./fleetMap";
 import users from "./users";
 import vehicleLedger from "./vehicleLedger";
 import vehicleStatus from "./vehicleStatus";
@@ -117,4 +119,8 @@ export default {
   alerts,
   // Paket 17 K12: "Sefer Hesabı" tur kartı.
   tours,
+  // DA-21a: araç takip sağlayıcıları.
+  trackingProviders,
+  // DA-21b: filo haritası.
+  fleetMap,
 };

@@ -85,7 +85,7 @@ export default {
     duplicates: "{{count}} satır daha önce yüklendiği için atlandı.",
     statementResult:
       "{{imported}} satır alındı, {{matched}} tanesi eşleşti, {{duplicates}} tekrar atlandı.",
-    gps: "Konumlar GPS sağlayıcısı seçilince otomatik gelecek. Bugün API ile alınıyor; harita yok.",
+    gps: "Arvento konumları Filo › Takip sağlayıcıları ayarıyla otomatik gelir; sürücü uygulaması ve API de konum gönderebilir. Harita: Filo › Harita.",
     distances: "Yeni seferde mesafe girilmezse bu tablodan alınır ve km'li tarifede kullanılır.",
     // P4b-F6: pasif düğme nedenleri.
     pickAccountFirst: "Ekstre yüklemek için önce banka hesabını seçin.",

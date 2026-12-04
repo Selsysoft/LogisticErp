@@ -64,6 +64,9 @@ export interface VehiclePosition {
   speedKmh: number | null;
   shipmentId: string | null;
   shipmentNumber: string | null;
+  /** DA-21b: sağlayıcıdan gelen yön (derece) ve adres. */
+  course?: number | null;
+  address?: string | null;
 }
 
 export interface Geofence {

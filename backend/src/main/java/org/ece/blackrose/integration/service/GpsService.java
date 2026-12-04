@@ -1,6 +1,7 @@
 package org.ece.blackrose.integration.service;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -78,29 +79,83 @@ public class GpsService {
         unknown++;
         continue;
       }
-      if (positions.existsByVehicleIdAndRecordedAt(vehicle.getId(), request.recordedAt())) {
-        duplicates++;
-        continue;
-      }
-      VehiclePosition previous =
-          positions
-              .findFirstByVehicleIdAndRecordedAtBeforeOrderByRecordedAtDesc(
-                  vehicle.getId(), request.recordedAt())
-              .orElse(null);
-      VehiclePosition current =
-          positions.saveAndFlush(
+      int events =
+          store(
+              vehicle,
+              zones,
               new VehiclePosition(
                   vehicle.getId(),
                   request.recordedAt(),
                   request.latitude(),
                   request.longitude(),
                   request.speedKmh()));
-      stored++;
-      if (previous != null) {
-        created += detectEvents(vehicle, zones, previous, current);
+      if (events < 0) {
+        duplicates++;
+      } else {
+        stored++;
+        created += events;
       }
     }
     return new IngestResultResponse(stored, duplicates, unknown, created);
+  }
+
+  /**
+   * Sağlayıcıdan çekilen ve araca eşlenmiş konumlar (DA-21a). Eşlenemeyenler çağıranda sayılır;
+   * aynı an yeniden gelirse atlanır.
+   */
+  @Transactional
+  public IngestResultResponse ingestTracked(
+      List<TrackedPosition> tracked, int unknownVehicles, UUID providerId) {
+    List<Geofence> zones = geofences.findAll();
+    int stored = 0;
+    int duplicates = 0;
+    int created = 0;
+    for (TrackedPosition item :
+        tracked.stream()
+            .sorted(java.util.Comparator.comparing(TrackedPosition::recordedAt))
+            .toList()) {
+      VehiclePosition position =
+          new VehiclePosition(
+                  item.vehicle().getId(),
+                  item.recordedAt(),
+                  item.latitude(),
+                  item.longitude(),
+                  item.speedKmh())
+              .withExtras(item.course(), item.odometerKm(), item.address(), providerId);
+      int events = store(item.vehicle(), zones, position);
+      if (events < 0) {
+        duplicates++;
+      } else {
+        stored++;
+        created += events;
+      }
+    }
+    return new IngestResultResponse(stored, duplicates, unknownVehicles, created);
+  }
+
+  /** Araca eşlenmiş sağlayıcı konumu. */
+  public record TrackedPosition(
+      Vehicle vehicle,
+      Instant recordedAt,
+      BigDecimal latitude,
+      BigDecimal longitude,
+      BigDecimal speedKmh,
+      Integer course,
+      BigDecimal odometerKm,
+      String address) {}
+
+  /** Kaydeder ve bölge olaylarını üretir; aynı an zaten varsa -1. */
+  private int store(Vehicle vehicle, List<Geofence> zones, VehiclePosition candidate) {
+    if (positions.existsByVehicleIdAndRecordedAt(vehicle.getId(), candidate.getRecordedAt())) {
+      return -1;
+    }
+    VehiclePosition previous =
+        positions
+            .findFirstByVehicleIdAndRecordedAtBeforeOrderByRecordedAtDesc(
+                vehicle.getId(), candidate.getRecordedAt())
+            .orElse(null);
+    VehiclePosition current = positions.saveAndFlush(candidate);
+    return previous == null ? 0 : detectEvents(vehicle, zones, previous, current);
   }
 
   private int detectEvents(

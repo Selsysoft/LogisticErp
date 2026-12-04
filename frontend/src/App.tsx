@@ -171,6 +171,11 @@ const VehicleDetailPage = lazyPage(
 );
 const VehiclesPage = lazyPage(() => import("./pages/fleet/VehiclesPage"), "VehiclesPage");
 const StationsPage = lazyPage(() => import("./pages/fleet/StationsPage"), "StationsPage");
+const FleetMapPage = lazyPage(() => import("./pages/fleet/map/FleetMapPage"), "FleetMapPage");
+const TrackingProvidersPage = lazyPage(
+  () => import("./pages/fleet/trackingProviders/TrackingProvidersPage"),
+  "TrackingProvidersPage",
+);
 const FuelStatementsPage = lazyPage(
   () => import("./pages/fleet/FuelStatementsPage"),
   "FuelStatementsPage",
@@ -1079,6 +1084,8 @@ export function App() {
               <Route path="expenses" element={<ExpensesPage />} />
               <Route path="availability" element={<AvailabilityPage />} />
               <Route path="stations" element={<StationsPage />} />
+              <Route path="tracking-providers" element={<TrackingProvidersPage />} />
+              <Route path="map" element={<FleetMapPage />} />
               <Route path="fuel-statements" element={<FuelStatementsPage />} />
               <Route path="maintenance" element={<MaintenancePage />} />
               <Route path="tyres" element={<TyresPage />} />

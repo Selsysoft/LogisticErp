@@ -605,7 +605,9 @@ public class IntegrationController {
                   shipmentId,
                   shipmentId == null
                       ? null
-                      : shipments.findById(shipmentId).map(Shipment::getNumber).orElse(null));
+                      : shipments.findById(shipmentId).map(Shipment::getNumber).orElse(null),
+                  row.getCourse(),
+                  row.getAddress());
             })
         .toList();
   }

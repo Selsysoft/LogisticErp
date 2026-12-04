@@ -99,7 +99,10 @@ public final class IntegrationDtos {
       BigDecimal longitude,
       BigDecimal speedKmh,
       UUID shipmentId,
-      String shipmentNumber) {}
+      String shipmentNumber,
+      /** DA-21b: sağlayıcıdan gelen yön (derece) ve adres; sürücü uygulamasında boş. */
+      Integer course,
+      String address) {}
 
   public record SaveGeofenceRequest(
       @NotBlank @Size(max = 100) String name,

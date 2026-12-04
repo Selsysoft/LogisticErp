@@ -79,6 +79,11 @@ app:
     tcmb:
       enabled: ${TCMB_ENABLED:true}
       url: ${TCMB_URL:https://www.tcmb.gov.tr/kurlar/today.xml}
+  # DA-21a: araç takip sağlayıcılarından (Arvento) zamanlı konum çekme.
+  tracking:
+    poll-enabled: ${TRACKING_POLL_ENABLED:true}
+    allow-private-hosts: ${TRACKING_ALLOW_PRIVATE_HOSTS:false}
+    arvento-namespace: ${ARVENTO_NAMESPACE:http://www.arvento.com/}
   reporting:
     dashboard-cache-ttl: ${DASHBOARD_CACHE_TTL:30s}
   # Paket 15 K4: uyarı merkezi önbelleği (kiracı + kullanıcı kapsamı anahtarlı).

@@ -24,6 +24,7 @@ public class CryptoConfig {
   public static final String ISSUER = "blackrose";
   private static final String TOTP_SALT_HEX = "5c0744940b5c369b";
   private static final String EDOC_SALT_HEX = "a3e19d0f6b2c7458";
+  private static final String TRACKING_SALT_HEX = "7d2a91c4e05b3f68";
 
   @Bean
   SecretKey jwtKey(SecurityProperties properties) {
@@ -58,5 +59,11 @@ public class CryptoConfig {
   @Bean
   TextEncryptor edocumentSecretEncryptor(SecurityProperties properties) {
     return Encryptors.delux(properties.totpKey(), EDOC_SALT_HEX);
+  }
+
+  /** Araç takip sağlayıcısı PIN/şifresi (DA-21a; aynı anahtar, ayrı tuz). */
+  @Bean
+  TextEncryptor trackingSecretEncryptor(SecurityProperties properties) {
+    return Encryptors.delux(properties.totpKey(), TRACKING_SALT_HEX);
   }
 }

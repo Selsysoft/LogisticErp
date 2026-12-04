@@ -7,6 +7,7 @@ import { ModuleTabs } from "../../components/ModuleTabs";
 const TABS = [
   { path: "/fleet", label: "fleet.tabs.dashboard" },
   { path: "/fleet/alerts", label: "fleet.tabs.alerts" },
+  { path: "/fleet/map", label: "fleetMap.tab" },
   { path: "/fleet/tours", label: "tours.tab" },
   { path: "/fleet/vehicles", label: "fleet.tabs.vehicles" },
   { path: "/fleet/drivers", label: "fleet.tabs.drivers" },
@@ -14,6 +15,7 @@ const TABS = [
   { path: "/fleet/expenses", label: "fleet.tabs.expenses" },
   { path: "/fleet/availability", label: "fleet.tabs.availability" },
   { path: "/fleet/stations", label: "fleet.tabs.stations" },
+  { path: "/fleet/tracking-providers", label: "trackingProviders.tab" },
   { path: "/fleet/fuel-statements", label: "fleet.tabs.fuelStatements" },
   { path: "/fleet/maintenance", label: "fleet.tabs.maintenance" },
   { path: "/fleet/tyres", label: "fleet.tabs.tyres" },

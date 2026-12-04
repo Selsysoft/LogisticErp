@@ -14,6 +14,9 @@ app:
   finance:
     tcmb:
       enabled: false
+  tracking:
+    poll-enabled: false
+    allow-private-hosts: true
   reporting:
     dashboard-cache-ttl: 0s
   alerts:

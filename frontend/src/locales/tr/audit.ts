@@ -223,6 +223,7 @@ export default {
     VEHICLE_TOUR_CLOSED: "Araç turu kapatıldı",
     VEHICLE_TOUR_REOPENED: "Araç turu yeniden açıldı",
     PAYMENT_INSTRUCTIONS_EXPORTED: "Ödeme talimat listesi dışa aktarıldı",
+    TRACKING_PROVIDER_UPDATED: "Araç takip sağlayıcısı değişti",
     SALARY_DEFINITION_CHANGED: "Maaş tanımı (Ana/Ek ödeme) değişti",
   },
 };

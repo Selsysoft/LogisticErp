@@ -236,5 +236,7 @@ public enum AuditEvent {
    * Ödeme talimat listesi bankaya dosya olarak dışa aktarıldı (P3 K11, 13.4); hedef {@code
    * PAYMENT_INSTRUCTIONS:<banka hesabı id>}, ayrıntıda satır sayısı (IBAN yok).
    */
-  PAYMENT_INSTRUCTIONS_EXPORTED
+  PAYMENT_INSTRUCTIONS_EXPORTED,
+  /** Araç takip sağlayıcısı eklendi, değişti ya da silindi (DA-21a); hedef sağlayıcı adı. */
+  TRACKING_PROVIDER_UPDATED
 }
