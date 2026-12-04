@@ -235,10 +235,14 @@ public class AlertService {
     return reminders;
   }
 
-  /** Günlük özetin kalemleri: tarihli ya da km'li tüm uyarılar (eksik belge e-postaya girmez). */
+  /**
+   * Günlük özetin kalemleri: tarihli ya da km'li tüm uyarılar (eksik belge e-postaya girmez; anlık
+   * takip gecikmesi de girmez).
+   */
   public List<AlertItem> digestItems(LocalDate today, Set<UUID> allowed) {
     return compute(today, null, allowed).stream()
         .filter(item -> item.severity() != AlertSeverity.MISSING)
+        .filter(item -> item.category() != AlertCategory.TRACKING)
         .toList();
   }
 

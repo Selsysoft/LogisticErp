@@ -16,14 +16,15 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SearchSelectField } from "../../../components/SearchSelectField";
-import { ApiError, apiRequest } from "../../../api/client";
+import { ApiError, apiGet, apiRequest } from "../../../api/client";
+import type { TrackingOdometer } from "../../integrations/types";
 import { DateField } from "../../../components/DateField";
 import { ErrorState } from "../../../components/ErrorState";
-import { useBranchOptions, useCan, useCurrencies } from "../../finance/common";
+import { formatDate, useBranchOptions, useCan, useCurrencies } from "../../finance/common";
 import { blankToNull, focusFirstError } from "../maintenance/formUtils";
 import { useVehicleOptions } from "../maintenance/maintenanceApi";
 import { useDriverOptions, useTrailerOptions } from "../vehicleApi";
@@ -110,6 +111,19 @@ export function TourDialog({
   const [note, setNote] = useState(tour?.note ?? "");
   const [touched, setTouched] = useState(false);
   const [overlapAt, setOverlapAt] = useState<string | null>(null);
+
+  // DA-21c: takip cihazının km sayacından tur aralığındaki km; yalnız öneri, elle uygulanır.
+  const trackingRange = tractorId && startDate && (!endDate || endDate >= startDate);
+  const trackingKm = useQuery({
+    queryKey: ["tour", "tracking-km", tractorId, startDate, endDate],
+    queryFn: () =>
+      apiGet<TrackingOdometer>(
+        `/integration/gps/vehicles/${tractorId}/odometer?from=${startDate}${endDate ? `&to=${endDate}` : ""}`,
+      ),
+    enabled: Boolean(trackingRange),
+    retry: false,
+  });
+  const trackingDistance = trackingRange ? (trackingKm.data?.distanceKm ?? null) : null;
 
   const tractors = (vehicles.data ?? []).filter((v) => v.kind !== "TRAILER");
   // 2026-12-02: tur tarihlerinde seferde, izinde ya da belgesi engelleyenler varsayılan gizlenir.
@@ -365,6 +379,29 @@ export function TourDialog({
               {numberField("telemetryLiters", t(`${S}.telemetryLiters`))}
               {numberField("telemetryKm", t(`${S}.telemetryKm`))}
             </Stack>
+            {trackingDistance !== null && trackingKm.data && (
+              <Alert
+                severity="info"
+                data-testid="tur-takip-km"
+                action={
+                  <Button
+                    color="inherit"
+                    size="small"
+                    onClick={() =>
+                      setNumbers((prev) => ({ ...prev, telemetryKm: text(trackingDistance) }))
+                    }
+                  >
+                    {t(`${S}.trackingKmUse`)}
+                  </Button>
+                }
+              >
+                {t(`${S}.trackingKm`, {
+                  km: String(trackingDistance).replace(".", ","),
+                  from: formatDate(trackingKm.data.from),
+                  to: formatDate(trackingKm.data.to),
+                })}
+              </Alert>
+            )}
             <FormControl>
               <FormLabel id="tur-frigo-etiket">{t(`${S}.reeferMode`)}</FormLabel>
               <RadioGroup

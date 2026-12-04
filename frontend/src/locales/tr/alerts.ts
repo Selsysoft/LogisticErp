@@ -45,6 +45,7 @@ export default {
     MAINTENANCE: "Bakım",
     POLICY: "Poliçe",
     ASSET_ITEM: "Demirbaş",
+    TRACKING: "Takip gecikmesi",
   },
   subjectType: {
     VEHICLE: "Çekici",
@@ -58,6 +59,7 @@ export default {
     MAINTENANCE_KM: "Bakım km",
     MTV: "MTV",
     ASSET_END_DATE: "Demirbaş bitişi",
+    TRACKING_DELAY: "Varış gecikmesi",
   },
   due: {
     date: "{{date}}",

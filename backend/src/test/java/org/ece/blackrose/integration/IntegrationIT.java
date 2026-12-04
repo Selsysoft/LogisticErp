@@ -528,6 +528,59 @@ class IntegrationIT extends AbstractIntegrationTest {
   }
 
   @Test
+  void etaFromLastPositionRaisesDelayAlertPastOneHour() throws Exception {
+    Setup s = setup("eta");
+    String truck = compliantVehicle(s.tenant(), "34ET01");
+    JsonNode shipment = shipment(s, START, END);
+    String id = shipment.get("id").asText();
+    assign(s.tenant(), shipment, truck, compliantDriver(s.tenant(), "E1"));
+    JsonNode notOnRoad = body(send(s.tenant(), get(BASE + "/gps/shipments/" + id + "/eta")));
+    assertThat(notOnRoad.get("status").asText()).isEqualTo("NOT_ON_ROAD");
+
+    // Ankara teslim durağı üç saat önce bekleniyordu; araç İstanbul'da (~350 km kuş uçuşu).
+    Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+    Map<String, Object> stop = new HashMap<>();
+    stop.put("kind", "DELIVERY");
+    stop.put("name", "Ankara Depo");
+    stop.put("latitude", "39.9334");
+    stop.put("longitude", "32.8597");
+    stop.put("plannedAt", now.minus(3, ChronoUnit.HOURS).toString());
+    post(s.tenant(), "/api/v1/shipment/shipments/" + id + "/stops", stop)
+        .andExpect(status().isCreated());
+    for (String next : List.of("PLANNED", "LOADED", "IN_TRANSIT")) {
+      post(s.tenant(), "/api/v1/shipment/shipments/" + id + "/status", Map.of("status", next))
+          .andExpect(status().isOk());
+    }
+    JsonNode noPosition = body(send(s.tenant(), get(BASE + "/gps/shipments/" + id + "/eta")));
+    assertThat(noPosition.get("status").asText()).isEqualTo("NO_POSITION");
+    assertThat(noPosition.get("plate").asText()).isEqualTo("34ET01");
+
+    post(
+            s.tenant(),
+            BASE + "/gps/positions",
+            Map.of(
+                "positions",
+                List.of(
+                    position("34ET01", now.minus(10, ChronoUnit.MINUTES), "41.0082", "28.9784"))))
+        .andExpect(status().isOk());
+    JsonNode eta = body(send(s.tenant(), get(BASE + "/gps/shipments/" + id + "/eta")));
+    assertThat(eta.get("status").asText()).isEqualTo("DELAYED");
+    assertThat(eta.get("stopName").asText()).isEqualTo("Ankara Depo");
+    assertThat(eta.get("distanceKm").decimalValue())
+        .isBetween(new BigDecimal("400"), new BigDecimal("480"));
+    assertThat(eta.get("speedKmh").asInt()).isEqualTo(70);
+    assertThat(eta.get("delayThresholdMinutes").asInt()).isEqualTo(60);
+    assertThat(eta.get("delayMinutes").asLong()).isGreaterThan(400);
+
+    JsonNode alerts = body(send(s.tenant(), get("/api/v1/alerts?category=TRACKING")));
+    assertThat(alerts.toString())
+        .contains("34ET01")
+        .contains("TRACKING_DELAY")
+        .contains("Ankara Depo");
+    assertThat(alerts.get("itemCount").asInt()).isEqualTo(1);
+  }
+
+  @Test
   void distanceTableFillsShipmentKmAndPricesFromIt() throws Exception {
     Setup s = setup("dst");
     post(

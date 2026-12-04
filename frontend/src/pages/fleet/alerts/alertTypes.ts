@@ -11,6 +11,7 @@ export const ALERT_CATEGORIES = [
   "MAINTENANCE",
   "POLICY",
   "ASSET_ITEM",
+  "TRACKING",
 ] as const;
 
 export const ALERT_SUBJECT_TYPES = ["VEHICLE", "TRAILER", "DRIVER", "PERSONNEL", "ASSET"] as const;

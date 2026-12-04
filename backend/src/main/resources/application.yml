@@ -84,6 +84,9 @@ app:
     poll-enabled: ${TRACKING_POLL_ENABLED:true}
     allow-private-hosts: ${TRACKING_ALLOW_PRIVATE_HOSTS:false}
     arvento-namespace: ${ARVENTO_NAMESPACE:http://www.arvento.com/}
+    # DA-21c: tahmini varış ortalama hızı ve gecikme uyarısı eşiği.
+    eta-speed-kmh: ${TRACKING_ETA_SPEED_KMH:70}
+    delay-minutes: ${TRACKING_DELAY_MINUTES:60}
   reporting:
     dashboard-cache-ttl: ${DASHBOARD_CACHE_TTL:30s}
   # Paket 15 K4: uyarı merkezi önbelleği (kiracı + kullanıcı kapsamı anahtarlı).

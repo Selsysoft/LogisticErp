@@ -324,6 +324,17 @@ vi.mock("../../../api/client", async (importOriginal) => {
     ...original,
     apiGet: async (path: string) => {
       calls.push({ method: "GET", path });
+      if (path.startsWith("/integration/gps/vehicles/v1/odometer")) {
+        return {
+          vehicleId: "v1",
+          from: "2026-10-01",
+          to: "2026-10-30",
+          startKm: 100000,
+          endKm: 112890.5,
+          distanceKm: 12890.5,
+          readings: 400,
+        };
+      }
       if (path.startsWith("/fleet/tours/t1/sheet")) return sheet;
       if (path.startsWith("/fleet/tours/fixed-cost-reconciliation")) return reconciliation;
       if (path.startsWith("/fleet/tours/t1/entitlements")) {
@@ -814,6 +825,26 @@ describe("Tur detayı (Soner örneği)", { timeout: 45_000 }, () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "Sil" }));
     await waitFor(() => expect(sent("DELETE", "/fleet/tours/t1")).toHaveLength(1));
     await waitFor(() => expect(screen.getByTestId("konum").textContent).toBe("/fleet/tours"));
+  });
+
+  it("DA-21c: takipten km öneri olarak görünür, düğmeyle Seyir km'ye yazılır", async () => {
+    renderAt("/fleet/tours/t1");
+    fireEvent.click(await screen.findByRole("button", { name: "Düzenle" }));
+    const dialog = await screen.findByRole("dialog", { name: "Turu düzenle" });
+    const hint = await within(dialog).findByTestId("tur-takip-km");
+    expect(hint.textContent).toContain("12890,5 km");
+    expect(
+      calls.some((call) =>
+        call.path.startsWith("/integration/gps/vehicles/v1/odometer?from=2026-10-01&to=2026-10-30"),
+      ),
+    ).toBe(true);
+    const km = within(dialog).getByLabelText("Seyir km") as HTMLInputElement;
+    expect(km.value).toBe("12560");
+    fireEvent.click(within(hint).getByRole("button", { name: "Seyir km'ye yaz" }));
+    expect(km.value).toBe("12890,5");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(sent("PUT", "/fleet/tours/t1")).toHaveLength(1));
+    expect(sent("PUT", "/fleet/tours/t1")[0].body).toMatchObject({ telemetryKm: 12890.5 });
   });
 
   it("ek hak ediş satırı düzenlenir ve silinir", async () => {

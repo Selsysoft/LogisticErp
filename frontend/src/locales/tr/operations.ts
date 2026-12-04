@@ -22,6 +22,16 @@ export default {
     location: "Araç konumu",
     changeLog: "Değişiklik günlüğü",
   },
+  // DA-21c: takip konumundan tahmini varış.
+  eta: {
+    line: "Tahmini varış {{stop}}: {{eta}} · {{km}} km kaldı ({{speed}} km/sa ortalama)",
+    planned: "Plan: {{planned}}",
+    delayed: "Plandan {{delay}} geç — eşik {{threshold}} dk.",
+    hours: "{{h}} sa {{m}} dk",
+    minutes: "{{m}} dk",
+    noTarget: "Tahmini varış için sıradaki durağın koordinatı yok.",
+    help: "Kuş uçuşu mesafe × 1,25 ve ortalama hızla yaklaşık hesap; trafik ve molalar dahil değildir.",
+  },
   // P5-F2b: sefer detayı — solda özet, sağda sekmeler.
   detail: {
     summary: "Özet",

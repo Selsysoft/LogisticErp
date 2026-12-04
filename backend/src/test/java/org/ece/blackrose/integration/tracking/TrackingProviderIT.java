@@ -97,7 +97,7 @@ class TrackingProviderIT extends AbstractIntegrationTest {
     assertThat(provider.toString()).doesNotContain("1111").doesNotContain("2222");
     assertThat(provider.get("pollingEnabled").asBoolean()).isTrue();
 
-    vehicle(t, branch, "06 TRK 01", id, "D100");
+    String truck = vehicle(t, branch, "06 TRK 01", id, "D100");
     vehicle(t, branch, "34 ABC 12", null, null);
 
     JsonNode poll = body(send(t, post(API + "/" + id + "/poll")).andExpect(status().isOk()));
@@ -122,9 +122,41 @@ class TrackingProviderIT extends AbstractIntegrationTest {
     assertThat(positions.findValuesAsText("address")).containsOnly("Yol");
     assertThat(positions.get(0).get("course").asInt()).isEqualTo(90);
 
+    // DA-21c: takipten km önerisi = aralıktaki km sayacı farkı (bir saat önceki 750 → 1000).
+    statusBody = row("D100", AT.minus(1, ChronoUnit.HOURS), "41.00", "28.90", "750");
+    assertThat(body(send(t, post(API + "/" + id + "/poll"))).get("stored").asInt()).isEqualTo(1);
+    String from = tenantToday().minusDays(1).toString();
+    JsonNode km =
+        body(
+            send(t, get("/api/v1/integration/gps/vehicles/" + truck + "/odometer?from=" + from))
+                .andExpect(status().isOk()));
+    assertThat(km.get("distanceKm").decimalValue()).isEqualByComparingTo("250");
+    assertThat(km.get("readings").asLong()).isEqualTo(2);
+    assertThat(km.get("to").asText()).isEqualTo(tenantToday().toString());
+    JsonNode none =
+        body(
+            send(
+                t,
+                get(
+                    "/api/v1/integration/gps/vehicles/"
+                        + truck
+                        + "/odometer?from=2020-01-01&to=2020-01-31")));
+    assertThat(none.get("distanceKm").isNull()).isTrue();
+    expect(
+        send(
+            t,
+            get(
+                "/api/v1/integration/gps/vehicles/"
+                    + truck
+                    + "/odometer?from=2020-02-01&to=2020-01-31")),
+        422,
+        "DATE_RANGE_INVALID");
+    statusBody = null;
+
     JsonNode listed = body(send(t, get(API))).get(0);
     assertThat(listed.get("lastStatus").asText()).isEqualTo("OK");
-    assertThat(listed.get("lastCount").asInt()).isZero();
+    // Son çekme (DA-21c km sayacı satırı) bir yeni konum yazdı.
+    assertThat(listed.get("lastCount").asInt()).isEqualTo(1);
     assertThat(listed.get("vehicleCount").asInt()).isEqualTo(1);
     assertThat(listed.get("vehiclesWithDevice").asInt()).isEqualTo(1);
 

@@ -12,7 +12,9 @@ public final class AlertTypes {
     PERSONNEL_DOCUMENT,
     MAINTENANCE,
     POLICY,
-    ASSET_ITEM
+    ASSET_ITEM,
+    /** DA-21c: yoldaki seferin tahmini varışı plandan 1 saatten fazla geç. */
+    TRACKING
   }
 
   /**

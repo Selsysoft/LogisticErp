@@ -131,3 +131,31 @@ export interface IntegrationOptions {
   /** Banka fonları; şirketi (12.1 §3.13) aktif şirkete göre süzmek için. */
   bankAccounts: { id: string; label: string; companyId: string | null }[];
 }
+
+/** DA-21c tahmini varış (`GET /integration/gps/shipments/{id}/eta`). */
+export interface ShipmentEta {
+  shipmentId: string;
+  status: "ON_TIME" | "DELAYED" | "NO_PLAN" | "NO_POSITION" | "NO_TARGET" | "NOT_ON_ROAD";
+  vehicleId: string | null;
+  plate: string | null;
+  positionAt: string | null;
+  stopId: string | null;
+  stopName: string | null;
+  distanceKm: number | null;
+  speedKmh: number;
+  eta: string | null;
+  plannedAt: string | null;
+  delayMinutes: number | null;
+  delayThresholdMinutes: number;
+}
+
+/** DA-21c takipten km (`GET /integration/gps/vehicles/{id}/odometer`); yalnız öneri. */
+export interface TrackingOdometer {
+  vehicleId: string;
+  from: string;
+  to: string;
+  startKm: number | null;
+  endKm: number | null;
+  distanceKm: number | null;
+  readings: number;
+}

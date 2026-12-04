@@ -68,6 +68,21 @@ public final class IntegrationRepositories {
             """,
         nativeQuery = true)
     List<VehiclePosition> latestPerVehicle();
+
+    /**
+     * DA-21c: aralıktaki km sayacı uçları [en küçük, en büyük, sayaçlı konum sayısı]; takipten tur
+     * km önerisi.
+     */
+    @Query(
+        value =
+            """
+            select min(odometer_km), max(odometer_km), count(odometer_km) from vehicle_position
+            where vehicle_id = :vehicleId and recorded_at >= :from and recorded_at < :to
+              and odometer_km is not null
+            """,
+        nativeQuery = true)
+    List<Object[]> odometerRange(
+        @Param("vehicleId") UUID vehicleId, @Param("from") Instant from, @Param("to") Instant to);
   }
 
   public interface GeofenceRepository extends JpaRepository<Geofence, UUID> {}

@@ -57,6 +57,8 @@ export default {
     telemetryGroup: "Seyir ve ısıtma",
     telemetryLiters: "Seyir tüketimi (L)",
     telemetryKm: "Seyir km",
+    trackingKm: "Takipten (km sayacı): {{km}} km · {{from}} – {{to}}",
+    trackingKmUse: "Seyir km'ye yaz",
     reeferMode: "Frigo ölçüsü",
     reeferHours: "Motor saati",
     reeferDays: "Gün",

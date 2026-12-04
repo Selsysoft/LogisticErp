@@ -2250,7 +2250,7 @@
             "type" : "string"
           },
           "category" : {
-            "enum" : [ "VEHICLE_DOCUMENT", "DRIVER_DOCUMENT", "PERSONNEL_DOCUMENT", "MAINTENANCE", "POLICY", "ASSET_ITEM" ],
+            "enum" : [ "VEHICLE_DOCUMENT", "DRIVER_DOCUMENT", "PERSONNEL_DOCUMENT", "MAINTENANCE", "POLICY", "ASSET_ITEM", "TRACKING" ],
             "type" : "string"
           },
           "code" : {
@@ -24593,6 +24593,60 @@
         },
         "type" : "object"
       },
+      "ShipmentEtaResponse" : {
+        "properties" : {
+          "delayMinutes" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "delayThresholdMinutes" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "distanceKm" : {
+            "type" : "number"
+          },
+          "eta" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "plannedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "plate" : {
+            "type" : "string"
+          },
+          "positionAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "speedKmh" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "enum" : [ "ON_TIME", "DELAYED", "NO_PLAN", "NO_POSITION", "NO_TARGET", "NOT_ON_ROAD" ],
+            "type" : "string"
+          },
+          "stopId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "stopName" : {
+            "type" : "string"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ShipmentExceptionReport" : {
         "properties" : {
           "cancellationFeeTl" : {
@@ -27101,6 +27155,36 @@
             "type" : "string"
           },
           "message" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TrackingOdometerResponse" : {
+        "properties" : {
+          "distanceKm" : {
+            "type" : "number"
+          },
+          "endKm" : {
+            "type" : "number"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "readings" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "startKm" : {
+            "type" : "number"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "vehicleId" : {
+            "format" : "uuid",
             "type" : "string"
           }
         },
@@ -31519,7 +31603,7 @@
           "required" : false,
           "schema" : {
             "items" : {
-              "enum" : [ "VEHICLE_DOCUMENT", "DRIVER_DOCUMENT", "PERSONNEL_DOCUMENT", "MAINTENANCE", "POLICY", "ASSET_ITEM" ],
+              "enum" : [ "VEHICLE_DOCUMENT", "DRIVER_DOCUMENT", "PERSONNEL_DOCUMENT", "MAINTENANCE", "POLICY", "ASSET_ITEM", "TRACKING" ],
               "type" : "string"
             },
             "type" : "array"
@@ -31589,7 +31673,7 @@
           "required" : false,
           "schema" : {
             "items" : {
-              "enum" : [ "VEHICLE_DOCUMENT", "DRIVER_DOCUMENT", "PERSONNEL_DOCUMENT", "MAINTENANCE", "POLICY", "ASSET_ITEM" ],
+              "enum" : [ "VEHICLE_DOCUMENT", "DRIVER_DOCUMENT", "PERSONNEL_DOCUMENT", "MAINTENANCE", "POLICY", "ASSET_ITEM", "TRACKING" ],
               "type" : "string"
             },
             "type" : "array"
@@ -51659,6 +51743,76 @@
           }
         },
         "tags" : [ "integration-controller" ]
+      }
+    },
+    "/api/v1/integration/gps/shipments/{id}/eta" : {
+      "get" : {
+        "operationId" : "eta",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShipmentEtaResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tracking-insight-controller" ]
+      }
+    },
+    "/api/v1/integration/gps/vehicles/{vehicleId}/odometer" : {
+      "get" : {
+        "operationId" : "odometer",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "vehicleId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TrackingOdometerResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tracking-insight-controller" ]
       }
     },
     "/api/v1/integration/import-rows/{id}" : {

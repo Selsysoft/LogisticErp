@@ -14,6 +14,7 @@ import { DataTable, FormDialog, QueryState, SectionHeader, useCan } from "../fin
 import { cancelModeOf, CancelShipmentDialog } from "./CancelShipmentDialog";
 import { CargoSection } from "./CargoSection";
 import { formatDateTime, STATUS_COLORS } from "./common";
+import { EtaNotice } from "./EtaNotice";
 import { CostsSection, InvoiceSection } from "./FinanceSections";
 import { LegsSection } from "./LegsSection";
 import { MovementsTab } from "./MovementsTab";
@@ -138,6 +139,7 @@ function LocationSection({ shipmentId }: { shipmentId: string }) {
           {row.speedKmh ? ` · ${row.speedKmh} km/s` : ""}
         </Typography>
       ))}
+      <EtaNotice shipmentId={shipmentId} />
     </Box>
   );
 }
