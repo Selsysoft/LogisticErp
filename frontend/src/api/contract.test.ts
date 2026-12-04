@@ -57,6 +57,8 @@ const SCHEMA_OF: Record<string, string> = {
   "fleet/AssetAssignment": "FleetAssetAssignmentResponse",
   "fleet/FuelStatementSaved": "FuelStatementResponse",
   "fleet/VehicleLedgerEntry": "LedgerEntryResponse",
+  "fleet/TrackingPollResult": "TrackingPollResponse",
+  "operations/ProfitDetail": "ProfitDetailResponse",
 };
 
 /** 12.3 yanıt tipleri ve beklenen şemaları (B4 bitene kadar şemada yoksa kırmızı, §7). */

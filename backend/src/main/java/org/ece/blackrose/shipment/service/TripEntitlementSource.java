@@ -20,7 +20,21 @@ public interface TripEntitlementSource {
    * Hak ediş satırının TL karşılığı; {@code kind} {@code EntitlementKind} adıdır ya da turun sabit
    * payları için {@link #FIXED_SHARE}.
    */
-  record EntitlementTl(UUID tourId, String kind, BigDecimal amountTl) {}
+  record EntitlementTl(
+      UUID tourId,
+      String kind,
+      BigDecimal amountTl,
+      String label,
+      String group,
+      java.time.LocalDate date,
+      String currency,
+      BigDecimal originalAmount) {
+
+    /** Ayrıntısız satır. */
+    public EntitlementTl(UUID tourId, String kind, BigDecimal amountTl) {
+      this(tourId, kind, amountTl, null, null, null, null, null);
+    }
+  }
 
   /**
    * Verilen seferlerin turları: tur → üye seferler (eklenme sırasıyla) ve tur → hak edişler. Hak

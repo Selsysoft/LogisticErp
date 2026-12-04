@@ -410,6 +410,34 @@ export default {
     FIXED_SHARE: "Sabit pay (sigorta, kasko, muayene, amortisman)",
     DRIVER_TRIP_FEE: "Şoför sefer ücreti (ücret her şey dahil)",
   },
+  // 2026-12-04: kârlılık sekmesi USD/TL anahtarı ve maliyet/hak ediş detay paneli.
+  profitDetail: {
+    title: "Sefer kârlılığı (KDV hariç)",
+    currency: "Para birimi",
+    revenue: "Gelir",
+    cost: "Gider",
+    margin: "Kâr",
+    panelTitle: "Maliyet ve hak ediş detayları",
+    empty: "Bu sefere düşen gider kalemi yok.",
+    usdMissing:
+      "{{count}} kalem için o günün USD kuru bulunamadı; USD toplamları eksik. Kur Finans › Günlük kurlar ekranından girilebilir.",
+    usdNote:
+      "USD: her gider kendi gününün kuruyla (yönetici günlük kuru, yoksa TCMB) çevrilir; USD girilen gider kendi tutarıyla kalır. Gelir {{date}} kuruyla ({{rate}}) çevrildi (fatura tarihi; faturasız seferde seferin açıldığı gün).",
+    rate: "kur {{rate}}",
+    infoOnly: "bilgi, toplama girmez",
+    group: {
+      DRIVER: "Şoför hak edişi",
+      FIXED_TRACTOR: "Çekici sabit payları (kasko, trafik sigortası, muayene …)",
+      FIXED_TRAILER: "Dorse sabit payları (kasko, sigorta, muayene …)",
+      FIXED_OTHER: "Diğer sabit paylar (bakım, şoför, genel)",
+      OPERATION: "Sefer giderleri",
+    },
+    kind: {
+      TRIP_FEE_OFFSET: "Resmi maaştan mahsup (ayın ilk seferi)",
+      TRIP_FEE_CASH: "Elden ödenen sefer ücreti",
+      TRIP_ADVANCE: "Sefere özel avans (ücretten mahsup edilir)",
+    },
+  },
   // 2026-12-03: sefer detayındaki kârlılık sekmesi.
   profitTab: {
     hidden: "Kârlılık tutarları için mali veri görme izni gerekir.",

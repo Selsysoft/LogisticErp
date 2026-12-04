@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, configure, render, screen } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,18 +11,66 @@ let tour: unknown = undefined;
 vi.mock("../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof import("../../api/client")>();
   const get = async (path: string): Promise<unknown> => {
-    if (path.endsWith("/profit")) {
+    if (path.endsWith("/profit/detail")) {
       return {
         shipmentId: "s1",
-        revenueTl: 500000,
-        costTl: 130000,
-        marginTl: 370000,
-        marginPercent: 74,
         invoiced: true,
-        costBreakdown: [
-          { kind: "FUEL", costTl: 30000 },
-          { kind: "DRIVER_ENTITLEMENT", costTl: 100000 },
+        revenue: { tl: 500000, usd: 12500 },
+        revenueDate: "2026-11-01",
+        revenueUsdRate: 40,
+        costs: [
+          { kind: "FUEL", amount: { tl: 30000, usd: 750 } },
+          { kind: "DRIVER_TRIP_FEE", amount: { tl: 100000, usd: 2500 } },
         ],
+        cost: { tl: 130000, usd: 3250 },
+        margin: { tl: 370000, usd: 9250 },
+        marginPercentTl: 74,
+        marginPercentUsd: 74,
+        groups: [
+          {
+            key: "DRIVER",
+            total: { tl: 100000, usd: 2500 },
+            lines: [
+              {
+                kind: "DRIVER_TRIP_FEE",
+                label: null,
+                amount: { tl: 100000, usd: 2500 },
+                currency: "TRY",
+                originalAmount: 100000,
+                date: "2026-11-01",
+                usdRate: 40,
+                info: false,
+              },
+              {
+                kind: "TRIP_FEE_OFFSET",
+                label: null,
+                amount: { tl: 28000, usd: 700 },
+                currency: "TRY",
+                originalAmount: 28000,
+                date: "2026-11-01",
+                usdRate: 40,
+                info: true,
+              },
+            ],
+          },
+          {
+            key: "FIXED_TRACTOR",
+            total: { tl: 4000, usd: 100 },
+            lines: [
+              {
+                kind: "FIXED_SHARE",
+                label: "Kasko 34 AB 1",
+                amount: { tl: 4000, usd: 100 },
+                currency: "TRY",
+                originalAmount: 4000,
+                date: "2026-11-30",
+                usdRate: 40,
+                info: false,
+              },
+            ],
+          },
+        ],
+        usdMissing: 0,
       };
     }
     if (path.endsWith("/costs")) {
@@ -85,9 +133,21 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("sefer kârlılığı sekmesi (2026-12-03)", { timeout: 30_000 }, () => {
-  it("şoför hak edişini gider kırılımında, işlenen giderleri tabloda gösterir", async () => {
+  it("2026-12-04: varsayılan USD; detay paneli ve TL anahtarı", async () => {
     renderTab();
-    expect(await screen.findByText(/Şoför hak edişi \(sefer ücreti/)).toBeTruthy();
+    expect(await screen.findByText("12.500,00 $")).toBeTruthy();
+    expect(screen.getByText("Maliyet ve hak ediş detayları")).toBeTruthy();
+    expect(screen.getByText(/^Çekici sabit payları/)).toBeTruthy();
+    expect(screen.getByText("Kasko 34 AB 1")).toBeTruthy();
+    expect(screen.getByText(/Resmi maaştan mahsup/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "TL" }));
+    expect(await screen.findByText("500.000,00 TL")).toBeTruthy();
+    expect(screen.queryByText("12.500,00 $")).toBeNull();
+  });
+
+  it("şoför ücretini gider kırılımında, işlenen giderleri tabloda gösterir", async () => {
+    renderTab();
+    expect((await screen.findAllByText(/Şoför sefer ücreti/)).length).toBeGreaterThan(0);
     expect(await screen.findByText("Mazot")).toBeTruthy();
     expect(await screen.findByText(/bir tura \(Sefer Hesabı\) bağlı değil/)).toBeTruthy();
   });

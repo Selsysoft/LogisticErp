@@ -242,6 +242,36 @@ class ShipmentMovementIT extends SettlementTestSupport {
     assertThat(usdLine.get("usdRate").decimalValue()).isEqualByComparingTo("41");
     assertThat(list.get("costUsd").decimalValue()).isEqualByComparingTo("15");
     assertThat(list.get("usdMissing").asInt()).isZero();
+
+    // 2026-12-04: kârlılık detayı — kalem TL + USD (USD kalem kendi tutarı, TL kalem günün kuru).
+    JsonNode detail =
+        body(
+            send(w.t(), null, get(SHIPMENT + "/shipments/" + trip.id() + "/profit/detail"))
+                .andExpect(status().isOk()));
+    assertThat(detail.get("usdMissing").asInt()).isZero();
+    JsonNode toll = null;
+    for (JsonNode row : detail.get("costs")) {
+      if ("TOLL".equals(row.get("kind").asText())) {
+        toll = row.get("amount");
+      }
+    }
+    assertThat(toll).isNotNull();
+    assertThat(toll.get("tl").decimalValue()).isEqualByComparingTo("605");
+    assertThat(toll.get("usd").decimalValue()).isEqualByComparingTo("15");
+    JsonNode operation = detail.get("groups").get(detail.get("groups").size() - 1);
+    assertThat(operation.get("key").asText()).isEqualTo("OPERATION");
+    assertThat(operation.get("lines").findValuesAsText("kind")).contains("TOLL", "TOLL");
+    java.math.BigDecimal costTl = detail.get("cost").get("tl").decimalValue();
+    java.math.BigDecimal costUsd = detail.get("cost").get("usd").decimalValue();
+    assertThat(costUsd)
+        .isEqualByComparingTo(
+            costTl
+                .subtract(new java.math.BigDecimal("205"))
+                .divide(new java.math.BigDecimal("40"), 2, java.math.RoundingMode.HALF_UP)
+                .add(new java.math.BigDecimal("5")));
+    assertThat(detail.get("revenueUsdRate").decimalValue()).isEqualByComparingTo("40");
+    assertThat(detail.get("margin").get("usd").decimalValue())
+        .isEqualByComparingTo(detail.get("revenue").get("usd").decimalValue().subtract(costUsd));
   }
 
   private static JsonNode line(JsonNode list, String sourceId) {

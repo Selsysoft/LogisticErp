@@ -27,14 +27,16 @@ import {
   PayableSection,
 } from "../fleet/tour/TourSheetSections";
 import type { VehicleTour } from "../fleet/tour/tourTypes";
-import type { Profit, Shipment, TripCost } from "./types";
+import { ProfitOverview } from "./ProfitOverview";
+import type { Shipment, TripCost } from "./types";
 
 const P = "operations.profitTab";
 const noop = () => undefined;
 
 /**
  * Sefer kârlılığı sekmesi (2026-12-03): kâr tabanının özeti (gelir, gider türleri — şoför hak edişi
- * dahil —, marj), bu sefere işlenen giderler (yakıt, AdBlue, ceza, araç masrafı …) ve sefer bir tura
+ * dahil —, marj; 2026-12-04: USD/TL anahtarı ve maliyet/hak ediş detay paneli, {@link
+ * ProfitOverview}), bu sefere işlenen giderler (yakıt, AdBlue, ceza, araç masrafı …) ve sefer bir tura
  * bağlıysa turun "Sefer Hesabı" tablosu (girdiler, çıktılar, mazot kartı, sabit paylar, şoföre
  * ödenecek; salt okunur). Mali izni olmayan yalnız bilgi notunu görür.
  */
@@ -51,11 +53,6 @@ export function ProfitTab({ shipment }: { shipment: Shipment }) {
     .map((leg) => ({ id: leg.vehicleId as string, plate: leg.vehiclePlate ?? "" }))
     .filter((v, i, all) => all.findIndex((x) => x.id === v.id) === i);
   const firstLeg = (shipment.legs ?? []).find((leg) => leg.vehicleId);
-  const profit = useQuery({
-    queryKey: ["shipment", "profit", shipment.id],
-    queryFn: () => apiGet<Profit>(`/shipment/shipments/${shipment.id}/profit`),
-    enabled: canFinancial,
-  });
   const costs = useQuery({
     queryKey: ["shipment", "costs", shipment.id],
     queryFn: () => apiGet<TripCost[]>(`/shipment/shipments/${shipment.id}/costs`),
@@ -90,8 +87,7 @@ export function ProfitTab({ shipment }: { shipment: Shipment }) {
           }}
         />
       )}
-      <QueryState isPending={profit.isPending} error={profit.error} />
-      {profit.data && <ProfitSummary profit={profit.data} />}
+      <ProfitOverview shipmentId={shipment.id} />
       <SectionBox
         title={t(`${P}.costsTitle`)}
         actions={
@@ -144,48 +140,6 @@ export function ProfitTab({ shipment }: { shipment: Shipment }) {
         <Alert severity="info">{t(`${P}.noTour`)}</Alert>
       )}
     </Stack>
-  );
-}
-
-function ProfitSummary({ profit }: { profit: Profit }) {
-  const { t } = useTranslation();
-  const rows: { label: string; value: number | null; strong?: boolean }[] = [
-    {
-      label: `${t("operations.field.revenue")}${profit.invoiced ? "" : ` (${t("operations.field.estimated")})`}`,
-      value: profit.revenueTl,
-      strong: true,
-    },
-    ...(profit.costBreakdown ?? []).map((share) => ({
-      label: t(`operations.costKind.${share.kind}`, { defaultValue: share.kind }),
-      value: -share.costTl,
-    })),
-    { label: t("operations.field.cost"), value: -profit.costTl, strong: true },
-    { label: t("operations.field.margin"), value: profit.marginTl, strong: true },
-  ];
-  return (
-    <SectionBox title={t(`${P}.summaryTitle`)} tone="primary">
-      <Table size="small" aria-label={t(`${P}.summaryTitle`)} sx={{ maxWidth: 560 }}>
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row.label}>
-              <TableCell sx={{ fontWeight: row.strong ? 600 : undefined }}>{row.label}</TableCell>
-              <TableCell align="right" sx={{ fontWeight: row.strong ? 600 : undefined }}>
-                {row.value === null ? "—" : `${formatAmount(row.value)} TL`}
-              </TableCell>
-            </TableRow>
-          ))}
-          {profit.marginPercent !== null && (
-            <TableRow>
-              <TableCell>{t("operations.field.marginPercent")}</TableCell>
-              <TableCell align="right">%{formatAmount(profit.marginPercent)}</TableCell>
-            </TableRow>
-          )}
-        </TableBody>
-      </Table>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-        {t(`${P}.basisNote`)}
-      </Typography>
-    </SectionBox>
   );
 }
 

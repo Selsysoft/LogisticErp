@@ -74,11 +74,25 @@ class TourEntitlementSource implements TripEntitlementSource {
       if (tour.isDeleted()) {
         continue;
       }
-      var fixed = sheets.fixedTotalTl(tour);
-      if (fixed != null && fixed.signum() != 0) {
-        byTour
-            .computeIfAbsent(tour.getId(), key -> new ArrayList<>())
-            .add(new EntitlementTl(tour.getId(), FIXED_SHARE, fixed));
+      // Kârlılık detayı için satır satır (çekici/dorse/şoför); toplam fixedTotalTl ile aynı.
+      var fixed = sheets.fixedLinesTl(tour);
+      if (fixed != null) {
+        for (TourSheetService.FixedLineTl line : fixed) {
+          if (line.tl().signum() != 0) {
+            byTour
+                .computeIfAbsent(tour.getId(), key -> new ArrayList<>())
+                .add(
+                    new EntitlementTl(
+                        tour.getId(),
+                        FIXED_SHARE,
+                        line.tl(),
+                        line.label(),
+                        line.role(),
+                        tour.getEndDate(),
+                        line.currency(),
+                        line.amount()));
+          }
+        }
       }
     }
     for (VehicleTourEntitlement row : rows) {
@@ -100,7 +114,19 @@ class TourEntitlementSource implements TripEntitlementSource {
             rates.convert(new Money(row.getAmount(), row.getCurrency()), date, null).tlAmount();
         byTour
             .computeIfAbsent(row.getTourId(), key -> new ArrayList<>())
-            .add(new EntitlementTl(row.getTourId(), row.getKind().name(), tl));
+            .add(
+                new EntitlementTl(
+                    row.getTourId(),
+                    row.getKind().name(),
+                    tl,
+                    row.getKind().label()
+                        + (row.getNote() == null || row.getNote().isBlank()
+                            ? ""
+                            : " — " + row.getNote().strip()),
+                    "DRIVER",
+                    date,
+                    row.getCurrency(),
+                    row.getAmount()));
       } catch (BusinessException ex) {
         // Kur yok: satır kâra girmez (tur kartı kur uyarısını gösterir).
       }

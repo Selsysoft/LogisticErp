@@ -18437,6 +18437,13 @@
       },
       "PositionResponse" : {
         "properties" : {
+          "address" : {
+            "type" : "string"
+          },
+          "course" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "latitude" : {
             "type" : "number"
           },
@@ -18793,6 +18800,17 @@
         "required" : [ "bankName", "category", "currency" ],
         "type" : "object"
       },
+      "ProfitAmount" : {
+        "properties" : {
+          "tl" : {
+            "type" : "number"
+          },
+          "usd" : {
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
       "ProfitCostKindResponse" : {
         "properties" : {
           "costTl" : {
@@ -18800,6 +18818,103 @@
           },
           "kind" : {
             "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ProfitDetailGroup" : {
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProfitDetailLine"
+            },
+            "type" : "array"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/ProfitAmount"
+          }
+        },
+        "type" : "object"
+      },
+      "ProfitDetailLine" : {
+        "properties" : {
+          "amount" : {
+            "$ref" : "#/components/schemas/ProfitAmount"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "info" : {
+            "type" : "boolean"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "originalAmount" : {
+            "type" : "number"
+          },
+          "usdRate" : {
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "ProfitDetailResponse" : {
+        "properties" : {
+          "cost" : {
+            "$ref" : "#/components/schemas/ProfitAmount"
+          },
+          "costs" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProfitSummaryRow"
+            },
+            "type" : "array"
+          },
+          "groups" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProfitDetailGroup"
+            },
+            "type" : "array"
+          },
+          "invoiced" : {
+            "type" : "boolean"
+          },
+          "margin" : {
+            "$ref" : "#/components/schemas/ProfitAmount"
+          },
+          "marginPercentTl" : {
+            "type" : "number"
+          },
+          "marginPercentUsd" : {
+            "type" : "number"
+          },
+          "revenue" : {
+            "$ref" : "#/components/schemas/ProfitAmount"
+          },
+          "revenueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "revenueUsdRate" : {
+            "type" : "number"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "usdMissing" : {
+            "format" : "int32",
+            "type" : "integer"
           }
         },
         "type" : "object"
@@ -18933,6 +19048,17 @@
             "type" : "integer"
           },
           "trailerPlates" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ProfitSummaryRow" : {
+        "properties" : {
+          "amount" : {
+            "$ref" : "#/components/schemas/ProfitAmount"
+          },
+          "kind" : {
             "type" : "string"
           }
         },
@@ -22973,6 +23099,56 @@
         "required" : [ "high", "low", "medium" ],
         "type" : "object"
       },
+      "SaveTrackingProviderRequest" : {
+        "properties" : {
+          "clearPassword" : {
+            "type" : "boolean"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "endpointUrl" : {
+            "maxLength" : 300,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "MANUAL", "ARVENTO", "SEYIR", "OTHER" ],
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "password" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "password2" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "pollMinutes" : {
+            "format" : "int32",
+            "maximum" : 1440,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "pollingEnabled" : {
+            "type" : "boolean"
+          },
+          "username" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "kind", "name" ],
+        "type" : "object"
+      },
       "SaveTransitRequest" : {
         "properties" : {
           "deadline" : {
@@ -26930,6 +27106,95 @@
         },
         "type" : "object"
       },
+      "TrackingPollResponse" : {
+        "properties" : {
+          "duplicates" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "events" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "ok" : {
+            "type" : "boolean"
+          },
+          "received" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "stored" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "unknownVehicles" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "TrackingProviderAdminResponse" : {
+        "properties" : {
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "endpointUrl" : {
+            "type" : "string"
+          },
+          "hasPassword" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "MANUAL", "ARVENTO", "SEYIR", "OTHER" ],
+            "type" : "string"
+          },
+          "lastCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lastMessage" : {
+            "type" : "string"
+          },
+          "lastPolledAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "lastStatus" : {
+            "enum" : [ "OK", "FAILED" ],
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "pollMinutes" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "pollingEnabled" : {
+            "type" : "boolean"
+          },
+          "username" : {
+            "type" : "string"
+          },
+          "vehicleCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vehiclesWithDevice" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "TrackingProviderResponse" : {
         "properties" : {
           "id" : {
@@ -30693,7 +30958,7 @@
     },
     "/api/v1/admin/saas-admins" : {
       "get" : {
-        "operationId" : "list_22",
+        "operationId" : "list_23",
         "responses" : {
           "200" : {
             "content" : {
@@ -30712,7 +30977,7 @@
         "tags" : [ "admin-saas-admins-controller" ]
       },
       "post" : {
-        "operationId" : "create_23",
+        "operationId" : "create_24",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -30809,7 +31074,7 @@
         "tags" : [ "admin-saas-controller" ]
       },
       "post" : {
-        "operationId" : "create_22",
+        "operationId" : "create_23",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -31236,7 +31501,7 @@
     },
     "/api/v1/alerts" : {
       "get" : {
-        "operationId" : "list_31",
+        "operationId" : "list_32",
         "parameters" : [ {
           "in" : "query",
           "name" : "severity",
@@ -34434,7 +34699,7 @@
     },
     "/api/v1/files" : {
       "get" : {
-        "operationId" : "list_21",
+        "operationId" : "list_22",
         "parameters" : [ {
           "in" : "query",
           "name" : "ownerType",
@@ -34519,7 +34784,7 @@
     },
     "/api/v1/files/{id}" : {
       "delete" : {
-        "operationId" : "delete_6",
+        "operationId" : "delete_7",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -35051,7 +35316,7 @@
         "tags" : [ "account-transfer-controller" ]
       },
       "post" : {
-        "operationId" : "create_21",
+        "operationId" : "create_22",
         "parameters" : [ {
           "in" : "header",
           "name" : "Idempotency-Key",
@@ -35255,7 +35520,7 @@
     },
     "/api/v1/finance/accounting/mappings" : {
       "get" : {
-        "operationId" : "list_20",
+        "operationId" : "list_21",
         "parameters" : [ {
           "in" : "query",
           "name" : "companyId",
@@ -35283,7 +35548,7 @@
         "tags" : [ "accounting-controller" ]
       },
       "post" : {
-        "operationId" : "create_20",
+        "operationId" : "create_21",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -35311,7 +35576,7 @@
     },
     "/api/v1/finance/accounting/mappings/{id}" : {
       "delete" : {
-        "operationId" : "delete_5",
+        "operationId" : "delete_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -35329,7 +35594,7 @@
         "tags" : [ "accounting-controller" ]
       },
       "put" : {
-        "operationId" : "update_12",
+        "operationId" : "update_13",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -36173,7 +36438,7 @@
     },
     "/api/v1/finance/accounts/{id}/fx-conversions" : {
       "post" : {
-        "operationId" : "create_19",
+        "operationId" : "create_20",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -36403,7 +36668,7 @@
     },
     "/api/v1/finance/accounts/{id}/reconciliations" : {
       "get" : {
-        "operationId" : "list_19",
+        "operationId" : "list_20",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -36431,7 +36696,7 @@
         "tags" : [ "account-reconciliation-controller" ]
       },
       "post" : {
-        "operationId" : "create_18",
+        "operationId" : "create_19",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -36522,7 +36787,7 @@
     },
     "/api/v1/finance/accounts/{id}/rollovers" : {
       "get" : {
-        "operationId" : "list_18",
+        "operationId" : "list_19",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -36558,7 +36823,7 @@
         "tags" : [ "account-rollover-controller" ]
       },
       "post" : {
-        "operationId" : "create_17",
+        "operationId" : "create_18",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -36823,7 +37088,7 @@
     },
     "/api/v1/finance/approvals" : {
       "get" : {
-        "operationId" : "list_30",
+        "operationId" : "list_31",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -37434,7 +37699,7 @@
         "tags" : [ "check-book-controller" ]
       },
       "post" : {
-        "operationId" : "create_16",
+        "operationId" : "create_17",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -39229,7 +39494,7 @@
     },
     "/api/v1/finance/funds/transfers" : {
       "get" : {
-        "operationId" : "list_17",
+        "operationId" : "list_18",
         "parameters" : [ {
           "in" : "query",
           "name" : "companyId",
@@ -39321,7 +39586,7 @@
         "tags" : [ "fund-transfer-controller" ]
       },
       "post" : {
-        "operationId" : "create_15",
+        "operationId" : "create_16",
         "parameters" : [ {
           "in" : "header",
           "name" : "Idempotency-Key",
@@ -43207,7 +43472,7 @@
     },
     "/api/v1/finance/rollovers/{id}" : {
       "delete" : {
-        "operationId" : "delete_4",
+        "operationId" : "delete_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -43233,7 +43498,7 @@
         "tags" : [ "account-rollover-controller" ]
       },
       "put" : {
-        "operationId" : "update_11",
+        "operationId" : "update_12",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -43582,7 +43847,7 @@
     },
     "/api/v1/fleet/advance-requests" : {
       "get" : {
-        "operationId" : "list_29",
+        "operationId" : "list_30",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -44323,7 +44588,7 @@
     },
     "/api/v1/fleet/assets" : {
       "get" : {
-        "operationId" : "list_16",
+        "operationId" : "list_17",
         "parameters" : [ {
           "in" : "query",
           "name" : "category",
@@ -44401,7 +44666,7 @@
         "tags" : [ "fleet-asset-controller" ]
       },
       "post" : {
-        "operationId" : "create_14",
+        "operationId" : "create_15",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -44475,7 +44740,7 @@
         "tags" : [ "fleet-asset-controller" ]
       },
       "put" : {
-        "operationId" : "update_10",
+        "operationId" : "update_11",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -45807,7 +46072,7 @@
     },
     "/api/v1/fleet/fixed-costs" : {
       "get" : {
-        "operationId" : "list_15",
+        "operationId" : "list_16",
         "parameters" : [ {
           "in" : "query",
           "name" : "scope",
@@ -45867,7 +46132,7 @@
         "tags" : [ "fixed-cost-controller" ]
       },
       "post" : {
-        "operationId" : "create_13",
+        "operationId" : "create_14",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -45957,7 +46222,7 @@
     },
     "/api/v1/fleet/fixed-costs/{id}" : {
       "delete" : {
-        "operationId" : "delete_3",
+        "operationId" : "delete_4",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -45975,7 +46240,7 @@
         "tags" : [ "fixed-cost-controller" ]
       },
       "put" : {
-        "operationId" : "update_9",
+        "operationId" : "update_10",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -46339,7 +46604,7 @@
     },
     "/api/v1/fleet/incidents" : {
       "get" : {
-        "operationId" : "list_14",
+        "operationId" : "list_15",
         "parameters" : [ {
           "in" : "query",
           "name" : "type",
@@ -46437,7 +46702,7 @@
         "tags" : [ "fleet-incident-controller" ]
       },
       "post" : {
-        "operationId" : "create_12",
+        "operationId" : "create_13",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -46672,7 +46937,7 @@
     },
     "/api/v1/fleet/leave-requests" : {
       "get" : {
-        "operationId" : "list_28",
+        "operationId" : "list_29",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -48104,7 +48369,7 @@
     },
     "/api/v1/fleet/tours" : {
       "get" : {
-        "operationId" : "list_13",
+        "operationId" : "list_14",
         "parameters" : [ {
           "in" : "query",
           "name" : "companyId",
@@ -48206,7 +48471,7 @@
         "tags" : [ "vehicle-tour-controller" ]
       },
       "post" : {
-        "operationId" : "create_11",
+        "operationId" : "create_12",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -48367,7 +48632,7 @@
     },
     "/api/v1/fleet/tours/{id}" : {
       "delete" : {
-        "operationId" : "delete_2",
+        "operationId" : "delete_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -48410,7 +48675,7 @@
         "tags" : [ "vehicle-tour-controller" ]
       },
       "put" : {
-        "operationId" : "update_8",
+        "operationId" : "update_9",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -49776,7 +50041,7 @@
     },
     "/api/v1/fleet/vehicles/{id}/policies" : {
       "get" : {
-        "operationId" : "list_12",
+        "operationId" : "list_13",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -49804,7 +50069,7 @@
         "tags" : [ "vehicle-policy-controller" ]
       },
       "post" : {
-        "operationId" : "create_10",
+        "operationId" : "create_11",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -51610,6 +51875,135 @@
         "tags" : [ "integration-controller" ]
       }
     },
+    "/api/v1/integration/tracking-providers" : {
+      "get" : {
+        "operationId" : "list_12",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/TrackingProviderAdminResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tracking-provider-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_10",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaveTrackingProviderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TrackingProviderAdminResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "tracking-provider-controller" ]
+      }
+    },
+    "/api/v1/integration/tracking-providers/{id}" : {
+      "delete" : {
+        "operationId" : "delete_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "tracking-provider-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_8",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaveTrackingProviderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TrackingProviderAdminResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tracking-provider-controller" ]
+      }
+    },
+    "/api/v1/integration/tracking-providers/{id}/poll" : {
+      "post" : {
+        "operationId" : "poll",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TrackingPollResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tracking-provider-controller" ]
+      }
+    },
     "/api/v1/me/report-subscriptions" : {
       "get" : {
         "operationId" : "list_11",
@@ -52886,7 +53280,7 @@
     },
     "/api/v1/personnel/payroll" : {
       "get" : {
-        "operationId" : "list_27",
+        "operationId" : "list_28",
         "parameters" : [ {
           "in" : "query",
           "name" : "period",
@@ -53221,7 +53615,7 @@
     },
     "/api/v1/personnel/per-diems" : {
       "get" : {
-        "operationId" : "list_26",
+        "operationId" : "list_27",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -53439,7 +53833,7 @@
     },
     "/api/v1/personnel/salary-definitions" : {
       "get" : {
-        "operationId" : "list_25",
+        "operationId" : "list_26",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -57688,7 +58082,7 @@
     },
     "/api/v1/shipment/freight-invoices" : {
       "get" : {
-        "operationId" : "list_24",
+        "operationId" : "list_25",
         "parameters" : [ {
           "in" : "query",
           "name" : "kind",
@@ -58465,7 +58859,7 @@
     },
     "/api/v1/shipment/rebill-costs" : {
       "get" : {
-        "operationId" : "list_23",
+        "operationId" : "list_24",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -59437,7 +59831,7 @@
         "tags" : [ "shipment-controller" ]
       },
       "patch" : {
-        "operationId" : "update_13",
+        "operationId" : "update_14",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -60462,6 +60856,33 @@
           }
         },
         "tags" : [ "shipment-controller" ]
+      }
+    },
+    "/api/v1/shipment/shipments/{id}/profit/detail" : {
+      "get" : {
+        "operationId" : "detail",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProfitDetailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "profit-detail-controller" ]
       }
     },
     "/api/v1/shipment/shipments/{id}/status" : {

@@ -124,6 +124,44 @@ public class ProfitBasis {
   /** Gider türü payı (P9-B3). */
   public record CostKindShare(String kind, BigDecimal costTl) {}
 
+  /**
+   * Kârlılık detayının gider kalemi (2026-12-04): tür, grup (sabit payda TRACTOR / TRAILER / DRIVER
+   * / GENERAL, hak edişte DRIVER, diğerlerinde boş), etiket, yuvarlanmamış TL; biliniyorsa özgün
+   * para birimi, tutarı ve tarihi (USD görünümü kalemin gününün kurunu kullanır).
+   */
+  public record CostItem(
+      String kind,
+      String group,
+      String label,
+      BigDecimal tl,
+      String currency,
+      BigDecimal originalAmount,
+      LocalDate date) {}
+
+  /**
+   * Tek seferin tabanı ve gider kalemleri (kalemler türe göre {@code costBreakdown}'u oluşturur).
+   */
+  public record ProfitDetail(ShipmentProfit profit, List<CostItem> items) {}
+
+  /** Kalem toplayıcı; boşsa izlenmez (liste ve raporlar). */
+  private static final class Items {
+    private final Map<UUID, List<CostItem>> byShipment = new HashMap<>();
+
+    void track(
+        UUID shipment,
+        String kind,
+        String group,
+        String label,
+        BigDecimal tl,
+        String currency,
+        BigDecimal original,
+        LocalDate date) {
+      byShipment
+          .computeIfAbsent(shipment, key -> new ArrayList<>())
+          .add(new CostItem(kind, group, label, tl, currency, original, date));
+    }
+  }
+
   /** Etabın payı; kaynak alanları boşsa "atanmamış". */
   public record LegShare(
       UUID legId,
@@ -298,11 +336,20 @@ public class ProfitBasis {
   }
 
   private List<ShipmentProfit> chunk(List<Shipment> list) {
-    return chunk(list, true);
+    return chunk(list, true, null);
+  }
+
+  /** Tek seferin tabanı ve gider kalemleri (kârlılık sekmesinin detay paneli). */
+  @Transactional(readOnly = true)
+  public ProfitDetail detail(Shipment shipment) {
+    Items items = new Items();
+    ShipmentProfit profit = chunk(List.of(shipment), true, items).get(0);
+    return new ProfitDetail(
+        profit, List.copyOf(items.byShipment.getOrDefault(shipment.getId(), List.of())));
   }
 
   /** {@code entitlements=false}: tur kardeşlerinin gelir ağırlığı için hak edişsiz taban. */
-  private List<ShipmentProfit> chunk(List<Shipment> list, boolean entitlements) {
+  private List<ShipmentProfit> chunk(List<Shipment> list, boolean entitlements, Items items) {
     if (list.isEmpty()) {
       return List.of();
     }
@@ -314,7 +361,7 @@ public class ProfitBasis {
             .collect(Collectors.groupingBy(ShipmentLeg::getShipmentId));
     List<ShipmentShare> shares = costShares.sharesByShipment(ids);
     Map<UUID, Map<String, BigDecimal>> costByKind =
-        costTotals(ids, allCosts, shares, fuelAllocated(list, legsByShipment));
+        costTotals(ids, allCosts, shares, fuelAllocated(list, legsByShipment), items);
     Map<UUID, BigDecimal> rebill = costShares.customerTlByShipment(ids);
     // Kayıtlı masrafın müşteri payı: yansıtma faturası bekleyen tahmini, kesilmiş faturalı gelir.
     Map<UUID, BigDecimal> expenseOpen = new HashMap<>();
@@ -363,9 +410,9 @@ public class ProfitBasis {
       billedById.put(id, round(billed));
       estimatedById.put(id, estimated == null ? null : round(estimated));
     }
-    addTripFees(list, costByKind);
+    addTripFees(list, costByKind, items);
     if (entitlements) {
-      addEntitlements(ids, billedById, estimatedById, costByKind);
+      addEntitlements(ids, billedById, estimatedById, costByKind, items);
     }
     List<ShipmentProfit> rows = new ArrayList<>();
     for (Shipment shipment : list) {
@@ -404,7 +451,8 @@ public class ProfitBasis {
       List<UUID> ids,
       Map<UUID, BigDecimal> billedById,
       Map<UUID, BigDecimal> estimatedById,
-      Map<UUID, Map<String, BigDecimal>> costByKind) {
+      Map<UUID, Map<String, BigDecimal>> costByKind,
+      Items items) {
     TripEntitlementSource source = entitlementSource.getIfAvailable();
     if (source == null) {
       return;
@@ -426,7 +474,7 @@ public class ProfitBasis {
         .forEach(tour -> siblings.addAll(tours.membersByTour().getOrDefault(tour, List.of())));
     siblings.removeAll(own);
     if (!siblings.isEmpty()) {
-      for (ShipmentProfit sibling : chunk(shipments.findAllById(siblings), false)) {
+      for (ShipmentProfit sibling : chunk(shipments.findAllById(siblings), false, null)) {
         BigDecimal value = sibling.revenueTl();
         revenue.put(sibling.shipmentId(), value == null ? sibling.billedRevenueTl() : value);
       }
@@ -448,7 +496,46 @@ public class ProfitBasis {
               if (weights.stream().allMatch(weight -> weight.signum() == 0)) {
                 weights = members.stream().map(member -> BigDecimal.ONE).toList();
               }
+              // Sabit paylar satır satır gelir (detay paneli) ama tek toplam olarak bölünür:
+              // sefer payı satır sayısına göre kuruş kaymaz; kalemler bu paydan orantılıdır.
+              List<TripEntitlementSource.EntitlementTl> fixedLines =
+                  lines.stream().filter(line -> FIXED_SHARE_KIND.equals(line.kind())).toList();
+              if (!fixedLines.isEmpty()) {
+                BigDecimal fixedTotal =
+                    fixedLines.stream()
+                        .map(TripEntitlementSource.EntitlementTl::amountTl)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                List<BigDecimal> parts = split(fixedTotal, weights);
+                for (int i = 0; i < members.size(); i++) {
+                  UUID member = members.get(i);
+                  if (!own.contains(member)) {
+                    continue;
+                  }
+                  add(costByKind, member, FIXED_SHARE_KIND, parts.get(i));
+                  if (items != null && fixedTotal.signum() != 0) {
+                    for (TripEntitlementSource.EntitlementTl line : fixedLines) {
+                      BigDecimal tl =
+                          parts
+                              .get(i)
+                              .multiply(line.amountTl())
+                              .divide(fixedTotal, 6, RoundingMode.HALF_UP);
+                      items.track(
+                          member,
+                          FIXED_SHARE_KIND,
+                          line.group(),
+                          line.label(),
+                          tl,
+                          line.currency(),
+                          proportional(line.originalAmount(), tl, line.amountTl()),
+                          line.date());
+                    }
+                  }
+                }
+              }
               for (TripEntitlementSource.EntitlementTl line : lines) {
+                if (FIXED_SHARE_KIND.equals(line.kind())) {
+                  continue;
+                }
                 List<BigDecimal> parts = split(line.amountTl(), weights);
                 String kind =
                     FIXED_SHARE_KIND.equals(line.kind()) ? FIXED_SHARE_KIND : ENTITLEMENT_KIND;
@@ -457,6 +544,17 @@ public class ProfitBasis {
                   if (own.contains(member)
                       && !(MEAL.equals(line.kind()) && hasPerDiem(costByKind, member))) {
                     add(costByKind, member, kind, parts.get(i));
+                    if (items != null) {
+                      items.track(
+                          member,
+                          kind,
+                          line.group(),
+                          line.label(),
+                          parts.get(i),
+                          line.currency(),
+                          proportional(line.originalAmount(), parts.get(i), line.amountTl()),
+                          line.date());
+                    }
                   }
                 }
               }
@@ -468,7 +566,8 @@ public class ProfitBasis {
    * şoförü başına bir kez, seferin günündeki kurla TL. Teslim beklemeden tahmindir; iptal edilen
    * sefere girmez. Aylık modeldeki şoförde satır yoktur.
    */
-  private void addTripFees(List<Shipment> list, Map<UUID, Map<String, BigDecimal>> costByKind) {
+  private void addTripFees(
+      List<Shipment> list, Map<UUID, Map<String, BigDecimal>> costByKind, Items items) {
     List<UUID> ids =
         list.stream()
             .filter(s -> s.getStatus() != ShipmentStatus.CANCELLED)
@@ -521,6 +620,17 @@ public class ProfitBasis {
                 .convert(new Money(toDecimal(def[0]), def[1].toString().trim()), day, null)
                 .tlAmount();
         add(costByKind, shipment, TRIP_FEE_KIND, tl);
+        if (items != null) {
+          items.track(
+              shipment,
+              TRIP_FEE_KIND,
+              "DRIVER",
+              null,
+              tl,
+              def[1].toString().trim(),
+              toDecimal(def[0]),
+              day);
+        }
       } catch (BusinessException ex) {
         // Kur yok: ücret kâra girmez (kur uyarısı sefer ekranında).
       }
@@ -541,7 +651,8 @@ public class ProfitBasis {
       List<UUID> ids,
       List<TripCost> allCosts,
       List<ShipmentShare> shares,
-      Map<UUID, BigDecimal> fuelAllocated) {
+      Map<UUID, BigDecimal> fuelAllocated,
+      Items items) {
     Set<UUID> linked =
         allCosts.stream()
             .map(TripCost::getVehicleExpenseId)
@@ -573,19 +684,54 @@ public class ProfitBasis {
       if (counted && !perDiemTwice) {
         countedCosts.add(cost.getId());
         add(totals, cost.getShipmentId(), cost.getKind().name(), cost.getTlAmount());
+        if (items != null) {
+          items.track(
+              cost.getShipmentId(),
+              cost.getKind().name(),
+              null,
+              cost.getDescription(),
+              cost.getTlAmount(),
+              cost.getMoney() == null ? null : cost.getMoney().currency(),
+              cost.getMoney() == null ? null : cost.getMoney().amount(),
+              cost.getCostDate() != null
+                  ? cost.getCostDate()
+                  : cost.getCreatedAt() == null ? null : clock.dateOf(cost.getCreatedAt()));
+        }
       }
     }
     for (Object[] row : expenses.netTlByShipment(ids)) {
       add(totals, toUuid(row[0]), EXPENSE_KIND, toDecimal(row[1]));
+      if (items != null) {
+        items.track(toUuid(row[0]), EXPENSE_KIND, null, null, toDecimal(row[1]), null, null, null);
+      }
     }
     perDiem.forEach((shipment, amount) -> add(totals, shipment, PER_DIEM_KIND, amount));
     fuelAllocated.forEach((shipment, amount) -> add(totals, shipment, FUEL_ALLOCATED_KIND, amount));
+    if (items != null) {
+      perDiem.forEach(
+          (shipment, amount) ->
+              items.track(shipment, PER_DIEM_KIND, "DRIVER", null, amount, null, null, null));
+      fuelAllocated.forEach(
+          (shipment, amount) ->
+              items.track(shipment, FUEL_ALLOCATED_KIND, null, null, amount, null, null, null));
+    }
     // Sürücü/taşeron payı: yalnız sayılan giderin (ya da sayılan kayıtlı masrafın) payı düşülür.
     for (ShipmentShare share : shares) {
       boolean recovery = share.party() == Party.DRIVER || share.party() == Party.SUBCONTRACTOR;
       boolean counted = share.tripCostId() == null || countedCosts.contains(share.tripCostId());
       if (recovery && counted && share.netTl() != null) {
         add(totals, share.shipmentId(), RECOVERED_KIND, share.netTl().negate());
+        if (items != null) {
+          items.track(
+              share.shipmentId(),
+              RECOVERED_KIND,
+              null,
+              null,
+              share.netTl().negate(),
+              null,
+              null,
+              null);
+        }
       }
     }
     return totals;
@@ -826,6 +972,14 @@ public class ProfitBasis {
       allocated = allocated.add(share);
     }
     return shares;
+  }
+
+  /** Özgün tutarın paya düşen kısmı ({@code part / whole}); bilinmiyorsa boş. */
+  private static BigDecimal proportional(BigDecimal original, BigDecimal part, BigDecimal whole) {
+    if (original == null || whole == null || whole.signum() == 0) {
+      return null;
+    }
+    return original.multiply(part).divide(whole, 6, RoundingMode.HALF_UP);
   }
 
   private static BigDecimal round(BigDecimal value) {

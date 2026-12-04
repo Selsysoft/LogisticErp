@@ -211,6 +211,51 @@ public class TourSheetService {
   }
 
   /**
+   * Sabit payların satır satır TL karşılığı (kârlılık detayı): rol TRACTOR / TRAILER / DRIVER /
+   * GENERAL. Toplam {@link #fixedTotalTl} ile aynıdır (yuvarlama farkı son satıra); tutarı ya da
+   * kuru bilinmeyen satır varsa boş.
+   */
+  @Transactional(readOnly = true)
+  public List<FixedLineTl> fixedLinesTl(VehicleTour tour) {
+    Ctx c = new Ctx(tour);
+    fixedShares(c);
+    if (c.fixedRaw.isEmpty()) {
+      return List.of();
+    }
+    if (c.fixedRaw.stream().anyMatch(r -> r.amount() == null)) {
+      return null;
+    }
+    BigDecimal rate = c.rates.tl(tour.getDisplayCurrency(), tour.getEndDate());
+    if (rate == null) {
+      return null;
+    }
+    BigDecimal total = c.fixedTotal.multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
+    List<FixedLineTl> lines = new ArrayList<>();
+    BigDecimal sum = BigDecimal.ZERO;
+    for (int i = 0; i < c.fixedRaw.size(); i++) {
+      RawShare r = c.fixedRaw.get(i);
+      BigDecimal tl =
+          i == c.fixedRaw.size() - 1
+              ? total.subtract(sum)
+              : r.amount().multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
+      sum = sum.add(tl);
+      String role =
+          r.vehicleId() != null && r.vehicleId().equals(tour.getTractorId())
+              ? "TRACTOR"
+              : r.vehicleId() != null && r.vehicleId().equals(tour.getTrailerId())
+                  ? "TRAILER"
+                  : r.scope() == FixedCostScope.DRIVER ? "DRIVER" : "GENERAL";
+      lines.add(
+          new FixedLineTl(r.kind(), r.label(), role, tl, r.amount(), tour.getDisplayCurrency()));
+    }
+    return lines;
+  }
+
+  /** Sabit pay satırının TL karşılığı; {@code amount} tur görüntü para birimindedir. */
+  public record FixedLineTl(
+      String kind, String label, String role, BigDecimal tl, BigDecimal amount, String currency) {}
+
+  /**
    * Turun maskesiz neti: kapalı ve anlık görüntülü turda saklanan net, değilse hesap. Liste ve
    * ayrıntı yanıtındaki net bunu kullanır.
    */
