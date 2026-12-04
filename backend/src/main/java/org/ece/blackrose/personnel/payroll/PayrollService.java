@@ -24,6 +24,7 @@ import org.ece.blackrose.finance.domain.FinanceTypes.SettlementType;
 import org.ece.blackrose.finance.domain.FundAccount;
 import org.ece.blackrose.finance.domain.Settlement;
 import org.ece.blackrose.finance.repository.FinanceRepositories.FundAccountRepository;
+import org.ece.blackrose.finance.service.ExchangeRateService;
 import org.ece.blackrose.finance.service.FundService;
 import org.ece.blackrose.finance.service.LedgerDescriptions;
 import org.ece.blackrose.finance.service.LedgerService;
@@ -106,6 +107,7 @@ public class PayrollService {
   private final TenantClock clock;
   private final PaymentFxPair fxPair;
   private final AdvanceOffsets advanceOffsets;
+  private final ExchangeRateService rates;
 
   @SuppressWarnings("java:S107")
   public PayrollService(
@@ -120,7 +122,9 @@ public class PayrollService {
       FundAccountRepository fundAccounts,
       TenantClock clock,
       PaymentFxPair fxPair,
-      AdvanceOffsets advanceOffsets) {
+      AdvanceOffsets advanceOffsets,
+      ExchangeRateService rates) {
+    this.rates = rates;
     this.fxPair = fxPair;
     this.advanceOffsets = advanceOffsets;
     this.accruals = accruals;
@@ -139,7 +143,10 @@ public class PayrollService {
 
   /**
    * Her personel için dönemde geçerli tanımdan iki parça tahakkuk. Mevcut etkin parça yeniden
-   * yazılmaz, olduğu gibi döner. Tanımı olmayan personel 422 {@code SALARY_DEFINITION_MISSING}.
+   * yazılmaz, olduğu gibi döner. Tanımı olmayan personel 422 {@code SALARY_DEFINITION_MISSING}. İşe
+   * giriş ya da çıkış ayın içindeyse tutar kıstelyevmdir: tanım × çalışılan gün ÷ 30 (DA-23). Sefer
+   * ücretli şoförün resmi parçası cariye alacak yazmaz: ücret her şey dahildir, resmi maaş ödendiği
+   * gün sefer hak edişinden düşülür ({@link #pay}).
    */
   @Transactional
   public List<AccrualResponse> accrue(AccrueRequest request) {
@@ -148,7 +155,9 @@ public class PayrollService {
     for (UUID personnelId : new LinkedHashSet<>(request.personnelIds())) {
       Personnel card = locked(personnelId);
       SalaryDefinition definition = definitionFor(card, period);
+      int days = PayrollMath.workedDays(period, card.getHireDate(), card.getExitDate());
       for (SalaryPart part : SalaryPart.values()) {
+        BigDecimal amount = PayrollMath.prorate(amountOf(definition, part), days);
         SalaryAccrual line =
             accruals
                 .findByPersonnelIdAndPeriodAndPartAndStatus(
@@ -159,8 +168,10 @@ public class PayrollService {
                             card,
                             period,
                             part,
-                            new Money(amountOf(definition, part), definition.getCurrency()),
-                            definition.getId()));
+                            new Money(amount, definition.getCurrency()),
+                            definition.getId(),
+                            days < PayrollMath.FULL_MONTH ? days : null,
+                            feeCovered(definition, part)));
         result.add(toResponse(line));
       }
     }
@@ -196,7 +207,10 @@ public class PayrollService {
             period,
             old.getPart(),
             new Money(request.amount(), old.getCurrency()),
-            old.getSalaryDefinitionId());
+            old.getSalaryDefinitionId(),
+            null,
+            feeCovered(
+                definitions.findById(old.getSalaryDefinitionId()).orElse(null), old.getPart()));
     old.linkReplacement(next.getId());
     accruals.save(old);
     return toResponse(next);
@@ -328,16 +342,22 @@ public class PayrollService {
               null);
       payment.linkSettlement(settlement.getId());
       payments.save(payment);
-      // Cari maaş parasında kapanır (hesap parası farklıysa çevrim çifti).
+      // Cari maaş parasında kapanır (hesap parası farklıysa çevrim çifti). Sefer ücretli şoförün
+      // resmi maaşı ücret parasında kapanır: ödeme gününün kuruyla sefer hak edişinden düşer.
+      Money fee = feeObligation(accrual, payout, request.date(), fund.getCurrency(), rate);
       fxPair.post(
           card.getAccountId(),
           card.getBranchId(),
-          new Money(payout, accrual.getCurrency()),
+          fee == null ? new Money(payout, accrual.getCurrency()) : fee,
           null,
           money,
           Objects.equals(money.currency(), TRY) ? null : rate,
           request.date(),
-          "Maaş ödemesi (" + label(request.part()) + ")" + suffix,
+          "Maaş ödemesi ("
+              + label(request.part())
+              + ")"
+              + suffix
+              + (fee == null ? "" : " · sefer hakedişinden mahsup"),
           settlement.getId());
     }
     List<SalaryPaymentLine> rows = new ArrayList<>();
@@ -725,12 +745,23 @@ public class PayrollService {
     };
   }
 
+  /**
+   * Tahakkuk satırı ve cari ALACAK'ı. {@code days}: kıstelyevm gün sayısı (tam ayda boş, açıklamaya
+   * yazılır). {@code feeCovered}: sefer ücretli şoförün resmi parçası; satır yazılır, cari hareketi
+   * yazılmaz (hak ediş sefer ücretinde).
+   */
   private SalaryAccrual write(
-      Personnel card, YearMonth period, SalaryPart part, Money money, UUID definitionId) {
+      Personnel card,
+      YearMonth period,
+      SalaryPart part,
+      Money money,
+      UUID definitionId,
+      Integer days,
+      boolean feeCovered) {
     SalaryAccrual line =
         accruals.saveAndFlush(
             new SalaryAccrual(card, period.toString(), part, money, definitionId));
-    if (money.amount().signum() > 0) {
+    if (money.amount().signum() > 0 && !feeCovered) {
       ledger.post(
           new Posting(
               card.getAccountId(),
@@ -738,12 +769,56 @@ public class PayrollService {
               Direction.CREDIT,
               money,
               accrualDate(period),
-              LedgerDescriptions.fit(describe("Maaş tahakkuku", part, period, card)),
+              LedgerDescriptions.fit(
+                  describe(
+                      days == null ? "Maaş tahakkuku" : "Maaş tahakkuku (kıst " + days + " gün)",
+                      part,
+                      period,
+                      card)),
               SOURCE_ACCRUAL,
               line.getId(),
               null));
     }
     return line;
+  }
+
+  /** Sefer ücretli tanımın resmi parçası: hak ediş sefer ücretinde, cari ayrıca alacak yazmaz. */
+  private static boolean feeCovered(SalaryDefinition definition, SalaryPart part) {
+    return definition != null
+        && part == SalaryPart.OFFICIAL
+        && definition.getPayModel() == SalaryDefinition.PayModel.TRIP_FEE;
+  }
+
+  /**
+   * Sefer ücretli şoförün resmi maaş ödemesi (DA-23): ödenen tutarın TL karşılığı ödeme gününün
+   * kuruyla ücret parasına çevrilir; cari kur çevrim çiftiyle o parada kapanır, yani resmi maaş
+   * sefer hak edişinden düşer. Ücret parası resmi maaşınkiyle aynıysa ya da tanım aylıksa {@code
+   * null}.
+   */
+  private Money feeObligation(
+      SalaryAccrual accrual,
+      BigDecimal payout,
+      LocalDate date,
+      String fundCurrency,
+      BigDecimal rate) {
+    if (accrual.getPart() != SalaryPart.OFFICIAL || accrual.getSalaryDefinitionId() == null) {
+      return null;
+    }
+    SalaryDefinition definition =
+        definitions.findById(accrual.getSalaryDefinitionId()).orElse(null);
+    if (!feeCovered(definition, SalaryPart.OFFICIAL)) {
+      return null;
+    }
+    String target = definition.getTripFeeCurrency();
+    if (target == null || target.equals(accrual.getCurrency())) {
+      return null;
+    }
+    BigDecimal tl = rates.convert(new Money(payout, accrual.getCurrency()), date, null).tlAmount();
+    BigDecimal targetRate =
+        target.equals(fundCurrency) && rate != null
+            ? rate
+            : rates.convert(new Money(BigDecimal.ONE, target), date, null).rate();
+    return new Money(tl.divide(targetRate, 2, RoundingMode.HALF_UP), target);
   }
 
   /** Dönem sonu; içinde bulunulan ay için bugün. */

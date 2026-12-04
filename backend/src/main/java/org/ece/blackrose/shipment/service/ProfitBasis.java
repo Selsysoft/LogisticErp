@@ -95,7 +95,7 @@ import org.springframework.transaction.annotation.Transactional;
  *       Avans gider değildir (sürücü carisine ön ödemedir).
  *   <li><b>Sefer ücreti (DA-20b P3):</b> maaş tanımı sefer ücretli (TRIP_FEE) şoförün ücreti, etap
  *       şoförü başına bir kez, seferin günündeki kurla {@code DRIVER_TRIP_FEE} olarak gidere girer
- *       (ücret her şey dahil: ilk seferdeki resmi maaş mahsubu cari içindir, kâr tam ücreti görür).
+ *       (ücret her şey dahil: resmi maaş ödeme günü hak edişten düşülür, kâr tam ücreti görür).
  *       Aylık modeldeki şoförde satır yoktur; turda elle sefer ücreti hak edişi bu şoförde
  *       sayılmaz.
  *   <li><b>Sabit pay (DA-20b P2):</b> turun sabit payları (poliçeden gelen sigorta/kasko/MTV/
@@ -725,7 +725,8 @@ public class ProfitBasis {
       List<?> defs =
           entityManager
               .createNativeQuery(
-                  "select trip_fee, currency from salary_definition where personnel_id = :p"
+                  "select trip_fee, coalesce(trip_fee_currency, currency) from salary_definition"
+                      + " where personnel_id = :p"
                       + " and deleted = false and pay_model = 'TRIP_FEE' and valid_from <= :day"
                       + " and (valid_to is null or valid_to >= :day)")
               .setParameter("p", toUuid(row[2]))

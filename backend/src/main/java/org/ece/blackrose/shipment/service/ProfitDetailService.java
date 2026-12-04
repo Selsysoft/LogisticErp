@@ -255,7 +255,7 @@ public class ProfitDetailService {
     return "DRIVER".equals(item.group()) ? "DRIVER" : "OPERATION";
   }
 
-  /** Bilgi satırı: ücretin resmi maaş mahsubu ve elden kısmı, sefere özel avans. */
+  /** Bilgi satırı: sefer hakedişi (eski kayıtta resmi maaş mahsubu), sefere özel avans. */
   private record Extra(String kind, BigDecimal amount, String currency, LocalDate date) {}
 
   private List<Extra> extras(UUID shipmentId) {
@@ -270,7 +270,8 @@ public class ProfitDetailService {
             .getResultList()) {
       Object[] r = (Object[]) row;
       BigDecimal offset = (BigDecimal) r[0];
-      BigDecimal cash = ((BigDecimal) r[1]).subtract(offset);
+      // Tutar zaten ücret − mahsup (DA-23'ten beri mahsup 0, tutar tam ücret).
+      BigDecimal cash = (BigDecimal) r[1];
       String currency = r[2].toString().trim();
       LocalDate date = ((java.sql.Date) r[3]).toLocalDate();
       if (offset.signum() > 0) {

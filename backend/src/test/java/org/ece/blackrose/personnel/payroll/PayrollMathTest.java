@@ -69,6 +69,22 @@ class PayrollMathTest {
     return new BigDecimal(value);
   }
 
+  @Test
+  void kistelyevmIsWorkedDaysOverThirtyAndFullMonthOtherwise() {
+    YearMonth nov = YearMonth.of(2026, 11);
+    assertThat(PayrollMath.workedDays(nov, null, null)).isEqualTo(30);
+    assertThat(PayrollMath.workedDays(nov, d("2026-11-01"), null)).isEqualTo(30);
+    assertThat(PayrollMath.workedDays(nov, d("2026-11-16"), null)).isEqualTo(15);
+    assertThat(PayrollMath.workedDays(nov, null, d("2026-11-10"))).isEqualTo(10);
+    assertThat(PayrollMath.workedDays(nov, d("2026-12-01"), null)).isZero();
+    assertThat(PayrollMath.workedDays(nov, null, d("2026-10-31"))).isZero();
+    // 31 günlük ayda 2'sinde giriş 30 gün = tam ay.
+    assertThat(PayrollMath.workedDays(YearMonth.of(2026, 12), d("2026-12-02"), null)).isEqualTo(30);
+    assertThat(PayrollMath.prorate(bd("15000"), 15)).isEqualByComparingTo("7500");
+    assertThat(PayrollMath.prorate(bd("10000"), 30)).isEqualByComparingTo("10000");
+    assertThat(PayrollMath.prorate(bd("10000"), 1)).isEqualByComparingTo("333.33");
+  }
+
   private static LocalDate d(String value) {
     return LocalDate.parse(value);
   }

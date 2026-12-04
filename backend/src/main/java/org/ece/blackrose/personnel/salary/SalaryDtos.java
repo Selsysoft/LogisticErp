@@ -41,7 +41,9 @@ public final class SalaryDtos {
        * {@code tripFee} zorunlu, elden 0).
        */
       SalaryDefinition.PayModel payModel,
-      @Positive @Digits(integer = 15, fraction = 2) BigDecimal tripFee) {
+      @Positive @Digits(integer = 15, fraction = 2) BigDecimal tripFee,
+      /** DA-23: sefer ücretinin parası (boşsa maaş parası); resmi maaş {@code currency}. */
+      @Pattern(regexp = "^[A-Z]{3}$") String tripFeeCurrency) {
 
     public SalaryDefinitionRequest(
         BigDecimal officialNet,
@@ -49,7 +51,7 @@ public final class SalaryDtos {
         String currency,
         LocalDate validFrom,
         LocalDate validTo) {
-      this(officialNet, cashNet, currency, validFrom, validTo, null, null);
+      this(officialNet, cashNet, currency, validFrom, validTo, null, null, null);
     }
   }
 
@@ -64,11 +66,12 @@ public final class SalaryDtos {
       LocalDate validTo,
       /** DA-20b P3: boş = MONTHLY. */
       SalaryDefinition.PayModel payModel,
-      @Positive @Digits(integer = 15, fraction = 2) BigDecimal tripFee) {
+      @Positive @Digits(integer = 15, fraction = 2) BigDecimal tripFee,
+      @Pattern(regexp = "^[A-Z]{3}$") String tripFeeCurrency) {
 
     SalaryDefinitionRequest request() {
       return new SalaryDefinitionRequest(
-          officialNet, cashNet, currency, validFrom, validTo, payModel, tripFee);
+          officialNet, cashNet, currency, validFrom, validTo, payModel, tripFee, tripFeeCurrency);
     }
   }
 
@@ -93,7 +96,8 @@ public final class SalaryDtos {
       LocalDate validTo,
       BigDecimal openDebt,
       SalaryDefinition.PayModel payModel,
-      BigDecimal tripFee) {}
+      BigDecimal tripFee,
+      String tripFeeCurrency) {}
 
   @Schema(name = "SalaryBulkResponse")
   public record SalaryBulkResponse(int saved, List<SalaryDefinitionResponse> rows) {}
@@ -116,7 +120,8 @@ public final class SalaryDtos {
       LocalDate validFrom,
       LocalDate validTo,
       SalaryDefinition.PayModel payModel,
-      BigDecimal tripFee) {}
+      BigDecimal tripFee,
+      String tripFeeCurrency) {}
 
   @Schema(name = "SalaryDefinitionFacetValue")
   public record SalaryFacetValue(String value, String label, long count) {}

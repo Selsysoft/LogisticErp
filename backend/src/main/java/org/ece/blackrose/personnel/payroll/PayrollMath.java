@@ -34,6 +34,35 @@ final class PayrollMath {
         .divide(MONTH_DAYS, 2, RoundingMode.HALF_UP);
   }
 
+  /** Tam ay gün sayısı (kıstelyevm; ayın gerçek gün sayısından bağımsız). */
+  static final int FULL_MONTH = 30;
+
+  /**
+   * Dönemde çalışılan gün (DA-23 kıstelyevm): işe giriş/çıkış ayın dışındaysa tam ay ({@link
+   * #FULL_MONTH}); içindeyse iki uç dahil takvim günü, en çok 30. Dönemde hiç çalışmadıysa 0.
+   */
+  static int workedDays(YearMonth period, LocalDate hire, LocalDate exit) {
+    LocalDate first = period.atDay(1);
+    LocalDate last = period.atEndOfMonth();
+    boolean partialStart = hire != null && hire.isAfter(first);
+    boolean partialEnd = exit != null && exit.isBefore(last);
+    if (!partialStart && !partialEnd) {
+      return FULL_MONTH;
+    }
+    int days = daysInPeriod(period, partialStart ? hire : first, partialEnd ? exit : last);
+    return Math.min(days, FULL_MONTH);
+  }
+
+  /** Tanım tutarının kıstelyevm karşılığı: tutar × gün ÷ 30 (tam ayda tutarın kendisi). */
+  static BigDecimal prorate(BigDecimal amount, int days) {
+    if (days >= FULL_MONTH) {
+      return amount;
+    }
+    return amount
+        .multiply(BigDecimal.valueOf(days))
+        .divide(BigDecimal.valueOf(FULL_MONTH), 2, RoundingMode.HALF_UP);
+  }
+
   static CashSplit split(BigDecimal deduction, BigDecimal cash) {
     BigDecimal absorbed = deduction.min(cash.max(BigDecimal.ZERO));
     return new CashSplit(absorbed, deduction.subtract(absorbed));

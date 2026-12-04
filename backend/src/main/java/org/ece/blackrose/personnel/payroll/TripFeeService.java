@@ -37,12 +37,15 @@ import org.springframework.transaction.annotation.Transactional;
  * Şoföre göre seçimli sefer ücreti (DA-20b P3). Yalnız maaş tanımı {@code TRIP_FEE} olan şoför için
  * çalışır; aylık modeldeki şoförde hiçbir şey yazılmaz (hak ediş resmi + elden maaştan yürür).
  *
- * <p>Teslim edilen (DELIVERED/INVOICED/CLOSED) her sefer, seferin günündeki tanımın ücreti kadar
- * personel carisine ALACAK yazar (kaynak {@code TRIP_FEE}). Ayın ilk seferinden (seferin günü:
- * etapların en erken planlanan başlangıcı, yoksa planlanan yükleme; eşitlikte sefer no) resmi maaş
- * düşülür; resmi maaş aylık tahakkukla zaten cariye yazıldığından toplam = ücret × sefer sayısı.
- * Her durum değişiminde ilgili şoför-ay yeniden eşlenir: değişen satırın cari hareketi ters
- * çevrilir, yenisi yazılır (silme yok, idempotent).
+ * <p>Teslim edilen (DELIVERED/INVOICED/CLOSED) her sefer, seferin günündeki tanımın ücreti kadar,
+ * ücretin kendi parasında personel carisine "Sefer hakedişi" ALACAK yazar (kaynak {@code TRIP_FEE};
+ * seferin günü: etapların en erken planlanan başlangıcı, yoksa planlanan yükleme). Ücret her şey
+ * dahildir (DA-23): resmi maaş bu şoförde cariye ayrıca alacak yazmaz; bankadan ödendiği gün o
+ * günün kuruyla ücret parasına çevrilip hak edişten düşülür ({@code PayrollService#pay}). Avans ve
+ * diğer ödemeler de aynı hak edişten düşer; kalan elden ödenir. Her durum değişiminde ilgili
+ * şoför-ay yeniden eşlenir: değişen satırın cari hareketi ters çevrilir, yenisi yazılır (silme yok,
+ * idempotent). Eski satırlardaki ilk sefer mahsubu ({@code officialOffset}) yeniden eşlemede 0'a
+ * döner.
  */
 @Service
 public class TripFeeService {
@@ -110,7 +113,7 @@ public class TripFeeService {
 
   /**
    * Şoför-ayı yeniden eşler: o ayın teslim edilmiş, sefer ücretli tanıma düşen seferleri gün
-   * sırasıyla; ilkinde resmi maaş mahsubu. Farklı olan etkin satırlar ters kayıtla kapanır.
+   * sırasıyla, her biri tam ücretle. Farklı olan etkin satırlar ters kayıtla kapanır.
    */
   @Transactional
   public void resync(UUID personnelId, YearMonth period) {
@@ -121,19 +124,21 @@ public class TripFeeService {
     Map<UUID, TripFeeAccrual> wanted = new HashMap<>();
     if (card.getDriverId() != null) {
       List<SalaryDefinition> defs = definitions.findByPersonnelIdOrderByValidFrom(card.getId());
-      boolean first = true;
       for (Trip trip : trips(card.getDriverId(), period)) {
         SalaryDefinition def = covering(defs, trip.date());
         if (def == null || def.getPayModel() != PayModel.TRIP_FEE) {
           continue;
         }
-        BigDecimal fee = def.getTripFee();
-        BigDecimal offset = first ? def.getOfficialNet().min(fee) : BigDecimal.ZERO;
-        first = false;
         wanted.put(
             trip.id(),
             new TripFeeAccrual(
-                card, trip.id(), trip.date(), fee, offset, def.getCurrency(), def.getId()));
+                card,
+                trip.id(),
+                trip.date(),
+                def.getTripFee(),
+                BigDecimal.ZERO,
+                def.getTripFeeCurrency(),
+                def.getId()));
       }
     }
     Map<UUID, String> numbers = new HashMap<>();
@@ -159,16 +164,7 @@ public class TripFeeService {
     for (TripFeeAccrual row : fresh) {
       accruals.saveAndFlush(row);
       if (row.getAmount().signum() > 0) {
-        String text =
-            "Sefer ücreti: "
-                + number(numbers, row.getShipmentId())
-                + (row.getOfficialOffset().signum() > 0
-                    ? " (ayın ilk seferi, resmi maaş mahsup: "
-                        + row.getOfficialOffset().stripTrailingZeros().toPlainString()
-                        + " "
-                        + row.getCurrency()
-                        + ")"
-                    : "");
+        String text = "Sefer hakedişi: " + number(numbers, row.getShipmentId());
         ledger.post(
             new Posting(
                 card.getAccountId(),

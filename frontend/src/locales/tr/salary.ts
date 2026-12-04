@@ -18,8 +18,9 @@ export default {
     validFrom: "Geçerlilik başlangıcı",
   },
   tripFeeSwitch: "Sefer ücretli",
+  tripFeeCurrency: "Sefer ücreti para birimi",
   tripFeeHint:
-    "Seçilirse ücret her şey dahildir: teslim edilen her sefer bu ücret kadar hak edilir, ayın ilk seferinden ana ödeme düşülür, ek ödeme 0 olur. Seçilmezse hak ediş ana + ek ödemeden hesaplanır.",
+    "Seçilirse (yurt dışı şoför) ücret her şey dahildir: teslim edilen her sefer, seçilen para biriminde bu ücret kadar hak edilir. Ana ödeme (resmi maaş) bankadan ödendiği günün kuruyla hak edişten düşülür, kalan avanslar düşüldükten sonra elden ödenir; ek ödeme 0 olur. Seçilmezse (yurt içi şoför) hak ediş aylık ana + ek ödemedir. İşe giriş ayın içindeyse maaş çalışılan güne göre kıstelyevm hesaplanır.",
   filters: {
     company: "Şirket",
     branch: "İş yeri",

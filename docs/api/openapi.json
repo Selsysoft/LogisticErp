@@ -20783,6 +20783,10 @@
           "tripFee" : {
             "type" : "number"
           },
+          "tripFeeCurrency" : {
+            "pattern" : "^[A-Z]{3}$",
+            "type" : "string"
+          },
           "validFrom" : {
             "format" : "date",
             "type" : "string"
@@ -20846,6 +20850,10 @@
           "tripFee" : {
             "type" : "number"
           },
+          "tripFeeCurrency" : {
+            "pattern" : "^[A-Z]{3}$",
+            "type" : "string"
+          },
           "validFrom" : {
             "format" : "date",
             "type" : "string"
@@ -20890,6 +20898,9 @@
           },
           "tripFee" : {
             "type" : "number"
+          },
+          "tripFeeCurrency" : {
+            "type" : "string"
           },
           "validFrom" : {
             "format" : "date",
@@ -20950,6 +20961,9 @@
           },
           "tripFee" : {
             "type" : "number"
+          },
+          "tripFeeCurrency" : {
+            "type" : "string"
           },
           "validFrom" : {
             "format" : "date",

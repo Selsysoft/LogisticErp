@@ -22,11 +22,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * DA-20b P3: şoföre göre seçimli sefer ücreti. Sefer ücretli (TRIP_FEE) şoförde teslim edilen her
- * sefer ücret kadar cariye alacak yazar, ayın ilk seferinden resmi maaş düşülür (3.000 − 500 =
- * 2.500, sonraki 3.000 → ay sonu elden 5.500); geç teslim edilen daha erken sefer ilk sefer olur
- * (yeniden eşleme, ters kayıt). Kâra tam ücret girer. Aylık modeldeki şoförde hiçbir şey yazılmaz.
- * Sefer ücretli şoförün turuna elle sefer ücreti girilemez.
+ * DA-20b P3 + DA-23: şoföre göre seçimli sefer ücreti. Sefer ücretli (TRIP_FEE) şoförde teslim
+ * edilen her sefer tam ücret kadar cariye "Sefer hakedişi" alacak yazar; resmi maaş tahakkuku
+ * cariye ayrıca alacak yazmaz, bankadan ödendiği günün kuruyla hak edişten düşülür. Kâra tam ücret
+ * girer. Aylık modeldeki şoförde hiçbir şey yazılmaz. Sefer ücretli şoförün turuna elle sefer
+ * ücreti girilemez.
  */
 class TripFeeIT extends DriverAdvanceSupport {
 
@@ -38,7 +38,7 @@ class TripFeeIT extends DriverAdvanceSupport {
   @Autowired TenantRepository tenants;
 
   @Test
-  void seferUcretliSoforAyinIlkSeferindeResmiMaasMahsupEdilir() throws Exception {
+  void seferUcretliSoforeHerSeferTamUcretYazilir() throws Exception {
     World w = world("tfee1");
     Drv d = linkedDriver(w, "TF1");
     String card = cardOfDriver(w, d.id());
@@ -66,12 +66,12 @@ class TripFeeIT extends DriverAdvanceSupport {
     assertThat(kindTl(w, late, "DRIVER_TRIP_FEE")).isEqualByComparingTo("3000");
 
     deliver(w, late);
-    assertThat(active(w, late)).isEqualByComparingTo("2500");
-    deliver(w, early);
-    // Erken sefer ayın ilk seferi oldu: mahsup ona geçti, geç seferin satırı yeniden yazıldı.
-    assertThat(active(w, early)).isEqualByComparingTo("2500");
     assertThat(active(w, late)).isEqualByComparingTo("3000");
-    assertThat(accountNet(w, d.accountId())).isEqualByComparingTo("5500");
+    deliver(w, early);
+    // DA-23: ilk sefer mahsubu yok; her sefer tam ücret.
+    assertThat(active(w, early)).isEqualByComparingTo("3000");
+    assertThat(active(w, late)).isEqualByComparingTo("3000");
+    assertThat(accountNet(w, d.accountId())).isEqualByComparingTo("6000");
     assertThat(kindTl(w, early, "DRIVER_TRIP_FEE")).isEqualByComparingTo("3000");
 
     // DA-20b P4: aylık hak ediş kartı — sefer ücreti ayrı kovada, hak ediş = kalan (ödeme yok).
@@ -85,10 +85,10 @@ class TripFeeIT extends DriverAdvanceSupport {
                     null)
                 .andExpect(status().isOk()));
     JsonNode line = summary.get("lines").get(0);
-    assertThat(line.get("tripFee").decimalValue()).isEqualByComparingTo("5500");
+    assertThat(line.get("tripFee").decimalValue()).isEqualByComparingTo("6000");
     assertThat(line.get("cashSalary").decimalValue()).isEqualByComparingTo("0");
-    assertThat(line.get("earned").decimalValue()).isEqualByComparingTo("5500");
-    assertThat(line.get("remaining").decimalValue()).isEqualByComparingTo("5500");
+    assertThat(line.get("earned").decimalValue()).isEqualByComparingTo("6000");
+    assertThat(line.get("remaining").decimalValue()).isEqualByComparingTo("6000");
 
     // DA-20b P4: sefere özel avansta sefer zorunlu; seferli avans kabul edilir.
     Map<String, Object> advance = new HashMap<>();
@@ -133,6 +133,113 @@ class TripFeeIT extends DriverAdvanceSupport {
                 "date", MONTH.atDay(5).toString()))
         .andExpect(status().isUnprocessableEntity())
         .andExpect(jsonPath("$.code").value("TRIP_FEE_AUTOMATIC"));
+  }
+
+  /**
+   * DA-23 örneği: 15 gün çalışan yurt dışı şoför. Sefer 3.000 USD + onaylı sefer masrafı 1.000 USD
+   * = 4.000 USD alacak; avanslar 2.000 + 500 USD; resmi maaş 15.000 TL × 15/30 = 7.500 TL bankadan
+   * ödendiği gün 30 TL kurla 250 USD hak edişten düşer → kalan 1.250 USD, TL cari 0. Kâra tam ücret
+   * (3.000 USD) girer.
+   */
+  @Test
+  void yurtDisiSoforResmiMaasOdemeGunuKuruylaHakedistenDuser() throws Exception {
+    World w = world("tfee3");
+    Drv d = linkedDriver(w, "TF3");
+    String card = cardOfDriver(w, d.id());
+    update(
+        w,
+        "insert into %s.daily_rate_override (id, rate_date, currency, rate, set_by, set_at,"
+            + " created_by, created_at, updated_by, updated_at, deleted)"
+            + " select gen_random_uuid(), d::date, 'USD', 30, 'test', now(), 'test', now(), 'test',"
+            + " now(), false from generate_series(?::date, ?::date, interval '1 day') d",
+        MONTH.minusMonths(1).atDay(1).toString(),
+        TODAY.plusDays(2).toString());
+    LocalDate hire = MONTH.atEndOfMonth().minusDays(14);
+    update(w, "update %s.personnel set hire_date = ?::date where id = ?::uuid", hire, card);
+
+    Map<String, Object> def = definition("15000", "0", "TRIP_FEE", "3000");
+    def.put("tripFeeCurrency", "USD");
+    owner(w.t(), put(PERSONNEL + "/" + card + "/salary-definition"), def)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.currency").value("TRY"))
+        .andExpect(jsonPath("$.tripFeeCurrency").value("USD"));
+
+    String trip = trip(w, d.id(), "34 TF 21", noon(hire.plusDays(1)), noon(hire.plusDays(3)));
+    deliver(w, trip);
+    assertThat(net(w, d.accountId(), "USD")).isEqualByComparingTo("3000");
+    // Kâra tam ücret, seferin günündeki kurla.
+    assertThat(kindTl(w, trip, "DRIVER_TRIP_FEE")).isEqualByComparingTo("90000");
+
+    // Onaylı sefer masrafı 1.000 USD şoför carisine alacak.
+    Map<String, Object> expense = new HashMap<>();
+    expense.put("driverId", d.id());
+    expense.put("shipmentId", trip);
+    expense.put("kind", "OTHER");
+    expense.put("money", Map.of("amount", "1000", "currency", "USD"));
+    expense.put("date", TODAY.toString());
+    expense.put("channel", "OFFICE");
+    String expenseId =
+        body(owner(w.t(), post("/api/v1/shipment/driver-expenses"), expense)
+                .andExpect(status().isCreated()))
+            .get("id")
+            .asText();
+    owner(w.t(), post("/api/v1/shipment/driver-expenses/" + expenseId + "/approve"), null)
+        .andExpect(status().isOk());
+    assertThat(net(w, d.accountId(), "USD")).isEqualByComparingTo("4000");
+
+    // Parçalı ödemeler: çıkışta 2.000, boşaltmada 500 USD avans.
+    String usd =
+        id(
+            owner(
+                w.t(),
+                post("/api/v1/finance/funds"),
+                Map.of(
+                    "code", "USD-tfee3",
+                    "name", "USD kasa",
+                    "kind", "CASH",
+                    "currency", "USD",
+                    "branchId", w.branch(),
+                    "allowNegative", true)));
+    for (String amount : List.of("2000", "500")) {
+      Map<String, Object> advance = new HashMap<>();
+      advance.put("branchId", w.branch());
+      advance.put("fundAccountId", usd);
+      advance.put("money", Map.of("amount", amount, "currency", "USD"));
+      advance.put("date", TODAY.toString());
+      advance.put("kind", "TRIP");
+      advance.put("shipmentId", trip);
+      owner(w.t(), post("/api/v1/fleet/drivers/" + d.id() + "/advances"), advance)
+          .andExpect(status().isCreated());
+    }
+    assertThat(net(w, d.accountId(), "USD")).isEqualByComparingTo("1500");
+
+    // Kıstelyevm: 15 gün → 7.500 TL; resmi tahakkuk cariye alacak yazmaz.
+    JsonNode accrued =
+        body(
+            owner(
+                    w.t(),
+                    post(PERSONNEL + "/payroll/accruals"),
+                    Map.of("period", MONTH.toString(), "personnelIds", List.of(card)))
+                .andExpect(status().isOk()));
+    BigDecimal official = BigDecimal.ZERO;
+    for (JsonNode row : accrued) {
+      if ("OFFICIAL".equals(row.get("part").asText())) {
+        official = row.get("amount").decimalValue();
+      }
+    }
+    assertThat(official).isEqualByComparingTo("7500");
+    assertThat(net(w, d.accountId(), "TRY")).isEqualByComparingTo("0");
+
+    Map<String, Object> pay = new HashMap<>();
+    pay.put("personnelId", card);
+    pay.put("period", MONTH.toString());
+    pay.put("part", "OFFICIAL");
+    pay.put("fundAccountId", w.cash());
+    pay.put("date", TODAY.toString());
+    owner(w.t(), post(PERSONNEL + "/payroll/payments"), pay).andExpect(status().isCreated());
+    // 7.500 TL ÷ 30 = 250 USD hak edişten düşer; TL cari kapanır.
+    assertThat(net(w, d.accountId(), "TRY")).isEqualByComparingTo("0");
+    assertThat(net(w, d.accountId(), "USD")).isEqualByComparingTo("1250");
   }
 
   @Test
@@ -207,6 +314,21 @@ class TripFeeIT extends DriverAdvanceSupport {
             .formatted(schema(w)),
         BigDecimal.class,
         account);
+  }
+
+  private BigDecimal net(World w, String account, String currency) {
+    return jdbc.queryForObject(
+        ("select coalesce(sum(case when direction = 'CREDIT' then amount else -amount end), 0)"
+                + " from \"%s\".account_transaction where account_id = ?::uuid"
+                + " and currency = ? and deleted = false")
+            .formatted(schema(w)),
+        BigDecimal.class,
+        account,
+        currency);
+  }
+
+  private void update(World w, String sql, Object... args) {
+    jdbc.update(sql.formatted("\"" + schema(w) + "\""), args);
   }
 
   private BigDecimal kindTl(World w, String trip, String kind) throws Exception {

@@ -475,8 +475,8 @@ export default {
       OPERATION: "Sefer giderleri",
     },
     kind: {
-      TRIP_FEE_OFFSET: "Resmi maaştan mahsup (ayın ilk seferi)",
-      TRIP_FEE_CASH: "Elden ödenen sefer ücreti",
+      TRIP_FEE_OFFSET: "Resmi maaştan mahsup (eski kayıt)",
+      TRIP_FEE_CASH: "Sefer hakedişi (şoför carisine alacak)",
       TRIP_ADVANCE: "Sefere özel avans (ücretten mahsup edilir)",
     },
   },

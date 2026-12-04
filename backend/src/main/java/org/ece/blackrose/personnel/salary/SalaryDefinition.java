@@ -34,11 +34,13 @@ public class SalaryDefinition extends AuditableEntity {
   private PayModel payModel = PayModel.MONTHLY;
 
   private BigDecimal tripFee;
+  private String tripFeeCurrency;
 
   /**
    * Ödeme modeli (DA-20b P3, V104). MONTHLY: resmi + elden aylık maaş (varsayılan). TRIP_FEE: ücret
-   * her şey dahil; teslim edilen her sefer {@code tripFee} hak ediş, ayın ilk seferinden resmi maaş
-   * düşülür, elden sabit 0.
+   * her şey dahil; teslim edilen her sefer {@code tripFee} ({@code tripFeeCurrency}) hak ediş,
+   * resmi maaş ({@code currency}) bankadan ödendiği günün kuruyla hak edişten düşülür (DA-23),
+   * elden 0.
    */
   public enum PayModel {
     MONTHLY,
@@ -47,7 +49,10 @@ public class SalaryDefinition extends AuditableEntity {
 
   protected SalaryDefinition() {}
 
-  /** Sefer ücretli tanım (DA-20b P3); {@code tripFee} boşsa aylık model. */
+  /**
+   * Sefer ücretli tanım (DA-20b P3); {@code tripFee} boşsa aylık model. {@code tripFeeCurrency}
+   * boşsa maaş parası.
+   */
   public SalaryDefinition(
       UUID personnelId,
       UUID companyId,
@@ -56,11 +61,13 @@ public class SalaryDefinition extends AuditableEntity {
       String currency,
       LocalDate validFrom,
       LocalDate validTo,
-      BigDecimal tripFee) {
+      BigDecimal tripFee,
+      String tripFeeCurrency) {
     this(personnelId, companyId, officialNet, cashNet, currency, validFrom, validTo);
     if (tripFee != null) {
       this.payModel = PayModel.TRIP_FEE;
       this.tripFee = tripFee;
+      this.tripFeeCurrency = tripFeeCurrency == null ? currency : tripFeeCurrency;
     }
   }
 
@@ -70,6 +77,11 @@ public class SalaryDefinition extends AuditableEntity {
 
   public BigDecimal getTripFee() {
     return tripFee;
+  }
+
+  /** Sefer ücretinin parası (DA-23); aylık modelde boş. */
+  public String getTripFeeCurrency() {
+    return tripFeeCurrency == null ? null : tripFeeCurrency.trim();
   }
 
   public SalaryDefinition(

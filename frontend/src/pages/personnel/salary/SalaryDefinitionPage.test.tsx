@@ -127,6 +127,31 @@ describe("Maaş tanımı ekranı (P8-F1)", () => {
     expect(screen.queryByText(/Açık borç: 0/)).toBeNull();
   });
 
+  it("sefer ücretli şoförde ücret kendi para biriminde (varsayılan USD) gider", async () => {
+    renderPage();
+    await screen.findByLabelText("Ana ödeme — Ali Veli");
+    fireEvent.click(screen.getAllByLabelText("Sefer ücretli")[0]);
+    fireEvent.change(screen.getByLabelText("Sefer ücreti — Ali Veli"), {
+      target: { value: "3000" },
+    });
+    expect(screen.getByLabelText("Sefer ücreti para birimi — Ali Veli").textContent).toBe("USD");
+    fireEvent.click(await screen.findByRole("button", { name: "Toplu kaydet (1)" }));
+
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    const body = calls.find((c) => c.method === "POST")!.body as {
+      rows: Record<string, unknown>[];
+    };
+    expect(body.rows[0]).toMatchObject({
+      personnelId: "p1",
+      officialNet: 20000,
+      cashNet: 0,
+      currency: "TRY",
+      payModel: "TRIP_FEE",
+      tripFee: 3000,
+      tripFeeCurrency: "USD",
+    });
+  });
+
   it("geçersiz tutarı göndermeden uyarır", async () => {
     renderPage();
     fireEvent.change(await screen.findByLabelText("Ana ödeme — Ali Veli"), {

@@ -158,7 +158,8 @@ public class SalaryDefinitionService {
               def == null ? null : def.getValidFrom(),
               def == null ? null : def.getValidTo(),
               def == null ? null : def.getPayModel(),
-              def == null ? null : def.getTripFee()));
+              def == null ? null : def.getTripFee(),
+              def == null ? null : def.getTripFeeCurrency()));
     }
     return new PageImpl<>(content, pageable, query.count(criteria));
   }
@@ -302,7 +303,8 @@ public class SalaryDefinitionService {
             currency,
             from,
             to,
-            tripFee ? request.tripFee() : null));
+            tripFee ? request.tripFee() : null,
+            tripFee ? request.tripFeeCurrency() : null));
   }
 
   static boolean overlaps(LocalDate fromA, LocalDate toA, LocalDate fromB, LocalDate toB) {
@@ -372,7 +374,8 @@ public class SalaryDefinitionService {
               def.getValidTo(),
               debt.signum() > 0 ? debt : BigDecimal.ZERO,
               def.getPayModel(),
-              def.getTripFee()));
+              def.getTripFee(),
+              def.getTripFeeCurrency()));
     }
     return result;
   }

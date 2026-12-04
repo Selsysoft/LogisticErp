@@ -53,6 +53,8 @@ export interface SalaryRow {
   /** DA-20b P3: MONTHLY (boş) ya da TRIP_FEE (sefer ücreti her şey dahil). */
   payModel?: "MONTHLY" | "TRIP_FEE" | null;
   tripFee?: number | null;
+  /** DA-23: sefer ücretinin parası (resmi maaş `currency`). */
+  tripFeeCurrency?: string | null;
 }
 
 interface BulkResponse {
@@ -66,6 +68,7 @@ interface Draft {
   validFrom: string;
   trip: boolean;
   tripFee: string;
+  tripFeeCurrency: string;
   currency: string;
 }
 
@@ -75,6 +78,8 @@ const SEARCH_KEY = "ara";
 const PAGE_KEY = "sayfa";
 const SIZE_KEY = "boyut";
 const DEFAULT_CURRENCY = "TRY";
+/** Yurt dışı şoförün sefer ücreti varsayılan olarak döviz. */
+const TRIP_FEE_CURRENCY = "USD";
 
 const fetchFacets = (params: URLSearchParams) =>
   apiGet<Facet[]>(`/personnel/salary-definitions/facets?${params}`);
@@ -94,6 +99,7 @@ const baseDraft = (row: SalaryRow): Draft => ({
   validFrom: row.validFrom ?? today(),
   trip: row.payModel === "TRIP_FEE",
   tripFee: toText(row.tripFee),
+  tripFeeCurrency: row.tripFeeCurrency ?? TRIP_FEE_CURRENCY,
   currency: row.currency ?? "TRY",
 });
 
@@ -103,6 +109,7 @@ const sameDraft = (a: Draft, b: Draft) =>
   a.validFrom === b.validFrom &&
   a.trip === b.trip &&
   a.tripFee === b.tripFee &&
+  a.tripFeeCurrency === b.tripFeeCurrency &&
   a.currency === b.currency;
 
 function useSalaryFilters(): FacetFilterConfig {
@@ -207,6 +214,7 @@ export function SalaryDefinitionPage() {
           validTo: null,
           payModel: draft.trip ? "TRIP_FEE" : "MONTHLY",
           tripFee: draft.trip ? tripFee : null,
+          tripFeeCurrency: draft.trip ? draft.tripFeeCurrency : null,
         });
       }
     }
@@ -262,7 +270,9 @@ export function SalaryDefinitionPage() {
   const debtOf = (row: SalaryRow) => Number(debts[row.personnelId] ?? 0);
   const tripCell = (row: SalaryRow) => {
     if (!canManage) {
-      return row.payModel === "TRIP_FEE" ? money(row, row.tripFee ?? null) : "—";
+      return row.payModel === "TRIP_FEE" && row.tripFee != null
+        ? `${formatAmount(row.tripFee)} ${row.tripFeeCurrency ?? row.currency ?? DEFAULT_CURRENCY}`
+        : "—";
     }
     const draft = draftOf(row);
     return (
@@ -294,6 +304,24 @@ export function SalaryDefinitionPage() {
             }}
             sx={{ minWidth: 110 }}
           />
+        )}
+        {draft.trip && (
+          <TextField
+            select
+            size="small"
+            value={draft.tripFeeCurrency}
+            onChange={(event) => edit(row, { tripFeeCurrency: event.target.value })}
+            inputProps={{
+              "aria-label": `${t("salary.tripFeeCurrency")} — ${row.fullName}`,
+            }}
+            sx={{ minWidth: 80 }}
+          >
+            {CURRENCIES.map((code) => (
+              <MenuItem key={code} value={code}>
+                {code}
+              </MenuItem>
+            ))}
+          </TextField>
         )}
       </Stack>
     );
