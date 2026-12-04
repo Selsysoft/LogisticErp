@@ -97,9 +97,11 @@ import org.springframework.transaction.annotation.Transactional;
  *       sayılmaz.
  *   <li><b>Sabit pay (DA-20b P2):</b> turun sabit payları (poliçeden gelen sigorta/kasko/MTV/
  *       muayene, amortisman, sabit sürücü maliyeti; kapalı turda anlık görüntü) TL'ye çevrilip aynı
- *       gelir ağırlığıyla {@code FIXED_SHARE} olarak gidere girer. Turda olmayan seferde sabit pay
- *       yoktur. Araç kârlılığı raporu poliçeleri aylık dağıttığından orada sabit pay giderden
- *       düşülür ({@link ShipmentProfit#legCostWithoutFixed}).
+ *       gelir ağırlığıyla {@code FIXED_SHARE} olarak gidere girer. Turda olmayan seferde (DA-22)
+ *       çekicinin araç-ay sabit gider kalanı (fixed-costs mutabakatındaki F − Y) o ayın tursuz
+ *       seferlerine aynı gelir ağırlığıyla girer; kaynak tektir, mutabakat aynı tutarı gösterir.
+ *       Araç kârlılığı raporu poliçeleri aylık dağıttığından orada sabit pay giderden düşülür
+ *       ({@link ShipmentProfit#legCostWithoutFixed}).
  *   <li><b>Etap payı:</b> gelir ve gider etaplara km oranında (gerçek km, yoksa sayaç farkı)
  *       dağıtılır; bir etabın km'si yoksa eşit. Yuvarlama farkı son etaba yazılır, paylar toplamı
  *       sefer toplamına eşittir. Etapsız sefer tek "atanmamış" pay taşır.
@@ -127,7 +129,9 @@ public class ProfitBasis {
   /**
    * Kârlılık detayının gider kalemi (2026-12-04): tür, grup (sabit payda TRACTOR / TRAILER / DRIVER
    * / GENERAL, hak edişte DRIVER, diğerlerinde boş), etiket, yuvarlanmamış TL; biliniyorsa özgün
-   * para birimi, tutarı ve tarihi (USD görünümü kalemin gününün kurunu kullanır).
+   * para birimi, tutarı ve tarihi (USD görünümü kalemin gününün kurunu kullanır). DA-22: {@code
+   * source} sefer giderinde TRIP_COST ya da (araç giderinden bağlıysa) VEHICLE_EXPENSE, {@code
+   * sourceId} sefer gideri kimliği; diğer kalemlerde boş.
    */
   public record CostItem(
       String kind,
@@ -136,7 +140,27 @@ public class ProfitBasis {
       BigDecimal tl,
       String currency,
       BigDecimal originalAmount,
-      LocalDate date) {}
+      LocalDate date,
+      String source,
+      UUID sourceId) {
+
+    public CostItem(
+        String kind,
+        String group,
+        String label,
+        BigDecimal tl,
+        String currency,
+        BigDecimal originalAmount,
+        LocalDate date) {
+      this(kind, group, label, tl, currency, originalAmount, date, null, null);
+    }
+
+    /** Aynı kalemin başka TL tutarı. */
+    public CostItem withTl(BigDecimal newTl) {
+      return new CostItem(
+          kind, group, label, newTl, currency, originalAmount, date, source, sourceId);
+    }
+  }
 
   /**
    * Tek seferin tabanı ve gider kalemleri (kalemler türe göre {@code costBreakdown}'u oluşturur).
@@ -159,6 +183,10 @@ public class ProfitBasis {
       byShipment
           .computeIfAbsent(shipment, key -> new ArrayList<>())
           .add(new CostItem(kind, group, label, tl, currency, original, date));
+    }
+
+    void trackSource(UUID shipment, CostItem item) {
+      byShipment.computeIfAbsent(shipment, key -> new ArrayList<>()).add(item);
     }
   }
 
@@ -685,17 +713,20 @@ public class ProfitBasis {
         countedCosts.add(cost.getId());
         add(totals, cost.getShipmentId(), cost.getKind().name(), cost.getTlAmount());
         if (items != null) {
-          items.track(
+          items.trackSource(
               cost.getShipmentId(),
-              cost.getKind().name(),
-              null,
-              cost.getDescription(),
-              cost.getTlAmount(),
-              cost.getMoney() == null ? null : cost.getMoney().currency(),
-              cost.getMoney() == null ? null : cost.getMoney().amount(),
-              cost.getCostDate() != null
-                  ? cost.getCostDate()
-                  : cost.getCreatedAt() == null ? null : clock.dateOf(cost.getCreatedAt()));
+              new CostItem(
+                  cost.getKind().name(),
+                  null,
+                  cost.getDescription(),
+                  cost.getTlAmount(),
+                  cost.getMoney() == null ? null : cost.getMoney().currency(),
+                  cost.getMoney() == null ? null : cost.getMoney().amount(),
+                  cost.getCostDate() != null
+                      ? cost.getCostDate()
+                      : cost.getCreatedAt() == null ? null : clock.dateOf(cost.getCreatedAt()),
+                  cost.getVehicleExpenseId() == null ? "TRIP_COST" : "VEHICLE_EXPENSE",
+                  cost.getId()));
         }
       }
     }
@@ -710,7 +741,7 @@ public class ProfitBasis {
     if (items != null) {
       perDiem.forEach(
           (shipment, amount) ->
-              items.track(shipment, PER_DIEM_KIND, "DRIVER", null, amount, null, null, null));
+              items.track(shipment, PER_DIEM_KIND, null, null, amount, null, null, null));
       fuelAllocated.forEach(
           (shipment, amount) ->
               items.track(shipment, FUEL_ALLOCATED_KIND, null, null, amount, null, null, null));

@@ -261,6 +261,21 @@ class ShipmentMovementIT extends SettlementTestSupport {
     JsonNode operation = detail.get("groups").get(detail.get("groups").size() - 1);
     assertThat(operation.get("key").asText()).isEqualTo("OPERATION");
     assertThat(operation.get("lines").findValuesAsText("kind")).contains("TOLL", "TOLL");
+    // DA-22: sefer gideri satırı kaynağını taşır; bölümler (hak ediş + sabit pay + sefer giderleri)
+    // toplamı gidere eşit.
+    for (JsonNode l : operation.get("lines")) {
+      if ("TOLL".equals(l.get("kind").asText())) {
+        assertThat(l.get("source").asText()).isIn("TRIP_COST", "VEHICLE_EXPENSE");
+        assertThat(l.get("sourceId").isNull()).isFalse();
+      }
+    }
+    assertThat(detail.get("sections").findValuesAsText("kind"))
+        .containsExactly("DRIVER", "FIXED", "OPERATION");
+    java.math.BigDecimal sectionTl = java.math.BigDecimal.ZERO;
+    for (JsonNode s : detail.get("sections")) {
+      sectionTl = sectionTl.add(s.get("amount").get("tl").decimalValue());
+    }
+    assertThat(sectionTl).isEqualByComparingTo(detail.get("cost").get("tl").decimalValue());
     java.math.BigDecimal costTl = detail.get("cost").get("tl").decimalValue();
     java.math.BigDecimal costUsd = detail.get("cost").get("usd").decimalValue();
     assertThat(costUsd)

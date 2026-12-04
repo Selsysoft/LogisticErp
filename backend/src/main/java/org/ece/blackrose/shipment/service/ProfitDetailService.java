@@ -93,7 +93,13 @@ public class ProfitDetailService {
     int[] missing = {0};
     Map<String, List<DetailLine>> groups = new LinkedHashMap<>();
     for (String key :
-        List.of("DRIVER", "FIXED_TRACTOR", "FIXED_TRAILER", "FIXED_OTHER", "OPERATION")) {
+        List.of(
+            "DRIVER",
+            "FIXED_TRACTOR",
+            "FIXED_TRAILER",
+            "FIXED_DRIVER",
+            "FIXED_GENERAL",
+            "OPERATION")) {
       groups.put(key, new ArrayList<>());
     }
     Map<String, BigDecimal> usdByKind = new LinkedHashMap<>();
@@ -121,7 +127,9 @@ public class ProfitDetailService {
                       : item.originalAmount().setScale(SCALE, RoundingMode.HALF_UP),
                   day,
                   usdRate(item.currency(), rate),
-                  false));
+                  false,
+                  item.source(),
+                  item.sourceId()));
     }
     for (Extra extra : extras) {
       BigDecimal rate = usd.getOrDefault(extra.date(), Optional.empty()).orElse(null);
@@ -144,7 +152,9 @@ public class ProfitDetailService {
                   extra.amount().setScale(SCALE, RoundingMode.HALF_UP),
                   extra.date(),
                   usdRate(extra.currency(), rate),
-                  true));
+                  true,
+                  null,
+                  null));
     }
 
     List<SummaryRow> costs = new ArrayList<>();
@@ -168,12 +178,22 @@ public class ProfitDetailService {
         revenueUsd == null || costUsd == null ? null : revenueUsd.subtract(costUsd);
 
     List<DetailGroup> result = new ArrayList<>();
+    Map<String, Amount> sections = new LinkedHashMap<>();
+    for (String section : List.of("DRIVER", "FIXED", "OPERATION")) {
+      sections.put(
+          section, new Amount(BigDecimal.ZERO.setScale(SCALE), BigDecimal.ZERO.setScale(SCALE)));
+    }
     groups.forEach(
         (key, lines) -> {
           if (!lines.isEmpty()) {
-            result.add(new DetailGroup(key, lines, total(lines)));
+            Amount total = total(lines);
+            result.add(new DetailGroup(key, lines, total));
+            String section = key.startsWith("FIXED_") ? "FIXED" : key;
+            sections.merge(section, total, ProfitDetailService::sum);
           }
         });
+    List<SummaryRow> sectionRows = new ArrayList<>();
+    sections.forEach((key, amount) -> sectionRows.add(new SummaryRow(key, amount)));
     return new ProfitDetailResponse(
         shipment.getId(),
         profit.invoiced(),
@@ -181,6 +201,7 @@ public class ProfitDetailService {
         revenueDay,
         revenueRate,
         costs,
+        sectionRows,
         new Amount(profit.costTl(), costUsd),
         new Amount(profit.marginTl(), marginUsd),
         percent(profit.marginTl(), revenueTl),
@@ -198,15 +219,7 @@ public class ProfitDetailService {
       if (item.tl() == null || item.tl().signum() == 0 || !target.containsKey(item.kind())) {
         continue;
       }
-      rounded.add(
-          new CostItem(
-              item.kind(),
-              item.group(),
-              item.label(),
-              round(item.tl()),
-              item.currency(),
-              item.originalAmount(),
-              item.date()));
+      rounded.add(item.withTl(round(item.tl())));
     }
     target.forEach(
         (kind, total) -> {
@@ -224,16 +237,7 @@ public class ProfitDetailService {
           BigDecimal diff = total.subtract(sum);
           if (largest >= 0 && diff.signum() != 0) {
             CostItem item = rounded.get(largest);
-            rounded.set(
-                largest,
-                new CostItem(
-                    item.kind(),
-                    item.group(),
-                    item.label(),
-                    item.tl().add(diff),
-                    item.currency(),
-                    item.originalAmount(),
-                    item.date()));
+            rounded.set(largest, item.withTl(item.tl().add(diff)));
           }
         });
     return rounded;
@@ -244,7 +248,8 @@ public class ProfitDetailService {
       return switch (item.group() == null ? "" : item.group()) {
         case "TRACTOR" -> "FIXED_TRACTOR";
         case "TRAILER" -> "FIXED_TRAILER";
-        default -> "FIXED_OTHER";
+        case "DRIVER" -> "FIXED_DRIVER";
+        default -> "FIXED_GENERAL";
       };
     }
     return "DRIVER".equals(item.group()) ? "DRIVER" : "OPERATION";
@@ -306,6 +311,12 @@ public class ProfitDetailService {
 
   private static BigDecimal usdRate(String currency, BigDecimal rate) {
     return USD.equals(currency) ? null : rate;
+  }
+
+  private static Amount sum(Amount a, Amount b) {
+    return new Amount(
+        a.tl() == null || b.tl() == null ? null : a.tl().add(b.tl()),
+        a.usd() == null || b.usd() == null ? null : a.usd().add(b.usd()));
   }
 
   private static Amount total(List<DetailLine> lines) {

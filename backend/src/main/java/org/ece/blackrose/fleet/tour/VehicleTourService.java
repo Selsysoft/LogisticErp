@@ -29,6 +29,7 @@ import org.ece.blackrose.fleet.tour.TourDtos.FuelChargeResponse;
 import org.ece.blackrose.fleet.tour.TourDtos.FuelReverseRequest;
 import org.ece.blackrose.fleet.tour.TourDtos.TourRequest;
 import org.ece.blackrose.fleet.tour.TourDtos.TourResponse;
+import org.ece.blackrose.fleet.tour.TourDtos.TourShipmentDraft;
 import org.ece.blackrose.fleet.tour.TourDtos.TourShipmentResponse;
 import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourEntitlementRepository;
 import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourFixedShareRepository;
@@ -49,6 +50,7 @@ import org.ece.blackrose.personnel.deduction.DeductionTypes.DeductionKind;
 import org.ece.blackrose.personnel.deduction.DriverDeductionService;
 import org.ece.blackrose.personnel.payroll.TripFeeService;
 import org.ece.blackrose.shipment.domain.Shipment;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
 import org.ece.blackrose.tenant.TenantClock;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -254,7 +256,89 @@ public class VehicleTourService {
     UUID company = companies.companyOf(request.branchId());
     VehicleTour tour = new VehicleTour("TUR-%06d".formatted(tours.nextNumber()), company, fields);
     tours.save(tour);
+    if (request.shipmentId() != null) {
+      // DA-22: seferden açılan tur; bağlama aynı işlemde (başarısızsa tur da açılmaz).
+      link(tour.getId(), List.of(request.shipmentId()));
+    }
     return response(tour);
+  }
+
+  /**
+   * DA-22: "Yeni tur" için tura bağlı olmayan seferler (iptal ve kapalı hariç), taslak alanlarıyla.
+   * {@code shipmentId} verilirse yalnız o (turdaysa boş liste). Arama sefer no, çıkış, varış ve
+   * plakada; en çok 50, yükleme tarihi yeniden eskiye. İş yeri kapsamı uygulanır.
+   */
+  @Transactional(readOnly = true)
+  public List<TourShipmentDraft> shipmentDrafts(String search, UUID shipmentId) {
+    Set<UUID> allowed = scope.allowedOrNull();
+    String q =
+        search == null || search.isBlank()
+            ? ""
+            : "%" + search.strip().toLowerCase(java.util.Locale.ROOT) + "%";
+    List<TourShipmentDraft> result = new ArrayList<>();
+    for (Object item :
+        entityManager
+            .createNativeQuery(
+                """
+                select s.id, s.number, s.origin, s.destination, a.name, s.status, s.branch_id,
+                       l.vehicle_id, v.plate, l.trailer_id, tr.plate, l.driver_id, d.full_name,
+                       cast(coalesce((select min(x.planned_start) from shipment_leg x
+                                       where x.shipment_id = s.id and x.deleted = false),
+                                      s.planned_pickup) at time zone 'Europe/Istanbul' as date),
+                       cast(coalesce((select max(x.planned_end) from shipment_leg x
+                                       where x.shipment_id = s.id and x.deleted = false),
+                                      s.planned_delivery) at time zone 'Europe/Istanbul' as date)
+                from shipment s
+                left join account a on a.id = s.account_id
+                left join lateral (select * from shipment_leg y
+                                   where y.shipment_id = s.id and y.deleted = false
+                                     and y.vehicle_id is not null
+                                   order by y.sequence_no limit 1) l on true
+                left join vehicle v on v.id = l.vehicle_id
+                left join vehicle tr on tr.id = l.trailer_id
+                left join driver d on d.id = l.driver_id
+                where s.deleted = false and s.status not in ('CANCELLED', 'CLOSED')
+                  and not exists (select 1 from vehicle_tour_shipment m
+                                  join vehicle_tour t on t.id = m.tour_id and t.deleted = false
+                                  where m.shipment_id = s.id and m.deleted = false)
+                  and (:one = false or s.id = :shipmentId)
+                  and (:q = '' or lower(s.number) like :q or lower(coalesce(s.origin, '')) like :q
+                       or lower(coalesce(s.destination, '')) like :q
+                       or lower(coalesce(v.plate, '')) like :q)
+                  and (:allBranches = true or s.branch_id in (:branches))
+                order by s.planned_pickup desc nulls last, s.number desc
+                limit 50
+                """)
+            .setParameter("one", shipmentId != null)
+            .setParameter("shipmentId", shipmentId == null ? BranchFilter.NONE : shipmentId)
+            .setParameter("q", q)
+            .setParameter("allBranches", allowed == null)
+            .setParameter(
+                "branches",
+                allowed == null || allowed.isEmpty()
+                    ? List.of(BranchFilter.NONE)
+                    : List.copyOf(allowed))
+            .getResultList()) {
+      Object[] r = (Object[]) item;
+      result.add(
+          new TourShipmentDraft(
+              TourSheetService.uuid(r[0]),
+              (String) r[1],
+              (String) r[2],
+              (String) r[3],
+              (String) r[4],
+              ShipmentStatus.valueOf(r[5].toString()),
+              r[6] == null ? null : TourSheetService.uuid(r[6]),
+              r[7] == null ? null : TourSheetService.uuid(r[7]),
+              (String) r[8],
+              r[9] == null ? null : TourSheetService.uuid(r[9]),
+              (String) r[10],
+              r[11] == null ? null : TourSheetService.uuid(r[11]),
+              (String) r[12],
+              r[13] == null ? null : TourSheetService.date(r[13]),
+              r[14] == null ? null : TourSheetService.date(r[14])));
+    }
+    return result;
   }
 
   @Transactional

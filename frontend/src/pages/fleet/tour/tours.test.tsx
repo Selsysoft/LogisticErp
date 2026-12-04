@@ -367,6 +367,27 @@ vi.mock("../../../api/client", async (importOriginal) => {
           },
         ];
       }
+      if (path.startsWith("/fleet/tours/shipment-drafts")) {
+        return [
+          {
+            shipmentId: "s7",
+            number: "SV-2026-000024",
+            origin: "İstanbul",
+            destination: "Moskova",
+            customerName: "ACME Lojistik",
+            status: "IN_TRANSIT",
+            branchId: "b1",
+            tractorId: "v1",
+            tractorPlate: "34 ABC 123",
+            trailerId: "tr1",
+            trailerPlate: "34 DRS 01",
+            driverId: "d1",
+            driverName: "Soner Yılmaz",
+            startDate: "2026-11-02",
+            endDate: "2026-11-09",
+          },
+        ];
+      }
       if (path.startsWith("/fleet/tours/t1")) return tour;
       if (path.startsWith("/fleet/tours")) return page(tours);
       if (path.startsWith("/fleet/fixed-costs/vehicles/v1/purchase")) {
@@ -476,6 +497,8 @@ beforeEach(() => {
         utilizationPct: 96.77,
         fixedCost: 869,
         allocated: 840.97,
+        shipmentAllocated: 0,
+        idleShipments: 0,
         difference: 28.03,
       },
       {
@@ -488,11 +511,28 @@ beforeEach(() => {
         utilizationPct: 100,
         fixedCost: 869,
         allocated: 1738,
+        shipmentAllocated: 0,
+        idleShipments: 0,
         difference: -869,
       },
+      {
+        vehicleId: "v3",
+        plate: "34 IDL 3",
+        companyId: "c1",
+        tourCount: 0,
+        tourDays: 0,
+        idleDays: 31,
+        utilizationPct: 0,
+        fixedCost: 300,
+        allocated: 0,
+        shipmentAllocated: 300,
+        idleShipments: 2,
+        difference: 0,
+      },
     ],
-    fixedTotal: 1738,
+    fixedTotal: 2038,
     allocatedTotal: 2578.97,
+    shipmentAllocatedTotal: 300,
     differenceTotal: -840.97,
     warnings: [],
   };
@@ -562,6 +602,32 @@ describe("Sefer Hesabı listesi", { timeout: 45_000 }, () => {
       tankPrice: null,
     });
     await waitFor(() => expect(screen.getByTestId("konum").textContent).toBe("/fleet/tours/t9"));
+  });
+});
+
+describe("Seferden tur (DA-22)", { timeout: 45_000 }, () => {
+  it("sefer seçilince çekici, dorse, şoför, tarihler dolar; güzergâh salt okunur; sefer gönderilir", async () => {
+    renderAt("/fleet/tours");
+    fireEvent.click((await screen.findAllByRole("button", { name: "Yeni tur" }))[0]);
+    const dialog = await screen.findByRole("dialog", { name: "Yeni tur" });
+    await pick(dialog, /^Sefer \(isteğe bağlı\)/, /SV-2026-000024/);
+    const route = await within(dialog).findByDisplayValue("İstanbul → Moskova");
+    expect(route.hasAttribute("readonly")).toBe(true);
+    expect(within(dialog).getByDisplayValue("ACME Lojistik")).toBeTruthy();
+    expect((within(dialog).getByLabelText(/^Gidiş tarihi/) as HTMLInputElement).value).toBe(
+      "02.11.2026",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(sent("POST", "/fleet/tours")).toHaveLength(1));
+    expect(sent("POST", "/fleet/tours")[0].body).toMatchObject({
+      branchId: "b1",
+      tractorId: "v1",
+      trailerId: "tr1",
+      driverId: "d1",
+      shipmentId: "s7",
+      startDate: "2026-11-02",
+      endDate: "2026-11-09",
+    });
   });
 });
 
@@ -1085,6 +1151,9 @@ describe("K12b: sabit gider mutabakatı", { timeout: 45_000 }, () => {
     expect(screen.getByTestId("mutabakat-toplam").textContent).toContain(
       "Toplam fark: -840,97 USD",
     );
+    // DA-22: tursuz seferlere düşen kalan (S) ayrı sütun ve toplam.
+    expect(screen.getByText("300,00 USD · 2 sefer")).toBeTruthy();
+    expect(screen.getByTestId("mutabakat-toplam").textContent).toContain("Toplam S: 300,00 USD");
     expect(screen.getByRole("button", { name: "Excel" })).toBeTruthy();
 
     // Araç süzgeci sunucuya gider ve adrese yazılır.

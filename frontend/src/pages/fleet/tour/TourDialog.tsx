@@ -17,7 +17,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SearchSelectField } from "../../../components/SearchSelectField";
 import { ApiError, apiGet, apiRequest } from "../../../api/client";
@@ -30,7 +30,7 @@ import { useVehicleOptions } from "../maintenance/maintenanceApi";
 import { useDriverOptions, useTrailerOptions } from "../vehicleApi";
 import { useAvailability, useAvailabilityOptions } from "../availabilityOptions";
 import { TOURS_KEY, TOURS_PATH, numberOrNull } from "./tourApi";
-import type { VehicleTour } from "./tourTypes";
+import type { TourShipmentDraft, VehicleTour } from "./tourTypes";
 
 const S = "tours.form";
 
@@ -67,13 +67,20 @@ function invalidNumber(raw: string) {
  * varsayılan), mazot (gidiş/dönüş depo litresi, depo fiyatı — boşsa otomatik), Seyir tüketimi ve km,
  * frigo motor saati ya da gün + litre oranı, Webasto litresi, açık toleransı ve not. Depo fiyatı
  * mali alan: FINANCIAL_VIEW yoksa alan gösterilmez.
+ *
+ * <p>DA-22: yeni turda sefer seçilebilir (tura bağlı olmayanlar); seçilen seferin çekici, dorse,
+ * şoför, iş yeri ve tarihleri forma dolar, güzergâh salt okunur görünür, kayıtta sefer aynı işlemde
+ * tura bağlanır. {@code shipmentId} verilirse (sefer kârlılığından "Tur aç") o sefer seçili gelir.
  */
 export function TourDialog({
   tour,
+  shipmentId: fromShipment,
   onClose,
   onSaved,
 }: {
   tour?: VehicleTour;
+  /** Yeni turda önceden seçili sefer. */
+  shipmentId?: string;
   onClose: () => void;
   onSaved: (saved: VehicleTour) => void;
 }) {
@@ -111,6 +118,36 @@ export function TourDialog({
   const [note, setNote] = useState(tour?.note ?? "");
   const [touched, setTouched] = useState(false);
   const [overlapAt, setOverlapAt] = useState<string | null>(null);
+  const [shipmentId, setShipmentId] = useState(fromShipment ?? "");
+
+  // DA-22: tura bağlı olmayan seferler (son 50); seçilen sefer turu önceden doldurur.
+  const drafts = useQuery({
+    queryKey: [...TOURS_KEY, "shipment-drafts", fromShipment ?? ""],
+    queryFn: () =>
+      apiGet<TourShipmentDraft[]>(
+        `${TOURS_PATH}/shipment-drafts${fromShipment ? `?shipmentId=${fromShipment}` : ""}`,
+      ),
+    enabled: !tour,
+  });
+  const draftList = Array.isArray(drafts.data) ? drafts.data : [];
+  const draft = draftList.find((d) => d.shipmentId === shipmentId) ?? null;
+  const applyDraft = (d: TourShipmentDraft) => {
+    if (d.branchId && branchList.some((b) => b.value === d.branchId)) setBranchId(d.branchId);
+    if (d.tractorId) setTractorId(d.tractorId);
+    setTrailerId(d.trailerId ?? "");
+    setDriverId(d.driverId ?? "");
+    if (d.startDate) setStartDate(d.startDate);
+    if (d.endDate ?? d.startDate) setEndDate((d.endDate ?? d.startDate) as string);
+  };
+  const applied = useRef(false);
+  useEffect(() => {
+    if (applied.current || !fromShipment || !Array.isArray(drafts.data)) return;
+    const own = drafts.data.find((d) => d.shipmentId === fromShipment);
+    applied.current = true;
+    if (own) applyDraft(own);
+    // applyDraft yalnız ilk yanıtta bir kez uygulanır.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drafts.data, fromShipment]);
 
   // DA-21c: takip cihazının km sayacından tur aralığındaki km; yalnız öneri, elle uygulanır.
   const trackingRange = tractorId && startDate && (!endDate || endDate >= startDate);
@@ -158,6 +195,7 @@ export function TourDialog({
       const body = {
         branchId: chosenBranch,
         tractorId,
+        shipmentId: tour ? null : blankToNull(shipmentId),
         trailerId: blankToNull(trailerId),
         driverId: blankToNull(driverId),
         startDate,
@@ -242,6 +280,41 @@ export function TourDialog({
               </Alert>
             ) : (
               save.isError && <ErrorState error={save.error} />
+            )}
+            {!tour && (
+              <SearchSelectField
+                id="tur-sefer"
+                label={t(`${S}.shipment`)}
+                value={shipmentId}
+                onChange={(value) => {
+                  setShipmentId(value);
+                  const picked = draftList.find((d) => d.shipmentId === value);
+                  if (picked) applyDraft(picked);
+                }}
+                options={draftList.map((d) => ({
+                  value: d.shipmentId,
+                  label: [d.number, d.tractorPlate, d.customerName].filter(Boolean).join(" · "),
+                  hint: [d.origin, d.destination].filter(Boolean).join(" → ") || undefined,
+                }))}
+                placeholder={t(`${S}.shipmentNone`)}
+                helperText={t(`${S}.shipmentHelp`)}
+              />
+            )}
+            {draft && (
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                <TextField
+                  fullWidth
+                  label={t(`${S}.route`)}
+                  value={[draft.origin ?? "—", draft.destination ?? "—"].join(" → ")}
+                  slotProps={{ input: { readOnly: true } }}
+                />
+                <TextField
+                  fullWidth
+                  label={t(`${S}.customer`)}
+                  value={draft.customerName ?? "—"}
+                  slotProps={{ input: { readOnly: true } }}
+                />
+              </Stack>
             )}
             {branchList.length > 1 && (
               <TextField

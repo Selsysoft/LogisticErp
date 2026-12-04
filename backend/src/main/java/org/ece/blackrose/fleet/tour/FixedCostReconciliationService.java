@@ -51,8 +51,11 @@ import org.springframework.transaction.annotation.Transactional;
  *       karşılığı yoktur, boşta maliyeti olmaz). Ay sonu kuruyla (ay bitmediyse bugün).
  *   <li><b>Y</b> (turlara yazılan): turun payı × gün(tur ∩ ay) ÷ gün(tur). Kapalı turda kapanış
  *       anlık görüntüsü, açık turda filo ayarındaki yöntemle hesap; tur bitiş kuruyla.
- *   <li>Fark = F − Y (boşta ya da eksik/fazla yüklenmiş), boş gün = ayın turla kaplanmayan günü,
- *       kullanım % = tur günü ÷ ayın günü.
+ *   <li><b>Tursuz seferlere</b> (DA-22, 2026-12-04): F − Y artıysa ve aracın o ay tura bağlı
+ *       olmayan seferi varsa kalan o seferlere gelir ağırlığıyla dağıtılır ve sefer kârına {@code
+ *       FIXED_SHARE} olarak girer ({@link #idleGroups}); satır burada aynı tutarı gösterir.
+ *   <li>Fark = F − Y − tursuz seferlere (boşta ya da eksik/fazla yüklenmiş), boş gün = ayın turla
+ *       kaplanmayan günü, kullanım % = tur günü ÷ ayın günü.
  * </ul>
  *
  * <p><b>Kapsam kararı:</b> yalnız çekicinin araç tanımları, kiracı geneli (TENANT) tanımlar ve
@@ -128,25 +131,198 @@ public class FixedCostReconciliationService {
                           HttpStatus.NOT_FOUND, "VEHICLE_NOT_FOUND", "Araç bulunamadı."));
       scope.requireVisible(vehicle.getBranchId());
     }
-    FleetSettings settings = fleetSettings.findById(FleetSettings.SINGLETON_ID).orElseThrow();
-    FixedCostAllocation method = settings.getFixedCostAllocation();
-    LocalDate from = month.atDay(1);
-    LocalDate to = month.atEndOfMonth();
     int monthDays = month.lengthOfMonth();
     List<VehicleRow> rows = vehicleRows(month, vehicleId, companyId);
-    Fx fx = new Fx(target);
+    FleetSettings settings = fleetSettings.findById(FleetSettings.SINGLETON_ID).orElseThrow();
     if (rows.isEmpty()) {
       return new FixedCostReconciliationResponse(
           month.toString(),
           target,
           monthDays,
-          method,
+          settings.getFixedCostAllocation(),
           List.of(),
+          zero(),
           zero(),
           zero(),
           zero(),
           List.of());
     }
+    Prepared p = prepare(month, rows, target, settings);
+    Map<UUID, List<UUID>> idleMembers =
+        idleMembers(month, rows.stream().map(VehicleRow::id).toList());
+    List<FixedCostReconciliationRow> result = new ArrayList<>();
+    BigDecimal fixedTotal = zero();
+    BigDecimal allocatedTotal = zero();
+    BigDecimal shipmentTotal = zero();
+    for (VehicleRow v : rows) {
+      VehicleMonth m = vehicleMonth(p, v);
+      BigDecimal remainder = m.fixed().subtract(m.allocated());
+      // DA-22: tursuz seferi olan araçta ay kalanı o seferlere dağıtılır (sefer kârıyla aynı).
+      // Tutar sefer kârındaki satırların toplamıdır (TUR dönemli tanım tursuz sefere düşmez).
+      BigDecimal toShipments =
+          idleMembers.getOrDefault(v.id(), List.of()).isEmpty()
+              ? zero()
+              : scale(m, remainder).stream().map(IdleLine::tl).reduce(zero(), BigDecimal::add);
+      BigDecimal utilization =
+          BigDecimal.valueOf(m.tourDays() * 100L)
+              .divide(BigDecimal.valueOf(monthDays), 2, RoundingMode.HALF_UP);
+      fixedTotal = fixedTotal.add(m.fixed());
+      allocatedTotal = allocatedTotal.add(m.allocated());
+      shipmentTotal = shipmentTotal.add(toShipments);
+      result.add(
+          new FixedCostReconciliationRow(
+              v.id(),
+              v.plate(),
+              v.companyId(),
+              m.tourCount(),
+              m.tourDays(),
+              monthDays - m.tourDays(),
+              utilization,
+              m.fixed(),
+              m.allocated(),
+              toShipments,
+              idleMembers.getOrDefault(v.id(), List.of()).size(),
+              remainder.subtract(toShipments)));
+    }
+    List<String> warnings =
+        p.fx().missing.stream()
+            .map(m -> m + " için kur bulunamadı; tutar toplama girmedi.")
+            .toList();
+    return new FixedCostReconciliationResponse(
+        month.toString(),
+        target,
+        monthDays,
+        p.method(),
+        result,
+        fixedTotal,
+        allocatedTotal,
+        shipmentTotal,
+        fixedTotal.subtract(allocatedTotal).subtract(shipmentTotal),
+        warnings);
+  }
+
+  /**
+   * Tursuz seferlere düşen ay kalanı satırı (DA-22, 2026-12-04): TL; {@code role} çekici tanımında
+   * TRACTOR, kiracı genelinde GENERAL.
+   */
+  public record IdleLine(String kind, String label, String role, BigDecimal tl) {}
+
+  /** Bir araç-ayın tursuz seferleri (sıra kalıcı) ve onlara dağıtılacak ay kalanı satırları. */
+  public record IdleGroup(
+      UUID vehicleId, YearMonth month, List<UUID> members, List<IdleLine> lines) {}
+
+  /**
+   * DA-22: verilen seferlerden tura bağlı olmayanların araç-ay grupları. Ay kalanı = mutabakattaki
+   * F − Y (TL, ay sonu kuru; ay bitmediyse bugün); satırlar ayın sabit gider satırlarının bu orana
+   * ölçeklenmiş hâli (son satır yuvarlamayı taşır). Kalan sıfır ya da eksiyse grup dönmez. Kapsam
+   * mutabakatla aynıdır: çekicinin tanımları, kiracı geneli ve varsayılan amortisman (dorse ve
+   * sürücü tanımları tursuz seferde yoktur). İş yeri kapsamı uygulanmaz (çağıran sefer kapsamında).
+   */
+  @Transactional(readOnly = true)
+  public List<IdleGroup> idleGroups(Collection<UUID> shipmentIds) {
+    if (shipmentIds.isEmpty()) {
+      return List.of();
+    }
+    Map<YearMonth, Set<UUID>> vehiclesByMonth = new HashMap<>();
+    for (Object item :
+        entityManager
+            .createNativeQuery(
+                """
+                select distinct l.vehicle_id,
+                       cast(date_trunc('month', l.planned_start at time zone 'Europe/Istanbul')
+                            as date)
+                from shipment_leg l join shipment s on s.id = l.shipment_id
+                where l.shipment_id in (:ids) and l.vehicle_id is not null
+                  and l.planned_start is not null and s.status <> 'CANCELLED'
+                  and not exists (select 1 from vehicle_tour_shipment m
+                                  join vehicle_tour t on t.id = m.tour_id and t.deleted = false
+                                  where m.shipment_id = s.id and m.deleted = false)
+                """)
+            .setParameter("ids", shipmentIds)
+            .getResultList()) {
+      Object[] r = (Object[]) item;
+      vehiclesByMonth
+          .computeIfAbsent(YearMonth.from(TourSheetService.date(r[1])), k -> new HashSet<>())
+          .add(TourSheetService.uuid(r[0]));
+    }
+    if (vehiclesByMonth.isEmpty()) {
+      return List.of();
+    }
+    FleetSettings settings = fleetSettings.findById(FleetSettings.SINGLETON_ID).orElseThrow();
+    List<IdleGroup> groups = new ArrayList<>();
+    for (Map.Entry<YearMonth, Set<UUID>> entry : vehiclesByMonth.entrySet()) {
+      YearMonth month = entry.getKey();
+      List<VehicleRow> rows = vehicleRowsById(entry.getValue());
+      if (rows.isEmpty()) {
+        continue;
+      }
+      Prepared p = prepare(month, rows, "TRY", settings);
+      Map<UUID, List<UUID>> members =
+          idleMembers(month, rows.stream().map(VehicleRow::id).toList());
+      for (VehicleRow v : rows) {
+        List<UUID> own = members.getOrDefault(v.id(), List.of());
+        if (own.isEmpty()) {
+          continue;
+        }
+        VehicleMonth m = vehicleMonth(p, v);
+        List<IdleLine> lines = scale(m, m.fixed().subtract(m.allocated()));
+        if (!lines.isEmpty()) {
+          groups.add(new IdleGroup(v.id(), month, own, lines));
+        }
+      }
+    }
+    return groups;
+  }
+
+  /** Ay kalanını ayın sabit gider satırlarına oranlar; perTour (TUR dönemli) satır girmez. */
+  private static List<IdleLine> scale(VehicleMonth m, BigDecimal remainder) {
+    BigDecimal base =
+        m.lines().stream().map(MonthLine::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+    if (remainder.signum() <= 0 || base.signum() <= 0) {
+      return List.of();
+    }
+    BigDecimal total = remainder.min(base).setScale(2, RoundingMode.HALF_UP);
+    List<IdleLine> lines = new ArrayList<>();
+    BigDecimal sum = BigDecimal.ZERO;
+    for (int i = 0; i < m.lines().size(); i++) {
+      MonthLine line = m.lines().get(i);
+      BigDecimal tl =
+          i == m.lines().size() - 1
+              ? total.subtract(sum)
+              : line.amount().multiply(total).divide(base, 2, RoundingMode.HALF_UP);
+      sum = sum.add(tl);
+      if (tl.signum() != 0) {
+        lines.add(new IdleLine(line.kind(), line.label(), line.role(), tl));
+      }
+    }
+    return lines;
+  }
+
+  /** Aracın ayın sabit gider satırı (hedef para biriminde); TUR dönemli tanım satır vermez. */
+  private record MonthLine(String kind, String label, String role, BigDecimal amount) {}
+
+  private record VehicleMonth(
+      BigDecimal fixed, BigDecimal allocated, List<MonthLine> lines, int tourCount, int tourDays) {}
+
+  /** Ay ve araçlar için toplu okunan veri (sorgu sayısı araç ve tur sayısından bağımsız). */
+  private record Prepared(
+      YearMonth month,
+      FixedCostAllocation method,
+      FleetSettings settings,
+      Map<UUID, List<VehicleTour>> toursByVehicle,
+      Map<UUID, LocalDate> previousEnds,
+      List<FixedCostDefinition> defs,
+      Map<UUID, Purchase> purchases,
+      Map<UUID, List<VehicleTourFixedShare>> snapshotRows,
+      LocalDate rateDay,
+      Fx fx) {}
+
+  private Prepared prepare(
+      YearMonth month, List<VehicleRow> rows, String target, FleetSettings settings) {
+    FixedCostAllocation method = settings.getFixedCostAllocation();
+    LocalDate from = month.atDay(1);
+    LocalDate to = month.atEndOfMonth();
+    Fx fx = new Fx(target);
     List<UUID> ids = rows.stream().map(VehicleRow::id).toList();
     List<VehicleTour> monthTours = tours.overlappingMonth(ids, from, to);
     Map<UUID, List<VehicleTour>> toursByVehicle = new HashMap<>();
@@ -176,69 +352,135 @@ public class FixedCostReconciliationService {
     days.add(rateDay);
     monthTours.forEach(t -> days.add(t.getEndDate()));
     currencies.forEach(c -> fx.prefetch(c, days));
+    return new Prepared(
+        month,
+        method,
+        settings,
+        toursByVehicle,
+        previousEnds,
+        defs,
+        purchases,
+        snapshotRows,
+        rateDay,
+        fx);
+  }
 
-    List<FixedCostReconciliationRow> result = new ArrayList<>();
-    BigDecimal fixedTotal = zero();
-    BigDecimal allocatedTotal = zero();
-    for (VehicleRow v : rows) {
-      BigDecimal fixed = zero();
-      BigDecimal allocated = zero();
-      // F: dönemli tanımların aylık karşılığı (gün oranı, tür başına tek pay).
-      List<ShareInput<RawShare>> monthInputs =
-          TourSheetService.shareInputs(
-              own(defs, v.id(), v.companyId()), purchaseOf(purchases, v.id()), from, to, false);
-      for (ShareResult<RawShare> r : TourSheetCalculator.monthCost(monthInputs, month)) {
-        fixed = add(fixed, fx.convert(r.amount(), r.input().ref().originalCurrency(), rateDay));
+  /** F, Y, ayın satırları ve tur günleri (tek araç). */
+  private VehicleMonth vehicleMonth(Prepared p, VehicleRow v) {
+    YearMonth month = p.month();
+    BigDecimal fixed = zero();
+    BigDecimal allocated = zero();
+    List<MonthLine> lines = new ArrayList<>();
+    // F: dönemli tanımların aylık karşılığı (gün oranı, tür başına tek pay).
+    List<ShareInput<RawShare>> monthInputs =
+        TourSheetService.shareInputs(
+            own(p.defs(), v.id(), v.companyId()),
+            purchaseOf(p.purchases(), v.id()),
+            month.atDay(1),
+            month.atEndOfMonth(),
+            false);
+    for (ShareResult<RawShare> r : TourSheetCalculator.monthCost(monthInputs, month)) {
+      RawShare ref = r.input().ref();
+      BigDecimal converted = p.fx().convert(r.amount(), ref.originalCurrency(), p.rateDay());
+      fixed = add(fixed, converted);
+      if (converted != null) {
+        lines.add(
+            new MonthLine(
+                ref.kind(),
+                ref.label(),
+                ref.scope() == FixedCostScope.TENANT ? "GENERAL" : "TRACTOR",
+                converted));
       }
-      boolean[] covered = new boolean[monthDays];
-      List<VehicleTour> vehicleTours = toursByVehicle.getOrDefault(v.id(), List.of());
-      for (VehicleTour t : vehicleTours) {
-        mark(covered, t, month);
-        for (Share s :
-            tourShares(t, v.id(), defs, purchases, snapshotRows, previousEnds, method, settings)) {
-          BigDecimal converted = fx.convert(s.amount(), s.currency(), t.getEndDate());
-          BigDecimal inMonth =
-              TourSheetCalculator.prorate(converted, t.getStartDate(), t.getEndDate(), month);
-          allocated = add(allocated, inMonth);
-          if (s.perTour()) {
-            fixed = add(fixed, inMonth);
-          }
+    }
+    boolean[] covered = new boolean[month.lengthOfMonth()];
+    List<VehicleTour> vehicleTours = p.toursByVehicle().getOrDefault(v.id(), List.of());
+    for (VehicleTour t : vehicleTours) {
+      mark(covered, t, month);
+      for (Share s :
+          tourShares(
+              t,
+              v.id(),
+              p.defs(),
+              p.purchases(),
+              p.snapshotRows(),
+              p.previousEnds(),
+              p.method(),
+              p.settings())) {
+        BigDecimal converted = p.fx().convert(s.amount(), s.currency(), t.getEndDate());
+        BigDecimal inMonth =
+            TourSheetCalculator.prorate(converted, t.getStartDate(), t.getEndDate(), month);
+        allocated = add(allocated, inMonth);
+        if (s.perTour()) {
+          fixed = add(fixed, inMonth);
         }
       }
-      int tourDays = 0;
-      for (boolean day : covered) {
-        tourDays += day ? 1 : 0;
-      }
-      BigDecimal utilization =
-          BigDecimal.valueOf(tourDays * 100L)
-              .divide(BigDecimal.valueOf(monthDays), 2, RoundingMode.HALF_UP);
-      fixedTotal = fixedTotal.add(fixed);
-      allocatedTotal = allocatedTotal.add(allocated);
-      result.add(
-          new FixedCostReconciliationRow(
-              v.id(),
-              v.plate(),
-              v.companyId(),
-              vehicleTours.size(),
-              tourDays,
-              monthDays - tourDays,
-              utilization,
-              fixed,
-              allocated,
-              fixed.subtract(allocated)));
     }
-    List<String> warnings =
-        fx.missing.stream().map(m -> m + " için kur bulunamadı; tutar toplama girmedi.").toList();
-    return new FixedCostReconciliationResponse(
-        month.toString(),
-        target,
-        monthDays,
-        method,
-        result,
-        fixedTotal,
-        allocatedTotal,
-        fixedTotal.subtract(allocatedTotal),
-        warnings);
+    int tourDays = 0;
+    for (boolean day : covered) {
+      tourDays += day ? 1 : 0;
+    }
+    return new VehicleMonth(fixed, allocated, lines, vehicleTours.size(), tourDays);
+  }
+
+  /**
+   * Araç başına ayın tursuz seferleri: etabının planlanan başlangıcı (İstanbul günü) o ayda, tura
+   * bağlı değil, iptal edilmemiş. Sıra sefer oluşturma zamanı (kalıcı).
+   */
+  private Map<UUID, List<UUID>> idleMembers(YearMonth month, Collection<UUID> vehicleIds) {
+    Map<UUID, List<UUID>> result = new HashMap<>();
+    if (vehicleIds.isEmpty()) {
+      return result;
+    }
+    for (Object item :
+        entityManager
+            .createNativeQuery(
+                """
+                select l.vehicle_id, s.id from shipment s
+                join shipment_leg l on l.shipment_id = s.id
+                where l.vehicle_id in (:vehicles) and s.status <> 'CANCELLED'
+                  and cast(l.planned_start at time zone 'Europe/Istanbul' as date)
+                      between :from and :to
+                  and not exists (select 1 from vehicle_tour_shipment m
+                                  join vehicle_tour t on t.id = m.tour_id and t.deleted = false
+                                  where m.shipment_id = s.id and m.deleted = false)
+                group by l.vehicle_id, s.id, s.created_at
+                order by s.created_at, s.id
+                """)
+            .setParameter("vehicles", vehicleIds)
+            .setParameter("from", month.atDay(1))
+            .setParameter("to", month.atEndOfMonth())
+            .getResultList()) {
+      Object[] r = (Object[]) item;
+      result
+          .computeIfAbsent(TourSheetService.uuid(r[0]), k -> new ArrayList<>())
+          .add(TourSheetService.uuid(r[1]));
+    }
+    return result;
+  }
+
+  /** Kapsamsız araç satırları (tursuz sefer payı; çağıran sefer kapsamındadır). */
+  private List<VehicleRow> vehicleRowsById(Collection<UUID> ids) {
+    List<VehicleRow> result = new ArrayList<>();
+    for (Object item :
+        entityManager
+            .createNativeQuery(
+                """
+                select v.id, v.plate, b.company_id from vehicle v
+                left join branch b on b.id = v.branch_id
+                where v.deleted = false and v.id in (:ids)
+                  and v.ownership <> 'SUBCONTRACTED'
+                order by v.plate
+                """)
+            .setParameter("ids", ids)
+            .getResultList()) {
+      Object[] r = (Object[]) item;
+      result.add(
+          new VehicleRow(
+              TourSheetService.uuid(r[0]),
+              String.valueOf(r[1]),
+              r[2] == null ? null : TourSheetService.uuid(r[2])));
+    }
+    return result;
   }
 
   /** Turun çekiciye ait payı; {@code perTour}: TUR dönemli (F'ye de yazılır). */

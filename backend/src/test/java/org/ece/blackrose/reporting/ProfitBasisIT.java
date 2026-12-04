@@ -185,9 +185,18 @@ class ProfitBasisIT extends SettlementTestSupport {
     move(w, id, "PLANNED", "LOADED", "IN_TRANSIT");
     deliverAndInvoice(w, id);
 
+    // DA-22 (2026-12-04): tursuz sefere aracın o ayki sabit gider kalanı (MTV 12.000 / 12) sabit
+    // pay olarak düşer; bağlanan poliçe masrafı ayrıca sayılmaz. Araç kırılımında sabit pay
+    // giderden çıkarılır (poliçe sütununda aylık dağıtım; çift sayım yok).
     JsonNode card = card(w, null, id);
-    assertThat(card.get("costTl").decimalValue()).isEqualByComparingTo("0");
-    assertThat(card.get("marginTl").decimalValue()).isEqualByComparingTo("5000");
+    BigDecimal fixedShare = BigDecimal.ZERO;
+    for (JsonNode share : card.get("costBreakdown")) {
+      assertThat(share.get("kind").asText()).isEqualTo("FIXED_SHARE");
+      fixedShare = fixedShare.add(share.get("costTl").decimalValue());
+    }
+    assertThat(fixedShare).isEqualByComparingTo("1000");
+    assertThat(card.get("costTl").decimalValue()).isEqualByComparingTo(fixedShare);
+    assertThat(card.get("marginTl").decimalValue()).isEqualByComparingTo("4000");
 
     // Poliçe yılı: gider bir kez, tam tutar.
     JsonNode year = report(w, null, "VEHICLE", policyStart, policyEnd);
@@ -214,7 +223,7 @@ class ProfitBasisIT extends SettlementTestSupport {
     // Araç dışı kırılımda poliçe sütunu sıfır; sefer kârı kartla aynı.
     JsonNode bySefer = report(w, null, "SHIPMENT", policyStart, policyEnd);
     assertThat(bySefer.get("policyCostTl").decimalValue()).isEqualByComparingTo("0");
-    assertThat(bySefer.get("marginTl").decimalValue()).isEqualByComparingTo("5000");
+    assertThat(bySefer.get("marginTl").decimalValue()).isEqualByComparingTo("4000");
   }
 
   // --- yardımcılar

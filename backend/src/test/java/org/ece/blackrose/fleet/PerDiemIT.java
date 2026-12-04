@@ -117,6 +117,15 @@ class PerDiemIT extends DriverAdvanceSupport {
                 .get("costTl")
                 .decimalValue())
         .isEqualByComparingTo("10000");
+    // DA-22 (2026-12-04): harcırah kârlılık detayında "Sefer giderleri" bölümündedir.
+    JsonNode detail =
+        body(
+            owner(w.t(), get(SHIPMENTS + trip + "/profit/detail"), null)
+                .andExpect(status().isOk()));
+    for (JsonNode section : detail.get("sections")) {
+      assertThat(section.get("amount").get("tl").decimalValue())
+          .isEqualByComparingTo("OPERATION".equals(section.get("kind").asText()) ? "10000" : "0");
+    }
 
     // Aynı sefer + sürücü için ikinci hak ediş üretilmez.
     owner(w.t(), post(SHIPMENTS + trip + "/per-diem/approve"), approve(driver, "300", "40"))

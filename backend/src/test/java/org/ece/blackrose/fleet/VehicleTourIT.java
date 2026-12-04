@@ -687,7 +687,25 @@ class VehicleTourIT extends SettlementTestSupport {
             expected
                 .multiply(new BigDecimal("11000"))
                 .divide(new BigDecimal("14800"), 2, java.math.RoundingMode.HALF_UP));
-    assertThat(fixedTl(w, loose)).isEqualByComparingTo("0");
+    // DA-22: tursuz sefere aracın o ayki kalanı (F − Y) düşer; mutabakattaki "tursuz seferlere"
+    // ile aynı rakam (çekici kaskosu; sürücü tanımı tursuz sefere girmez).
+    JsonNode reconciliation =
+        body(
+            send(
+                    w.t(),
+                    null,
+                    get(TOURS + "/fixed-cost-reconciliation")
+                        .param("month", java.time.YearMonth.from(START.plusDays(20)).toString())
+                        .param("currency", "TRY")
+                        .param("vehicleId", truck))
+                .andExpect(status().isOk()));
+    JsonNode truckRow = reconciliation.get("rows").get(0);
+    assertThat(truckRow.get("idleShipments").asInt()).isEqualTo(1);
+    BigDecimal looseShare = fixedTl(w, loose);
+    assertThat(looseShare).isEqualByComparingTo(dec(truckRow, "shipmentAllocated"));
+    assertThat(dec(truckRow, "difference"))
+        .isEqualByComparingTo(
+            dec(truckRow, "fixedCost").subtract(dec(truckRow, "allocated")).subtract(looseShare));
 
     // Araç kırılımı: sefer giderleri toplamı − sabit paylar (poliçe aylık dağıtımı ayrı). Rapor
     // teklif (QUOTED) seferleri saymaz.
@@ -718,6 +736,60 @@ class VehicleTourIT extends SettlementTestSupport {
       }
     }
     assertThat(found).isTrue();
+  }
+
+  /**
+   * DA-22: "Yeni tur" sefer seçimi — taslak çekici/şoför/tarih/güzergâhı seferden verir; kayıtta
+   * sefer aynı işlemde tura bağlanır; başka tura bağlı sefer ile açılan tur hiç oluşmaz.
+   */
+  @Test
+  void seferdenTurAcilirTaslakDolarSeferAyniIslemdeBaglanir() throws Exception {
+    World w = world("tour-s");
+    UUID customer = account(w, AccountType.CUSTOMER, null);
+    String truck = vehicle(w, "34TUS01", "TRUCK", w.a1());
+    String other = vehicle(w, "34TUS02", "TRUCK", w.a1());
+    String driver = driver(w, "SS1");
+    String trip = shipment(w, customer, "1000", START.plusDays(1), truck, driver);
+
+    JsonNode drafts =
+        body(
+            send(w.t(), null, get(TOURS + "/shipment-drafts").param("shipmentId", trip))
+                .andExpect(status().isOk()));
+    assertThat(drafts).hasSize(1);
+    JsonNode draft = drafts.get(0);
+    assertThat(draft.get("tractorId").asText()).isEqualTo(truck);
+    assertThat(draft.get("tractorPlate").asText()).isEqualTo("34TUS01");
+    assertThat(draft.get("driverId").asText()).isEqualTo(driver);
+    assertThat(draft.get("origin").asText()).isEqualTo("İstanbul");
+    assertThat(draft.get("destination").asText()).isEqualTo("Moskova");
+    assertThat(draft.get("branchId").asText()).isEqualTo(w.a1());
+    assertThat(draft.get("startDate").asText()).isEqualTo(START.plusDays(1).toString());
+    JsonNode searched =
+        body(
+            send(w.t(), null, get(TOURS + "/shipment-drafts").param("search", "34tus01"))
+                .andExpect(status().isOk()));
+    assertThat(searched.findValuesAsText("shipmentId")).contains(trip);
+
+    Map<String, Object> request = tour(w.a1(), truck, null, driver);
+    request.put("shipmentId", trip);
+    String id =
+        body(sendJson(w.t(), null, post(TOURS), request).andExpect(status().isCreated()))
+            .get("id")
+            .asText();
+    JsonNode found =
+        body(send(w.t(), null, get(TOURS + "/by-shipment/" + trip)).andExpect(status().isOk()));
+    assertThat(found.get("id").asText()).isEqualTo(id);
+    assertThat(
+            body(
+                send(w.t(), null, get(TOURS + "/shipment-drafts").param("shipmentId", trip))
+                    .andExpect(status().isOk())))
+        .isEmpty();
+
+    Map<String, Object> again = tour(w.a1(), other, null, null);
+    again.put("shipmentId", trip);
+    expect(sendJson(w.t(), null, post(TOURS), again), 409, "SHIPMENT_IN_OTHER_TOUR");
+    assertThat(count(w, "select count(*) from %s.vehicle_tour where tractor_id = ?::uuid", other))
+        .isZero();
   }
 
   private JsonNode profit(World w, String shipment) throws Exception {

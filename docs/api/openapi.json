@@ -9314,6 +9314,9 @@
             },
             "type" : "array"
           },
+          "shipmentAllocatedTotal" : {
+            "type" : "number"
+          },
           "warnings" : {
             "items" : {
               "type" : "string"
@@ -9342,8 +9345,15 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "idleShipments" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "plate" : {
             "type" : "string"
+          },
+          "shipmentAllocated" : {
+            "type" : "number"
           },
           "tourCount" : {
             "format" : "int32",
@@ -18863,6 +18873,13 @@
           "originalAmount" : {
             "type" : "number"
           },
+          "source" : {
+            "type" : "string"
+          },
+          "sourceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "usdRate" : {
             "type" : "number"
           }
@@ -18907,6 +18924,12 @@
           },
           "revenueUsdRate" : {
             "type" : "number"
+          },
+          "sections" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProfitSummaryRow"
+            },
+            "type" : "array"
           },
           "shipmentId" : {
             "format" : "uuid",
@@ -27160,6 +27183,64 @@
         },
         "type" : "object"
       },
+      "TourShipmentDraft" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "customerName" : {
+            "type" : "string"
+          },
+          "destination" : {
+            "type" : "string"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverName" : {
+            "type" : "string"
+          },
+          "endDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "origin" : {
+            "type" : "string"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "startDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "QUOTED", "PLANNED", "LOADED", "IN_TRANSIT", "DELIVERED", "INVOICED", "CLOSED", "CANCELLED" ],
+            "type" : "string"
+          },
+          "tractorId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "tractorPlate" : {
+            "type" : "string"
+          },
+          "trailerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "trailerPlate" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "TrackingOdometerResponse" : {
         "properties" : {
           "distanceKm" : {
@@ -30156,6 +30237,10 @@
           },
           "reeferLitersPerUnit" : {
             "type" : "number"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
           },
           "shortageToleranceLiters" : {
             "type" : "number"
@@ -48705,6 +48790,43 @@
                 "schema" : {
                   "format" : "byte",
                   "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "vehicle-tour-controller" ]
+      }
+    },
+    "/api/v1/fleet/tours/shipment-drafts" : {
+      "get" : {
+        "operationId" : "shipmentDrafts",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "shipmentId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/TourShipmentDraft"
+                  },
+                  "type" : "array"
                 }
               }
             },

@@ -56,7 +56,32 @@ public final class TourDtos {
       @PositiveOrZero BigDecimal reeferLitersPerUnit,
       @PositiveOrZero BigDecimal heaterLiters,
       @PositiveOrZero BigDecimal shortageToleranceLiters,
-      @Size(max = 1000) String note) {}
+      @Size(max = 1000) String note,
+      /** DA-22: seferden açılan turda aynı işlemde bağlanacak sefer (yalnız oluşturmada). */
+      UUID shipmentId) {}
+
+  /**
+   * DA-22 seferden tur taslağı: tura bağlı olmayan seferin çekici/dorse/şoför ve tarihleri (araçlı
+   * ilk etaptan; tarih etapların planından, yoksa seferin planından, İstanbul günü). Kalkış/varış
+   * salt okunurdur (tura yazılmaz; tur güzergâhı seferlerinden okunur).
+   */
+  @Schema(name = "TourShipmentDraft")
+  public record TourShipmentDraft(
+      UUID shipmentId,
+      String number,
+      String origin,
+      String destination,
+      String customerName,
+      ShipmentStatus status,
+      UUID branchId,
+      UUID tractorId,
+      String tractorPlate,
+      UUID trailerId,
+      String trailerPlate,
+      UUID driverId,
+      String driverName,
+      LocalDate startDate,
+      LocalDate endDate) {}
 
   /**
    * Mali izni olmayana depo fiyatı, elle açık fiyatı ve {@code net} boş döner. {@code net} (K12b):
@@ -225,6 +250,8 @@ public final class TourDtos {
       List<FixedCostReconciliationRow> rows,
       BigDecimal fixedTotal,
       BigDecimal allocatedTotal,
+      /** DA-22: tursuz seferlere dağıtılan ay kalanı toplamı. */
+      BigDecimal shipmentAllocatedTotal,
       BigDecimal differenceTotal,
       List<String> warnings) {}
 
@@ -239,6 +266,11 @@ public final class TourDtos {
       BigDecimal utilizationPct,
       BigDecimal fixedCost,
       BigDecimal allocated,
+      /** DA-22: ay kalanının tursuz seferlere gelir ağırlığıyla dağıtılan kısmı (sefer kârında). */
+      BigDecimal shipmentAllocated,
+      /** DA-22: ayın tursuz sefer sayısı. */
+      int idleShipments,
+      /** F − Y − tursuz seferlere; tursuz sefer yoksa boşta maliyet. */
       BigDecimal difference) {}
 
   /** Araç alış bilgisi (07 9.6 amortisman tabanı); üçü birlikte boşaltılabilir. */

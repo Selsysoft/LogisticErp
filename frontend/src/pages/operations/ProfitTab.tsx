@@ -1,24 +1,12 @@
-import {
-  Alert,
-  Box,
-  Button,
-  Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  Typography,
-} from "@mui/material";
+import { Alert, Box, Button, Stack, Typography } from "@mui/material";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
 import { apiGet } from "../../api/client";
-import { SectionBox } from "../../components/SectionBox";
-import { formatAmount, formatMoney, QueryState, useCan } from "../finance/common";
-import { ExpenseDialog } from "../fleet/ExpenseDialog";
+import { formatAmount, QueryState, useCan } from "../finance/common";
 import { TOURS_PATH, useTourSheet } from "../fleet/tour/tourApi";
+import { TourDialog } from "../fleet/tour/TourDialog";
 import {
   FixedSection,
   FuelCardSection,
@@ -28,36 +16,29 @@ import {
 } from "../fleet/tour/TourSheetSections";
 import type { VehicleTour } from "../fleet/tour/tourTypes";
 import { ProfitOverview } from "./ProfitOverview";
-import type { Shipment, TripCost } from "./types";
+import { legVehiclesOf, ShipmentFuelDialog } from "./ShipmentFuelDialog";
+import type { Shipment } from "./types";
 
 const P = "operations.profitTab";
 const noop = () => undefined;
 
 /**
- * Sefer kârlılığı sekmesi (2026-12-03): kâr tabanının özeti (gelir, gider türleri — şoför hak edişi
- * dahil —, marj; 2026-12-04: USD/TL anahtarı ve maliyet/hak ediş detay paneli, {@link
- * ProfitOverview}), bu sefere işlenen giderler (yakıt, AdBlue, ceza, araç masrafı …) ve sefer bir tura
- * bağlıysa turun "Sefer Hesabı" tablosu (girdiler, çıktılar, mazot kartı, sabit paylar, şoföre
- * ödenecek; salt okunur). Mali izni olmayan yalnız bilgi notunu görür.
+ * Sefer kârlılığı sekmesi (2026-12-03; DA-22 2026-12-04 tek motor): {@link ProfitOverview} gelir,
+ * gider (şoför hak edişi + turun sabit payları + sefer giderleri) ve marjı USD/TL gösterir; hak ediş
+ * ile sabit pay paneli ve yalnız sefer giderleri tablosu ("Yakıt ekle" araç yakıt kaydı açar) oradadır.
+ * Sefer bir tura bağlıysa turun "Sefer Hesabı" tablosu (salt okunur), değilse "Bu sefer için tur
+ * aç" (çekici, dorse, şoför, tarihler seferden dolar). Mali izni olmayan yalnız bilgi notunu görür.
  */
 export function ProfitTab({ shipment }: { shipment: Shipment }) {
   const { t } = useTranslation();
+  const client = useQueryClient();
   const canFinancial = useCan("FINANCIAL_VIEW");
   const canFleet = useCan("FLEET_VIEW");
   const canFleetEdit = useCan("FLEET_EDIT");
-  const client = useQueryClient();
   const [fuel, setFuel] = useState(false);
+  const [openTour, setOpenTour] = useState(false);
   // DA-20b P5: seferin etaplarındaki çekiciler (yakıt girişi sefere bağlı yazılır).
-  const legVehicles = (shipment.legs ?? [])
-    .filter((leg) => leg.vehicleId)
-    .map((leg) => ({ id: leg.vehicleId as string, plate: leg.vehiclePlate ?? "" }))
-    .filter((v, i, all) => all.findIndex((x) => x.id === v.id) === i);
-  const firstLeg = (shipment.legs ?? []).find((leg) => leg.vehicleId);
-  const costs = useQuery({
-    queryKey: ["shipment", "costs", shipment.id],
-    queryFn: () => apiGet<TripCost[]>(`/shipment/shipments/${shipment.id}/costs`),
-    enabled: canFinancial,
-  });
+  const legVehicles = legVehiclesOf(shipment);
   const tour = useQuery({
     queryKey: ["fleet", "tours", "by-shipment", shipment.id],
     // 204 (turda değil) → null; React Query tanımsız veriyi kabul etmez.
@@ -70,74 +51,43 @@ export function ProfitTab({ shipment }: { shipment: Shipment }) {
   }
   return (
     <Stack spacing={3}>
-      {fuel && (
-        <ExpenseDialog
-          kind="FUEL"
-          vehicles={legVehicles}
-          initial={{
-            vehicleId: firstLeg?.vehicleId ?? undefined,
-            driverId: firstLeg?.driverId ?? undefined,
-            shipmentId: shipment.id,
-          }}
-          onClose={() => setFuel(false)}
+      {fuel && <ShipmentFuelDialog shipment={shipment} onClose={() => setFuel(false)} />}
+      {openTour && (
+        <TourDialog
+          shipmentId={shipment.id}
+          onClose={() => setOpenTour(false)}
           onSaved={() => {
-            setFuel(false);
+            setOpenTour(false);
             void client.invalidateQueries({ queryKey: ["shipment"] });
-            void client.invalidateQueries({ queryKey: ["fleet"] });
           }}
         />
       )}
-      <ProfitOverview shipmentId={shipment.id} />
-      <SectionBox
-        title={t(`${P}.costsTitle`)}
-        actions={
+      <ProfitOverview
+        shipmentId={shipment.id}
+        tourNo={tour.data?.tourNo ?? null}
+        operationActions={
           canFleetEdit && legVehicles.length > 0 ? (
             <Button size="small" variant="outlined" onClick={() => setFuel(true)}>
               {t(`${P}.addFuel`)}
             </Button>
           ) : undefined
         }
-      >
-        <QueryState isPending={costs.isPending} error={costs.error} />
-        {costs.data && costs.data.length === 0 && (
-          <Typography variant="body2" color="text.secondary">
-            {t(`${P}.noCosts`)}
-          </Typography>
-        )}
-        {costs.data && costs.data.length > 0 && (
-          <Box sx={{ overflowX: "auto" }}>
-            <Table size="small" aria-label={t(`${P}.costsTitle`)}>
-              <TableHead>
-                <TableRow>
-                  <TableCell>{t("finance.field.date")}</TableCell>
-                  <TableCell>{t("operations.field.costKind")}</TableCell>
-                  <TableCell>{t("finance.field.description")}</TableCell>
-                  <TableCell align="right">{t("finance.field.amount")}</TableCell>
-                  <TableCell align="right">TL</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {costs.data.map((cost) => (
-                  <TableRow key={cost.id}>
-                    <TableCell>{cost.costDate ?? "—"}</TableCell>
-                    <TableCell>
-                      {t(`operations.costKind.${cost.kind}`, { defaultValue: cost.kind })}
-                      {cost.vehicleExpenseId ? ` · ${t(`${P}.vehicleExpense`)}` : ""}
-                    </TableCell>
-                    <TableCell>{cost.description ?? cost.accountName ?? "—"}</TableCell>
-                    <TableCell align="right">{formatMoney(cost.money)}</TableCell>
-                    <TableCell align="right">{formatAmount(cost.tlAmount)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Box>
-        )}
-      </SectionBox>
+      />
       {canFleet && <QueryState isPending={tour.isPending} error={tour.error} />}
       {canFleet && tour.data && <TourBlock tour={tour.data} />}
       {canFleet && tour.isSuccess && !tour.data && (
-        <Alert severity="info">{t(`${P}.noTour`)}</Alert>
+        <Alert
+          severity="info"
+          action={
+            canFleetEdit ? (
+              <Button color="inherit" size="small" onClick={() => setOpenTour(true)}>
+                {t(`${P}.openTourFromShipment`)}
+              </Button>
+            ) : undefined
+          }
+        >
+          {t(`${P}.noTour`)}
+        </Alert>
       )}
     </Stack>
   );

@@ -121,7 +121,12 @@ describe("sefer gideri net + KDV ve gider türü kırılımı (P9-B3)", { timeou
     renderCosts();
     fireEvent.click(await screen.findByRole("button", { name: "Gider ekle" }));
     await screen.findByRole("combobox", { name: /Gider türü/ });
-    chooseOption(/Gider türü/, "Aracı komisyonu");
+    // DA-22: yakıt sefer gideri olarak eklenmez (araç yakıt kaydı tek kaynak).
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Gider türü/ }));
+    expect(within(screen.getByRole("listbox")).queryByRole("option", { name: "Yakıt" })).toBeNull();
+    fireEvent.click(
+      within(screen.getByRole("listbox")).getByRole("option", { name: "Aracı komisyonu" }),
+    );
     fireEvent.change(screen.getByLabelText(/Net tutar/), { target: { value: "300" } });
     fireEvent.change(screen.getByLabelText(/KDV oranı/), { target: { value: "20" } });
     expect(await screen.findByText(/360,00/)).toBeTruthy();

@@ -5,13 +5,14 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableHead,
   TableRow,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet } from "../../api/client";
 import { SectionBox } from "../../components/SectionBox";
@@ -22,6 +23,7 @@ import {
   type ProfitCurrency,
   type ProfitDetail,
   type ProfitDetailLine,
+  type ProfitSectionKey,
 } from "./profitDetailTypes";
 
 const P = "operations.profitTab";
@@ -42,10 +44,24 @@ function negate(amount: ProfitAmount): ProfitAmount {
 /**
  * Kârlılık özeti + maliyet ve hak ediş detayı (2026-12-04). Başlıktaki anahtar USD (varsayılan) /
  * TL; USD'de her kalem kendi gününün kuruyla (USD girilen kalem kendi tutarıyla), gelir fatura ya
- * da sefer açılış gününün kuruyla çevrilir. Özet ve panel aynı anda değişir; panel grup toplamları
- * özetteki gider türleriyle aynı kalemlerden oluşur.
+ * da sefer açılış gününün kuruyla çevrilir. Özet, panel ve sefer giderleri tablosu aynı anda
+ * değişir.
+ *
+ * DA-22 (tek kaynak): özet Gider = Şoför hak edişi + Turun sabit payları + Sefer giderleri
+ * (sunucunun bölüm toplamları); sağ panel yalnız hak ediş ve sabit pay ayrıntısı; alttaki tablo yalnız
+ * sefer giderleri grubunun kalemleri (toplamı özetteki "Sefer giderleri" ile aynı). Aynı tutar
+ * iki yerde sayılmaz.
  */
-export function ProfitOverview({ shipmentId }: { shipmentId: string }) {
+export function ProfitOverview({
+  shipmentId,
+  operationActions,
+  tourNo,
+}: {
+  shipmentId: string;
+  /** Sefer giderleri başlığındaki düğmeler (ör. "Yakıt ekle"). */
+  operationActions?: ReactNode;
+  tourNo?: string | null;
+}) {
   const { t } = useTranslation();
   const [currency, setCurrency] = useState<ProfitCurrency>("USD");
   const detail = useQuery({
@@ -64,18 +80,45 @@ export function ProfitOverview({ shipmentId }: { shipmentId: string }) {
       <ToggleButton value="TL">TL</ToggleButton>
     </ToggleButtonGroup>
   );
+  const operations = detail.data?.groups.find((group) => group.key === "OPERATION");
   return (
-    <SectionBox title={t(`${D}.title`)} tone="primary" actions={toggle}>
-      <QueryState isPending={detail.isPending} error={detail.error} />
-      {detail.data && <Body data={detail.data} currency={currency} />}
-    </SectionBox>
+    <Stack spacing={3}>
+      <SectionBox title={t(`${D}.title`)} tone="primary" actions={toggle}>
+        <QueryState isPending={detail.isPending} error={detail.error} />
+        {detail.data && <Body data={detail.data} currency={currency} />}
+      </SectionBox>
+      <SectionBox
+        title={
+          tourNo
+            ? `${t(`${D}.operationsTitle`)} · ${t(`${D}.operationsTour`, { no: tourNo })}`
+            : t(`${D}.operationsTitle`)
+        }
+        actions={operationActions}
+      >
+        {detail.data && (
+          <OperationsTable
+            lines={operations?.lines ?? []}
+            total={operations?.total ?? null}
+            currency={currency}
+          />
+        )}
+      </SectionBox>
+    </Stack>
   );
+}
+
+function useKindLabel() {
+  const { t } = useTranslation();
+  return (kind: string) =>
+    t(`operations.costKind.${kind}`, { defaultValue: t(`${D}.kind.${kind}`, kind) });
 }
 
 function Body({ data, currency }: { data: ProfitDetail; currency: ProfitCurrency }) {
   const { t } = useTranslation();
-  const kindLabel = (kind: string) =>
-    t(`operations.costKind.${kind}`, { defaultValue: t(`${D}.kind.${kind}`, kind) });
+  const kindLabel = useKindLabel();
+  const zero: ProfitAmount = { tl: 0, usd: 0 };
+  const section = (key: ProfitSectionKey) =>
+    data.sections.find((row) => row.kind === key)?.amount ?? zero;
   const rows: { key: string; label: string; amount: ProfitAmount; strong?: boolean }[] = [
     {
       key: "revenue",
@@ -83,15 +126,16 @@ function Body({ data, currency }: { data: ProfitDetail; currency: ProfitCurrency
       amount: data.revenue,
       strong: true,
     },
-    ...data.costs.map((row) => ({
-      key: row.kind,
-      label: kindLabel(row.kind),
-      amount: negate(row.amount),
+    ...(["DRIVER", "FIXED", "OPERATION"] as const).map((key) => ({
+      key,
+      label: t(`${D}.section.${key}`),
+      amount: negate(section(key)),
     })),
     { key: "cost", label: t(`${D}.cost`), amount: negate(data.cost), strong: true },
     { key: "margin", label: t(`${D}.margin`), amount: data.margin, strong: true },
   ];
   const percent = currency === "USD" ? data.marginPercentUsd : data.marginPercentTl;
+  const panelGroups = data.groups.filter((group) => group.key !== "OPERATION");
   return (
     <Stack spacing={2}>
       {currency === "USD" && data.usdMissing > 0 && (
@@ -136,18 +180,89 @@ function Body({ data, currency }: { data: ProfitDetail; currency: ProfitCurrency
               : t(`${P}.basisNote`)}
           </Typography>
         </Box>
-        <DetailPanel data={data} currency={currency} kindLabel={kindLabel} />
+        <DetailPanel groups={panelGroups} currency={currency} kindLabel={kindLabel} />
       </Box>
     </Stack>
   );
 }
 
+/** DA-22: yalnız sefer giderleri grubunun kalemleri; toplam özetteki "Sefer giderleri"dir. */
+function OperationsTable({
+  lines,
+  total,
+  currency,
+}: {
+  lines: ProfitDetailLine[];
+  total: ProfitAmount | null;
+  currency: ProfitCurrency;
+}) {
+  const { t } = useTranslation();
+  const kindLabel = useKindLabel();
+  if (lines.length === 0) {
+    return (
+      <Typography variant="body2" color="text.secondary">
+        {t(`${D}.operationsEmpty`)}
+      </Typography>
+    );
+  }
+  const sourceOf = (line: ProfitDetailLine) =>
+    t(`${D}.source.${line.source ?? line.kind}`, { defaultValue: "—" });
+  return (
+    <Box sx={{ overflowX: "auto" }}>
+      <Table size="small" aria-label={t(`${D}.operationsTitle`)}>
+        <TableHead>
+          <TableRow>
+            <TableCell>{t(`${D}.column.date`)}</TableCell>
+            <TableCell>{t(`${D}.column.kind`)}</TableCell>
+            <TableCell>{t(`${D}.column.description`)}</TableCell>
+            <TableCell>{t(`${D}.column.source`)}</TableCell>
+            <TableCell align="right">{t(`${D}.column.original`)}</TableCell>
+            <TableCell align="right">
+              {t(`${D}.column.amount`, { currency: currency === "USD" ? "USD" : "TL" })}
+            </TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {lines.map((line, i) => (
+            <TableRow key={line.sourceId ?? `${line.kind}-${i}`}>
+              <TableCell sx={{ whiteSpace: "nowrap" }}>
+                {line.date ? formatDate(line.date) : "—"}
+              </TableCell>
+              <TableCell>{kindLabel(line.kind)}</TableCell>
+              <TableCell>{line.label?.trim() ? line.label : "—"}</TableCell>
+              <TableCell>{sourceOf(line)}</TableCell>
+              <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                {line.originalAmount !== null && line.currency
+                  ? `${formatAmount(line.originalAmount)} ${line.currency}`
+                  : "—"}
+              </TableCell>
+              <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                {money(pick(line.amount, currency), currency)}
+              </TableCell>
+            </TableRow>
+          ))}
+          {total && (
+            <TableRow>
+              <TableCell colSpan={5} sx={{ fontWeight: 600 }}>
+                {t(`${D}.operationsTotal`)}
+              </TableCell>
+              <TableCell align="right" sx={{ fontWeight: 600, whiteSpace: "nowrap" }}>
+                {money(pick(total, currency), currency)}
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
+    </Box>
+  );
+}
+
 function DetailPanel({
-  data,
+  groups,
   currency,
   kindLabel,
 }: {
-  data: ProfitDetail;
+  groups: ProfitDetail["groups"];
   currency: ProfitCurrency;
   kindLabel: (kind: string) => string;
 }) {
@@ -165,14 +280,14 @@ function DetailPanel({
       <Typography id="kar-detay-baslik" variant="subtitle1" component="h3" sx={{ mb: 1 }}>
         {t(`${D}.panelTitle`)}
       </Typography>
-      {data.groups.length === 0 ? (
+      {groups.length === 0 ? (
         <Typography variant="body2" color="text.secondary">
           {t(`${D}.empty`)}
         </Typography>
       ) : (
         <Table size="small" aria-label={t(`${D}.panelTitle`)}>
           <TableBody>
-            {data.groups.map((group) => (
+            {groups.map((group) => (
               <GroupRows
                 key={group.key}
                 title={t(`${D}.group.${group.key}`)}

@@ -14,10 +14,16 @@ export interface ProfitDetailLine {
   usdRate: number | null;
   /** Bilgi satırı: toplama girmez. */
   info: boolean;
+  /** DA-22: sefer giderinde TRIP_COST / VEHICLE_EXPENSE; diğerlerinde boş. */
+  source: string | null;
+  sourceId: string | null;
 }
 
 export type ProfitDetailGroupKey =
-  "DRIVER" | "FIXED_TRACTOR" | "FIXED_TRAILER" | "FIXED_OTHER" | "OPERATION";
+  "DRIVER" | "FIXED_TRACTOR" | "FIXED_TRAILER" | "FIXED_DRIVER" | "FIXED_GENERAL" | "OPERATION";
+
+/** DA-22: özetin üç bölümü; toplamları gidere eşittir. */
+export type ProfitSectionKey = "DRIVER" | "FIXED" | "OPERATION";
 
 export interface ProfitDetail {
   shipmentId: string;
@@ -26,6 +32,7 @@ export interface ProfitDetail {
   revenueDate: string;
   revenueUsdRate: number | null;
   costs: { kind: string; amount: ProfitAmount }[];
+  sections: { kind: ProfitSectionKey; amount: ProfitAmount }[];
   cost: ProfitAmount;
   margin: ProfitAmount;
   marginPercentTl: number | null;

@@ -36,11 +36,16 @@ public final class ProfitDetailDtos {
       BigDecimal originalAmount,
       LocalDate date,
       BigDecimal usdRate,
-      boolean info) {}
+      boolean info,
+      /** DA-22: sefer giderinde TRIP_COST / VEHICLE_EXPENSE; diğerlerinde boş. */
+      String source,
+      UUID sourceId) {}
 
   /**
-   * Panel grubu: DRIVER (şoför hak edişi), FIXED_TRACTOR, FIXED_TRAILER, FIXED_OTHER (sabit
-   * paylar), OPERATION (sefer giderleri). Toplam, gruptaki bilgi dışı satırların toplamıdır.
+   * Panel grubu: DRIVER (şoför hak edişi), FIXED_TRACTOR, FIXED_TRAILER, FIXED_DRIVER,
+   * FIXED_GENERAL (sabit paylar), OPERATION (sefer giderleri; harcırah dahil). Toplam, gruptaki
+   * bilgi dışı satırların toplamıdır; üç ana bölüm (hak ediş + sabit + sefer giderleri) gidere
+   * eşittir.
    */
   @Schema(name = "ProfitDetailGroup")
   public record DetailGroup(String key, List<DetailLine> lines, Amount total) {}
@@ -52,6 +57,11 @@ public final class ProfitDetailDtos {
       LocalDate revenueDate,
       BigDecimal revenueUsdRate,
       List<SummaryRow> costs,
+      /**
+       * DA-22: özetin üç bölümü (DRIVER şoför hak edişi, FIXED turun sabit payları, OPERATION sefer
+       * giderleri); toplamları {@code cost}'a eşittir.
+       */
+      List<SummaryRow> sections,
       Amount cost,
       Amount margin,
       BigDecimal marginPercentTl,

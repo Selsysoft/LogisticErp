@@ -4,6 +4,8 @@
  * olmayana sunucu tutarları boş (null) gönderir, litreler görünür kalır.
  */
 
+import type { ShipmentStatus } from "../../operations/types";
+
 export const TOUR_STATUSES = ["DRAFT", "CLOSED"] as const;
 export type TourStatus = (typeof TOUR_STATUSES)[number];
 
@@ -293,6 +295,9 @@ export interface FixedCostReconciliationRow {
   utilizationPct: number | null;
   fixedCost: number | null;
   allocated: number | null;
+  /** DA-22: ay kalanından tursuz seferlere dağıtılan (sefer kârındaki sabit payla aynı). */
+  shipmentAllocated: number | null;
+  idleShipments: number;
   difference: number | null;
 }
 
@@ -305,6 +310,26 @@ export interface FixedCostReconciliation {
   rows: FixedCostReconciliationRow[];
   fixedTotal: number | null;
   allocatedTotal: number | null;
+  shipmentAllocatedTotal: number | null;
   differenceTotal: number | null;
   warnings: string[];
+}
+
+/** Şema `TourShipmentDraft` (DA-22): "Yeni tur" sefer seçimi; alanlar turu önceden doldurur. */
+export interface TourShipmentDraft {
+  shipmentId: string;
+  number: string;
+  origin: string | null;
+  destination: string | null;
+  customerName: string | null;
+  status: ShipmentStatus;
+  branchId: string | null;
+  tractorId: string | null;
+  tractorPlate: string | null;
+  trailerId: string | null;
+  trailerPlate: string | null;
+  driverId: string | null;
+  driverName: string | null;
+  startDate: string | null;
+  endDate: string | null;
 }

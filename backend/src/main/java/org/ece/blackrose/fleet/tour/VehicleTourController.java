@@ -17,6 +17,7 @@ import org.ece.blackrose.fleet.tour.TourDtos.FuelChargeResponse;
 import org.ece.blackrose.fleet.tour.TourDtos.FuelReverseRequest;
 import org.ece.blackrose.fleet.tour.TourDtos.TourRequest;
 import org.ece.blackrose.fleet.tour.TourDtos.TourResponse;
+import org.ece.blackrose.fleet.tour.TourDtos.TourShipmentDraft;
 import org.ece.blackrose.fleet.tour.TourDtos.TourShipmentResponse;
 import org.ece.blackrose.fleet.tour.TourDtos.TourShipmentsRequest;
 import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetResponse;
@@ -127,6 +128,7 @@ public class VehicleTourController {
               row.utilizationPct(),
               row.fixedCost(),
               row.allocated(),
+              row.shipmentAllocated(),
               row.difference()));
     }
     String cur = r.currency();
@@ -142,7 +144,8 @@ public class VehicleTourController {
                     "Kullanım %",
                     "Ayın sabit gideri F (" + cur + ")",
                     "Turlara yazılan Y (" + cur + ")",
-                    "Fark F − Y (" + cur + ")"),
+                    "Tursuz seferlere S (" + cur + ")",
+                    "Fark F − Y − S (" + cur + ")"),
                 rows)
             .withTotals(
                 Arrays.asList(
@@ -153,6 +156,7 @@ public class VehicleTourController {
                     null,
                     r.fixedTotal(),
                     r.allocatedTotal(),
+                    r.shipmentAllocatedTotal(),
                     r.differenceTotal()));
     return TableDownload.respond(
         branding.brand(
@@ -218,6 +222,15 @@ public class VehicleTourController {
   }
 
   /** Aynı çekicinin tur tarihlerindeki (başlangıçtan 3 gün önce dahil) seferleri. */
+  /** DA-22: "Yeni tur" sefer seçimi; tura bağlı olmayan seferler taslak alanlarıyla. */
+  @GetMapping("/shipment-drafts")
+  @PreAuthorize("hasAuthority('FLEET_VIEW') and hasAuthority('SHIPMENT_VIEW')")
+  List<TourShipmentDraft> shipmentDrafts(
+      @RequestParam(required = false) String search,
+      @RequestParam(required = false) UUID shipmentId) {
+    return service.shipmentDrafts(search, shipmentId);
+  }
+
   @GetMapping("/{id}/candidates")
   @PreAuthorize(VIEW)
   List<TourShipmentResponse> candidates(@PathVariable UUID id) {

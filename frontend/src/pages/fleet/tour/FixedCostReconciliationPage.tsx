@@ -282,6 +282,15 @@ export function FixedCostReconciliationPage() {
                   render: (r) => money(r.allocated, cur),
                 },
                 {
+                  id: "shipmentAllocated",
+                  header: t(`${S}.col.shipmentAllocated`),
+                  align: "right",
+                  render: (r) =>
+                    r.idleShipments > 0
+                      ? `${money(r.shipmentAllocated, cur)} · ${t(`${S}.idleShipments`, { count: r.idleShipments })}`
+                      : money(r.shipmentAllocated, cur),
+                },
+                {
                   id: "difference",
                   header: t(`${S}.col.difference`),
                   align: "right",
@@ -299,6 +308,9 @@ export function FixedCostReconciliationPage() {
             >
               <span>{`${t(`${S}.total.fixed`)}: ${money(data.fixedTotal, cur)}`}</span>
               <span>{`${t(`${S}.total.allocated`)}: ${money(data.allocatedTotal, cur)}`}</span>
+              <span>
+                {`${t(`${S}.total.shipmentAllocated`)}: ${money(data.shipmentAllocatedTotal, cur)}`}
+              </span>
               <span>{`${t(`${S}.total.difference`)}: ${money(data.differenceTotal, cur)}`}</span>
             </Stack>
           )}

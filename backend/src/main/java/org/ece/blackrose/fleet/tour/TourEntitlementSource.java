@@ -1,5 +1,6 @@
 package org.ece.blackrose.fleet.tour;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -18,6 +19,7 @@ import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourRepository;
 import org.ece.blackrose.fleet.tour.TourRepositories.VehicleTourShipmentRepository;
 import org.ece.blackrose.personnel.payroll.TripFeeService;
 import org.ece.blackrose.shipment.service.TripEntitlementSource;
+import org.ece.blackrose.tenant.TenantClock;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,6 +38,8 @@ class TourEntitlementSource implements TripEntitlementSource {
   private final ExchangeRateService rates;
   private final TourSheetService sheets;
   private final TripFeeService tripFees;
+  private final FixedCostReconciliationService reconciliation;
+  private final TenantClock clock;
 
   TourEntitlementSource(
       VehicleTourShipmentRepository members,
@@ -43,8 +47,12 @@ class TourEntitlementSource implements TripEntitlementSource {
       VehicleTourRepository tours,
       ExchangeRateService rates,
       TourSheetService sheets,
-      TripFeeService tripFees) {
+      TripFeeService tripFees,
+      FixedCostReconciliationService reconciliation,
+      TenantClock clock) {
     this.tripFees = tripFees;
+    this.reconciliation = reconciliation;
+    this.clock = clock;
     this.sheets = sheets;
     this.members = members;
     this.entitlements = entitlements;
@@ -62,8 +70,9 @@ class TourEntitlementSource implements TripEntitlementSource {
         members.findByShipmentIdIn(shipmentIds).stream()
             .map(VehicleTourShipment::getTourId)
             .collect(Collectors.toSet());
+    Tours idle = idleTours(shipmentIds);
     if (tourIds.isEmpty()) {
-      return Tours.EMPTY;
+      return idle;
     }
     List<VehicleTourEntitlement> rows = entitlements.findByTourIdInOrderByCreatedAtAsc(tourIds);
     Map<UUID, VehicleTour> tourById = new HashMap<>();
@@ -131,14 +140,49 @@ class TourEntitlementSource implements TripEntitlementSource {
         // Kur yok: satır kâra girmez (tur kartı kur uyarısını gösterir).
       }
     }
-    if (byTour.isEmpty()) {
+    Map<UUID, List<UUID>> membersByTour = new LinkedHashMap<>();
+    if (!byTour.isEmpty()) {
+      for (VehicleTourShipment member :
+          members.findByTourIdInOrderByCreatedAtAsc(byTour.keySet())) {
+        membersByTour
+            .computeIfAbsent(member.getTourId(), key -> new ArrayList<>())
+            .add(member.getShipmentId());
+      }
+    }
+    membersByTour.putAll(idle.membersByTour());
+    byTour.putAll(idle.entitlements());
+    return byTour.isEmpty() ? Tours.EMPTY : new Tours(membersByTour, byTour);
+  }
+
+  /**
+   * DA-22 (2026-12-04): tura bağlı olmayan seferlerin araç-ay grubu, sanal bir tur gibi döner
+   * (kimlik araç + aydan türetilir). Satırlar mutabakattaki ay kalanıdır (F − Y); ProfitBasis bunu
+   * turdaki gibi gelir ağırlığıyla grubun seferlerine böler. Tarih ay sonu (ay bitmediyse bugün):
+   * USD görünümü o günün kurunu kullanır.
+   */
+  private Tours idleTours(Collection<UUID> shipmentIds) {
+    List<FixedCostReconciliationService.IdleGroup> groups = reconciliation.idleGroups(shipmentIds);
+    if (groups.isEmpty()) {
       return Tours.EMPTY;
     }
     Map<UUID, List<UUID>> membersByTour = new LinkedHashMap<>();
-    for (VehicleTourShipment member : members.findByTourIdInOrderByCreatedAtAsc(byTour.keySet())) {
-      membersByTour
-          .computeIfAbsent(member.getTourId(), key -> new ArrayList<>())
-          .add(member.getShipmentId());
+    Map<UUID, List<EntitlementTl>> byTour = new LinkedHashMap<>();
+    LocalDate today = clock.today();
+    for (FixedCostReconciliationService.IdleGroup group : groups) {
+      UUID key =
+          UUID.nameUUIDFromBytes(
+              ("idle-fixed:" + group.vehicleId() + ":" + group.month())
+                  .getBytes(StandardCharsets.UTF_8));
+      LocalDate end = group.month().atEndOfMonth();
+      LocalDate date = end.isAfter(today) ? today : end;
+      membersByTour.put(key, group.members());
+      List<EntitlementTl> lines = new ArrayList<>();
+      for (FixedCostReconciliationService.IdleLine line : group.lines()) {
+        lines.add(
+            new EntitlementTl(
+                key, FIXED_SHARE, line.tl(), line.label(), line.role(), date, "TRY", line.tl()));
+      }
+      byTour.put(key, lines);
     }
     return new Tours(membersByTour, byTour);
   }

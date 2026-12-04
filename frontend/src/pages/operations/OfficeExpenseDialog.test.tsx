@@ -124,6 +124,21 @@ describe("operasyondan hızlı sürücü masrafı (2026-12-03)", { timeout: 30_0
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
   });
 
+  it("DA-22: yakıt seçilince araç yakıt kaydına yönlendirir; masraf olarak kaydedilmez", async () => {
+    renderDialog();
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByDisplayValue("Ali Veli (S1)");
+    expect(within(dialog).queryByTestId("yakit-yonlendirme")).toBeNull();
+    fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: /Gider türü/ }));
+    fireEvent.click(
+      within(await screen.findByRole("listbox")).getByRole("option", { name: "Yakıt" }),
+    );
+    const notice = await within(dialog).findByTestId("yakit-yonlendirme");
+    expect(within(notice).getByRole("button", { name: "Yakıt kaydı aç" })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Kaydet" })).toHaveProperty("disabled", true);
+    expect(posts()).toHaveLength(0);
+  });
+
   it("paylaştırmasız ve onaysız kayıt eski gövdeyle gider", async () => {
     renderDialog();
     const dialog = await screen.findByRole("dialog");

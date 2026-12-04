@@ -23,6 +23,11 @@ vi.mock("../../api/client", async (importOriginal) => {
           { kind: "DRIVER_TRIP_FEE", amount: { tl: 100000, usd: 2500 } },
         ],
         cost: { tl: 130000, usd: 3250 },
+        sections: [
+          { kind: "DRIVER", amount: { tl: 100000, usd: 2500 } },
+          { kind: "FIXED", amount: { tl: 4000, usd: 100 } },
+          { kind: "OPERATION", amount: { tl: 30000, usd: 750 } },
+        ],
         margin: { tl: 370000, usd: 9250 },
         marginPercentTl: 74,
         marginPercentUsd: 74,
@@ -69,25 +74,57 @@ vi.mock("../../api/client", async (importOriginal) => {
               },
             ],
           },
+          {
+            key: "OPERATION",
+            total: { tl: 30000, usd: 750 },
+            lines: [
+              {
+                kind: "FUEL",
+                label: "Mazot",
+                amount: { tl: 30000, usd: 750 },
+                currency: "TRY",
+                originalAmount: 30000,
+                date: "2026-11-01",
+                usdRate: 40,
+                info: false,
+                source: "VEHICLE_EXPENSE",
+                sourceId: "ve1",
+              },
+            ],
+          },
         ],
         usdMissing: 0,
       };
     }
-    if (path.endsWith("/costs")) {
+    if (path.includes("/by-shipment/")) return tour;
+    if (path.includes("/shipment-drafts")) {
       return [
         {
-          id: "c1",
-          kind: "FUEL",
-          money: { amount: "30000", currency: "TRY" },
-          tlAmount: 30000,
-          description: "Mazot",
-          accountName: null,
-          vehicleExpenseId: null,
-          costDate: "2026-11-01",
+          shipmentId: "s1",
+          number: "SV-2026-000024",
+          origin: "İstanbul",
+          destination: "Moskova",
+          customerName: "ACME Lojistik",
+          status: "IN_TRANSIT",
+          branchId: "b1",
+          tractorId: "v1",
+          tractorPlate: "34 AB 1",
+          trailerId: null,
+          trailerPlate: null,
+          driverId: "d1",
+          driverName: "Ali Veli",
+          startDate: "2026-11-01",
+          endDate: "2026-11-05",
         },
       ];
     }
-    if (path.includes("/by-shipment/")) return tour;
+    if (path.startsWith("/fleet/vehicles") || path.startsWith("/fleet/drivers")) {
+      return { content: [], totalElements: 0 };
+    }
+    if (path.startsWith("/organization/branches")) {
+      return { content: [{ id: "b1", code: "IST", name: "İstanbul", active: true }] };
+    }
+    if (path.startsWith("/finance/currencies")) return [{ code: "USD", name: "USD" }];
     return {};
   };
   return { ...original, apiGet: get };
@@ -145,11 +182,29 @@ describe("sefer kârlılığı sekmesi (2026-12-03)", { timeout: 30_000 }, () =>
     expect(screen.queryByText("12.500,00 $")).toBeNull();
   });
 
-  it("şoför ücretini gider kırılımında, işlenen giderleri tabloda gösterir", async () => {
+  it("DA-22: gider = hak ediş + sabit pay + sefer giderleri; tabloda yalnız sefer giderleri", async () => {
     renderTab();
     expect((await screen.findAllByText(/Şoför sefer ücreti/)).length).toBeGreaterThan(0);
-    expect(await screen.findByText("Mazot")).toBeTruthy();
+    expect(screen.getAllByText("Turun sabit payları").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Sefer giderleri").length).toBeGreaterThan(0);
+    const table = screen.getByRole("table", { name: /Bu sefere işlenen giderler/ });
+    expect(table.textContent).toContain("Mazot");
+    expect(table.textContent).toContain("Araç gideri (yakıt/masraf kaydı)");
+    // Hak ediş ve sabit pay satırları sefer giderleri tablosunda yok.
+    expect(table.textContent).not.toContain("Kasko 34 AB 1");
+    expect(table.textContent).not.toMatch(/Şoför sefer ücreti/);
     expect(await screen.findByText(/bir tura \(Sefer Hesabı\) bağlı değil/)).toBeTruthy();
+    // Filo düzenleme izni yoksa tur açma düğmesi yok.
+    expect(screen.queryByRole("button", { name: "Bu sefer için tur aç" })).toBeNull();
+  });
+
+  it("DA-22: tursuz seferde Tur aç; sefer seçili gelir, alanlar seferden dolar", async () => {
+    login(["SHIPMENT_VIEW", "FINANCIAL_VIEW", "FLEET_VIEW", "FLEET_EDIT"]);
+    renderTab();
+    fireEvent.click(await screen.findByRole("button", { name: "Bu sefer için tur aç" }));
+    expect(await screen.findByRole("dialog", { name: "Yeni tur" })).toBeTruthy();
+    expect(await screen.findByDisplayValue("İstanbul → Moskova")).toBeTruthy();
+    expect(screen.getByDisplayValue("ACME Lojistik")).toBeTruthy();
   });
 
   it("DA-20b P5: araçlı seferde filo düzenleme izniyle Yakıt ekle düğmesi", async () => {
@@ -160,6 +215,12 @@ describe("sefer kârlılığı sekmesi (2026-12-03)", { timeout: 30_000 }, () =>
     cleanup();
     login(["SHIPMENT_VIEW", "FINANCIAL_VIEW", "FLEET_VIEW"]);
     renderTab({ id: "s1", legs } as unknown as Partial<Shipment>);
+    expect(await screen.findByText("Mazot")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Yakıt ekle" })).toBeNull();
+    // Araçsız seferde de düğme yok.
+    cleanup();
+    login(["SHIPMENT_VIEW", "FINANCIAL_VIEW", "FLEET_VIEW", "FLEET_EDIT"]);
+    renderTab();
     expect(await screen.findByText("Mazot")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Yakıt ekle" })).toBeNull();
   });

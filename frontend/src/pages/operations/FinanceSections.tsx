@@ -25,9 +25,12 @@ import { ApproveCostDialog, ReverseCostDialog } from "./CostApprovalDialogs";
 import { useShipmentOptions } from "./common";
 import { InvoiceLinesTable, IssueInvoiceDialog } from "./InvoiceDialogs";
 import { rebillSummaryText } from "./rebill";
+import { legVehiclesOf, ShipmentFuelDialog } from "./ShipmentFuelDialog";
 import { FreightInvoice, LinkableExpense, Profit, Shipment, TripCost } from "./types";
 
 const COST_KINDS = ["FUEL", "ADBLUE", "TOLL", "PER_DIEM", "COMMISSION", "OTHER"];
+/** DA-22: yakıt yalnız araç yakıt kaydı olarak girilir ("Yakıt ekle"); gider formunda yok. */
+const ADD_COST_KINDS = COST_KINDS.filter((kind) => kind !== "FUEL");
 
 /** P9-B3: net + KDV oranından brüt; giriş geçersizse boş. */
 function grossOf(net: unknown, rate: unknown): number | null {
@@ -442,10 +445,11 @@ function AddCostDialog({
           label: t("operations.field.costKind"),
           type: "select",
           required: true,
-          options: COST_KINDS.map((kind) => ({
+          options: ADD_COST_KINDS.map((kind) => ({
             value: kind,
             label: t(`operations.costKind.${kind}`),
           })),
+          helperText: t("operations.fuelSingleSource"),
         },
         {
           name: "accountId",
@@ -581,8 +585,9 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
   const canDispatch = useCan("SHIPMENT_DISPATCH");
   const canFinancial = useCan("FINANCIAL_VIEW");
   const canInvoice = useCan("SHIPMENT_INVOICE");
+  const canFleetEdit = useCan("FLEET_EDIT");
   const open = useCanAddCost(shipment);
-  const [dialog, setDialog] = useState<"add" | "link" | null>(null);
+  const [dialog, setDialog] = useState<"add" | "link" | "fuel" | null>(null);
   // P4b-F4: paylaştırılan sefer gideri (sunucu araç masrafına bağlıysa kaynağı masrafa çevirir).
   const [sharing, setSharing] = useState<TripCost | null>(null);
   // P6-F2 (D-22): gider onayı / ters kayıt / reddetme diyaloğu.
@@ -621,12 +626,20 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
             <Button variant="outlined" onClick={() => setDialog("link")}>
               {t("operations.action.linkExpense")}
             </Button>
+            {canFleetEdit && legVehiclesOf(shipment).length > 0 && (
+              <Button variant="outlined" onClick={() => setDialog("fuel")}>
+                {t("operations.profitTab.addFuel")}
+              </Button>
+            )}
             <Button variant="outlined" onClick={() => setDialog("add")}>
               {t("operations.action.addCost")}
             </Button>
           </>
         )}
       </SectionHeader>
+      {dialog === "fuel" && (
+        <ShipmentFuelDialog shipment={shipment} onClose={() => setDialog(null)} />
+      )}
       <QueryState isPending={costs.isPending} error={costs.error} />
       {remove.isError && <ErrorState error={remove.error} />}
       {costs.data && (

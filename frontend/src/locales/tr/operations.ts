@@ -22,6 +22,12 @@ export default {
     location: "Araç konumu",
     changeLog: "Değişiklik günlüğü",
   },
+  // DA-22: yakıt tek kaynak (araç yakıt kaydı).
+  fuelSingleSource:
+    "Yakıt burada yok: 'Yakıt ekle' ile araç yakıt kaydı (litre, ülke) olarak girilir ve sefere tek satır olarak bağlanır.",
+  fuelRedirect:
+    "Yakıt, araç yakıt kaydı olarak girilir (litre, ülke, istasyon); tur mazot kartı ve sefer kârı aynı kaydı görür. Ödeyen sürücü olarak seçili gelir.",
+  fuelRedirectOpen: "Yakıt kaydı aç",
   // DA-21c: takip konumundan tahmini varış.
   eta: {
     line: "Tahmini varış {{stop}}: {{eta}} · {{km}} km kaldı ({{speed}} km/sa ortalama)",
@@ -428,7 +434,32 @@ export default {
     cost: "Gider",
     margin: "Kâr",
     panelTitle: "Maliyet ve hak ediş detayları",
-    empty: "Bu sefere düşen gider kalemi yok.",
+    empty: "Bu sefere düşen şoför hak edişi ya da sabit pay yok.",
+    section: {
+      DRIVER: "Şoför hak edişi",
+      FIXED: "Turun sabit payları",
+      OPERATION: "Sefer giderleri",
+    },
+    operationsTitle: "Bu sefere işlenen giderler (sefer giderleri)",
+    operationsTour: "Tur {{no}}",
+    operationsEmpty: "Bu sefere işlenmiş gider yok.",
+    operationsTotal: "Sefer giderleri toplamı",
+    column: {
+      date: "Tarih",
+      kind: "Gider türü",
+      description: "Açıklama",
+      source: "Kaynak",
+      original: "Tutar",
+      amount: "Tutar ({{currency}})",
+    },
+    source: {
+      TRIP_COST: "Sefer gideri",
+      VEHICLE_EXPENSE: "Araç gideri (yakıt/masraf kaydı)",
+      EXPENSE: "Kayıtlı masraf",
+      PER_DIEM: "Onaylı harcırah",
+      FUEL_ALLOCATED: "Km oranlı yakıt payı",
+      RECOVERED: "Sürücü/taşeron payı (geri alınan)",
+    },
     usdMissing:
       "{{count}} kalem için o günün USD kuru bulunamadı; USD toplamları eksik. Kur Finans › Günlük kurlar ekranından girilebilir.",
     usdNote:
@@ -439,7 +470,8 @@ export default {
       DRIVER: "Şoför hak edişi",
       FIXED_TRACTOR: "Çekici sabit payları (kasko, trafik sigortası, muayene …)",
       FIXED_TRAILER: "Dorse sabit payları (kasko, sigorta, muayene …)",
-      FIXED_OTHER: "Diğer sabit paylar (bakım, şoför, genel)",
+      FIXED_DRIVER: "Şoför sabit payları (sabit maaş …)",
+      FIXED_GENERAL: "Genel sabit paylar (HGS, MTV, bakım …)",
       OPERATION: "Sefer giderleri",
     },
     kind: {
@@ -454,12 +486,10 @@ export default {
     summaryTitle: "Sefer kârlılığı (TL, KDV hariç)",
     basisNote:
       "Operasyon › Kârlılık listesiyle aynı hesap: sefer giderleri, kayıtlı masraflar, onaylı harcırah, km oranlı yakıt payı ve turdaki şoför hak edişleri (sefer ücreti, karne, T1; harcırahı olan seferde yemek sayılmaz) giderdir; sürücü/taşeron payı düşülür, müşteriye yansıtılan pay gelirdir. Avans gider değildir (sürücüye ön ödemedir). Turun sabit payları (poliçeden gelen sigorta, kasko, MTV, muayene; amortisman) aynı gelir oranıyla gidere girer; ayrıntısı aşağıdaki tur hesabındadır.",
-    costsTitle: "Bu sefere işlenen giderler",
     addFuel: "Yakıt ekle",
-    noCosts: "Bu sefere işlenmiş gider yok.",
-    vehicleExpense: "araç masrafı",
     noTour:
-      "Bu sefer bir tura (Sefer Hesabı) bağlı değil. Turda olmayan sefere sabit pay (sigorta, kasko, muayene, amortisman) ve şoför hak edişi düşmez; bunlar için Filo › Turlar'da tur açıp seferi ekleyin.",
+      "Bu sefer bir tura (Sefer Hesabı) bağlı değil. Çekicinin bu ayki sabit giderinden turlara yazılmayan kalan, aracın tursuz seferlerine gelir oranıyla düşer (Filo › Turlar › Sabit gider mutabakatı ile aynı tutar). Şoför hak edişi (karne, T1, yemek) için tur açın.",
+    openTourFromShipment: "Bu sefer için tur aç",
     tourTitle: "Sefer Hesabı · {{no}}",
     openTour: "Sefer Hesabını aç",
     tourNet:
