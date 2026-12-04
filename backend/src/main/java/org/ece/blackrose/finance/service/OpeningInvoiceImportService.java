@@ -207,7 +207,7 @@ public class OpeningInvoiceImportService {
         throw new BusinessException(
             HttpStatus.CONFLICT,
             "OPENING_INVOICE_PAID",
-            "Ödeme planı ödenmiş açılış faturası geri alınamaz; önce ödemeyi ters çevirin.");
+            "Ödeme planı ödenmiş açılış faturası geri alınamaz; önce ödemeyi iptal edin.");
       }
       if (plan.getStatus() != PlanStatus.CANCELLED) {
         planService.cancel(plan.getId(), "Açılış faturası geri alındı");

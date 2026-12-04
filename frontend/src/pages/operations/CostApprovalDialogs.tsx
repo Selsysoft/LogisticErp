@@ -55,7 +55,7 @@ export function ApproveCostDialog({
 }
 
 /**
- * Ters kayıt (POSTED gider) ya da reddetme (OPEN gider): ikisi de `POST /shipment/costs/{id}/reverse`
+ * İptal (POSTED gider) ya da reddetme (OPEN gider): ikisi de `POST /shipment/costs/{id}/reverse`
  * ile tarih + gerekçe gönderir; yalnız başlık ve düğme metni ayrışır.
  */
 export function ReverseCostDialog({

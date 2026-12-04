@@ -213,7 +213,7 @@ Her satır "Açılış stoğu" referanslı bir mal kabulüdür; depolama ücreti
 | Açık fatura | Cari ekstresinde **Ters çevir**; bağlı ödeme planı da iptal olur. Plan ödenmişse önce ödeme ters çevrilir |
 | Banka/kasa açılış hareketi | Hesap ekstresinde hareketin **Ters çevir** düğmesi; doğrusu **Hareket ekle** ile girilir |
 | Çek/senet | Durumu **Durum değiştir** ile düzeltin; ödeme/tahsilat bağlantılıysa ilgili kaydı **Ters çevir** |
-| Açılış stoğu | **Depo > Hareketler**'de girişi ters çevirin |
+| Açılış stoğu | **Depo > Hareketler**'de girişi iptal edin |
 | Tarife kalemi, müşteri kartı | **Satış/CRM > Tarifeler** ve **Müşteriler** ekranlarından düzenlenir; ya da dosya düzeltilip **Eşleşirse güncelle** ile yeniden yüklenir |
 | Araç/sürücü | Kayıt düzenlenir; ya da Excel düzeltilip **Eşleşirse güncelle** ile yeniden yüklenir |
 

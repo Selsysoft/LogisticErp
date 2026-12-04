@@ -336,7 +336,7 @@ public class ShipmentMovementService {
                   financial),
               raw.created()));
       if (reversed) {
-        String text = raw.reverseReason() == null ? "Ters kayıt" : raw.reverseReason();
+        String text = raw.reverseReason() == null ? "İptal kayıt" : raw.reverseReason();
         lines.add(
             new Line(
                 response(

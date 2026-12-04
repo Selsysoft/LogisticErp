@@ -138,8 +138,8 @@ export default {
     reverseTitle: "Masrafı ters kayıtla kapat",
     reverseBody:
       "{{plate}} · {{date}} · {{amount}} masrafı seçilen tarihle ters kayda alınır; kayıt silinmez, cari ve kasa hareketleri karşı kayıtla kapanır.",
-    reverseDate: "Ters kayıt tarihi",
-    reverseConfirm: "Ters kayda al",
+    reverseDate: "İptal tarihi",
+    reverseConfirm: "İptal et",
     reverseFor: "{{name}} ters kayıt",
     emptyTitle: "Henüz araç masrafı yok.",
     emptyHelp:

@@ -65,5 +65,5 @@ test("açık faturalar içe aktarılır; tedarikçi faturası ödeme planı, mü
   await page.getByRole("link", { name: "Açık Fatura Müşterisi" }).click();
   const line = page.getByRole("row").filter({ hasText: `Açılış faturası ${receivable}` });
   await expect(line).toContainText("2.750,00");
-  await expect(line.getByRole("button", { name: "Ters çevir" })).toBeVisible();
+  await expect(line.getByRole("button", { name: "İptal", exact: true })).toBeVisible();
 });

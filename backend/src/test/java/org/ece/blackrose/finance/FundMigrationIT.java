@@ -609,7 +609,7 @@ class FundMigrationIT extends AccountTestSupport {
                       null,
                       FundCategory.INCOME));
           ids.put("posted", posted.getId());
-          FundTransaction reversal = fundLedger.reverse(posted, TODAY, "Ters");
+          FundTransaction reversal = fundLedger.reverse(posted, TODAY, "İptal");
           assertThat(reversal.getCategory()).isEqualTo(FundCategory.INCOME);
           assertThat(reversal.getDirection()).isEqualTo(FundDirection.OUT);
           FundTransaction plain =

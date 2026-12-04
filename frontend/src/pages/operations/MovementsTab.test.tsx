@@ -26,10 +26,10 @@ vi.mock("../../api/client", async (importOriginal) => {
   };
 });
 
-import "../../i18n";
 import { useAuthStore } from "../../auth/authStore";
+import "../../i18n";
 import { MovementsTab } from "./MovementsTab";
-import { pairRows, movementsPath, ShipmentMovement } from "./movementsApi";
+import { movementsPath, pairRows, ShipmentMovement } from "./movementsApi";
 import { Shipment } from "./types";
 
 function movement(partial: Partial<ShipmentMovement>): ShipmentMovement {
@@ -164,7 +164,7 @@ describe("MovementsTab", () => {
     renderTab();
     expect(await screen.findByText("Yakıt gideri ters")).toBeTruthy();
     expect(screen.getByText("Yakıt gideri ters")).toBeTruthy();
-    expect(screen.getAllByText("Ters kayıt").length).toBe(1);
+    expect(screen.getAllByText("İptal").length).toBe(1);
     expect(screen.getAllByText("Eşli kayıt").length).toBe(1);
     expect(screen.getByText(/Gelir: /)).toBeTruthy();
     const rows = screen.getAllByRole("row").slice(1);

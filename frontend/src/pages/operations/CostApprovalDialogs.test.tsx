@@ -29,8 +29,8 @@ vi.mock("../../api/client", async (importOriginal) => {
   };
 });
 
-import "../../i18n";
 import { useAuthStore } from "../../auth/authStore";
+import "../../i18n";
 import { CostsSection } from "./FinanceSections";
 import { Shipment, TripCost } from "./types";
 
@@ -103,7 +103,7 @@ afterEach(cleanup);
 configure({ asyncUtilTimeout: 5000 });
 
 describe("sefer gideri onay / ters kayıt (D-22)", { timeout: 30_000 }, () => {
-  it("OPEN satırda Onayla ve Reddet, POSTED satırda Ters kayıt görünür; ad ayrışıktır", async () => {
+  it("OPEN satırda Onayla ve Reddet, POSTED satırda İptal görünür; ad ayrışıktır", async () => {
     renderCosts();
     expect(await screen.findByRole("button", { name: /Petrol A onayla/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Petrol A reddet/ })).toBeTruthy();
@@ -139,8 +139,8 @@ describe("sefer gideri onay / ters kayıt (D-22)", { timeout: 30_000 }, () => {
   it("POSTED satırda ters kayıt: gerekçe zorunlu, /reverse tarih + gerekçe gönderir", async () => {
     renderCosts();
     fireEvent.click(await screen.findByRole("button", { name: /Petrol B için ters kayıt/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Ters kayıt" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Ters kayıt oluştur" }));
+    const dialog = await screen.findByRole("dialog", { name: "İptal" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "İptal oluştur" }));
     await waitFor(() =>
       expect(within(dialog).getAllByText("Bu alan zorunlu.").length).toBeGreaterThan(0),
     );
@@ -148,7 +148,7 @@ describe("sefer gideri onay / ters kayıt (D-22)", { timeout: 30_000 }, () => {
     fireEvent.change(within(dialog).getByLabelText(/Gerekçe/), {
       target: { value: "Yanlış fatura" },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Ters kayıt oluştur" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "İptal oluştur" }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
     const post = calls.find((c) => c.method === "POST");
     expect(post?.path).toBe("/shipment/costs/c2/reverse");

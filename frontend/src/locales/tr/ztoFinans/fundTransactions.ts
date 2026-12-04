@@ -117,7 +117,7 @@ export default {
     accountLink: "Cari hareketleri görüntüle",
     detail: "Detay",
     editPayment: "Ödemeyi Düzenle",
-    reversed: "İptal/Ters kayıt",
+    reversed: "İptal",
     loading: "Yükleniyor...",
     empty: "İşlem bulunamadı",
     loadFailed: "Hareketler yüklenemedi: {{message}}",
@@ -167,7 +167,7 @@ export default {
     currency: "Para Birimi:",
     symbol: "Sembol:",
     description: "Açıklama",
-    reversed: "İptal/Ters kayıt",
+    reversed: "İptal",
     close: "Kapat",
   },
   activity: {

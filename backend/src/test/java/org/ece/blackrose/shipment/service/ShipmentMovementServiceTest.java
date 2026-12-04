@@ -102,9 +102,9 @@ class ShipmentMovementServiceTest {
                 MovementEffect.REVENUE));
 
     ShipmentMovementListResponse filtered =
-        ShipmentMovementService.assemble(raws, List.of(MovementType.TRIP_COST), "TERS", true);
+        ShipmentMovementService.assemble(raws, List.of(MovementType.TRIP_COST), "İPTAL", true);
     assertThat(filtered.items()).hasSize(1);
-    assertThat(filtered.items().get(0).description()).isEqualTo("Ters kayıt");
+    assertThat(filtered.items().get(0).description()).isEqualTo("İptal kayıt");
     assertThat(filtered.costTl()).isEqualByComparingTo("-200");
     assertThat(filtered.typeCounts()).hasSize(2);
 

@@ -618,7 +618,7 @@ class AccountLedgerQueryIT extends AccountTestSupport {
             w.t(),
             null,
             post(FINANCE + "/accounts/transactions/" + transactionId + "/reverse"),
-            Map.of("date", TODAY.toString(), "description", "Ters"))
+            Map.of("date", TODAY.toString(), "description", "İptal"))
         .andExpect(status().isOk());
   }
 

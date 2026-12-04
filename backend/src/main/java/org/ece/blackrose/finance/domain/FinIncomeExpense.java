@@ -17,8 +17,8 @@ import org.hibernate.annotations.SQLRestriction;
 /**
  * Bilgi amaçlı gelir/gider kaydı (V33): döviz bozumu kur farkı, transfer masrafı, faiz. Nakit
  * değildir (nakit {@code fund_transaction}'dadır). Değiştirilemez; tek yazıcı {@code
- * IncomeExpenseService}. Ters kayıt {@link #reversalOf} ile: {@code source_type = 'REVERSAL'},
- * {@code source_id} = asıl satır, yön ters, kategori aynı.
+ * IncomeExpenseService}. İptal {@link #reversalOf} ile: {@code source_type = 'REVERSAL'}, {@code
+ * source_id} = asıl satır, yön ters, kategori aynı.
  */
 @Entity
 @Table(name = "fin_income_expense")

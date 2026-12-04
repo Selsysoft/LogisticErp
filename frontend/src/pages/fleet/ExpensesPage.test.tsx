@@ -167,7 +167,7 @@ describe("Araç masrafları (P4b-F4)", { timeout: 30_000 }, () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain("Masrafı ters kayıtla kapat");
     expect(calls.some((c) => c.method === "POST")).toBe(false);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Ters kayda al" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "İptal et" }));
     await waitFor(() =>
       expect(calls.find((c) => c.method === "POST")?.path).toBe("/fleet/expenses/x1/reverse"),
     );

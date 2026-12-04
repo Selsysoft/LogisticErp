@@ -9,9 +9,9 @@ import { useHybridList } from "../../components/filters/hybridList";
 import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import {
   DataTable,
-  FormDialog,
   formatAmount,
   formatDate,
+  FormDialog,
   QueryState,
   SectionHeader,
   today,
@@ -70,7 +70,7 @@ function movementApiParams(params: URLSearchParams) {
 
 /**
  * Stok hareketleri (P4b-F6): karma liste + süzgeç (hareket türü, depo, mal sahibi, tarih, arama).
- * Ters kayıt tarih soran diyalogla onaylanır.
+ * İptal tarih soran diyalogla onaylanır.
  */
 export function MovementsPage() {
   const { t } = useTranslation();

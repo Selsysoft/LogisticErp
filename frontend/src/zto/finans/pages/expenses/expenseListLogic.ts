@@ -154,7 +154,7 @@ export function currencyOptionText(total: ExpenseCurrencyTotal): string {
   return `${total.currency} (${currencySymbol(total.currency)}) - ${total.count} fatura`;
 }
 
-/** Ters kayıt tarihi: bugün, ileri tarihli faturada fatura tarihi (OK-12.7-25 kuralıyla aynı). */
+/** İptal tarihi: bugün, ileri tarihli faturada fatura tarihi (OK-12.7-25 kuralıyla aynı). */
 export function reverseDateOf(today: string, invoiceDate: string): string {
   return invoiceDate > today ? invoiceDate : today;
 }

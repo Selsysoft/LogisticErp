@@ -17,7 +17,7 @@ import {
   mockFundCommon,
   txPage,
 } from "../funds/fundsTestUtils";
-import { todayIso, addDaysIso } from "./fundTransactionsLogic";
+import { addDaysIso, todayIso } from "./fundTransactionsLogic";
 import { FundTransactionsPage } from "./FundTransactionsPage";
 
 vi.mock("../../../../api/client", async (importOriginal) => ({
@@ -169,7 +169,7 @@ describe(
           .getByRole("link", { name: /Ödemeyi Düzenle/ })
           .getAttribute("href"),
       ).toBe("/zto-finans/odemeler?openEditPayment=true&paymentId=s1");
-      expect(screen.getByText("İptal/Ters kayıt")).toBeTruthy();
+      expect(screen.getByText("İptal")).toBeTruthy();
       expect(screen.getAllByText("—").length).toBeGreaterThan(0);
       expect(document.querySelector(".table-responsive")?.getAttribute("role")).toBe("region");
       expect(screen.queryByRole("dialog")).toBeNull();

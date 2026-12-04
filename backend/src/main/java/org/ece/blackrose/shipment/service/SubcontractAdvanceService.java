@@ -237,7 +237,7 @@ public class SubcontractAdvanceService {
         throw new BusinessException(
             HttpStatus.UNPROCESSABLE_ENTITY,
             "REVERSE_DATE_INVALID",
-            "Ters kayıt tarihi avans tarihinden önce olamaz.");
+            "İptal tarihi avans tarihinden önce olamaz.");
       }
       String reason = request.reason().strip();
       if (advance.getKind() == Kind.CASH) {

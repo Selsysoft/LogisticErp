@@ -51,9 +51,9 @@ test("açılış bakiyeleri önizlenir; hatalı dosya yazılmaz, düzeltilen dos
   await expect(opening).toContainText("1.500,00");
 
   // Yanlış yüklenen açılış ekstreden ters çevrilir.
-  await opening.getByRole("button", { name: "Ters çevir" }).click();
+  await opening.getByRole("button", { name: "İptal", exact: true }).click();
   const reverse = page.getByRole("dialog");
-  await reverse.getByRole("button", { name: "Ters çevir" }).click();
+  await reverse.getByRole("button", { name: "İptal", exact: true }).click();
   await expect(reverse).toBeHidden();
-  await expect(page.getByRole("row").filter({ hasText: "Ters kayıt" })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "İptal kayıt" })).toBeVisible();
 });

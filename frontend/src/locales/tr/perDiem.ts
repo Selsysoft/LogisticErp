@@ -62,7 +62,7 @@ export default {
     driverCol: "Sürücü",
     status_APPROVED: "Onaylandı",
     status_PAID: "Ödendi",
-    status_REVERSED: "Ters kayıt",
+    status_REVERSED: "İptal",
     pending: "Onay bekliyor",
     pay: "Öde",
     payFor: "{{name}} için harcırah ödemesi",

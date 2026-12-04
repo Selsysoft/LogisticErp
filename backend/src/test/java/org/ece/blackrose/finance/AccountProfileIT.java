@@ -871,7 +871,7 @@ class AccountProfileIT extends AccountTestSupport {
     UUID employee = account(w, AccountType.EMPLOYEE, null);
     UUID row = manual(w, employee, w.a1(), Direction.DEBIT, "30", "TRY");
     String finance = userWithRole(w, "terfin", "FINANCE");
-    Map<String, Object> reverse = Map.of("date", TODAY.toString(), "description", "Ters");
+    Map<String, Object> reverse = Map.of("date", TODAY.toString(), "description", "İptal");
     expect(
         sendJson(
             w.t(), finance, post(FINANCE + "/accounts/transactions/" + row + "/reverse"), reverse),
