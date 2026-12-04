@@ -11,12 +11,15 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.ece.blackrose.common.error.BusinessException;
 import org.ece.blackrose.common.money.Money;
@@ -346,38 +349,78 @@ public class ProfitBasis {
   @Transactional(readOnly = true)
   public List<ShipmentProfit> ofIds(Collection<UUID> shipmentIds) {
     List<UUID> ids = List.copyOf(new HashSet<>(shipmentIds));
-    List<ShipmentProfit> result = new ArrayList<>();
+    List<Shipment> list = new ArrayList<>();
     for (int i = 0; i < ids.size(); i += CHUNK) {
-      result.addAll(chunk(shipments.findAllById(ids.subList(i, Math.min(ids.size(), i + CHUNK)))));
+      list.addAll(shipments.findAllById(ids.subList(i, Math.min(ids.size(), i + CHUNK))));
+    }
+    return of(list);
+  }
+
+  /**
+   * Verilen seferlerin tabanı, aynı sırayla.
+   *
+   * <p>P4 performans (2026-12-04): parçalar planlanan yükleme tarihine göre kurulur (bir parça bir
+   * iki aya düşer; tur ve tursuz ay kardeşleri çoğunlukla aynı parçadadır) ve bir çağrı boyunca
+   * seferlerin gelir ağırlığı bir kez hesaplanır ({@link #revenueMemo}).
+   */
+  @Transactional(readOnly = true)
+  public List<ShipmentProfit> of(List<Shipment> list) {
+    List<Shipment> sorted = new ArrayList<>(list);
+    sorted.sort(
+        Comparator.comparing(
+                Shipment::getPlannedPickup, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(Shipment::getId));
+    Map<UUID, ShipmentProfit> byId = new HashMap<>();
+    withMemo(
+        () -> {
+          for (int i = 0; i < sorted.size(); i += CHUNK) {
+            chunk(sorted.subList(i, Math.min(sorted.size(), i + CHUNK)))
+                .forEach(row -> byId.put(row.shipmentId(), row));
+          }
+          return null;
+        });
+    List<ShipmentProfit> result = new ArrayList<>(list.size());
+    for (Shipment shipment : list) {
+      ShipmentProfit row = byId.get(shipment.getId());
+      if (row != null) {
+        result.add(row);
+      }
     }
     return result;
   }
 
-  /** Verilen seferlerin tabanı, aynı sırayla. */
-  @Transactional(readOnly = true)
-  public List<ShipmentProfit> of(List<Shipment> list) {
-    List<ShipmentProfit> result = new ArrayList<>();
-    for (int i = 0; i < list.size(); i += CHUNK) {
-      result.addAll(chunk(list.subList(i, Math.min(list.size(), i + CHUNK))));
+  /**
+   * Bir çağrı boyunca sefer gelir ağırlığı (fatura + tahmin; hak ediş dağıtımının ağırlığı). Gelir
+   * hak edişten bağımsızdır; iç içe çağrıda dıştaki kullanılır.
+   */
+  private final ThreadLocal<Map<UUID, BigDecimal>> revenueMemo = new ThreadLocal<>();
+
+  private <T> T withMemo(Supplier<T> work) {
+    if (revenueMemo.get() != null) {
+      return work.get();
     }
-    return result;
+    revenueMemo.set(new HashMap<>());
+    try {
+      return work.get();
+    } finally {
+      revenueMemo.remove();
+    }
   }
 
   private List<ShipmentProfit> chunk(List<Shipment> list) {
-    return chunk(list, true, null);
+    return chunk(list, null);
   }
 
   /** Tek seferin tabanı ve gider kalemleri (kârlılık sekmesinin detay paneli). */
   @Transactional(readOnly = true)
   public ProfitDetail detail(Shipment shipment) {
     Items items = new Items();
-    ShipmentProfit profit = chunk(List.of(shipment), true, items).get(0);
+    ShipmentProfit profit = withMemo(() -> chunk(List.of(shipment), items)).get(0);
     return new ProfitDetail(
         profit, List.copyOf(items.byShipment.getOrDefault(shipment.getId(), List.of())));
   }
 
-  /** {@code entitlements=false}: tur kardeşlerinin gelir ağırlığı için hak edişsiz taban. */
-  private List<ShipmentProfit> chunk(List<Shipment> list, boolean entitlements, Items items) {
+  private List<ShipmentProfit> chunk(List<Shipment> list, Items items) {
     if (list.isEmpty()) {
       return List.of();
     }
@@ -390,63 +433,16 @@ public class ProfitBasis {
     List<ShipmentShare> shares = costShares.sharesByShipment(ids);
     Map<UUID, Map<String, BigDecimal>> costByKind =
         costTotals(ids, allCosts, shares, fuelAllocated(list, legsByShipment), items);
-    Map<UUID, BigDecimal> rebill = costShares.customerTlByShipment(ids);
-    // Kayıtlı masrafın müşteri payı: yansıtma faturası bekleyen tahmini, kesilmiş faturalı gelir.
-    Map<UUID, BigDecimal> expenseOpen = new HashMap<>();
-    Map<UUID, BigDecimal> expenseBilled = new HashMap<>();
-    for (ShipmentShare share : shares) {
-      if (share.party() == Party.CUSTOMER && share.expense()) {
-        (share.invoiced() ? expenseBilled : expenseOpen)
-            .merge(share.shipmentId(), share.netTl(), BigDecimal::add);
-      }
-    }
-    Map<UUID, FreightInvoice> invoiceByShipment =
-        ShipmentViews.index(
-            invoices.findByShipmentIdInAndStatus(ids, InvoiceStatus.ISSUED),
-            FreightInvoice::getShipmentId);
-    Set<UUID> bulkInvoiced = new HashSet<>();
-    Map<UUID, BigDecimal> bulk = bulkRevenue(ids, allCosts, bulkInvoiced);
-    Map<UUID, List<TripCharges.Charge>> extras = tripCharges.of(list);
-    Map<UUID, BigDecimal> billedById = new HashMap<>();
-    Map<UUID, BigDecimal> estimatedById = new HashMap<>();
-    for (Shipment shipment : list) {
-      UUID id = shipment.getId();
-      FreightInvoice invoice = invoiceByShipment.get(id);
-      boolean cancelled = shipment.getStatus() == ShipmentStatus.CANCELLED;
-      boolean invoiced = invoice != null || bulkInvoiced.contains(id);
-      BigDecimal billed =
-          (invoice != null ? invoice.getNetTl() : BigDecimal.ZERO)
-              .add(bulk.getOrDefault(id, BigDecimal.ZERO))
-              .add(expenseBilled.getOrDefault(id, BigDecimal.ZERO));
-      BigDecimal pendingExpense = expenseOpen.getOrDefault(id, BigDecimal.ZERO);
-      BigDecimal estimated;
-      if (cancelled) {
-        // İptal edilen sefer faturalanmaz: yansıtılacak gider gelir tahmini değildir (zarar
-        // görünür).
-        estimated = BigDecimal.ZERO;
-      } else if (invoiced) {
-        // Kayıtlı masrafın müşteri payı navlun faturasında değildir; yansıtma faturası bekler.
-        estimated = pendingExpense;
-      } else {
-        BigDecimal freight =
-            estimateRevenue(shipment, TripCharges.total(extras.getOrDefault(id, List.of())));
-        estimated =
-            freight == null
-                ? null
-                : freight.add(rebill.getOrDefault(id, BigDecimal.ZERO)).add(pendingExpense);
-      }
-      billedById.put(id, round(billed));
-      estimatedById.put(id, estimated == null ? null : round(estimated));
-    }
+    Revenue revenue = revenue(list, ids, allCosts, shares);
+    Map<UUID, BigDecimal> billedById = revenue.billed();
+    Map<UUID, BigDecimal> estimatedById = revenue.estimated();
     addTripFees(list, costByKind, items);
-    if (entitlements) {
-      addEntitlements(ids, billedById, estimatedById, costByKind, items);
-    }
+    addEntitlements(ids, billedById, estimatedById, costByKind, items);
     List<ShipmentProfit> rows = new ArrayList<>();
     for (Shipment shipment : list) {
       UUID id = shipment.getId();
       boolean cancelled = shipment.getStatus() == ShipmentStatus.CANCELLED;
-      boolean invoiced = invoiceByShipment.containsKey(id) || bulkInvoiced.contains(id);
+      boolean invoiced = revenue.invoiced().contains(id);
       BigDecimal billed = billedById.get(id);
       BigDecimal estimated = estimatedById.get(id);
       Map<String, BigDecimal> kinds = costByKind.getOrDefault(id, Map.of());
@@ -470,10 +466,92 @@ public class ProfitBasis {
     return rows;
   }
 
+  /** Seferlerin faturalı ve tahmini geliri (hak edişten bağımsız). */
+  private record Revenue(
+      Map<UUID, BigDecimal> billed, Map<UUID, BigDecimal> estimated, Set<UUID> invoiced) {}
+
+  private Revenue revenue(
+      List<Shipment> list, List<UUID> ids, List<TripCost> allCosts, List<ShipmentShare> shares) {
+    Map<UUID, BigDecimal> rebill = costShares.customerTlByShipment(ids);
+    // Kayıtlı masrafın müşteri payı: yansıtma faturası bekleyen tahmini, kesilmiş faturalı gelir.
+    Map<UUID, BigDecimal> expenseOpen = new HashMap<>();
+    Map<UUID, BigDecimal> expenseBilled = new HashMap<>();
+    for (ShipmentShare share : shares) {
+      if (share.party() == Party.CUSTOMER && share.expense()) {
+        (share.invoiced() ? expenseBilled : expenseOpen)
+            .merge(share.shipmentId(), share.netTl(), BigDecimal::add);
+      }
+    }
+    Map<UUID, FreightInvoice> invoiceByShipment =
+        ShipmentViews.index(
+            invoices.findByShipmentIdInAndStatus(ids, InvoiceStatus.ISSUED),
+            FreightInvoice::getShipmentId);
+    Set<UUID> bulkInvoiced = new HashSet<>();
+    Map<UUID, BigDecimal> bulk = bulkRevenue(ids, allCosts, bulkInvoiced);
+    Map<UUID, List<TripCharges.Charge>> extras = tripCharges.of(list);
+    Map<UUID, BigDecimal> billedById = new HashMap<>();
+    Map<UUID, BigDecimal> estimatedById = new HashMap<>();
+    Map<String, Optional<BigDecimal>> rateCache = new HashMap<>();
+    for (Shipment shipment : list) {
+      UUID id = shipment.getId();
+      FreightInvoice invoice = invoiceByShipment.get(id);
+      boolean cancelled = shipment.getStatus() == ShipmentStatus.CANCELLED;
+      boolean invoiced = invoice != null || bulkInvoiced.contains(id);
+      BigDecimal billed =
+          (invoice != null ? invoice.getNetTl() : BigDecimal.ZERO)
+              .add(bulk.getOrDefault(id, BigDecimal.ZERO))
+              .add(expenseBilled.getOrDefault(id, BigDecimal.ZERO));
+      BigDecimal pendingExpense = expenseOpen.getOrDefault(id, BigDecimal.ZERO);
+      BigDecimal estimated;
+      if (cancelled) {
+        // İptal edilen sefer faturalanmaz: yansıtılacak gider gelir tahmini değildir (zarar
+        // görünür).
+        estimated = BigDecimal.ZERO;
+      } else if (invoiced) {
+        // Kayıtlı masrafın müşteri payı navlun faturasında değildir; yansıtma faturası bekler.
+        estimated = pendingExpense;
+      } else {
+        BigDecimal freight =
+            estimateRevenue(
+                shipment, TripCharges.total(extras.getOrDefault(id, List.of())), rateCache);
+        estimated =
+            freight == null
+                ? null
+                : freight.add(rebill.getOrDefault(id, BigDecimal.ZERO)).add(pendingExpense);
+      }
+      billedById.put(id, round(billed));
+      estimatedById.put(id, estimated == null ? null : round(estimated));
+    }
+    Set<UUID> invoicedIds = new HashSet<>(bulkInvoiced);
+    invoicedIds.addAll(invoiceByShipment.keySet());
+    return new Revenue(billedById, estimatedById, invoicedIds);
+  }
+
+  /** Gelir ağırlığı (tur kardeşi ve tursuz ay kardeşi): fatura + tahmin, tahminsizse fatura. */
+  private Map<UUID, BigDecimal> revenueWeights(Collection<UUID> shipmentIds) {
+    Map<UUID, BigDecimal> result = new HashMap<>();
+    List<UUID> all = List.copyOf(shipmentIds);
+    for (int i = 0; i < all.size(); i += CHUNK) {
+      List<Shipment> list = shipments.findAllById(all.subList(i, Math.min(all.size(), i + CHUNK)));
+      if (list.isEmpty()) {
+        continue;
+      }
+      List<UUID> ids = list.stream().map(Shipment::getId).toList();
+      Revenue revenue =
+          revenue(list, ids, costs.findByShipmentIdIn(ids), costShares.sharesByShipment(ids));
+      for (UUID id : ids) {
+        BigDecimal estimated = revenue.estimated().get(id);
+        result.put(
+            id, revenue.billed().get(id).add(estimated == null ? BigDecimal.ZERO : estimated));
+      }
+    }
+    return result;
+  }
+
   /**
    * Tur hak edişlerini seferlere dağıtır (gelir oranı; tur gelirsizse eşit; yuvarlama farkı son
-   * üyeye, sıra turdaki eklenme sırası, böylece her çağrıda aynı pay). Partide olmayan tur
-   * kardeşinin geliri hak edişsiz tabandan okunur (bir düzey; kardeşin kardeşi aynı turdur).
+   * üyeye, sıra turdaki eklenme sırası, böylece her çağrıda aynı pay). Partide olmayan tur (ya da
+   * tursuz ay) kardeşinin yalnız geliri okunur; çağrı boyunca bir kez ({@link #revenueMemo}).
    */
   private void addEntitlements(
       List<UUID> ids,
@@ -495,16 +573,31 @@ public class ProfitBasis {
       BigDecimal estimated = estimatedById.get(id);
       revenue.put(id, billedById.get(id).add(estimated == null ? BigDecimal.ZERO : estimated));
     }
+    Map<UUID, BigDecimal> memo = revenueMemo.get();
+    if (memo != null) {
+      memo.putAll(revenue);
+    }
     Set<UUID> siblings = new HashSet<>();
     tours
         .entitlements()
         .keySet()
         .forEach(tour -> siblings.addAll(tours.membersByTour().getOrDefault(tour, List.of())));
     siblings.removeAll(own);
+    if (memo != null) {
+      for (Iterator<UUID> it = siblings.iterator(); it.hasNext(); ) {
+        UUID sibling = it.next();
+        BigDecimal known = memo.get(sibling);
+        if (known != null) {
+          revenue.put(sibling, known);
+          it.remove();
+        }
+      }
+    }
     if (!siblings.isEmpty()) {
-      for (ShipmentProfit sibling : chunk(shipments.findAllById(siblings), false, null)) {
-        BigDecimal value = sibling.revenueTl();
-        revenue.put(sibling.shipmentId(), value == null ? sibling.billedRevenueTl() : value);
+      Map<UUID, BigDecimal> computed = revenueWeights(siblings);
+      revenue.putAll(computed);
+      if (memo != null) {
+        memo.putAll(computed);
       }
     }
     tours
@@ -922,17 +1015,23 @@ public class ProfitBasis {
   }
 
   /** Fatura kesilmeden gelir tahminidir (navlun + ek alacaklar); kur bulunamazsa boş döner. */
-  private BigDecimal estimateRevenue(Shipment shipment, BigDecimal extras) {
-    try {
-      return rates
-          .convert(
-              new Money(shipment.getNet().amount().add(extras), shipment.getCurrency()),
-              clock.dateOf(shipment.getPlannedPickup()),
-              null)
-          .tlAmount();
-    } catch (BusinessException ex) {
-      return null;
-    }
+  private BigDecimal estimateRevenue(
+      Shipment shipment, BigDecimal extras, Map<String, Optional<BigDecimal>> rateCache) {
+    Money money = new Money(shipment.getNet().amount().add(extras), shipment.getCurrency());
+    LocalDate day = clock.dateOf(shipment.getPlannedPickup());
+    // Aynı gün ve para birimi için kur bir kez çözülür (kursuz günde istisna tekrarlanmaz).
+    Optional<BigDecimal> rate =
+        rateCache.computeIfAbsent(
+            money.currency() + "|" + day,
+            key -> {
+              try {
+                return Optional.of(
+                    rates.convert(new Money(BigDecimal.ONE, money.currency()), day, null).rate());
+              } catch (BusinessException ex) {
+                return Optional.empty();
+              }
+            });
+    return rate.map(r -> rates.convert(money, day, r).tlAmount()).orElse(null);
   }
 
   static List<LegShare> legShares(

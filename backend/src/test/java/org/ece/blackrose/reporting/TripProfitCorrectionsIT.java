@@ -323,9 +323,13 @@ class TripProfitCorrectionsIT extends SettlementTestSupport {
     UUID supplier = account(w, AccountType.SUPPLIER, null);
     String truck = truck(w, "34TPG01");
     String driver = driver(w, "TG1");
-    seededTrip(w, customer, supplier, truck, driver, "20000", "20500", TODAY.minusDays(5));
-    fill(w, truck, TODAY.minusDays(6), "20000", "50", "1500");
-    fill(w, truck, TODAY.minusDays(1), "30000", "500", "15000");
+    // Tüm seferler tek ayda: DA-22 tursuz sabit payı ay başına sabit sorgu ekler (sefer başına
+    // değil); bugüne göre geriye sayılan günler ay sınırını aşınca sayı ay sayısıyla değişirdi.
+    LocalDate day =
+        TODAY.getDayOfMonth() >= 8 ? TODAY.minusDays(1) : TODAY.withDayOfMonth(1).minusDays(2);
+    seededTrip(w, customer, supplier, truck, driver, "20000", "20500", day.minusDays(5));
+    fill(w, truck, day.minusDays(6), "20000", "50", "1500");
+    fill(w, truck, day.minusDays(1), "30000", "500", "15000");
     profitList(w); // ısınma
     ThreadStatementCounter.start();
     profitList(w);
@@ -341,7 +345,7 @@ class TripProfitCorrectionsIT extends SettlementTestSupport {
           driver,
           String.valueOf(start),
           String.valueOf(start + 500),
-          TODAY.minusDays(4L - i));
+          day.minusDays(4L - i));
     }
     ThreadStatementCounter.start();
     JsonNode rows = profitList(w);

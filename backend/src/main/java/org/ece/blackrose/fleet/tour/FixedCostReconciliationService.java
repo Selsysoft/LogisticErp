@@ -41,6 +41,8 @@ import org.ece.blackrose.tenant.TenantClock;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Araç-ay sabit gider mutabakatı (K12b; 14 §7). Satır başına çekici:
@@ -249,29 +251,75 @@ public class FixedCostReconciliationService {
       return List.of();
     }
     FleetSettings settings = fleetSettings.findById(FleetSettings.SINGLETON_ID).orElseThrow();
+    Map<YearMonth, Map<UUID, IdleGroup>> cache = monthCache();
     List<IdleGroup> groups = new ArrayList<>();
     for (Map.Entry<YearMonth, Set<UUID>> entry : vehiclesByMonth.entrySet()) {
       YearMonth month = entry.getKey();
-      List<VehicleRow> rows = vehicleRowsById(entry.getValue());
-      if (rows.isEmpty()) {
-        continue;
-      }
-      Prepared p = prepare(month, rows, "TRY", settings);
-      Map<UUID, List<UUID>> members =
-          idleMembers(month, rows.stream().map(VehicleRow::id).toList());
-      for (VehicleRow v : rows) {
-        List<UUID> own = members.getOrDefault(v.id(), List.of());
-        if (own.isEmpty()) {
-          continue;
-        }
-        VehicleMonth m = vehicleMonth(p, v);
-        List<IdleLine> lines = scale(m, m.fixed().subtract(m.allocated()));
-        if (!lines.isEmpty()) {
-          groups.add(new IdleGroup(v.id(), month, own, lines));
+      Map<UUID, IdleGroup> byVehicle =
+          cache != null
+              ? cache.computeIfAbsent(month, m -> monthGroups(m, null, settings))
+              : monthGroups(month, entry.getValue(), settings);
+      for (UUID vehicle : entry.getValue()) {
+        IdleGroup group = byVehicle.get(vehicle);
+        if (group != null) {
+          groups.add(group);
         }
       }
     }
     return groups;
+  }
+
+  /**
+   * Ayın araç başına tursuz grupları; {@code vehicles} boşsa ayın tüm tursuz seferli araçları (bir
+   * işlem boyunca saklanır: büyük raporda her parça aynı ayı yeniden hesaplamaz).
+   */
+  private Map<UUID, IdleGroup> monthGroups(
+      YearMonth month, Collection<UUID> vehicles, FleetSettings settings) {
+    Map<UUID, List<UUID>> members = idleMembers(month, vehicles);
+    Map<UUID, IdleGroup> result = new HashMap<>();
+    if (members.isEmpty()) {
+      return result;
+    }
+    List<VehicleRow> rows = vehicleRowsById(members.keySet());
+    if (rows.isEmpty()) {
+      return result;
+    }
+    Prepared p = prepare(month, rows, "TRY", settings);
+    for (VehicleRow v : rows) {
+      VehicleMonth m = vehicleMonth(p, v);
+      List<IdleLine> lines = scale(m, m.fixed().subtract(m.allocated()));
+      if (!lines.isEmpty()) {
+        result.put(v.id(), new IdleGroup(v.id(), month, members.get(v.id()), lines));
+      }
+    }
+    return result;
+  }
+
+  private static final Object MONTH_CACHE_KEY =
+      FixedCostReconciliationService.class.getName() + ".idleMonths";
+
+  /** Salt okunur işlem boyunca ay grupları; değilse önbellek yok. */
+  @SuppressWarnings("unchecked")
+  private static Map<YearMonth, Map<UUID, IdleGroup>> monthCache() {
+    // Yalnız salt okunur işlemde: yazan işlemde tur/tanım değişebilir.
+    if (!TransactionSynchronizationManager.isSynchronizationActive()
+        || !TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+      return null;
+    }
+    Object bound = TransactionSynchronizationManager.getResource(MONTH_CACHE_KEY);
+    if (bound != null) {
+      return (Map<YearMonth, Map<UUID, IdleGroup>>) bound;
+    }
+    Map<YearMonth, Map<UUID, IdleGroup>> cache = new HashMap<>();
+    TransactionSynchronizationManager.bindResource(MONTH_CACHE_KEY, cache);
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          @Override
+          public void afterCompletion(int status) {
+            TransactionSynchronizationManager.unbindResourceIfPossible(MONTH_CACHE_KEY);
+          }
+        });
+    return cache;
   }
 
   /** Ay kalanını ayın sabit gider satırlarına oranlar; perTour (TUR dönemli) satır girmez. */
@@ -428,7 +476,7 @@ public class FixedCostReconciliationService {
    */
   private Map<UUID, List<UUID>> idleMembers(YearMonth month, Collection<UUID> vehicleIds) {
     Map<UUID, List<UUID>> result = new HashMap<>();
-    if (vehicleIds.isEmpty()) {
+    if (vehicleIds != null && vehicleIds.isEmpty()) {
       return result;
     }
     for (Object item :
@@ -437,7 +485,8 @@ public class FixedCostReconciliationService {
                 """
                 select l.vehicle_id, s.id from shipment s
                 join shipment_leg l on l.shipment_id = s.id
-                where l.vehicle_id in (:vehicles) and s.status <> 'CANCELLED'
+                where (:all = true or l.vehicle_id in (:vehicles)) and s.status <> 'CANCELLED'
+                  and l.vehicle_id is not null
                   and cast(l.planned_start at time zone 'Europe/Istanbul' as date)
                       between :from and :to
                   and not exists (select 1 from vehicle_tour_shipment m
@@ -446,7 +495,8 @@ public class FixedCostReconciliationService {
                 group by l.vehicle_id, s.id, s.created_at
                 order by s.created_at, s.id
                 """)
-            .setParameter("vehicles", vehicleIds)
+            .setParameter("all", vehicleIds == null)
+            .setParameter("vehicles", vehicleIds == null ? List.of(BranchFilter.NONE) : vehicleIds)
             .setParameter("from", month.atDay(1))
             .setParameter("to", month.atEndOfMonth())
             .getResultList()) {
