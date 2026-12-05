@@ -29,6 +29,7 @@ import { ConfirmDialog, formatDate, today } from "../finance/common";
 import { newClientId, useCancelLeave, useCreateLeave, useMyLeaves } from "./api";
 import { LeaveStatusChip, SelfError } from "./parts";
 import type { LeaveType, MyLeaveRequest } from "./types";
+import { FieldGrid } from "../../components/FieldGrid";
 
 const NEW_PARAM = "yeni";
 
@@ -82,7 +83,7 @@ function LeaveDialog({ onClose }: { onClose: (sent: boolean) => void }) {
       <Box component="form" noValidate onSubmit={submit}>
         <DialogTitle id={titleId}>{t("driverSelf.leaves.new")}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             <FormControl>
               <FormLabel id={`${titleId}-type`}>{t("driverSelf.leaves.typeLabel")}</FormLabel>
               <RadioGroup
@@ -137,7 +138,7 @@ function LeaveDialog({ onClose }: { onClose: (sent: boolean) => void }) {
               slotProps={{ htmlInput: { maxLength: 500 } }}
             />
             {create.error && <ErrorState error={create.error} />}
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => onClose(false)}>{t("driverSelf.keep")}</Button>

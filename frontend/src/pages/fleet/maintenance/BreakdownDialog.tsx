@@ -29,6 +29,7 @@ import {
   useVehicleOptions,
 } from "./maintenanceApi";
 import { instantToLocal, localToInstant, serviceRangeError } from "./maintenanceRules";
+import { FieldGrid } from "../../../components/FieldGrid";
 
 const S = "maintenance.breakdowns";
 
@@ -166,7 +167,7 @@ export function BreakdownDialog({
       <form noValidate onSubmit={submit}>
         <DialogTitle id="ariza-baslik">{t(breakdown ? `${S}.edit` : `${S}.add`)}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {save.isError && <ErrorState error={save.error} />}
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
               <SearchSelectField
@@ -312,7 +313,7 @@ export function BreakdownDialog({
               onChange={(event) => setDescription(event.target.value)}
               slotProps={{ htmlInput: { maxLength: 500 } }}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

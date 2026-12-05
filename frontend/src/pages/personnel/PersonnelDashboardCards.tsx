@@ -5,6 +5,7 @@ import { apiGet } from "../../api/client";
 import { SectionBox } from "../../components/SectionBox";
 import { formatAmount } from "../finance/common";
 import { PersonnelDashboardMoney, PersonnelDashboard } from "./types.employment";
+import { LABEL_SX } from "../../theme";
 
 function moneyText(list: PersonnelDashboardMoney[], none: string) {
   return list.length === 0
@@ -15,12 +16,12 @@ function moneyText(list: PersonnelDashboardMoney[], none: string) {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <Box component="li" sx={{ listStyle: "none", minWidth: 0 }}>
-      <Typography component="span" variant="body2" color="text.secondary" sx={{ display: "block" }}>
+      <Typography component="span" sx={{ ...LABEL_SX, display: "block" }}>
         {label}
       </Typography>
       <Typography
         component="span"
-        sx={{ display: "block", fontSize: 24, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}
+        sx={{ display: "block", fontSize: 24, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}
       >
         {value}
       </Typography>

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { apiGet } from "../../api/client";
 import { formatAmount, formatDate, useCan } from "../finance/common";
 import type { DriverEarnings, DriverEarningsLine } from "../selfservice/types";
+import { LABEL_SX, VALUE_SX } from "../../theme";
 
 type Amount = Exclude<keyof DriverEarningsLine, "currency">;
 
@@ -104,13 +105,8 @@ export function DriverSummaryCards({
             const label = t(`driverSelf.earnings.${card.key}`);
             const body = (
               <>
-                <Typography variant="body2" color="text.secondary">
-                  {label}
-                </Typography>
-                <Typography
-                  variant="subtitle1"
-                  sx={{ fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}
-                >
+                <Typography sx={LABEL_SX}>{label}</Typography>
+                <Typography variant="subtitle1" sx={{ ...VALUE_SX, overflowWrap: "anywhere" }}>
                   {amountText(data.lines, card.key)}
                 </Typography>
               </>

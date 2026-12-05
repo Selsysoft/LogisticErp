@@ -7,7 +7,6 @@ import {
   DialogTitle,
   ListSubheader,
   MenuItem,
-  Stack,
   TextField,
   Typography,
 } from "@mui/material";
@@ -18,6 +17,7 @@ import { apiBlobUrl, apiDownload, apiGet, apiRequest, apiUpload } from "../../ap
 import { ErrorState } from "../../components/ErrorState";
 import { DataTable, QueryState, SectionHeader, useCan } from "../finance/common";
 import { formatDateTime } from "./common";
+import { FieldGrid } from "../../components/FieldGrid";
 
 /** Şema `ShipmentFileTypeResponse`. */
 export interface ShipmentFileType {
@@ -101,7 +101,7 @@ export function UploadDialog({
           {t("shipmentMovements.files.dialogTitle")}
         </DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             <TextField
               select
               required
@@ -171,7 +171,7 @@ export function UploadDialog({
             </Box>
             {upload.isError && <ErrorState error={upload.error} />}
             {types.isError && <ErrorState error={types.error} />}
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

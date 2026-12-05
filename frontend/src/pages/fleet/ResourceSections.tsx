@@ -30,6 +30,7 @@ import {
   useCan,
 } from "../finance/common";
 import { ComplianceDocument, FleetSettings, ResourceBlock } from "./types";
+import { FieldGrid } from "../../components/FieldGrid";
 
 type Subject = "VEHICLE" | "DRIVER";
 
@@ -208,7 +209,7 @@ function DocumentDialog({
       <form noValidate onSubmit={submit}>
         <DialogTitle>{t("fleet.action.addDocument")}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {save.isError && <ErrorState error={save.error} />}
             <TextField
               select
@@ -264,7 +265,7 @@ function DocumentDialog({
                 {file?.name ?? t("fleet.card.noFile")}
               </Typography>
             </Stack>
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button onClick={onClose}>{t("common.cancel")}</Button>

@@ -10,7 +10,6 @@ import {
   MenuItem,
   Radio,
   RadioGroup,
-  Stack,
   TextField,
   Typography,
 } from "@mui/material";
@@ -26,6 +25,7 @@ import { today } from "../../finance/common";
 import { blankToNull, focusFirstError } from "../maintenance/formUtils";
 import { useVehicleOptions } from "../maintenance/maintenanceApi";
 import { type FleetAsset, isSerial, useAssignableAssets } from "./assetApi";
+import { FieldGrid } from "../../../components/FieldGrid";
 
 const S = "assets.assign";
 type TargetKind = "VEHICLE" | "DRIVER";
@@ -120,7 +120,7 @@ export function AssignAssetDialog({
       <form noValidate onSubmit={submit}>
         <DialogTitle id="zimmet-baslik">{t(`${S}.title`)}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {save.isError && <ErrorState error={save.error} />}
             {asset ? (
               <Typography variant="body2" color="text.secondary">
@@ -223,7 +223,7 @@ export function AssignAssetDialog({
               multiline
               slotProps={{ htmlInput: { maxLength: 500 } }}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

@@ -20,6 +20,7 @@ import { DateField } from "../../components/DateField";
 import { DataTable, formatAmount, formatDate, today } from "../finance/common";
 import { useWarehouses } from "./common";
 import { OPENING_STOCK_SAMPLE, downloadCsv } from "../importSamples";
+import { FieldGrid } from "../../components/FieldGrid";
 
 interface Result {
   applied: boolean;
@@ -103,7 +104,7 @@ export function OpeningStockDialog({
     <Dialog open fullWidth maxWidth="lg" onClose={onClose}>
       <DialogTitle>{t("warehouse.opening.title")}</DialogTitle>
       <DialogContent>
-        <Stack spacing={2} sx={{ pt: 1 }}>
+        <FieldGrid>
           <Typography variant="body2" color="text.secondary">
             {t("warehouse.opening.intro")}
           </Typography>
@@ -203,7 +204,7 @@ export function OpeningStockDialog({
               ]}
             />
           )}
-        </Stack>
+        </FieldGrid>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{t("finance.action.close")}</Button>

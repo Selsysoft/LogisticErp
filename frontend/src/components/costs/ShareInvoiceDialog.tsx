@@ -5,7 +5,6 @@ import {
   DialogContent,
   DialogContentText,
   DialogTitle,
-  Stack,
   TextField,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -15,6 +14,7 @@ import { DateField } from "../DateField";
 import { ErrorState } from "../ErrorState";
 import { today } from "../../pages/finance/common";
 import { cancelShareInvoice, invoiceShare } from "./costsApi";
+import { FieldGrid } from "../FieldGrid";
 
 const S = "costs.shareInvoice";
 
@@ -68,7 +68,7 @@ export function ShareInvoiceDialog({
       <form noValidate onSubmit={submit}>
         <DialogTitle id={titleId}>{t(`${S}.${mode}.title`)}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {run.isError && <ErrorState error={run.error} />}
             <DialogContentText>{t(`${S}.${mode}.body`, { summary })}</DialogContentText>
             <DateField
@@ -108,7 +108,7 @@ export function ShareInvoiceDialog({
                 slotProps={{ htmlInput: { maxLength: 200 } }}
               />
             )}
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

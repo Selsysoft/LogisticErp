@@ -1,4 +1,5 @@
-import { TextField } from "@mui/material";
+import SearchIcon from "@mui/icons-material/Search";
+import { InputAdornment, TextField } from "@mui/material";
 import { useSearchParams } from "react-router-dom";
 
 /**
@@ -38,6 +39,14 @@ export function UrlSearchField({
         );
       }}
       inputProps={{ spellCheck: false }}
+      InputProps={{
+        startAdornment: (
+          <InputAdornment position="start">
+            <SearchIcon fontSize="small" sx={{ color: "text.secondary" }} />
+          </InputAdornment>
+        ),
+      }}
+      sx={{ minWidth: 220 }}
     />
   );
 }

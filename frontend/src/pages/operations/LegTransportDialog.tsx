@@ -29,6 +29,7 @@ import { ErrorState } from "../../components/ErrorState";
 import { useCurrencies } from "../finance/common";
 import { toInstant } from "./common";
 import { Leg, TransportMode } from "./types";
+import { FieldGrid } from "../../components/FieldGrid";
 
 export const TRANSPORT_MODES: TransportMode[] = ["ROAD", "SEA", "RAIL", "AIR"];
 
@@ -232,7 +233,7 @@ export function LegTransportDialog({
           {`${t("legTransport.dialogTitle")} · ${leg.sequenceNo}`}
         </DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {save.isError && <ErrorState error={save.error} />}
             <FormControl>
               <FormLabel id="leg-transport-mode-label">{t("legTransport.mode")}</FormLabel>
@@ -346,7 +347,7 @@ export function LegTransportDialog({
                 </Stack>
               </AccordionDetails>
             </Accordion>
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

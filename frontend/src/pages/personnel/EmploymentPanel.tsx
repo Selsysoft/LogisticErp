@@ -18,6 +18,7 @@ import { DateField } from "../../components/DateField";
 import { ErrorState } from "../../components/ErrorState";
 import { DataTable, QueryState, useBranches, useCan } from "../finance/common";
 import { PersonnelEmployment } from "./types.employment";
+import { FieldGrid } from "../../components/FieldGrid";
 
 interface FormState {
   branchId: string;
@@ -110,7 +111,7 @@ function EmploymentDialog({
           {t(row ? "personnelCard.employment.editTitle" : "personnelCard.employment.newTitle")}
         </DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {save.isError && <ErrorState error={save.error} />}
             <TextField
               select
@@ -167,7 +168,7 @@ function EmploymentDialog({
                 slotProps={{ htmlInput: { maxLength: 200 } }}
               />
             )}
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

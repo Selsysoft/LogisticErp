@@ -56,13 +56,16 @@ Kaynak: `04_TASARIM_PLANI.md`, `ek/09_adminlte_uyarlama.md`. Tokenlar yalnız `F
 | logo kutusu | `#0062cc`, menü genişliğinde |
 | yan menü | zemin `#1e293b`, bölüm başlığı zemin `#0f172a` yazı `#94a3b8`, bağlantı `#cbd5e1`, etkin: beyaz + sol 3 px `#007bff`; genişlik 240 px, ray 56 px |
 | içerik zemini | `#ecf0f5`, dolgu 16 px |
-| kutu | `#fff`, gölge `0 1px 2px rgba(15,23,42,.12)`, üst çizgi 3 px (varsayılan `#cbd5e1`, birincil/başarı/uyarı/tehlike/bilgi = `#007bff`/`#28a745`/`#ffc107`/`#dc3545`/`#17a2b8`) |
-| ayırıcı | `#e2e8f0`; tablo başlığı zemin `#f8fafc`, yazı `#475569` |
-| yazı | Open Sans 400/600, temel 14 px; sayfa başlığı 20 px, kutu başlığı 16 px kalın; gösterge rakamı 24–28 px `font-variant-numeric: tabular-nums` |
-| köşe | 4 px; giriş/düğme 36 px; tablo satırı 37 px (sıkı 33 px) |
+| kutu | `#fff`, katmanlı gölge (`TOKENS.box.shadow`: 1 px kenar + yakın + yumuşak alt gölge), üst çizgi 3 px (varsayılan `#cbd5e1`, birincil/başarı/uyarı/tehlike/bilgi = `#007bff`/`#28a745`/`#ffc107`/`#dc3545`/`#17a2b8`) |
+| ayırıcı | `#e2e8f0`; tablo başlığı zemin `#eef2f7`, yazı `#334155` 700 12 px büyük harf, alt kenar 2 px `#cbd5e1`; satırdaki bağlantı (plaka, sefer no, cari) 600 |
+| yazı | Open Sans 400/600/700, temel 14 px; sayfa başlığı 20 px 700, kutu başlığı 15–16 px 700; etiket (dt, pencere alan etiketi, grup başlığı) 12 px 700 `#475569`, değer (dd) 600 koyu; gösterge rakamı 24–28 px `font-variant-numeric: tabular-nums` |
+| köşe | 4 px; giriş, düğme (tüm boylar) ve geçiş düğmesi 34 px, yatay iç boşluk 14 (küçük 12) px; tablo satırı 34 px (sıkı 30 px) |
+| derinlik (2026-12-05) | `TOKENS.depth`: dolu düğme üst iç ışık + alt iç kenar + dış gölge, basılınca iç gölge ve 1 px aşağı; çerçeveli düğme/geçiş düğmesi beyaz zemin + alt iç kenar; sayfa başlığı ve liste başlık çubuğu beyaz şerit, sol 4 px birincil kenar, `depth.header` gölgesi |
+| pencere/form (2026-12-05) | alanlar 2 sütunlu ızgara (`FormDialog` otomatik, özel pencerede `FieldGrid`); onay kutusu, çok satırlı metin, radyo grubu ve satır grupları tam satır; pencere bant dolgusu 11/14/10 px × 20 px |
 | durum etiketi | 22 px, pastel zemin + koyu yazı, metinli |
 
-- **Gradyan yok.** Tam dolgulu renkli kutu yok (özet kutusu beyaz + renkli ikon/çizgi).
+- **Gradyan yok.** Derinlik yalnız gölge katmanlarıyla verilir. Tam dolgulu renkli kutu yok (özet kutusu beyaz + renkli ikon/çizgi).
+- **Kaynak (2026-12-05):** kullanıcının arayüz denetimi isteği — etiket/değer ayrımı, eş yükseklikli araç çubuğu, yan yana form alanları, sıkı yerleşim, dokunsal derinlik.
 - **ZTO finans ekranlarının içeriği değişmez.** `FE/zto/**` altında yalnız kabuğa bağlanan stil eki (`zto-overrides.css`) ve kabuk ölçüsüne bağlı testler değişebilir.
 - **Ürün adı metni değişmez** (karar bekliyor).
 - **Yeni ekran kalıbı:** sayfa başlığı (h1, 20 px) + gerekirse alt başlık → süzgeç kutusu → tablo kutusu (`Paper` + üst çizgi). Detay: solda özet, sağda sekmeler. Kırıntıdaki modül adı **düz metin** (bağlantı değil; gezinme testleri bozulmasın).

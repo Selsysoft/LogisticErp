@@ -33,6 +33,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { PermissionInfo, Role } from "./types";
+import { FieldGrid } from "../../components/FieldGrid";
 
 const SEARCH_KEY = "ara";
 
@@ -337,7 +338,7 @@ function AddRoleDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () 
       <form noValidate onSubmit={handleSubmit((values) => save.mutate(values))}>
         <DialogTitle>{t("roles.add")}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {save.isError && <ErrorState error={save.error} />}
             <TextField
               label={t("roles.code")}
@@ -370,7 +371,7 @@ function AddRoleDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () 
                 </MenuItem>
               ))}
             </TextField>
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button onClick={onClose}>{t("common.cancel")}</Button>

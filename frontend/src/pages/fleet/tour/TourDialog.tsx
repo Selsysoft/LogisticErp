@@ -31,6 +31,7 @@ import { useDriverOptions, useTrailerOptions } from "../vehicleApi";
 import { useAvailability, useAvailabilityOptions } from "../availabilityOptions";
 import { TOURS_KEY, TOURS_PATH, numberOrNull } from "./tourApi";
 import type { TourShipmentDraft, VehicleTour } from "./tourTypes";
+import { FieldGrid } from "../../../components/FieldGrid";
 
 const S = "tours.form";
 
@@ -271,7 +272,7 @@ export function TourDialog({
       <form noValidate onSubmit={submit}>
         <DialogTitle id="tur-form-baslik">{title}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {save.isError && isOverlap(save.error) ? (
               <Alert severity="error" role="alert" data-testid="tur-cakisma">
                 <AlertTitle>{t(`${S}.overlapTitle`)}</AlertTitle>
@@ -509,7 +510,7 @@ export function TourDialog({
               onChange={(event) => setNote(event.target.value)}
               slotProps={{ htmlInput: { maxLength: 1000 } }}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

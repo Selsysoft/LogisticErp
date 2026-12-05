@@ -29,6 +29,7 @@ import { ErrorState } from "../../components/ErrorState";
 import { formatAmount, formatMoney, QueryState, today } from "../finance/common";
 import { useShipmentOptions } from "./common";
 import { CancelWithCostsRequest, NextStep, ShipmentStatus, TripCost } from "./types";
+import { FieldGrid } from "../../components/FieldGrid";
 
 /** İptal diyaloğunun ihtiyaç duyduğu sefer alanları (liste satırı ya da sefer detayı). */
 export type CancelTarget = {
@@ -321,7 +322,7 @@ export function CancelShipmentDialog({
           {`${shipment.number} · ${t("operations.action.cancel")}`}
         </DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {save.isError && <ErrorState error={save.error} />}
             <TextField
               id="iptal-neden"
@@ -567,7 +568,7 @@ export function CancelShipmentDialog({
                 )}
               </>
             )}
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

@@ -24,6 +24,7 @@ import { apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
 import { SectionHeader } from "../finance/common";
 import { DocumentPolicy, FleetSettings } from "./types";
+import { FieldGrid } from "../../components/FieldGrid";
 
 const VEHICLE_DOCS = [
   "INSPECTION",
@@ -220,7 +221,7 @@ function RequiredDocumentsDialog({
       <form onSubmit={submit}>
         <DialogTitle id={titleId}>{t("fleet.requiredDocs.title")}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {save.isError && <ErrorState error={save.error} />}
             <FormControl component="fieldset">
               <FormLabel component="legend">{t("fleet.requiredDocs.policy")}</FormLabel>
@@ -265,7 +266,7 @@ function RequiredDocumentsDialog({
               }
               label={t("fleet.requiredDocs.personnel")}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

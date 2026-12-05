@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  Box,
   Button,
   Checkbox,
   Dialog,
@@ -38,6 +39,7 @@ import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { ApiError, apiGet } from "../../api/client";
 import { SearchSelectField } from "../../components/SearchSelectField";
+import { TOKENS } from "../../theme";
 import { hasPermission, useAuthStore } from "../../auth/authStore";
 import {
   activeCompanies,
@@ -235,7 +237,38 @@ export interface FieldDef {
   visibleWhen?: (values: Record<string, string | boolean>) => boolean;
   /** `select` alanı yazarak aranır (ör. plaka); boşluk ve büyük/küçük harf farkı gözetilmez. */
   searchable?: boolean;
+  /**
+   * Izgaradaki genişlik (2026-12-05): `half` iki sütunlu ızgarada yarım, `full` tam satır.
+   * Verilmezse onay kutusu ve uzun metin alanları (açıklama, not, adres, gerekçe) tam, diğerleri yarım.
+   */
+  span?: "half" | "full";
 }
+
+/** Uzun metin taşıyan alan adları: ızgarada tam satır. */
+const FULL_WIDTH =
+  /^(description|note|notes|address|reason|comment|explanation|text|body|message)$/i;
+
+/** Alanın ızgarada tam satır kaplayıp kaplamadığı (bkz. `FieldDef.span`). */
+export function spansFull(field: FieldDef): boolean {
+  if (field.span) return field.span === "full";
+  return field.type === "checkbox" || FULL_WIDTH.test(field.name);
+}
+
+/**
+ * Form alanı ızgarası (2026-12-05): ilişkili alanlar yan yana (sm ve üstü 2 sütun), dar ekranda tek
+ * sütun. Tam satır öğeler `gridColumn: "1 / -1"` ile yayılır.
+ */
+export const FIELD_GRID = {
+  display: "grid",
+  gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" },
+  columnGap: 1.5,
+  rowGap: 1.5,
+  alignItems: "start",
+} as const;
+/** Hücredeki form denetimi hücreyi doldurur (ızgara hücresi esnek sütun değildir). */
+const FILL = { "& .MuiFormControl-root, & .MuiAutocomplete-root": { width: "100%" } } as const;
+export const FULL_ROW = { gridColumn: "1 / -1", minWidth: 0, ...FILL } as const;
+export const HALF_CELL = { minWidth: 0, ...FILL } as const;
 
 /** Araç, dorse ve sürücü seçimleri her formda aranır (2026-12-02; ~80 çekici/dorse/şoför). */
 const AUTO_SEARCH = /^(vehicle|trailer|driver|tractor)Id$/;
@@ -447,100 +480,109 @@ export function FormDialog({
       <form noValidate onSubmit={handleSubmit((values) => save.mutate(values))}>
         <DialogTitle>{title}</DialogTitle>
         <DialogContent>
-          <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ pt: 1 }}>
-            <Stack spacing={2} sx={{ flex: 1, minWidth: 0 }}>
-              {failed && <ErrorState error={save.error} />}
+          <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ pt: 0.5 }}>
+            <Box sx={{ ...FIELD_GRID, flex: 1, minWidth: 0 }}>
+              {failed && (
+                <Box sx={FULL_ROW}>
+                  <ErrorState error={save.error} />
+                </Box>
+              )}
               {fields
                 .filter((field) => !field.visibleWhen || field.visibleWhen(current))
                 .map((field) => (
-                  <Controller
-                    key={field.name}
-                    name={field.name}
-                    control={control}
-                    render={({ field: input }) =>
-                      field.type === "date" ? (
-                        // P4b-F0: tarih biçimi tarayıcı dilinden bağımsız GG.AA.YYYY; değer ISO kalır.
-                        <DateField
-                          label={field.label}
-                          required={field.required}
-                          value={typeof input.value === "string" ? input.value : ""}
-                          onChange={input.onChange}
-                          onBlur={input.onBlur}
-                          error={!!errors[field.name]}
-                          helperText={
-                            errors[field.name]
-                              ? String(errors[field.name]?.message)
-                              : field.helperText
-                          }
-                        />
-                      ) : field.type === "select" &&
-                        (field.searchable ?? AUTO_SEARCH.test(field.name)) ? (
-                        <SearchSelectField
-                          label={field.label}
-                          required={field.required}
-                          options={
-                            (field.optionsFrom ? field.optionsFrom(current) : field.options) ?? []
-                          }
-                          value={typeof input.value === "string" ? input.value : ""}
-                          onChange={input.onChange}
-                          error={!!errors[field.name]}
-                          helperText={
-                            errors[field.name]
-                              ? String(errors[field.name]?.message)
-                              : field.helperText
-                          }
-                        />
-                      ) : field.type === "checkbox" ? (
-                        <FormControlLabel
-                          label={field.label}
-                          control={
-                            <Checkbox
-                              checked={input.value === true}
-                              onChange={(event) => input.onChange(event.target.checked)}
-                            />
-                          }
-                        />
-                      ) : (
-                        <TextField
-                          label={field.label}
-                          select={field.type === "select"}
-                          type={field.type === "datetime" ? "datetime-local" : "text"}
-                          required={field.required}
-                          value={input.value}
-                          onChange={input.onChange}
-                          error={!!errors[field.name]}
-                          helperText={
-                            errors[field.name]
-                              ? String(errors[field.name]?.message)
-                              : field.helperText
-                          }
-                          slotProps={{
-                            inputLabel: field.type === "datetime" ? { shrink: true } : undefined,
-                            htmlInput:
-                              field.type === "amount" || field.type === "signedAmount"
-                                ? { inputMode: "decimal" }
-                                : undefined,
-                          }}
-                        >
-                          {field.type === "select" &&
-                            [
-                              ...(field.required ? [] : [{ value: "", label: "—" }]),
-                              ...((field.optionsFrom
-                                ? field.optionsFrom(current)
-                                : field.options) ?? []),
-                            ].map((option) => (
-                              <MenuItem key={option.value} value={option.value}>
-                                {option.label}
-                              </MenuItem>
-                            ))}
-                        </TextField>
-                      )
-                    }
-                  />
+                  <Box key={field.name} sx={spansFull(field) ? FULL_ROW : HALF_CELL}>
+                    <Controller
+                      name={field.name}
+                      control={control}
+                      render={({ field: input }) =>
+                        field.type === "date" ? (
+                          // P4b-F0: tarih biçimi tarayıcı dilinden bağımsız GG.AA.YYYY; değer ISO kalır.
+                          <DateField
+                            label={field.label}
+                            required={field.required}
+                            value={typeof input.value === "string" ? input.value : ""}
+                            onChange={input.onChange}
+                            onBlur={input.onBlur}
+                            error={!!errors[field.name]}
+                            helperText={
+                              errors[field.name]
+                                ? String(errors[field.name]?.message)
+                                : field.helperText
+                            }
+                          />
+                        ) : field.type === "select" &&
+                          (field.searchable ?? AUTO_SEARCH.test(field.name)) ? (
+                          <SearchSelectField
+                            label={field.label}
+                            required={field.required}
+                            options={
+                              (field.optionsFrom ? field.optionsFrom(current) : field.options) ?? []
+                            }
+                            value={typeof input.value === "string" ? input.value : ""}
+                            onChange={input.onChange}
+                            error={!!errors[field.name]}
+                            helperText={
+                              errors[field.name]
+                                ? String(errors[field.name]?.message)
+                                : field.helperText
+                            }
+                          />
+                        ) : field.type === "checkbox" ? (
+                          <FormControlLabel
+                            label={field.label}
+                            control={
+                              <Checkbox
+                                checked={input.value === true}
+                                onChange={(event) => input.onChange(event.target.checked)}
+                              />
+                            }
+                          />
+                        ) : (
+                          <TextField
+                            label={field.label}
+                            select={field.type === "select"}
+                            type={field.type === "datetime" ? "datetime-local" : "text"}
+                            required={field.required}
+                            value={input.value}
+                            onChange={input.onChange}
+                            error={!!errors[field.name]}
+                            helperText={
+                              errors[field.name]
+                                ? String(errors[field.name]?.message)
+                                : field.helperText
+                            }
+                            slotProps={{
+                              inputLabel: field.type === "datetime" ? { shrink: true } : undefined,
+                              htmlInput:
+                                field.type === "amount" || field.type === "signedAmount"
+                                  ? { inputMode: "decimal" }
+                                  : undefined,
+                            }}
+                          >
+                            {field.type === "select" &&
+                              [
+                                ...(field.required ? [] : [{ value: "", label: "—" }]),
+                                ...((field.optionsFrom
+                                  ? field.optionsFrom(current)
+                                  : field.options) ?? []),
+                              ].map((option) => (
+                                <MenuItem key={option.value} value={option.value}>
+                                  {option.label}
+                                </MenuItem>
+                              ))}
+                          </TextField>
+                        )
+                      }
+                    />
+                  </Box>
                 ))}
-              {notice && <FormNotice control={control} defaults={defaults} notice={notice} />}
-              {below}
-            </Stack>
+              {notice && (
+                <Box sx={FULL_ROW}>
+                  <FormNotice control={control} defaults={defaults} notice={notice} />
+                </Box>
+              )}
+              {below && <Box sx={FULL_ROW}>{below}</Box>}
+            </Box>
             {aside}
           </Stack>
         </DialogContent>
@@ -801,18 +843,33 @@ export function usePaging(initialSize = 20) {
   return { page, size, setPage, setSize };
 }
 
+/**
+ * Liste/sekme başlık çubuğu (2026-12-05): beyaz, derinlikli şerit; solda kalın başlık, sağda aynı
+ * yükseklikte (34 px) arama ve düğmeler dikey ortalı.
+ */
 export function SectionHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <Stack
       direction="row"
       spacing={1}
       useFlexGap
-      sx={{ justifyContent: "space-between", alignItems: "center", mb: 2, flexWrap: "wrap" }}
+      sx={{
+        justifyContent: "space-between",
+        alignItems: "center",
+        mb: 1.5,
+        flexWrap: "wrap",
+        px: 1.5,
+        py: 1,
+        backgroundColor: TOKENS.box.background,
+        borderRadius: `${TOKENS.radius}px`,
+        borderLeft: `4px solid ${TOKENS.primary.main}`,
+        boxShadow: TOKENS.depth.header,
+      }}
     >
-      <Typography variant="h6" component="h2">
+      <Typography variant="h6" component="h2" sx={{ fontSize: 16, fontWeight: 700 }}>
         {title}
       </Typography>
-      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
         {children}
       </Stack>
     </Stack>

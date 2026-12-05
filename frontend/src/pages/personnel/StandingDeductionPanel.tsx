@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next";
 import { apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
 import { DataTable, formatAmount, QueryState, useCan } from "../finance/common";
+import { FieldGrid } from "../../components/FieldGrid";
 
 export type StandingKind = "GARNISHMENT" | "ALIMONY" | "PENSION" | "OTHER";
 
@@ -153,7 +154,7 @@ function StandingDialog({
       <Box component="form" onSubmit={submit} noValidate>
         <DialogTitle id={titleId}>{t(row ? `${K}.editTitle` : `${K}.newTitle`)}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {save.isError && <ErrorState error={save.error} />}
             <TextField
               select
@@ -228,7 +229,7 @@ function StandingDialog({
               }
               label={t(`${K}.active`)}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

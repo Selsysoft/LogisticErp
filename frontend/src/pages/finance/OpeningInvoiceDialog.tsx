@@ -18,6 +18,7 @@ import { apiUpload } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
 import { DataTable, formatAmount, formatDate, useBranchOptions } from "./common";
 import { OPENING_INVOICE_SAMPLE, downloadCsv } from "../importSamples";
+import { FieldGrid } from "../../components/FieldGrid";
 
 type Kind = "RECEIVABLE" | "PAYABLE";
 
@@ -93,7 +94,7 @@ export function OpeningInvoiceDialog({
     <Dialog open fullWidth maxWidth="lg" onClose={onClose}>
       <DialogTitle>{t("finance.openingInvoice.title")}</DialogTitle>
       <DialogContent>
-        <Stack spacing={2} sx={{ pt: 1 }}>
+        <FieldGrid>
           <Typography variant="body2" color="text.secondary">
             {t("finance.openingInvoice.intro")}
           </Typography>
@@ -195,7 +196,7 @@ export function OpeningInvoiceDialog({
               />
             </>
           )}
-        </Stack>
+        </FieldGrid>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{t("finance.action.close")}</Button>

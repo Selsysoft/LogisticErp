@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { apiGet, apiRequest } from "../../../api/client";
 import { ErrorState } from "../../../components/ErrorState";
 import { Column, DataTable, formatAmount, QueryState, today } from "../../finance/common";
+import { FieldGrid } from "../../../components/FieldGrid";
 
 /** `InstallmentResponse`. */
 export interface Installment {
@@ -136,7 +137,7 @@ export function InstallmentPlanDialog({
       <Box component="form" onSubmit={submit} noValidate>
         <DialogTitle id={titleId}>{t(`${K}.title`, { no: requestNo })}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2}>
+          <FieldGrid>
             <Typography variant="body2" color="text.secondary">
               {t(`${K}.intro`)}
             </Typography>
@@ -219,7 +220,7 @@ export function InstallmentPlanDialog({
                 )}
               </>
             )}
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

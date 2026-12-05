@@ -37,6 +37,7 @@ import type { FleetOptions } from "../types";
 import { blankToNull, focusFirstError, parseNumber } from "./formUtils";
 import { SERVICE_TYPES, useServiceSuggestion, useVehicleOptions } from "./maintenanceApi";
 import { addOneYear, partLineTotal } from "./maintenanceRules";
+import { FieldGrid } from "../../../components/FieldGrid";
 
 const S = "maintenance.service";
 const PAYERS = ["SUPPLIER", "FUND", "DRIVER"] as const;
@@ -194,7 +195,7 @@ export function ServiceDialog({ onClose, onSaved }: { onClose: () => void; onSav
       <form noValidate onSubmit={submit}>
         <DialogTitle id="servis-baslik">{t(`${S}.add`)}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {save.isError && <ErrorState error={save.error} />}
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
               <SearchSelectField
@@ -476,7 +477,7 @@ export function ServiceDialog({ onClose, onSaved }: { onClose: () => void; onSav
                 {t(`${S}.fixErrors`)}
               </Alert>
             )}
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

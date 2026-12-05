@@ -29,6 +29,7 @@ import { UrlSearchField } from "../../../components/filters/UrlSearchField";
 import { PageHeader } from "../../../components/PageHeader";
 import { formatDate, QueryState, useBranches, useCan } from "../../finance/common";
 import { periodLabel, periodOptions } from "../payroll/payrollModel";
+import { FieldGrid } from "../../../components/FieldGrid";
 
 export const TIMESHEET_CODES = [
   "WORKED",
@@ -126,7 +127,7 @@ function DayDialog({
           {t(`${K}.editTitle`, { name: row.driverName, date: formatDate(day.date) })}
         </DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {(save.isError || revert.isError) && <ErrorState error={save.error ?? revert.error} />}
             <Typography variant="body2" color="text.secondary">
               {day.autoCode
@@ -153,7 +154,7 @@ function DayDialog({
               onChange={(event) => setNote(event.target.value)}
               slotProps={{ htmlInput: { maxLength: 200 } }}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           {day.manual && (

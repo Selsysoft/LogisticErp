@@ -4,7 +4,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Stack,
   TextField,
   Typography,
 } from "@mui/material";
@@ -16,6 +15,7 @@ import { DateField } from "../../../components/DateField";
 import { ErrorState } from "../../../components/ErrorState";
 import { formatDate, formatMoney, today, useCan } from "../../finance/common";
 import type { AssetAssignment } from "./assetApi";
+import { FieldGrid } from "../../../components/FieldGrid";
 
 const S = "assets.reverseDeduction";
 
@@ -109,7 +109,7 @@ export function ReverseDeductionDialog({
       <form noValidate onSubmit={submit}>
         <DialogTitle id="zimmet-kesinti-iptal">{t(`${S}.title`)}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             <Typography variant="body2" color="text.secondary">
               {t(`${S}.intro`, {
                 name: assignment.assetName,
@@ -137,7 +137,7 @@ export function ReverseDeductionDialog({
               helperText={touched && reasonError ? t(`${S}.reasonRequired`) : undefined}
               slotProps={{ htmlInput: { maxLength: 500 } }}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

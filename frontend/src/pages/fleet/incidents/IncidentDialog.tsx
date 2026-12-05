@@ -33,6 +33,7 @@ import {
   INCIDENT_TYPES,
   useDriverSuggestion,
 } from "./incidentApi";
+import { FieldGrid } from "../../../components/FieldGrid";
 
 const S = "incidents.form";
 
@@ -149,7 +150,7 @@ export function IncidentDialog({ onClose, onSaved }: { onClose: () => void; onSa
       <form noValidate onSubmit={submit}>
         <DialogTitle id="olay-baslik">{t(`${S}.title`)}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {save.isError && <ErrorState error={save.error} />}
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
               <TextField
@@ -340,7 +341,7 @@ export function IncidentDialog({ onClose, onSaved }: { onClose: () => void; onSa
                 {file ? file.name : t(`${S}.fileHint`)}
               </Typography>
             </Stack>
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

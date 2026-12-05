@@ -42,7 +42,9 @@ export const TOKENS = {
   content: { background: "#ecf0f5", padding: 16 },
   box: {
     background: "#ffffff",
-    shadow: "0 1px 2px rgba(15,23,42,.12)",
+    /** 2026-12-05 katmanlı derinlik: ince kenar + yakın gölge + yumuşak alt gölge (gradyan yok). */
+    shadow:
+      "0 0 0 1px rgba(15,23,42,.06), 0 1px 2px rgba(15,23,42,.10), 0 3px 8px -2px rgba(15,23,42,.08)",
     topLineWidth: 3,
     topLine: {
       default: "#cbd5e1",
@@ -61,7 +63,26 @@ export const TOKENS = {
     band: "#f8fafc",
     backdrop: "rgba(15,23,42,.45)",
   },
-  tableHead: { background: "#f8fafc", text: "#475569" },
+  /** Tablo başlığı: veriden ayrışan kalın, büyük harf, koyu yazı; alt kenar vurgulu. */
+  tableHead: { background: "#eef2f7", text: "#334155", border: "#cbd5e1" },
+  /**
+   * 2026-12-05 dokunsal derinlik (3D): düğme ve araç çubuğu denetimleri. Gölge katmanları: üst iç
+   * ışık, alt iç kenar (bevel), dış yakın gölge; basılınca iç gölge + 1 px aşağı. Gradyan yok.
+   */
+  depth: {
+    raised:
+      "inset 0 1px 0 rgba(255,255,255,.22), inset 0 -2px 0 rgba(0,0,0,.18), 0 1px 2px rgba(15,23,42,.28)",
+    raisedHover:
+      "inset 0 1px 0 rgba(255,255,255,.22), inset 0 -2px 0 rgba(0,0,0,.22), 0 3px 6px rgba(15,23,42,.24)",
+    pressed: "inset 0 2px 4px rgba(0,0,0,.28)",
+    outlined: "inset 0 -1px 0 #d5dde7, 0 1px 1px rgba(15,23,42,.08)",
+    outlinedHover: "inset 0 -1px 0 #c3ccd8, 0 2px 4px rgba(15,23,42,.10)",
+    outlinedPressed: "inset 0 1px 3px rgba(15,23,42,.18)",
+    outlinedBorder: "#b8c2cf",
+    header: "0 0 0 1px rgba(15,23,42,.06), 0 2px 4px rgba(15,23,42,.08)",
+  },
+  /** Etiket (başlık) ↔ değer ayrımı: etiket küçük, kalın, koyu gri; değer koyu, orta kalın. */
+  label: { color: "#475569", size: 12, weight: 700 },
   /**
    * Liste süzgeç paneli: ZTO finans `.erp-filter-card`, `.filter-label`, `.filter-field` ile aynı
    * değerler (zto/styles/pages/scoped/banks.css). Etiket #64748b açık zeminde ≥ 4,5:1.
@@ -91,13 +112,25 @@ export const TOKENS = {
     metricMax: 28,
   },
   radius: 4,
-  controlHeight: 36,
+  /** Tüm düğme boyları, geçiş düğmesi ve küçük giriş alanı aynı yükseklik (araç çubuğu hizası). */
+  controlHeight: 34,
   /** Sürücü uygulaması (PWA) dokunma hedefi: 04 tablosu, 48–56 px korunur. */
   touchTarget: 48,
-  rowHeight: 37,
-  rowHeightDense: 33,
+  rowHeight: 34,
+  rowHeightDense: 30,
   chipHeight: 22,
 } as const;
+
+/** Özet kutusu/kart etiketi (başlık): küçük, kalın, koyu gri — değerden ayrışır. */
+export const LABEL_SX = {
+  fontSize: TOKENS.label.size,
+  fontWeight: TOKENS.label.weight,
+  color: TOKENS.label.color,
+  letterSpacing: ".01em",
+} as const;
+
+/** Özet kutusu/kart değeri: kalın, tablo rakamları hizalı. */
+export const VALUE_SX = { fontWeight: 700, fontVariantNumeric: "tabular-nums" } as const;
 
 type StatusColor = "primary" | "secondary" | "success" | "warning" | "error" | "info";
 
@@ -159,13 +192,14 @@ export const theme = createTheme(
       fontSize: TOKENS.font.size,
       fontWeightRegular: 400,
       fontWeightMedium: 600,
-      fontWeightBold: 600,
+      fontWeightBold: 700,
       body1: { fontSize: TOKENS.font.size },
       body2: { fontSize: 13 },
-      h4: { fontSize: TOKENS.font.pageTitle, fontWeight: 600 },
-      h5: { fontSize: TOKENS.font.pageTitle, fontWeight: 600 },
-      h6: { fontSize: TOKENS.font.boxTitle, fontWeight: 600 },
-      subtitle1: { fontSize: TOKENS.font.size, fontWeight: 600 },
+      h4: { fontSize: TOKENS.font.pageTitle, fontWeight: 700 },
+      h5: { fontSize: TOKENS.font.pageTitle, fontWeight: 700 },
+      h6: { fontSize: TOKENS.font.boxTitle, fontWeight: 700 },
+      subtitle1: { fontSize: TOKENS.font.size, fontWeight: 700 },
+      subtitle2: { fontSize: 13, fontWeight: 700 },
       button: { fontWeight: 600, textTransform: "none", fontSize: TOKENS.font.size },
     },
     components: {
@@ -173,6 +207,18 @@ export const theme = createTheme(
         styleOverrides: {
           body: { fontSize: TOKENS.font.size },
           ":focus-visible": focusOutline,
+          // Etiket ↔ değer (dt/dd, 2026-12-05): MUI Typography ile kurulan tanım listelerinde etiket
+          // kalın ve küçük, değer koyu; ZTO ekranları (Typography kullanmaz) etkilenmez.
+          "dt.MuiTypography-root": {
+            color: TOKENS.label.color,
+            fontSize: TOKENS.label.size,
+            fontWeight: TOKENS.label.weight,
+            letterSpacing: ".01em",
+          },
+          "dd.MuiTypography-root, dt.MuiTypography-root + dd": {
+            color: TOKENS.text.primary,
+            fontWeight: 600,
+          },
           // Forced-colors'da gölge kaybolur: kutu ayrımı kenarla korunur (05 §6).
           "@media (forced-colors: active)": {
             ".MuiPaper-root, .MuiCard-root": { border: "1px solid CanvasText" },
@@ -187,15 +233,37 @@ export const theme = createTheme(
       MuiButton: {
         defaultProps: { disableElevation: true },
         styleOverrides: {
+          // 2026-12-05: boy farkı yok — küçük/orta/büyük düğme aynı yükseklik ve iç boşluk; araç
+          // çubuğunda arama kutusu, geçiş düğmesi ve düğmeler aynı hizada (34 px).
           root: {
             minHeight: TOKENS.controlHeight,
+            paddingTop: 0,
+            paddingBottom: 0,
+            paddingLeft: 14,
+            paddingRight: 14,
             borderRadius: TOKENS.radius,
             fontWeight: 600,
+            lineHeight: 1.2,
             textTransform: "none",
             backgroundImage: "none",
+            transition: "box-shadow .12s ease, background-color .12s ease, transform .06s ease",
+            "&.Mui-disabled": { boxShadow: "none" },
           },
-          sizeSmall: { minHeight: 30 },
-          contained: { boxShadow: "none", "&:hover": { boxShadow: "none" } },
+          sizeSmall: { minHeight: TOKENS.controlHeight, paddingLeft: 12, paddingRight: 12 },
+          sizeLarge: { minHeight: TOKENS.controlHeight },
+          contained: {
+            boxShadow: TOKENS.depth.raised,
+            "&:hover": { boxShadow: TOKENS.depth.raisedHover },
+            "&:active": { boxShadow: TOKENS.depth.pressed, transform: "translateY(1px)" },
+          },
+          outlined: {
+            backgroundColor: "#ffffff",
+            borderColor: TOKENS.depth.outlinedBorder,
+            boxShadow: TOKENS.depth.outlined,
+            "&:hover": { boxShadow: TOKENS.depth.outlinedHover, backgroundColor: "#f5f9ff" },
+            "&:active": { boxShadow: TOKENS.depth.outlinedPressed, transform: "translateY(1px)" },
+          },
+          text: { "&:active": { transform: "translateY(1px)" } },
           containedPrimary: {
             backgroundColor: TOKENS.primary.main,
             "&:hover": { backgroundColor: TOKENS.primary.hover },
@@ -228,6 +296,38 @@ export const theme = createTheme(
       MuiIconButton: {
         styleOverrides: { root: { borderRadius: TOKENS.radius } },
       },
+      // Geçiş düğmesi (ör. "Sorunluları öne getir"): çerçeveli düğmeyle aynı boy ve derinlik.
+      MuiToggleButton: {
+        styleOverrides: {
+          root: {
+            minHeight: TOKENS.controlHeight,
+            paddingTop: 0,
+            paddingBottom: 0,
+            paddingLeft: 12,
+            paddingRight: 12,
+            borderRadius: TOKENS.radius,
+            borderColor: TOKENS.depth.outlinedBorder,
+            backgroundColor: "#ffffff",
+            color: TOKENS.text.primary,
+            fontWeight: 600,
+            fontSize: TOKENS.font.size,
+            lineHeight: 1.2,
+            textTransform: "none",
+            boxShadow: TOKENS.depth.outlined,
+            "&:hover": { backgroundColor: "#f5f9ff" },
+            "&.Mui-selected, &.Mui-selected:hover": {
+              backgroundColor: STATUS_CHIP.primary.background,
+              color: STATUS_CHIP.primary.color,
+              borderColor: TOKENS.primary.dark,
+              boxShadow: TOKENS.depth.outlinedPressed,
+            },
+          },
+          sizeSmall: { minHeight: TOKENS.controlHeight },
+        },
+      },
+      MuiToggleButtonGroup: {
+        styleOverrides: { root: { boxShadow: TOKENS.depth.outlined, borderRadius: TOKENS.radius } },
+      },
       MuiAppBar: {
         defaultProps: { elevation: 0 },
         styleOverrides: {
@@ -256,13 +356,33 @@ export const theme = createTheme(
       MuiTableCell: {
         styleOverrides: {
           root: { borderBottomColor: TOKENS.divider },
+          // Başlık veriden ayrışır: kalın, küçük büyük harf, koyu gri, vurgulu alt kenar.
           head: {
-            fontWeight: 600,
+            fontWeight: 700,
+            fontSize: 12,
+            letterSpacing: ".03em",
+            textTransform: "uppercase",
             color: TOKENS.tableHead.text,
             backgroundColor: TOKENS.tableHead.background,
+            borderBottom: `2px solid ${TOKENS.tableHead.border}`,
+            paddingTop: 7,
+            paddingBottom: 7,
+            lineHeight: 1.25,
           },
-          body: { height: TOKENS.rowHeight, paddingTop: 6, paddingBottom: 6 },
-          sizeSmall: { height: TOKENS.rowHeightDense, paddingTop: 4, paddingBottom: 4 },
+          // Satırdaki bağlantı (plaka, sefer no, cari) kritik bilgidir: kalın.
+          body: {
+            height: TOKENS.rowHeight,
+            paddingTop: 4,
+            paddingBottom: 4,
+            "& a, & .MuiLink-root": { fontWeight: 600 },
+          },
+          sizeSmall: { height: TOKENS.rowHeightDense, paddingTop: 3, paddingBottom: 3 },
+        },
+      },
+      // Satır üzerine gelince hafif mavi zemin: yoğun listede satır takibi.
+      MuiTableRow: {
+        styleOverrides: {
+          root: { "&.MuiTableRow-hover:hover": { backgroundColor: "#f3f8ff" } },
         },
       },
       MuiTabs: {
@@ -333,10 +453,10 @@ export const theme = createTheme(
             "& .MuiFormControl-root > .MuiInputLabel-root": {
               position: "static",
               transform: "none",
-              fontSize: 13,
-              fontWeight: 600,
-              color: TOKENS.text.primary,
-              marginBottom: 4,
+              fontSize: TOKENS.label.size,
+              fontWeight: TOKENS.label.weight,
+              color: TOKENS.label.color,
+              marginBottom: 3,
               maxWidth: "100%",
               whiteSpace: "normal",
             },
@@ -357,21 +477,22 @@ export const theme = createTheme(
           root: {
             fontSize: TOKENS.font.boxTitle,
             fontWeight: 700,
-            padding: "14px 24px",
+            padding: "11px 20px",
             backgroundColor: TOKENS.dialog.band,
             borderBottom: `1px solid ${TOKENS.divider}`,
+            boxShadow: "inset 0 -1px 0 #ffffff",
           },
         },
       },
       MuiDialogContent: {
         styleOverrides: {
-          root: { ".MuiDialogTitle-root + &": { paddingTop: 20 } },
+          root: { padding: "14px 20px", ".MuiDialogTitle-root + &": { paddingTop: 16 } },
         },
       },
       MuiDialogActions: {
         styleOverrides: {
           root: {
-            padding: "12px 24px",
+            padding: "10px 20px",
             backgroundColor: TOKENS.dialog.band,
             borderTop: `1px solid ${TOKENS.divider}`,
           },
@@ -398,6 +519,18 @@ export const theme = createTheme(
         },
       },
       MuiTextField: { defaultProps: { size: "small" } },
+      // Radyo/onay grubu başlığı: alan etiketiyle aynı (kalın, küçük).
+      MuiFormLabel: {
+        styleOverrides: {
+          root: {
+            "&.MuiFormLabel-root:not(.MuiInputLabel-root)": {
+              fontSize: TOKENS.label.size,
+              fontWeight: TOKENS.label.weight,
+              color: TOKENS.label.color,
+            },
+          },
+        },
+      },
       MuiFormControl: { defaultProps: { size: "small" } },
       MuiOutlinedInput: {
         styleOverrides: {

@@ -1,6 +1,7 @@
 // Yazı tipleri paketle gelir: dış sunucuya istek gitmez, CSP yalnız kendi alan adına izin verir.
 import "@fontsource/open-sans/400.css";
 import "@fontsource/open-sans/600.css";
+import "@fontsource/open-sans/700.css";
 import "@fontsource/sora/500.css";
 import "@fontsource/sora/600.css";
 import "@fontsource/sora/700.css";

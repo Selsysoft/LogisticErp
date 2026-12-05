@@ -7,7 +7,6 @@ import {
   Radio,
   RadioGroup,
   Snackbar,
-  Stack,
   Typography,
 } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -24,6 +23,7 @@ import {
   withSelection,
 } from "./branchScope";
 import type { BranchScopeValue, UserBranchScope } from "./types";
+import { FieldGrid } from "../../components/FieldGrid";
 
 // ZTO bileşenleri ve CSS'i yalnız sekme açılınca yüklenir (12.1a §6.13).
 const UserBranchScopePicker = lazy(() => import("./UserBranchScopePicker"));
@@ -112,7 +112,7 @@ function ScopeForm({
   return (
     <>
       <DialogContent>
-        <Stack spacing={2} sx={{ pt: 1 }}>
+        <FieldGrid>
           {save.isError && <ErrorState error={save.error} />}
           {clientError && <Alert severity="error">{clientError}</Alert>}
           <RadioGroup
@@ -141,7 +141,7 @@ function ScopeForm({
               }
             />
           </Suspense>
-        </Stack>
+        </FieldGrid>
       </DialogContent>
       <DialogActions>
         <Button type="button" onClick={onClose}>

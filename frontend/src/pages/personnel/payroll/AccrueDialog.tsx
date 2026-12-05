@@ -8,7 +8,6 @@ import {
   DialogContent,
   DialogTitle,
   FormControlLabel,
-  Stack,
   Table,
   TableBody,
   TableCell,
@@ -27,6 +26,7 @@ import { ErrorState } from "../../../components/ErrorState";
 import { formatAmount, QueryState } from "../../finance/common";
 import { Page } from "../../finance/types";
 import { needsAccrual, PayrollRow, periodLabel, periodOptions } from "./payrollModel";
+import { FieldGrid } from "../../../components/FieldGrid";
 
 /** Tahakkuk önizlemesi için maaş tanımı satırının kullanılan alt kümesi. */
 interface DefinitionAmounts {
@@ -142,7 +142,7 @@ export function AccrueDialog({
       <form onSubmit={submit} noValidate>
         <DialogTitle id={titleId}>{t("payroll.accrue.title")}</DialogTitle>
         <DialogContent dividers>
-          <Stack spacing={2}>
+          <FieldGrid>
             <TextField
               id={periodId}
               select
@@ -287,7 +287,7 @@ export function AccrueDialog({
             </Box>
             {noneSelected && <Alert severity="warning">{t("payroll.accrue.noneSelected")}</Alert>}
             {accrue.error && <ErrorState error={accrue.error} />}
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

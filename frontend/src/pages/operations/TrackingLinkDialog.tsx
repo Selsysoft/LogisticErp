@@ -16,6 +16,7 @@ import { apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
 import { QueryState } from "../finance/common";
 import { formatDateTime } from "./common";
+import { FieldGrid } from "../../components/FieldGrid";
 
 interface LinkStatus {
   active: boolean;
@@ -75,7 +76,7 @@ export function TrackingLinkDialog({
     <Dialog open fullWidth maxWidth="sm" onClose={onClose}>
       <DialogTitle>{t("tracking.link.title")}</DialogTitle>
       <DialogContent>
-        <Stack spacing={2} sx={{ pt: 1 }}>
+        <FieldGrid>
           <Typography variant="body2" color="text.secondary">
             {t("tracking.link.intro")}
           </Typography>
@@ -119,7 +120,7 @@ export function TrackingLinkDialog({
               {t("tracking.link.replaceHint")}
             </Typography>
           )}
-        </Stack>
+        </FieldGrid>
       </DialogContent>
       <DialogActions>
         {canEdit && link?.active && (

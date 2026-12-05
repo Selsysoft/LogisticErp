@@ -19,6 +19,7 @@ import { ErrorState } from "../../../components/ErrorState";
 import { normalizeAmount, useBranchOptions, useCan, useCurrencies } from "../../finance/common";
 import { blankToNull, focusFirstError } from "../maintenance/formUtils";
 import { type FleetAsset, useAssetCategories } from "./assetApi";
+import { FieldGrid } from "../../../components/FieldGrid";
 
 const S = "assets.form";
 
@@ -120,7 +121,7 @@ export function AssetDialog({
           {asset ? t(`${S}.editTitle`) : t(`${S}.addTitle`)}
         </DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {save.isError && <ErrorState error={save.error} />}
             <TextField
               id="demirbas-ad"
@@ -242,7 +243,7 @@ export function AssetDialog({
               multiline
               slotProps={{ htmlInput: { maxLength: 500 } }}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

@@ -153,16 +153,44 @@ function Body({ data, currency }: { data: ProfitDetail; currency: ProfitCurrency
         <Box>
           <Table size="small" aria-label={t(`${D}.title`)}>
             <TableBody>
-              {rows.map((row) => (
-                <TableRow key={row.key}>
-                  <TableCell sx={{ fontWeight: row.strong ? 600 : undefined }}>
-                    {row.label}
-                  </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: row.strong ? 600 : undefined }}>
-                    {money(pick(row.amount, currency), currency)}
-                  </TableCell>
-                </TableRow>
-              ))}
+              {rows.map((row) => {
+                // Net kâr/zarar ilk bakışta: büyük, kalın, işaretine göre yeşil/kırmızı.
+                const margin = row.key === "margin";
+                const value = pick(row.amount, currency);
+                const sign = value === null ? 0 : Math.sign(Number(value));
+                return (
+                  <TableRow
+                    key={row.key}
+                    sx={margin ? { backgroundColor: "background.default" } : undefined}
+                  >
+                    <TableCell
+                      sx={{
+                        fontWeight: row.strong ? 700 : undefined,
+                        fontSize: margin ? 15 : undefined,
+                      }}
+                    >
+                      {row.label}
+                    </TableCell>
+                    <TableCell
+                      align="right"
+                      sx={{
+                        fontWeight: row.strong ? 700 : undefined,
+                        fontSize: margin ? 16 : undefined,
+                        fontVariantNumeric: "tabular-nums",
+                        color: margin
+                          ? sign < 0
+                            ? "error.main"
+                            : sign > 0
+                              ? "success.main"
+                              : undefined
+                          : undefined,
+                      }}
+                    >
+                      {money(value, currency)}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
               {percent !== null && (
                 <TableRow>
                   <TableCell>{t("operations.field.marginPercent")}</TableCell>

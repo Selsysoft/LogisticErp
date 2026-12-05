@@ -19,6 +19,7 @@ import { ErrorState } from "../../components/ErrorState";
 import { DateField } from "../../components/DateField";
 import { DataTable, formatAmount, today, useBranchOptions } from "./common";
 import { OPENING_BALANCE_SAMPLE, downloadCsv } from "../importSamples";
+import { FieldGrid } from "../../components/FieldGrid";
 
 type RowStatus = "NEW_ACCOUNT" | "EXISTING_ACCOUNT" | "ZERO" | "ERROR";
 
@@ -101,7 +102,7 @@ export function OpeningBalanceDialog({
     <Dialog open fullWidth maxWidth="lg" onClose={onClose}>
       <DialogTitle>{t("finance.opening.title")}</DialogTitle>
       <DialogContent>
-        <Stack spacing={2} sx={{ pt: 1 }}>
+        <FieldGrid>
           <Typography variant="body2" color="text.secondary">
             {t("finance.opening.intro")}
           </Typography>
@@ -207,7 +208,7 @@ export function OpeningBalanceDialog({
               />
             </>
           )}
-        </Stack>
+        </FieldGrid>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{t("finance.action.close")}</Button>

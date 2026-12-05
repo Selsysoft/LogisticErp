@@ -37,6 +37,7 @@ import {
 } from "./api";
 import { AdvanceStatusChip, formatSelfAmount, Section, SelfError } from "./parts";
 import type { AdvanceKind, AdvanceStatus, MyAdvanceRequest } from "./types";
+import { FieldGrid } from "../../components/FieldGrid";
 
 const CURRENCIES = ["TRY", "EUR", "USD"];
 /** Sürücünün geri çekebileceği durumlar (sunucu kuralı: aksi 409 ADVANCE_STATUS_INVALID). */
@@ -94,7 +95,7 @@ function AdvanceDialog({ open, onClose }: { open: boolean; onClose: (sent: boole
       <Box component="form" noValidate onSubmit={submit}>
         <DialogTitle id={titleId}>{t("driverSelf.advances.new")}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             <FormControl>
               <FormLabel id={`${titleId}-kind`}>{t("driverSelf.advances.kindLabel")}</FormLabel>
               <RadioGroup
@@ -165,7 +166,7 @@ function AdvanceDialog({ open, onClose }: { open: boolean; onClose: (sent: boole
               slotProps={{ htmlInput: { maxLength: 500 } }}
             />
             {create.error && <ErrorState error={create.error} />}
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => onClose(false)}>{t("driverSelf.keep")}</Button>

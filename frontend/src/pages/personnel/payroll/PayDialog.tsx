@@ -40,6 +40,7 @@ import {
   SalaryPart,
   SalaryPayment,
 } from "./payrollModel";
+import { FieldGrid } from "../../../components/FieldGrid";
 
 /** Mahsup edilebilir sürücü avansı (AdvanceRequestResponse alt kümesi). */
 interface PaidAdvance {
@@ -282,7 +283,7 @@ export function PayDialog({
       <form onSubmit={submit} noValidate>
         <DialogTitle id={ids.title}>{t("payroll.pay.title", { name: row.fullName })}</DialogTitle>
         <DialogContent dividers>
-          <Stack spacing={2}>
+          <FieldGrid>
             <Typography variant="body2" color="text.secondary">
               {periodLabel(row.period)}
             </Typography>
@@ -574,7 +575,7 @@ export function PayDialog({
               </Alert>
             )}
             {pay.error && !confirmBonus && <ErrorState error={pay.error} />}
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

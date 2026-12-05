@@ -44,6 +44,7 @@ import {
   type TourSheetFuelCheck,
   type VehicleTourEntitlement,
 } from "./tourTypes";
+import { FieldGrid } from "../../../components/FieldGrid";
 
 const MAX_SHIPMENTS = 20;
 
@@ -79,10 +80,10 @@ function FormShell({
       <form noValidate onSubmit={submit}>
         <DialogTitle id={`${id}-baslik`}>{title}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {error ? <ErrorState error={error} /> : null}
             {children}
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

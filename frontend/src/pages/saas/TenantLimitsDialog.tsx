@@ -5,7 +5,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Stack,
   TextField,
 } from "@mui/material";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -15,6 +14,7 @@ import { ErrorState } from "../../components/ErrorState";
 import { QueryState } from "../finance/common";
 import { adminGet, adminRequest } from "./adminApi";
 import { LimitedResource, Plan, TenantLimits, TenantOverview } from "./types";
+import { FieldGrid } from "../../components/FieldGrid";
 
 type LimitField = Exclude<keyof TenantLimits, "tenantId">;
 
@@ -127,7 +127,7 @@ function LimitsForm({
       }}
     >
       <DialogContent>
-        <Stack spacing={2}>
+        <FieldGrid>
           <Alert severity="info">{t("saas.limits.info")}</Alert>
           {save.isError && <ErrorState error={save.error} />}
           {LIMIT_FIELDS.map(({ field, resource }) => {
@@ -145,7 +145,7 @@ function LimitsForm({
               />
             );
           })}
-        </Stack>
+        </FieldGrid>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{t("common.cancel")}</Button>

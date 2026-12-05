@@ -99,7 +99,7 @@ describe("sürücü kökü teması (dokunma hedefi)", () => {
 
     expect(minHeight("Kaydet sürücü")).toBe("48px");
     expect(minHeight("Tekrar sürücü")).toBe("48px");
-    expect(minHeight("Kaydet kabuk")).toBe("36px");
+    expect(minHeight("Kaydet kabuk")).toBe("34px");
     // Kabuk düğmeleri (sefer/masraf gezinmesi, çıkış) da 48 px.
     expect(minHeight("Çıkış")).toBe("48px");
   });

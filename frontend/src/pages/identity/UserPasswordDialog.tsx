@@ -8,7 +8,6 @@ import {
   DialogContent,
   DialogTitle,
   FormControlLabel,
-  Stack,
   TextField,
 } from "@mui/material";
 import { useMutation } from "@tanstack/react-query";
@@ -18,6 +17,7 @@ import { z } from "zod";
 import { apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
 import { User } from "./types";
+import { FieldGrid } from "../../components/FieldGrid";
 
 /** Uç gövdesi `SetUserPasswordRequest` (DA 3.14). */
 interface SetUserPasswordBody {
@@ -75,7 +75,7 @@ export function UserPasswordDialog({
       <DialogTitle>{t("users.setPasswordTitle", { email: user.email })}</DialogTitle>
       <form noValidate onSubmit={handleSubmit((values) => save.mutate(values))}>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             <Alert severity="info">{t("users.setPasswordInfo")}</Alert>
             {save.isError && <ErrorState error={save.error} />}
             <TextField
@@ -109,7 +109,7 @@ export function UserPasswordDialog({
                 />
               )}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button onClick={onClose}>{t("common.cancel")}</Button>

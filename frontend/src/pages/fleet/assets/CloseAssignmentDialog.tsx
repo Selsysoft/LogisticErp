@@ -30,6 +30,7 @@ import {
   CLOSE_OUTCOMES,
   type CloseOutcome,
 } from "./assetApi";
+import { FieldGrid } from "../../../components/FieldGrid";
 
 const S = "assets.close";
 
@@ -122,7 +123,7 @@ export function CloseAssignmentDialog({
       <form noValidate onSubmit={submit}>
         <DialogTitle id="zimmet-kapat-baslik">{t(`${S}.title`)}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             <Typography variant="body2" color="text.secondary">
               {t(`${S}.intro`, {
                 name: assignment.assetName,
@@ -235,7 +236,7 @@ export function CloseAssignmentDialog({
                 htmlInput: { multiple: true, accept: "image/*,.pdf,.doc,.docx,.xls,.xlsx" },
               }}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

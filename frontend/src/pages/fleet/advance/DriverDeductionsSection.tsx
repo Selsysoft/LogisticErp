@@ -35,6 +35,7 @@ import {
   useFunds,
 } from "../../finance/common";
 import { Driver } from "../types";
+import { FieldGrid } from "../../../components/FieldGrid";
 
 /** `DriverDeductionResponse`; mali izni olmayana tutar boştur. */
 export interface DriverDeduction {
@@ -126,7 +127,7 @@ function DeductionDialog({ driver, onClose }: { driver: Driver; onClose: () => v
       <Box component="form" onSubmit={submit} noValidate>
         <DialogTitle id={titleId}>{t(`${K}.dialogTitle`, { name: driver.fullName })}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             <Alert severity="info">{t(`${K}.intro`)}</Alert>
             {save.isError && <ErrorState error={save.error} />}
             <FormControl>
@@ -207,7 +208,7 @@ function DeductionDialog({ driver, onClose }: { driver: Driver; onClose: () => v
                 ))}
               </TextField>
             )}
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>
@@ -252,7 +253,7 @@ function ReverseDialog({ row, onClose }: { row: DriverDeduction; onClose: () => 
       >
         <DialogTitle id={titleId}>{t(`${K}.reverseTitle`)}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             <Alert severity="warning">{t(`${K}.reverseIntro`)}</Alert>
             {reverse.isError && <ErrorState error={reverse.error} />}
             <DateField
@@ -269,7 +270,7 @@ function ReverseDialog({ row, onClose }: { row: DriverDeduction; onClose: () => 
               onChange={(event) => setReason(event.target.value)}
               slotProps={{ htmlInput: { maxLength: 500 } }}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

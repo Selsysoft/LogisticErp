@@ -55,25 +55,28 @@ export function SectionBox({
           justifyContent="space-between"
           flexWrap="wrap"
           gap={1}
-          sx={{ px: 2, py: 1.5, borderBottom: 1, borderColor: "divider" }}
+          sx={{
+            px: 2,
+            py: 1,
+            minHeight: 44,
+            borderBottom: 1,
+            borderColor: "divider",
+            backgroundColor: TOKENS.dialog.band,
+          }}
         >
           {title && (
-            <Typography
-              id={headingId}
-              component="h2"
-              sx={{ fontSize: TOKENS.font.boxTitle, fontWeight: 600, m: 0 }}
-            >
+            <Typography id={headingId} component="h2" sx={{ fontSize: 15, fontWeight: 700, m: 0 }}>
               {title}
             </Typography>
           )}
           {actions && (
-            <Stack direction="row" gap={1} flexWrap="wrap" sx={{ ml: "auto" }}>
+            <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center" sx={{ ml: "auto" }}>
               {actions}
             </Stack>
           )}
         </Stack>
       )}
-      <Box sx={disablePadding ? undefined : { p: 2 }}>{children}</Box>
+      <Box sx={disablePadding ? undefined : { p: 1.5 }}>{children}</Box>
     </Paper>
   );
 }

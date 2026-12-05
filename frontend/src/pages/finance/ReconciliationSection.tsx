@@ -35,6 +35,7 @@ import {
   type AccountReconciliation,
   type ReconciliationStatus,
 } from "./reconciliationApi";
+import { FieldGrid } from "../../components/FieldGrid";
 
 const STATUS_COLOR: Record<ReconciliationStatus, "default" | "info" | "success" | "error"> = {
   DRAFT: "default",
@@ -254,7 +255,7 @@ function CreateDialog({ accountId, onClose }: { accountId: string; onClose: () =
           {t("finance.reconciliation.create.title")}
         </DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {create.isError && <ErrorState error={create.error} />}
             <TextField
               id="mutabakat-sirket"
@@ -299,7 +300,7 @@ function CreateDialog({ accountId, onClose }: { accountId: string; onClose: () =
               onChange={(event) => setCurrency(event.target.value)}
               slotProps={{ htmlInput: { maxLength: 3, spellCheck: false } }}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>
@@ -345,7 +346,7 @@ function SendDialog({
           {t("finance.reconciliation.send.title")}
         </DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {send.isError && <ErrorState error={send.error} />}
             <Typography variant="body2" color="text.secondary">
               {row.companyTitle} · {row.currency} · {formatDate(row.asOfDate)}
@@ -360,7 +361,7 @@ function SendDialog({
               onChange={(event) => setEmail(event.target.value)}
               slotProps={{ htmlInput: { spellCheck: false } }}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>
@@ -405,7 +406,7 @@ function RespondDialog({
           {t("finance.reconciliation.respond.title")}
         </DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {respond.isError && <ErrorState error={respond.error} />}
             <Alert severity="info" icon={false}>
               {row.companyTitle} · {row.currency} · {formatDate(row.asOfDate)}
@@ -449,7 +450,7 @@ function RespondDialog({
               error={noteError}
               helperText={noteError ? t("finance.reconciliation.respond.noteRequired") : undefined}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

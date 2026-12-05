@@ -57,6 +57,7 @@ import { filterUrlKeys } from "../finance/listEmpty";
 import { Page, Role, User } from "./types";
 import { UserBranchScopeTab } from "./UserBranchScopeTab";
 import { UserPasswordDialog } from "./UserPasswordDialog";
+import { FieldGrid } from "../../components/FieldGrid";
 
 type Editing = { mode: "invite" } | { mode: "edit"; user: User } | null;
 
@@ -524,7 +525,7 @@ function UserDialog({
       ) : (
         <form noValidate onSubmit={handleSubmit((values) => save.mutate(values))}>
           <DialogContent>
-            <Stack spacing={2} sx={{ pt: 1 }}>
+            <FieldGrid>
               {save.isError && <ErrorState error={save.error} />}
               <TextField
                 label={t("users.email")}
@@ -607,7 +608,7 @@ function UserDialog({
                   )}
                 />
               )}
-            </Stack>
+            </FieldGrid>
           </DialogContent>
           <DialogActions>
             <Button onClick={onClose}>{t("common.cancel")}</Button>

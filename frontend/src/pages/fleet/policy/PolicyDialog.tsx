@@ -22,6 +22,7 @@ import { normalizeAmount, today, useBranches, useCurrencies } from "../../financ
 import { blankToNull, focusFirstError } from "../maintenance/formUtils";
 import type { FleetOptions } from "../types";
 import { INSURANCE_TYPES, POLICY_TYPES, type PolicyType } from "./policyApi";
+import { FieldGrid } from "../../../components/FieldGrid";
 
 const S = "assets.policy.form";
 type Payer = "SUPPLIER" | "FUND";
@@ -127,7 +128,7 @@ export function PolicyDialog({
       <form noValidate onSubmit={submit}>
         <DialogTitle id="police-baslik">{t(`${S}.title`)}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {save.isError && <ErrorState error={save.error} />}
             <TextField
               id="police-tur"
@@ -282,7 +283,7 @@ export function PolicyDialog({
               multiline
               slotProps={{ htmlInput: { maxLength: 500 } }}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

@@ -46,6 +46,7 @@ import {
   StopRequest,
   StopStatus,
 } from "./types";
+import { FieldGrid } from "../../components/FieldGrid";
 
 export const STOP_KINDS: StopKind[] = ["PICKUP", "DELIVERY"];
 
@@ -345,7 +346,7 @@ function StopDialog({
       <form noValidate onSubmit={submit}>
         <DialogTitle>{t(stop ? "operations.stops.edit" : "operations.stops.add")}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {save.isError && <ErrorState error={save.error} />}
             {problem && <Alert severity="error">{problem}</Alert>}
             <TextField
@@ -446,7 +447,7 @@ function StopDialog({
                 ))}
               </Box>
             )}
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button onClick={onClose}>{t("common.cancel")}</Button>
@@ -495,7 +496,7 @@ function ChargeDialog({
       <form noValidate onSubmit={submit}>
         <DialogTitle id="durak-masraf-baslik">{t("operations.stops.chargeTitle")}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {save.isError && <ErrorState error={save.error} />}
             <TextField
               id="durak-masraf-tutar"
@@ -517,7 +518,7 @@ function ChargeDialog({
               value={description}
               onChange={(event) => setDescription(event.target.value)}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

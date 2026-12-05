@@ -5,7 +5,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Stack,
   Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -19,6 +18,7 @@ import { ShareEditor } from "./ShareEditor";
 import { ShareInvoiceDialog } from "./ShareInvoiceDialog";
 import { draftsOf, evaluateShares, shareLinesOf } from "./shareMath";
 import type { CostShareSet, ShareDraft, ShareOptions, ShareSourceType } from "./types";
+import { FieldGrid } from "../FieldGrid";
 
 const S = "costs.share";
 
@@ -126,7 +126,7 @@ function ShareForm({
   return (
     <form noValidate onSubmit={submit}>
       <DialogContent>
-        <Stack spacing={2} sx={{ pt: 1 }}>
+        <FieldGrid>
           {save.isError && <ErrorState error={save.error} />}
           <Typography variant="body2">
             {formatMoney(set.money)} · {t(`${S}.invoiceMode.${set.invoiceMode}`)}
@@ -173,7 +173,7 @@ function ShareForm({
             onChange={setDate}
             sx={{ maxWidth: 220 }}
           />
-        </Stack>
+        </FieldGrid>
       </DialogContent>
       <DialogActions>
         <Button type="button" onClick={onClose}>

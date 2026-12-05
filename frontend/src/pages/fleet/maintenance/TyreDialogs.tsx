@@ -20,6 +20,7 @@ import { formatAmount, normalizeAmount, today, useBranchOptions } from "../../fi
 import { blankToNull, focusFirstError } from "./formUtils";
 import { type Tyre, useVehicleOptions } from "./maintenanceApi";
 import { mountKmError } from "./maintenanceRules";
+import { FieldGrid } from "../../../components/FieldGrid";
 
 const S = "maintenance.tyres";
 
@@ -88,7 +89,7 @@ export function TyreCreateDialog({
       <form noValidate onSubmit={submit}>
         <DialogTitle id="lastik-ekle-baslik">{t(`${S}.add`)}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {save.isError && <ErrorState error={save.error} />}
             <TextField
               id="lastik-isyeri"
@@ -167,7 +168,7 @@ export function TyreCreateDialog({
               onChange={(event) => setNote(event.target.value)}
               slotProps={{ htmlInput: { maxLength: 300 } }}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>
@@ -257,7 +258,7 @@ export function TyreMountDialog({
           {t(mode === "mount" ? `${S}.mountTitle` : `${S}.unmountTitle`)}
         </DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             <Typography variant="body2" color="text.secondary">
               {name}
             </Typography>
@@ -309,7 +310,7 @@ export function TyreMountDialog({
                 slotProps={{ htmlInput: { maxLength: 30 } }}
               />
             )}
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

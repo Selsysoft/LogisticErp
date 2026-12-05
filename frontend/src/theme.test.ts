@@ -35,7 +35,7 @@ describe("tasarım tokenları (05 §5)", () => {
       railWidth: 56,
     });
     expect(TOKENS.content.padding).toBe(16);
-    expect(TOKENS.box.shadow).toBe("0 1px 2px rgba(15,23,42,.12)");
+    expect(TOKENS.box.shadow).toMatch(/^0 0 0 1px /);
     expect(TOKENS.box.topLine).toEqual({
       default: "#cbd5e1",
       primary: "#007bff",
@@ -44,7 +44,7 @@ describe("tasarım tokenları (05 §5)", () => {
       error: "#dc3545",
       info: "#17a2b8",
     });
-    expect(TOKENS.tableHead).toEqual({ background: "#f8fafc", text: "#475569" });
+    expect(TOKENS.tableHead).toEqual({ background: "#eef2f7", text: "#334155", border: "#cbd5e1" });
   });
 
   it("yazı ve ölçüler", () => {
@@ -53,9 +53,9 @@ describe("tasarım tokenları (05 §5)", () => {
     expect(TOKENS.font.pageTitle).toBe(20);
     expect(TOKENS.font.boxTitle).toBe(16);
     expect(theme.shape.borderRadius).toBe(4);
-    expect(TOKENS.controlHeight).toBe(36);
-    expect(TOKENS.rowHeight).toBe(37);
-    expect(TOKENS.rowHeightDense).toBe(33);
+    expect(TOKENS.controlHeight).toBe(34);
+    expect(TOKENS.rowHeight).toBe(34);
+    expect(TOKENS.rowHeightDense).toBe(30);
     expect(TOKENS.chipHeight).toBe(22);
   });
 
@@ -68,14 +68,18 @@ describe("tasarım tokenları (05 §5)", () => {
 });
 
 describe("bileşen ayarları", () => {
-  it("Button: 36 px, 600, köşe 4, gölgesiz", () => {
+  it("Button: tüm boylar 34 px, 600, köşe 4; dolu ve çerçeveli düğme dokunsal derinlikli", () => {
     const button = overrides("MuiButton");
     expect(button?.defaultProps).toMatchObject({ disableElevation: true });
     expect(button?.styleOverrides?.root).toMatchObject({
-      minHeight: 36,
+      minHeight: 34,
       fontWeight: 600,
       borderRadius: 4,
     });
+    expect(button?.styleOverrides?.sizeSmall).toMatchObject({ minHeight: 34 });
+    expect(button?.styleOverrides?.contained).toMatchObject({ boxShadow: TOKENS.depth.raised });
+    expect(button?.styleOverrides?.outlined).toMatchObject({ boxShadow: TOKENS.depth.outlined });
+    expect(overrides("MuiToggleButton")?.styleOverrides?.root).toMatchObject({ minHeight: 34 });
     expect(button?.styleOverrides?.containedPrimary).toMatchObject({
       backgroundColor: "#007bff",
       "&:hover": { backgroundColor: "#0069d9" },
@@ -93,9 +97,13 @@ describe("bileşen ayarları", () => {
 
   it("TableCell: başlık zemini ve satır yüksekliği", () => {
     const cell = overrides("MuiTableCell")?.styleOverrides;
-    expect(cell?.head).toMatchObject({ backgroundColor: "#f8fafc", color: "#475569" });
-    expect(cell?.body).toMatchObject({ height: 37 });
-    expect(cell?.sizeSmall).toMatchObject({ height: 33 });
+    expect(cell?.head).toMatchObject({
+      backgroundColor: "#eef2f7",
+      color: "#334155",
+      fontWeight: 700,
+    });
+    expect(cell?.body).toMatchObject({ height: 34 });
+    expect(cell?.sizeSmall).toMatchObject({ height: 30 });
   });
 
   it("Chip: 22 px, dolu renkte pastel zemin + koyu yazı, çerçeveli olduğu gibi", () => {
@@ -229,6 +237,6 @@ describe("sürücü teması (PWA dokunma hedefi)", () => {
     });
     // Ana tema değişmedi.
     expect(overrides("MuiTextField")?.defaultProps).toMatchObject({ size: "small" });
-    expect(overrides("MuiButton")?.styleOverrides?.root).toMatchObject({ minHeight: 36 });
+    expect(overrides("MuiButton")?.styleOverrides?.root).toMatchObject({ minHeight: 34 });
   });
 });

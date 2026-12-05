@@ -63,6 +63,7 @@ import {
   FIXED_COST_SCOPES,
   type FixedCost,
 } from "./tourTypes";
+import { FieldGrid } from "../../../components/FieldGrid";
 
 const S = "tours.fixedCost";
 const SEARCH_KEY = "ara";
@@ -157,7 +158,7 @@ export function FixedCostDialog({ cost, onClose }: { cost?: FixedCost; onClose: 
           {cost ? t(`${S}.editTitle`) : t(`${S}.createTitle`)}
         </DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {save.isError && <ErrorState error={save.error} />}
             <FormControl>
               <FormLabel id="sabit-kapsam">{t(`${S}.scope`)}</FormLabel>
@@ -313,7 +314,7 @@ export function FixedCostDialog({ cost, onClose }: { cost?: FixedCost; onClose: 
                 helperText={touched && errors.validTo ? t(`${S}.validToBefore`) : undefined}
               />
             </Stack>
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

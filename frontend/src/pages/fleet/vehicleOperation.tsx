@@ -19,6 +19,7 @@ import { ErrorState } from "../../components/ErrorState";
 import { useCan } from "../finance/common";
 import { formatDateTime } from "../operations/common";
 import { Vehicle, VehicleOperation } from "./types";
+import { FieldGrid } from "../../components/FieldGrid";
 
 /** Operasyon durumu kodları (P6-B10); sıra süzgeç çiplerinin sırasıdır. */
 export const OPERATION_STATUSES = [
@@ -124,7 +125,7 @@ function OperationStatusDialog({ vehicle, onClose }: { vehicle: Vehicle; onClose
           {t("vehicleStatus.set.title")} · {vehicle.plate}
         </DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             <Alert severity="info">{t("vehicleStatus.set.help")}</Alert>
             {save.isError && <ErrorState error={save.error} />}
             {clear.isError && <ErrorState error={clear.error} />}
@@ -153,7 +154,7 @@ function OperationStatusDialog({ vehicle, onClose }: { vehicle: Vehicle; onClose
               onChange={(event) => setNote(event.target.value)}
               slotProps={{ htmlInput: { maxLength: 200 } }}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

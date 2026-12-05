@@ -39,6 +39,7 @@ import {
   useSubscribableReports,
   useSubscriptions,
 } from "./reportSubscriptionApi";
+import { FieldGrid } from "../../components/FieldGrid";
 
 const FREQUENCIES: SubscriptionFrequency[] = ["DAILY", "WEEKLY", "MONTHLY"];
 
@@ -259,7 +260,7 @@ function SubscriptionDialog({
           {row ? t("reportSubscriptions.editTitle") : t("reportSubscriptions.addTitle")}
         </DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             <TextField
               select
               required
@@ -400,7 +401,7 @@ function SubscriptionDialog({
               label={t("reportSubscriptions.active")}
             />
             {save.isError && <ErrorState error={save.error} />}
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

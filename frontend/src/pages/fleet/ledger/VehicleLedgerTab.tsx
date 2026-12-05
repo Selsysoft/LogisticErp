@@ -30,6 +30,7 @@ import type {
   VehicleLedger,
   VehicleLedgerEntry,
 } from "./vehicleLedgerTypes";
+import { LABEL_SX, VALUE_SX } from "../../../theme";
 
 const P = "vehicleLedger.vehicle";
 const TYPES = [
@@ -77,14 +78,10 @@ function SummaryCell({ label, value }: { label: string; value: string }) {
       variant="outlined"
       sx={{ p: 1.5, minWidth: 130, flex: "1 1 130px", borderTop: 3, borderTopColor: "divider" }}
     >
-      <Typography variant="body2" color="text.secondary">
+      <Typography component="p" sx={LABEL_SX}>
         {label}
       </Typography>
-      <Typography
-        variant="h6"
-        component="p"
-        sx={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}
-      >
+      <Typography variant="h6" component="p" sx={VALUE_SX}>
         {value || "—"}
       </Typography>
     </Paper>

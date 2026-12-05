@@ -9,7 +9,6 @@ import {
   DialogTitle,
   IconButton,
   MenuItem,
-  Stack,
   TextField,
   Typography,
 } from "@mui/material";
@@ -31,6 +30,7 @@ import {
 } from "./accountingApi";
 import { kindLabel } from "./accountingKinds";
 import { DataTable, QueryState, SectionHeader, useCan } from "./common";
+import { FieldGrid } from "../../components/FieldGrid";
 
 const SEARCH_KEY = "esleme-ara";
 
@@ -219,7 +219,7 @@ function MappingDialog({
           {row ? t("accounting.mappings.editTitle") : t("accounting.mappings.addTitle")}
         </DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             <TextField
               select
               required
@@ -267,7 +267,7 @@ function MappingDialog({
               slotProps={{ htmlInput: { maxLength: 150 } }}
             />
             {save.isError && <SaveError error={save.error} />}
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

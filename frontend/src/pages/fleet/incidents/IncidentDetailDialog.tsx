@@ -20,6 +20,7 @@ import { formatDate, formatMoney, today, useCan, useConfirm } from "../../financ
 import { StoredFile } from "../../crm/types";
 import { type FleetIncident, INCIDENT_OWNER } from "./incidentApi";
 import { shareAmountError, shareRequest } from "./incidentRules";
+import { FieldGrid } from "../../../components/FieldGrid";
 
 const S = "incidents.detail";
 const filesPath = (id: string) => `/files?ownerType=${INCIDENT_OWNER}&ownerId=${id}`;
@@ -69,7 +70,7 @@ function DriverShareDialog({
       <form noValidate onSubmit={submit}>
         <DialogTitle id="olay-pay-baslik">{t(`${S}.share.title`)}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             <Typography variant="body2" color="text.secondary">
               {t(`${S}.share.intro`, {
                 driver: incident.driverName ?? "—",
@@ -99,7 +100,7 @@ function DriverShareDialog({
               value={date}
               onChange={setDate}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>
@@ -222,7 +223,7 @@ export function IncidentDetailDialog({
           {`${incident.plate} · ${t(`incidents.type.${incident.type}`)}`}
         </DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {act.isError && <ErrorState error={act.error} />}
             <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
               <Chip
@@ -265,7 +266,7 @@ export function IncidentDetailDialog({
               <Typography variant="body2">{incident.description}</Typography>
             )}
             <IncidentFiles incidentId={incident.id} />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions sx={{ flexWrap: "wrap", gap: 1 }}>
           {canEdit && active && (

@@ -40,6 +40,7 @@ import {
 import { Page } from "../finance/types";
 import { useListEmpty } from "./listTools";
 import { OfficeExpenseDialog } from "./OfficeExpenseDialog";
+import { FieldGrid } from "../../components/FieldGrid";
 
 const STATUSES: ExpenseStatus[] = ["PENDING", "APPROVED", "REJECTED"];
 const SEARCH_KEY = "ara";
@@ -435,7 +436,7 @@ function ApproveExpenseDialog({
       <form noValidate onSubmit={submit}>
         <DialogTitle id={titleId}>{t(`${E}.approveTitle`)}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <FieldGrid>
             {approve.isError && !(notEditable && withoutTrip) && (
               <ErrorState error={approve.error} />
             )}
@@ -470,7 +471,7 @@ function ApproveExpenseDialog({
               }
               label={t("costs.share.splitAfter")}
             />
-          </Stack>
+          </FieldGrid>
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

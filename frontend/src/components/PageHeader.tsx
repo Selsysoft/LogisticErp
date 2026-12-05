@@ -32,11 +32,22 @@ export function PageHeader({
   const { t } = useTranslation();
   const steps: TrailItem[] = [...(module ? [{ label: module }] : []), ...trail];
   return (
-    <Box component="header" sx={{ mb: 2 }}>
+    <Box
+      component="header"
+      sx={{
+        mb: 1.5,
+        px: 2,
+        py: 1.25,
+        backgroundColor: TOKENS.box.background,
+        borderRadius: `${TOKENS.radius}px`,
+        borderLeft: `4px solid ${TOKENS.primary.main}`,
+        boxShadow: TOKENS.depth.header,
+      }}
+    >
       {steps.length > 0 && (
         <Breadcrumbs
           aria-label={t("common.breadcrumb", { defaultValue: "Kırıntı yolu" })}
-          sx={{ mb: 0.5, typography: "body2" }}
+          sx={{ mb: 0.25, fontSize: 12 }}
         >
           {steps.map((step, index) => {
             const last = index === steps.length - 1;
@@ -78,14 +89,18 @@ export function PageHeader({
         <Box sx={{ minWidth: 0 }}>
           <Typography
             component="h1"
-            sx={{ fontSize: TOKENS.font.pageTitle, fontWeight: 600, m: 0 }}
+            sx={{ fontSize: TOKENS.font.pageTitle, fontWeight: 700, m: 0, lineHeight: 1.3 }}
           >
             {title}
           </Typography>
-          {subtitle && <Typography color="text.secondary">{subtitle}</Typography>}
+          {subtitle && (
+            <Typography variant="body2" color="text.secondary">
+              {subtitle}
+            </Typography>
+          )}
         </Box>
         {actions && (
-          <Stack direction="row" gap={1} flexWrap="wrap">
+          <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center">
             {actions}
           </Stack>
         )}
