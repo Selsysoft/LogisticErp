@@ -714,8 +714,7 @@ public class FleetImportService {
               docTypes.put(columnKey(type.getCode()), type);
               docTypes.putIfAbsent(columnKey(type.getName()), type);
             });
-    Map<String, Branch> branchesByCode = new HashMap<>();
-    branches.findAll().forEach(b -> branchesByCode.put(b.getCode().toUpperCase(Locale.ROOT), b));
+    Map<String, Branch> branchesByCode = branchKeys(branches.findAll(), companies.findAll());
     Set<UUID> allowed = scope.allowedOrNull();
 
     List<DriverLine> driverLines = new ArrayList<>();
@@ -1238,6 +1237,37 @@ public class FleetImportService {
     return branchId == null || allowed == null || allowed.contains(branchId);
   }
 
+  /**
+   * "İş yeri kodu" hücresinin anahtarları (2026-12-05): önce iş yeri kodu, sonra etkin iş yerinin
+   * adı, en son tek etkin iş yeri olan şirketin kodu, kısa adı ve unvanı. Müşteri dosyalarında bu
+   * sütuna çoğu kez şirket adı yazılır ("RKV Lojistik"); şirketin tek iş yeri varsa o seçilir,
+   * birden çok iş yeri varsa şirket adı belirsizdir ve eşlenmez. Büyük/küçük harf ve Türkçe
+   * karakter duyarsız ({@link #columnKey}).
+   */
+  static Map<String, Branch> branchKeys(List<Branch> all, List<Company> companyList) {
+    Map<String, Branch> keys = new HashMap<>();
+    all.forEach(branch -> keys.put(columnKey(branch.getCode()), branch));
+    List<Branch> active = all.stream().filter(Branch::isActive).toList();
+    active.forEach(branch -> keys.putIfAbsent(columnKey(branch.getName()), branch));
+    Map<UUID, List<Branch>> byCompany = new HashMap<>();
+    active.forEach(
+        branch ->
+            byCompany.computeIfAbsent(branch.getCompanyId(), id -> new ArrayList<>()).add(branch));
+    for (Company company : companyList) {
+      List<Branch> own = byCompany.getOrDefault(company.getId(), List.of());
+      if (own.size() != 1) {
+        continue;
+      }
+      for (String name :
+          new String[] {company.getCode(), company.getShortName(), company.getTitle()}) {
+        if (name != null && !name.isBlank()) {
+          keys.putIfAbsent(columnKey(name), own.get(0));
+        }
+      }
+    }
+    return keys;
+  }
+
   /** İş yeri koduyla: var mı, kapsamda mı, aktif mi (şirketi dahil). */
   private UUID branch(
       Cells c, Map<String, Branch> branchesByCode, Set<UUID> allowed, boolean required) {
@@ -1251,9 +1281,12 @@ public class FleetImportService {
       }
       return null;
     }
-    Branch branch = branchesByCode.get(code.toUpperCase(Locale.ROOT));
+    Branch branch = branchesByCode.get(columnKey(code));
     if (branch == null) {
-      c.error("İş yeri bulunamadı: " + code + ".");
+      c.error(
+          "İş yeri bulunamadı: "
+              + code
+              + " (iş yeri kodu ya da adı; tek iş yeri olan şirketin adı da olur).");
       return null;
     }
     if (allowed != null && !allowed.contains(branch.getId())) {
