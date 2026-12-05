@@ -375,6 +375,8 @@ describe("Sefer çekmecesi (DA-1 1.15 + D-10)", { timeout: 30_000 }, () => {
     expect((notes as HTMLInputElement).disabled).toBe(false);
     expect((screen.getByLabelText("Alıcı") as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByText(/Faturası kesilmiş seferin fiyatı değişmez/)).toBeTruthy();
+    // Her kilitli alanda tekrarlanan "yalnız not değişir" yazısı gösterilmez.
+    expect(screen.queryByText(/yalnız not değişir/)).toBeNull();
   });
 
   it("etaplar: km ve taşeron bilgisi görünür, km girişi ve araç değişimi", async () => {

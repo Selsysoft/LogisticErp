@@ -244,16 +244,21 @@ export function FacetFilterBar({
         aria-labelledby={`${id}-tarih-baslik`}
         sx={{
           display: "flex",
-          flexDirection: "column",
-          gap: 0.5,
-          ...(inGrid ? { gridColumn: { sm: "span 2" } } : { width: { xs: "100%", sm: 340 } }),
           minWidth: 0,
+          // Izgarada başlık üstte; araç çubuğunda (2026-12-05) tarih alanlarının solunda, aynı hizada.
+          ...(inGrid
+            ? { flexDirection: "column", gap: 0.5, gridColumn: { sm: "span 2" } }
+            : { alignItems: "center", gap: 1, width: { xs: "100%", sm: 440 } }),
         }}
       >
-        <Typography id={`${id}-tarih-baslik`} component="h3" sx={FILTER_LABEL_SX}>
+        <Typography
+          id={`${id}-tarih-baslik`}
+          component="h3"
+          sx={{ ...FILTER_LABEL_SX, ...(inGrid ? {} : { whiteSpace: "nowrap", flexShrink: 0 }) }}
+        >
           {range.label}
         </Typography>
-        <Box sx={{ display: "flex", gap: 1, pt: 0.75 }}>
+        <Box sx={{ display: "flex", gap: 1, pt: inGrid ? 0.75 : 0, flex: 1, minWidth: 0 }}>
           <DateField
             id={`${id}-${range.fromKey}`}
             label={range.fromLabel}

@@ -19,6 +19,7 @@ import { FormEvent, KeyboardEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
 import { SIDE_DRAWER_PAPER_OFFSET } from "../../components/sideDrawer";
+import { TOKENS } from "../../theme";
 import { apiGet, apiRequest } from "../../api/client";
 import { MissingStatusIcon } from "../../components/completeness/MissingStatusIcon";
 import { ErrorState } from "../../components/ErrorState";
@@ -40,8 +41,12 @@ import { ChangeLog, NextStep, Shipment, ShipmentListRow } from "./types";
 
 type FieldKind = "text" | "select" | "datetime" | "number";
 
-const GENERAL_FIELDS: { name: Exclude<ShipmentField, "price">; kind: FieldKind }[] = [
+type GeneralField = Exclude<ShipmentField, "price">;
+
+/** Genel sekmesi ızgarası (2026-12-05): ilişkili alanlar yan yana çift, araç tipi/not/neden üçlü. */
+const GENERAL_FIELDS: { name: GeneralField; kind: FieldKind }[] = [
   { name: "accountId", kind: "select" },
+  { name: "distanceKm", kind: "number" },
   { name: "shipperName", kind: "text" },
   { name: "shipperAddress", kind: "text" },
   { name: "consigneeName", kind: "text" },
@@ -50,10 +55,49 @@ const GENERAL_FIELDS: { name: Exclude<ShipmentField, "price">; kind: FieldKind }
   { name: "destination", kind: "text" },
   { name: "plannedPickup", kind: "datetime" },
   { name: "plannedDelivery", kind: "datetime" },
-  { name: "vehicleType", kind: "text" },
-  { name: "distanceKm", kind: "number" },
-  { name: "notes", kind: "text" },
 ];
+
+/** Fiyat satırından sonra üçlü satırda duran metin alanları. */
+const GENERAL_FIELDS_LAST: ("vehicleType" | "notes")[] = ["vehicleType", "notes"];
+
+const ALL_GENERAL_FIELDS: { name: GeneralField; kind: FieldKind }[] = [
+  ...GENERAL_FIELDS,
+  ...GENERAL_FIELDS_LAST.map((name) => ({ name, kind: "text" as FieldKind })),
+];
+
+const NOTES_ONLY_LOCK = "operations.lock.notesOnly";
+
+// Altı sütunlu ızgara: çift alan 3, üçlü alan 2 sütun; dar ekranda hepsi tam satır.
+const PAIR = { xs: "1 / -1", sm: "span 3" };
+const TRIPLE = { xs: "1 / -1", sm: "span 2" };
+
+/** Pencere alanlarıyla aynı görünüm: etiket kutunun üstünde, kalın; alanlar açık zeminli panelde. */
+const GENERAL_GRID_SX = {
+  display: "grid",
+  gridTemplateColumns: "repeat(6, minmax(0, 1fr))",
+  columnGap: 1.5,
+  rowGap: 1.5,
+  alignItems: "start",
+  p: 1.5,
+  border: 1,
+  borderColor: "divider",
+  borderRadius: 1,
+  bgcolor: "grey.50",
+  "& .MuiFormControl-root": { minWidth: 0 },
+  "& .MuiFormControl-root > .MuiInputLabel-root": {
+    position: "static",
+    transform: "none",
+    fontSize: TOKENS.label.size,
+    fontWeight: TOKENS.label.weight,
+    color: TOKENS.label.color,
+    marginBottom: "3px",
+    maxWidth: "100%",
+    whiteSpace: "normal",
+  },
+  "& .MuiInputBase-root": { bgcolor: "background.paper" },
+  "& .MuiInputBase-root.Mui-disabled": { bgcolor: "grey.100" },
+  "& .MuiOutlinedInput-notchedOutline legend": { maxWidth: 0 },
+} as const;
 
 function initialValues(shipment: Shipment): Record<string, string> {
   return {
@@ -93,7 +137,7 @@ export function parseAmount(value: string): number | null {
 /** Değişen alanlardan `UpdateShipmentRequest` (null alan değişmez, "" metni temizler). */
 export function changesOf(initial: Record<string, string>, values: Record<string, string>) {
   const body: Record<string, unknown> = {};
-  for (const { name, kind } of GENERAL_FIELDS) {
+  for (const { name, kind } of ALL_GENERAL_FIELDS) {
     if (values[name] === initial[name]) {
       continue;
     }
@@ -273,8 +317,8 @@ function GeneralTab({ shipment }: { shipment: Shipment }) {
           </span>
         )}
       </Typography>
-      <Stack spacing={2}>
-        {save.isError && <ErrorState error={save.error} />}
+      {save.isError && <ErrorState error={save.error} />}
+      <Box data-testid="shipment-general-grid" sx={GENERAL_GRID_SX}>
         {GENERAL_FIELDS.map(({ name, kind }) => {
           const lock = canDispatch ? fieldLock(name) : null;
           return (
@@ -288,10 +332,12 @@ function GeneralTab({ shipment }: { shipment: Shipment }) {
               value={values[name]}
               onChange={set(name)}
               disabled={!canDispatch || lock !== null}
-              helperText={lock ? t(lock) : undefined}
+              // "Yalnız not değişir" her alanda tekrar ediyordu (2026-12-05); kilit pasif alanla görünür.
+              helperText={lock && lock !== NOTES_ONLY_LOCK ? t(lock) : undefined}
               multiline={name === "notes"}
+              sx={{ gridColumn: PAIR }}
               slotProps={{
-                inputLabel: kind === "datetime" ? { shrink: true } : undefined,
+                inputLabel: { shrink: true },
                 htmlInput: kind === "number" ? { inputMode: "decimal" } : undefined,
               }}
             >
@@ -312,7 +358,8 @@ function GeneralTab({ shipment }: { shipment: Shipment }) {
           onChange={set("net")}
           disabled={!canDispatch || priceLock !== null}
           helperText={priceLock ? t(priceLock) : undefined}
-          slotProps={{ htmlInput: { inputMode: "decimal" } }}
+          sx={{ gridColumn: PAIR }}
+          slotProps={{ inputLabel: { shrink: true }, htmlInput: { inputMode: "decimal" } }}
         />
         <TextField
           id="shipment-taxRate"
@@ -322,6 +369,8 @@ function GeneralTab({ shipment }: { shipment: Shipment }) {
           value={values.taxRateId}
           onChange={set("taxRateId")}
           disabled={!canDispatch || priceLock !== null}
+          sx={{ gridColumn: PAIR }}
+          slotProps={{ inputLabel: { shrink: true } }}
         >
           <MenuItem value="">—</MenuItem>
           {(options.data?.taxRates ?? []).map((rate) => (
@@ -330,26 +379,46 @@ function GeneralTab({ shipment }: { shipment: Shipment }) {
             </MenuItem>
           ))}
         </TextField>
-        {canDispatch && (
-          <>
+        {GENERAL_FIELDS_LAST.map((name) => {
+          const lock = canDispatch ? fieldLock(name) : null;
+          return (
             <TextField
-              id="shipment-reason"
+              key={name}
+              id={`shipment-${name}`}
               size="small"
-              label={field("reason")}
-              value={values.reason}
-              onChange={set("reason")}
+              label={field(name)}
+              value={values[name]}
+              onChange={set(name)}
+              disabled={!canDispatch || lock !== null}
+              helperText={lock && lock !== NOTES_ONLY_LOCK ? t(lock) : undefined}
+              multiline={name === "notes"}
+              sx={{ gridColumn: TRIPLE }}
+              slotProps={{ inputLabel: { shrink: true } }}
             />
-            <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-              <Button type="submit" variant="contained" disabled={save.isPending}>
-                {t("common.save")}
-              </Button>
-              <Typography role="status" variant="body2" color="text.secondary">
-                {notice}
-              </Typography>
-            </Stack>
-          </>
+          );
+        })}
+        {canDispatch && (
+          <TextField
+            id="shipment-reason"
+            size="small"
+            label={field("reason")}
+            value={values.reason}
+            onChange={set("reason")}
+            sx={{ gridColumn: TRIPLE }}
+            slotProps={{ inputLabel: { shrink: true } }}
+          />
         )}
-      </Stack>
+      </Box>
+      {canDispatch && (
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center", mt: 2 }}>
+          <Button type="submit" variant="contained" disabled={save.isPending}>
+            {t("common.save")}
+          </Button>
+          <Typography role="status" variant="body2" color="text.secondary">
+            {notice}
+          </Typography>
+        </Stack>
+      )}
     </Box>
   );
 }
