@@ -1,0 +1,1352 @@
+diff --git a/backend/src/main/java/org/ece/blackrose/fleet/incident/IncidentLedgerSource.java b/backend/src/main/java/org/ece/blackrose/fleet/incident/IncidentLedgerSource.java
+index f409d6e..037c901 100644
+--- a/backend/src/main/java/org/ece/blackrose/fleet/incident/IncidentLedgerSource.java
++++ b/backend/src/main/java/org/ece/blackrose/fleet/incident/IncidentLedgerSource.java
+@@ -4,8 +4,11 @@ import jakarta.persistence.EntityManager;
+ import jakarta.persistence.PersistenceContext;
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
++import java.util.ArrayList;
+ import java.util.Collection;
++import java.util.LinkedHashMap;
+ import java.util.List;
++import java.util.Map;
+ import java.util.Set;
+ import java.util.UUID;
+ import org.ece.blackrose.fleet.incident.IncidentTypes.IncidentType;
+@@ -60,6 +63,24 @@ class IncidentLedgerSource implements LedgerEntrySource {
+     return driverIds.isEmpty() ? List.of() : query("i.driver_id in (:id)", driverIds, from, to);
+   }
+ 
++  /** Araç kümesinin satırları tek sorguda, araca göre (D-28: araç başına sorgu yok). */
++  @Override
++  public Map<UUID, List<LedgerEntry>> vehiclesEntries(
++      Collection<UUID> vehicleIds, LocalDate from, LocalDate to) {
++    Map<UUID, List<LedgerEntry>> result = new LinkedHashMap<>();
++    vehicleIds.forEach(id -> result.put(id, new ArrayList<>()));
++    if (vehicleIds.isEmpty()) {
++      return result;
++    }
++    for (LedgerEntry entry : query("i.vehicle_id in (:id)", vehicleIds, from, to)) {
++      List<LedgerEntry> list = result.get(entry.vehicleId());
++      if (list != null) {
++        list.add(entry);
++      }
++    }
++    return result;
++  }
++
+   @SuppressWarnings("unchecked")
+   private List<LedgerEntry> query(String condition, Object id, LocalDate from, LocalDate to) {
+     List<Object[]> rows =
+diff --git a/backend/src/main/java/org/ece/blackrose/fleet/policy/PolicyAllocationService.java b/backend/src/main/java/org/ece/blackrose/fleet/policy/PolicyAllocationService.java
+index 37bc15d..dd5a7ee 100644
+--- a/backend/src/main/java/org/ece/blackrose/fleet/policy/PolicyAllocationService.java
++++ b/backend/src/main/java/org/ece/blackrose/fleet/policy/PolicyAllocationService.java
+@@ -6,7 +6,10 @@ import java.time.LocalDate;
+ import java.time.YearMonth;
+ import java.time.temporal.ChronoUnit;
+ import java.util.ArrayList;
++import java.util.Collection;
++import java.util.HashMap;
+ import java.util.LinkedHashMap;
++import java.util.LinkedHashSet;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.Set;
+@@ -40,6 +43,7 @@ public class PolicyAllocationService {
+   static final int MIN_YEAR = 2000;
+   static final int MAX_YEAR = 2100;
+   private static final int SCALE = 2;
++  private static final int CHUNK = 1000;
+ 
+   /** Bir kaydın dağıtımı: aylık paylar, fesihte kalan tutar ve dönemi. */
+   record Split(
+@@ -146,6 +150,38 @@ public class PolicyAllocationService {
+     return result;
+   }
+ 
++  /**
++   * {@link #monthly}'in araç kümesi hâli (D-28): araç sayısından bağımsız tek sorgu (1000'lik
++   * dilimler); her araç için {@link #monthly} ile aynı harita döner (kaydı olmayan araç dahil).
++   */
++  @Transactional(readOnly = true)
++  public Map<UUID, Map<YearMonth, BigDecimal>> monthly(
++      Collection<UUID> vehicleIds, YearMonth from, YearMonth to) {
++    Map<UUID, Map<YearMonth, BigDecimal>> result = new HashMap<>();
++    List<UUID> ids = List.copyOf(new LinkedHashSet<>(vehicleIds));
++    for (UUID id : ids) {
++      Map<YearMonth, BigDecimal> months = new TreeMap<>();
++      for (YearMonth ym = from; !ym.isAfter(to); ym = ym.plusMonths(1)) {
++        months.put(ym, BigDecimal.ZERO);
++      }
++      result.put(id, months);
++    }
++    for (int i = 0; i < ids.size(); i += CHUNK) {
++      for (VehiclePolicy policy :
++          policies.activeOverlappingIn(
++              ids.subList(i, Math.min(ids.size(), i + CHUNK)),
++              from.atDay(1),
++              to.atEndOfMonth(),
++              PolicyStatus.ACTIVE)) {
++        Map<YearMonth, BigDecimal> months = result.get(policy.getVehicleId());
++        split(policy)
++            .months()
++            .forEach((ym, amount) -> months.computeIfPresent(ym, (k, v) -> v.add(amount)));
++      }
++    }
++    return result;
++  }
++
+   static Split split(VehiclePolicy policy) {
+     return split(
+         policy.getStartDate(), policy.getEndDate(), policy.getTerminatedOn(), policy.getTlAmount());
+diff --git a/backend/src/main/java/org/ece/blackrose/fleet/policy/VehiclePolicyRepository.java b/backend/src/main/java/org/ece/blackrose/fleet/policy/VehiclePolicyRepository.java
+index 37601b3..4e4e24a 100644
+--- a/backend/src/main/java/org/ece/blackrose/fleet/policy/VehiclePolicyRepository.java
++++ b/backend/src/main/java/org/ece/blackrose/fleet/policy/VehiclePolicyRepository.java
+@@ -1,6 +1,7 @@
+ package org.ece.blackrose.fleet.policy;
+ 
+ import java.time.LocalDate;
++import java.util.Collection;
+ import java.util.List;
+ import java.util.UUID;
+ import org.ece.blackrose.fleet.policy.PolicyTypes.PolicyStatus;
+@@ -28,6 +29,20 @@ public interface VehiclePolicyRepository extends JpaRepository<VehiclePolicy, UU
+       @Param("to") LocalDate to,
+       @Param("status") PolicyStatus status);
+ 
++  /** {@link #activeOverlapping}'in araç kümesi hâli (D-28: araç başına sorgu yok). */
++  @Query(
++      """
++      select p from VehiclePolicy p
++      where p.vehicleId in :vehicleIds and p.status = :status
++        and p.startDate <= :to and p.endDate >= :from
++      order by p.vehicleId, p.startDate, p.id
++      """)
++  List<VehiclePolicy> activeOverlappingIn(
++      @Param("vehicleIds") Collection<UUID> vehicleIds,
++      @Param("from") LocalDate from,
++      @Param("to") LocalDate to,
++      @Param("status") PolicyStatus status);
++
+   /**
+    * Mükerrer poliçe: aynı araç ve türde, poliçe no eşit ({@code policyNo} "" ise bakılmaz) ya da
+    * dönemi birebir aynı etkin kayıt var mı.
+diff --git a/backend/src/main/java/org/ece/blackrose/fleet/service/FleetReportService.java b/backend/src/main/java/org/ece/blackrose/fleet/service/FleetReportService.java
+index 6eae55b..8b84e14 100644
+--- a/backend/src/main/java/org/ece/blackrose/fleet/service/FleetReportService.java
++++ b/backend/src/main/java/org/ece/blackrose/fleet/service/FleetReportService.java
+@@ -125,11 +125,9 @@ public class FleetReportService {
+     List<VehicleProfitRowResponse> rows = new ArrayList<>();
+     Totals total = new Totals();
+     List<VehicleRef> refs = vehicles(filter, null);
+-    Map<UUID, Totals> byVehicle = new HashMap<>();
+     Map<UUID, List<LedgerEntry>> trips = new HashMap<>();
+-    for (VehicleRef vehicle : refs) {
+-      byVehicle.put(vehicle.id(), profit(vehicle.id(), filter.from(), filter.to(), trips));
+-    }
++    Map<UUID, Totals> byVehicle =
++        profits(refs.stream().map(VehicleRef::id).toList(), filter.from(), filter.to(), trips);
+     // Gelir tek kârlılık tabanı çağrısıyla; dorse etap payı almaz (çift sayım yok).
+     Map<UUID, BigDecimal> revenue = ledgers.revenues(trips);
+     for (VehicleRef vehicle : refs) {
+@@ -159,56 +157,92 @@ public class FleetReportService {
+         FinancialMask.value(total.net()));
+   }
+ 
++  /** R.24'ün okuduğu satır türleri: sefer ve gider türleri (bilgi satırları toplama girmez). */
++  private static final Set<LedgerEntryType> PROFIT_TYPES = profitTypes();
++
++  private static Set<LedgerEntryType> profitTypes() {
++    Set<LedgerEntryType> types = EnumSet.of(LedgerEntryType.TRIP);
++    for (LedgerEntryType type : LedgerEntryType.values()) {
++      if (type.isExpense()) {
++        types.add(type);
++      }
++    }
++    return types;
++  }
++
+   /**
+-   * Aracın dönem gider toplamları; gider türü sütunları araç dökümünün satırlarından kurulur. Sefer
+-   * satırları {@code trips}'e eklenir; gelir çağıranda toplu hesaplanır.
++   * Araçların dönem gider toplamları; gider türü sütunları araç dökümünün satırlarından kurulur.
++   * Sefer satırları {@code tripsOut}'a eklenir; gelir çağıranda toplu hesaplanır. Her kaynak,
++   * poliçe ve yakıt tüm araçlar için tek okumayla gelir (D-28: araç başına sorgu yok); her aracın
++   * rakamı araç dökümüyle aynı kuraldır. Bilgi satırları (servis, lastik, arıza, zimmet, masraf
++   * payı, avans) toplama girmediğinden okunmaz.
+    */
+-  private Totals profit(
+-      UUID vehicleId, LocalDate from, LocalDate to, Map<UUID, List<LedgerEntry>> tripsOut) {
+-    List<LedgerEntry> all =
+-        LedgerSupport.collect(
+-            sources,
+-            EnumSet.allOf(LedgerEntryType.class),
+-            s -> s.vehicleEntries(vehicleId, from, to));
+-    Totals t = new Totals();
+-    List<LedgerEntry> trips =
+-        all.stream()
+-            .filter(e -> e.type() == LedgerEntryType.TRIP && !"CANCELLED".equals(e.status()))
+-            .toList();
+-    t.trips = trips.size();
+-    tripsOut.put(vehicleId, trips);
+-    Set<UUID> policyExpenses = policyExpenseIds(vehicleId);
+-    for (LedgerEntry e : all) {
+-      // Poliçe/MTV ödemesi tek seferde değil, gün oranıyla aylara dağılan pay olarak sayılır.
+-      if (!e.type().isExpense() || e.amountTl() == null || policyExpenses.contains(e.id())) {
+-        continue;
++  private Map<UUID, Totals> profits(
++      List<UUID> vehicleIds, LocalDate from, LocalDate to, Map<UUID, List<LedgerEntry>> tripsOut) {
++    Map<UUID, List<LedgerEntry>> entries = new HashMap<>();
++    vehicleIds.forEach(id -> entries.put(id, new ArrayList<>()));
++    for (LedgerEntrySource source : sources) {
++      if (source.types().stream().anyMatch(PROFIT_TYPES::contains)) {
++        source
++            .vehiclesEntries(vehicleIds, from, to)
++            .forEach(
++                (id, list) ->
++                    list.stream()
++                        .filter(e -> PROFIT_TYPES.contains(e.type()))
++                        .forEach(entries.get(id)::add));
+       }
+-      switch (e.type()) {
+-        case FUEL -> t.fuel = t.fuel.add(e.amountTl());
+-        case MAINTENANCE, REPAIR -> t.maintenance = t.maintenance.add(e.amountTl());
+-        case TIRE -> t.tyre = t.tyre.add(e.amountTl());
+-        case FINE, INCIDENT -> t.fine = t.fine.add(e.amountTl());
+-        default -> t.other = t.other.add(e.amountTl());
++    }
++    Map<UUID, Set<UUID>> policyExpenses = policyExpenseIds(vehicleIds);
++    Map<UUID, FuelAllocationService.VehicleFuelTotals> fuelTotals =
++        fuel.vehicleTotals(vehicleIds, from, to);
++    Map<UUID, Map<YearMonth, BigDecimal>> monthly =
++        policies.monthly(vehicleIds, YearMonth.from(from), YearMonth.from(to));
++    Map<UUID, Totals> result = new HashMap<>();
++    for (UUID vehicleId : vehicleIds) {
++      List<LedgerEntry> all = entries.get(vehicleId);
++      Totals t = new Totals();
++      List<LedgerEntry> trips =
++          all.stream()
++              .filter(e -> e.type() == LedgerEntryType.TRIP && !"CANCELLED".equals(e.status()))
++              .toList();
++      t.trips = trips.size();
++      tripsOut.put(vehicleId, trips);
++      Set<UUID> policyOwn = policyExpenses.getOrDefault(vehicleId, Set.of());
++      for (LedgerEntry e : all) {
++        // Poliçe/MTV ödemesi tek seferde değil, gün oranıyla aylara dağılan pay olarak sayılır.
++        if (!e.type().isExpense() || e.amountTl() == null || policyOwn.contains(e.id())) {
++          continue;
++        }
++        switch (e.type()) {
++          case FUEL -> t.fuel = t.fuel.add(e.amountTl());
++          case MAINTENANCE, REPAIR -> t.maintenance = t.maintenance.add(e.amountTl());
++          case TIRE -> t.tyre = t.tyre.add(e.amountTl());
++          case FINE, INCIDENT -> t.fine = t.fine.add(e.amountTl());
++          default -> t.other = t.other.add(e.amountTl());
++        }
+       }
++      FuelAllocationService.VehicleFuelTotals fuelTotal = fuelTotals.get(vehicleId);
++      t.km = fuelTotal.km();
++      t.liters = fuelTotal.liters();
++      t.policy = monthly.get(vehicleId).values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
++      result.put(vehicleId, t);
+     }
+-    FuelAllocationSummaryResponse summary = fuel.vehicleAllocation(vehicleId, from, to).summary();
+-    t.km = summary.totalKm();
+-    t.liters = summary.totalLiters();
+-    t.policy =
+-        policies.monthly(vehicleId, YearMonth.from(from), YearMonth.from(to)).values().stream()
+-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+-    return t;
++    return result;
+   }
+ 
+-  private Set<UUID> policyExpenseIds(UUID vehicleId) {
+-    Set<UUID> ids = new HashSet<>();
++  /** Araçların poliçe/MTV kayıtlarının ürettiği araç masrafları, araca göre (tek sorgu). */
++  private Map<UUID, Set<UUID>> policyExpenseIds(List<UUID> vehicleIds) {
++    Map<UUID, Set<UUID>> ids = new HashMap<>();
++    if (vehicleIds.isEmpty()) {
++      return ids;
++    }
+     for (Object[] r :
+         query(
+-            "select p.vehicle_expense_id, 0 from vehicle_policy p"
+-                + " where p.vehicle_id = :vehicle and p.deleted = false",
+-            Map.of("vehicle", vehicleId),
++            "select p.vehicle_id, p.vehicle_expense_id from vehicle_policy p"
++                + " where p.vehicle_id in (:vehicles) and p.deleted = false",
++            Map.of("vehicles", vehicleIds),
+             ROW_LIMIT)) {
+-      ids.add(uuid(r[0]));
++      ids.computeIfAbsent(uuid(r[0]), k -> new HashSet<>()).add(uuid(r[1]));
+     }
+     return ids;
+   }
+diff --git a/backend/src/main/java/org/ece/blackrose/fleet/service/FuelAllocationService.java b/backend/src/main/java/org/ece/blackrose/fleet/service/FuelAllocationService.java
+index d9bdb36..d474ea0 100644
+--- a/backend/src/main/java/org/ece/blackrose/fleet/service/FuelAllocationService.java
++++ b/backend/src/main/java/org/ece/blackrose/fleet/service/FuelAllocationService.java
+@@ -167,6 +167,36 @@ public class FuelAllocationService {
+     return result;
+   }
+ 
++  /** Aracın dönemde kapanan depolarının km ve litre toplamı. */
++  public record VehicleFuelTotals(BigDecimal km, BigDecimal liters) {}
++
++  /**
++   * Araç kümesinin {@code [from, to]} içinde kapanan depolarının km ve litre toplamı; her araç için
++   * {@link #vehicleAllocation} özetinin {@code totalKm}/{@code totalLiters} değeridir (D-28: araç
++   * başına sorgu yok, tek dolum sorgusu). Kapsam çağıranda; dolumu olmayan araç sıfırdır.
++   */
++  @Transactional(readOnly = true)
++  public Map<UUID, VehicleFuelTotals> vehicleTotals(
++      Collection<UUID> vehicleIds, LocalDate from, LocalDate to) {
++    Map<UUID, VehicleFuelTotals> result = new HashMap<>();
++    if (vehicleIds.isEmpty()) {
++      return result;
++    }
++    Map<UUID, List<Fill>> fillsByVehicle =
++        fills(vehicleIds, from, to).stream().collect(Collectors.groupingBy(Fill::vehicleId));
++    for (UUID id : vehicleIds) {
++      BigDecimal km = BigDecimal.ZERO;
++      BigDecimal liters = BigDecimal.ZERO;
++      // Depo km'si ve litresi etaplardan bağımsızdır (etaplar yalnız payları böler).
++      for (Tank tank : tanks(fillsByVehicle.getOrDefault(id, List.of()), List.of(), from, to)) {
++        km = km.add(tank.km());
++        liters = liters.add(tank.liters());
++      }
++      result.put(id, new VehicleFuelTotals(km, liters));
++    }
++    return result;
++  }
++
+   /** Bir etabın depolardan aldığı yakıt: litre ve payın km'si (P9-B9). */
+   public record LegFuel(BigDecimal liters, BigDecimal km) {}
+ 
+diff --git a/backend/src/main/java/org/ece/blackrose/fleet/service/LedgerEntrySource.java b/backend/src/main/java/org/ece/blackrose/fleet/service/LedgerEntrySource.java
+index a780a47..3ec78e3 100644
+--- a/backend/src/main/java/org/ece/blackrose/fleet/service/LedgerEntrySource.java
++++ b/backend/src/main/java/org/ece/blackrose/fleet/service/LedgerEntrySource.java
+@@ -3,7 +3,9 @@ package org.ece.blackrose.fleet.service;
+ import java.time.LocalDate;
+ import java.util.ArrayList;
+ import java.util.Collection;
++import java.util.LinkedHashMap;
+ import java.util.List;
++import java.util.Map;
+ import java.util.Set;
+ import java.util.UUID;
+ 
+@@ -23,6 +25,21 @@ public interface LedgerEntrySource {
+     return List.of();
+   }
+ 
++  /**
++   * Araç kümesinin satırları, istenen araç kimliğine göre (toplu rapor yolu, D-28): her aracın
++   * listesi {@link #vehicleEntries} ile aynı satırlardır (dorse olarak kullanıldığı etaplar dahil;
++   * sıra aynı olmayabilir). Varsayılan araç başına çağırır; sorgulu kaynaklar tek sorguda geçersiz
++   * kılar.
++   */
++  default Map<UUID, List<LedgerEntry>> vehiclesEntries(
++      Collection<UUID> vehicleIds, LocalDate from, LocalDate to) {
++    Map<UUID, List<LedgerEntry>> all = new LinkedHashMap<>();
++    for (UUID id : vehicleIds) {
++      all.put(id, vehicleEntries(id, from, to));
++    }
++    return all;
++  }
++
+   /** Sürücünün satırları. */
+   default List<LedgerEntry> driverEntries(UUID driverId, LocalDate from, LocalDate to) {
+     return List.of();
+diff --git a/backend/src/main/java/org/ece/blackrose/fleet/service/LedgerSources.java b/backend/src/main/java/org/ece/blackrose/fleet/service/LedgerSources.java
+index 0e51b4a..3e8c1bf 100644
+--- a/backend/src/main/java/org/ece/blackrose/fleet/service/LedgerSources.java
++++ b/backend/src/main/java/org/ece/blackrose/fleet/service/LedgerSources.java
+@@ -1,7 +1,9 @@
+ package org.ece.blackrose.fleet.service;
+ 
+ import java.time.LocalDate;
++import java.util.ArrayList;
+ import java.util.Collection;
++import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.Set;
+@@ -31,7 +33,7 @@ final class LedgerSources {
+                case when l.start_odometer is not null and l.end_odometer is not null
+                          and l.end_odometer > l.start_odometer
+                     then l.end_odometer - l.start_odometer end,
+-               null, null, s.status, s.id, s.number, l.origin, l.destination
++               null, null, s.status, s.id, s.number, l.origin, l.destination, l.trailer_id
+         from shipment_leg l
+           join shipment s on s.id = l.shipment_id and s.deleted = false
+           left join vehicle v on v.id = l.vehicle_id
+@@ -66,27 +68,54 @@ final class LedgerSources {
+       return driverIds.isEmpty() ? List.of() : query("l.driver_id in (:id)", driverIds, from, to);
+     }
+ 
++    /** Etap, çekici olarak kullanan araca da dorse olarak kullanan araca da yazılır. */
++    @Override
++    public Map<UUID, List<LedgerEntry>> vehiclesEntries(
++        Collection<UUID> vehicleIds, LocalDate from, LocalDate to) {
++      Map<UUID, List<LedgerEntry>> result = new LinkedHashMap<>();
++      vehicleIds.forEach(id -> result.put(id, new ArrayList<>()));
++      if (vehicleIds.isEmpty()) {
++        return result;
++      }
++      for (Object[] r :
++          raw("(l.vehicle_id in (:id) or l.trailer_id in (:id))", vehicleIds, from, to)) {
++        LedgerEntry entry = entry(r);
++        UUID vehicle = uuid(r[2]);
++        UUID trailer = uuid(r[14]);
++        if (vehicle != null && result.containsKey(vehicle)) {
++          result.get(vehicle).add(entry);
++        }
++        if (trailer != null && !trailer.equals(vehicle) && result.containsKey(trailer)) {
++          result.get(trailer).add(entry);
++        }
++      }
++      return result;
++    }
++
+     private List<LedgerEntry> query(String condition, Object id, LocalDate from, LocalDate to) {
+-      return rows(SQL.formatted(condition), Map.of("id", id, "from", lower(from), "to", upper(to)))
+-          .stream()
+-          .map(
+-              r ->
+-                  new LedgerEntry(
+-                      dateOfInstant(r[1]),
+-                      LedgerEntryType.TRIP,
+-                      uuid(r[0]),
+-                      text(r[11]),
+-                      text(r[12]) + " → " + text(r[13]),
+-                      uuid(r[10]),
+-                      uuid(r[2]),
+-                      text(r[3]),
+-                      uuid(r[4]),
+-                      text(r[5]),
+-                      decimal(r[6]),
+-                      null,
+-                      null,
+-                      text(r[9])))
+-          .toList();
++      return raw(condition, id, from, to).stream().map(this::entry).toList();
++    }
++
++    private List<Object[]> raw(String condition, Object id, LocalDate from, LocalDate to) {
++      return rows(SQL.formatted(condition), Map.of("id", id, "from", lower(from), "to", upper(to)));
++    }
++
++    private LedgerEntry entry(Object[] r) {
++      return new LedgerEntry(
++          dateOfInstant(r[1]),
++          LedgerEntryType.TRIP,
++          uuid(r[0]),
++          text(r[11]),
++          text(r[12]) + " → " + text(r[13]),
++          uuid(r[10]),
++          uuid(r[2]),
++          text(r[3]),
++          uuid(r[4]),
++          text(r[5]),
++          decimal(r[6]),
++          null,
++          null,
++          text(r[9]));
+     }
+   }
+ 
+@@ -147,6 +176,14 @@ final class LedgerSources {
+       return driverIds.isEmpty() ? List.of() : query("e.driver_id in (:id)", driverIds, from, to);
+     }
+ 
++    @Override
++    public Map<UUID, List<LedgerEntry>> vehiclesEntries(
++        Collection<UUID> vehicleIds, LocalDate from, LocalDate to) {
++      return byVehicle(
++          vehicleIds,
++          vehicleIds.isEmpty() ? List.of() : query("e.vehicle_id in (:id)", vehicleIds, from, to));
++    }
++
+     private List<LedgerEntry> query(String condition, Object id, LocalDate from, LocalDate to) {
+       return rows(SQL.formatted(condition), Map.of("id", id, "from", from, "to", to)).stream()
+           .map(
+@@ -185,7 +222,7 @@ final class LedgerSources {
+           join shipment_leg l on l.id = tc.leg_id
+           left join vehicle v on v.id = l.vehicle_id
+         where tc.deleted = false and tc.status <> 'REVERSED' and tc.kind <> 'SUBCONTRACTOR'
+-          and tc.vehicle_expense_id is null and l.vehicle_id = :id
++          and tc.vehicle_expense_id is null and %s
+           and not exists (select 1 from driver_expense x where x.trip_cost_id = tc.id)
+           and coalesce(tc.cost_date, cast(tc.created_at as date)) between :from and :to
+         order by 2
+@@ -202,7 +239,19 @@ final class LedgerSources {
+ 
+     @Override
+     public List<LedgerEntry> vehicleEntries(UUID vehicleId, LocalDate from, LocalDate to) {
+-      return rows(SQL, Map.of("id", vehicleId, "from", from, "to", to)).stream()
++      return query("l.vehicle_id = :id", vehicleId, from, to);
++    }
++
++    @Override
++    public Map<UUID, List<LedgerEntry>> vehiclesEntries(
++        Collection<UUID> vehicleIds, LocalDate from, LocalDate to) {
++      return byVehicle(
++          vehicleIds,
++          vehicleIds.isEmpty() ? List.of() : query("l.vehicle_id in (:id)", vehicleIds, from, to));
++    }
++
++    private List<LedgerEntry> query(String condition, Object id, LocalDate from, LocalDate to) {
++      return rows(SQL.formatted(condition), Map.of("id", id, "from", from, "to", to)).stream()
+           .map(
+               r ->
+                   new LedgerEntry(
+@@ -282,6 +331,14 @@ final class LedgerSources {
+       return driverIds.isEmpty() ? List.of() : query("y.driver_id in (:id)", driverIds, from, to);
+     }
+ 
++    @Override
++    public Map<UUID, List<LedgerEntry>> vehiclesEntries(
++        Collection<UUID> vehicleIds, LocalDate from, LocalDate to) {
++      return byVehicle(
++          vehicleIds,
++          vehicleIds.isEmpty() ? List.of() : query("y.vehicle_id in (:id)", vehicleIds, from, to));
++    }
++
+     private List<LedgerEntry> query(String condition, Object id, LocalDate from, LocalDate to) {
+       return rows(SQL.formatted(condition), Map.of("id", id, "from", from, "to", to)).stream()
+           .map(
+diff --git a/backend/src/main/java/org/ece/blackrose/fleet/service/NativeLedgerSource.java b/backend/src/main/java/org/ece/blackrose/fleet/service/NativeLedgerSource.java
+index 9e2ed6a..d3d1d77 100644
+--- a/backend/src/main/java/org/ece/blackrose/fleet/service/NativeLedgerSource.java
++++ b/backend/src/main/java/org/ece/blackrose/fleet/service/NativeLedgerSource.java
+@@ -7,6 +7,9 @@ import java.sql.Timestamp;
+ import java.time.Instant;
+ import java.time.LocalDate;
+ import java.time.OffsetDateTime;
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.UUID;
+@@ -38,6 +41,23 @@ abstract class NativeLedgerSource implements LedgerEntrySource {
+     return clock.startOf(to.plusDays(1));
+   }
+ 
++  /**
++   * Toplu okumanın satırlarını istenen araçlara dağıtır (satırın aracı); her istenen araç satırsız
++   * olsa da haritada yer alır (D-28).
++   */
++  static Map<UUID, List<LedgerEntry>> byVehicle(
++      Collection<UUID> vehicleIds, List<LedgerEntry> entries) {
++    Map<UUID, List<LedgerEntry>> result = new LinkedHashMap<>();
++    vehicleIds.forEach(id -> result.put(id, new ArrayList<>()));
++    for (LedgerEntry entry : entries) {
++      List<LedgerEntry> list = result.get(entry.vehicleId());
++      if (list != null) {
++        list.add(entry);
++      }
++    }
++    return result;
++  }
++
+   static UUID uuid(Object value) {
+     if (value == null) {
+       return null;
+diff --git a/backend/src/main/java/org/ece/blackrose/personnel/performance/PersonnelPerformanceService.java b/backend/src/main/java/org/ece/blackrose/personnel/performance/PersonnelPerformanceService.java
+index 4c71cb3..dad3b2d 100644
+--- a/backend/src/main/java/org/ece/blackrose/personnel/performance/PersonnelPerformanceService.java
++++ b/backend/src/main/java/org/ece/blackrose/personnel/performance/PersonnelPerformanceService.java
+@@ -31,10 +31,8 @@ import org.ece.blackrose.organization.BranchScopeService;
+ import org.ece.blackrose.personnel.performance.PerformanceDtos.PerformanceReport;
+ import org.ece.blackrose.personnel.performance.PerformanceDtos.PerformanceRow;
+ import org.ece.blackrose.personnel.performance.PerformanceDtos.PerformanceTotals;
+-import org.ece.blackrose.shipment.domain.Shipment;
+ import org.ece.blackrose.shipment.domain.ShipmentLeg;
+ import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
+-import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
+ import org.ece.blackrose.shipment.service.ProfitBasis;
+ import org.ece.blackrose.shipment.service.ProfitBasis.LegShare;
+ import org.ece.blackrose.shipment.service.ProfitBasis.ShipmentProfit;
+@@ -71,7 +69,6 @@ public class PersonnelPerformanceService {
+   @PersistenceContext private EntityManager entityManager;
+   private final BranchScopeService scope;
+   private final ProfitBasis profitBasis;
+-  private final ShipmentRepository shipments;
+   private final DriverRepository drivers;
+   private final BranchRepository branches;
+   private final DriverEarningsService earnings;
+@@ -82,7 +79,6 @@ public class PersonnelPerformanceService {
+   public PersonnelPerformanceService(
+       BranchScopeService scope,
+       ProfitBasis profitBasis,
+-      ShipmentRepository shipments,
+       DriverRepository drivers,
+       BranchRepository branches,
+       DriverEarningsService earnings,
+@@ -90,7 +86,6 @@ public class PersonnelPerformanceService {
+       TenantClock clock) {
+     this.scope = scope;
+     this.profitBasis = profitBasis;
+-    this.shipments = shipments;
+     this.drivers = drivers;
+     this.branches = branches;
+     this.earnings = earnings;
+@@ -277,9 +272,9 @@ public class PersonnelPerformanceService {
+ 
+   private Map<UUID, ShipmentProfit> profit(List<ShipmentLeg> legs) {
+     Set<UUID> ids = legs.stream().map(ShipmentLeg::getShipmentId).collect(Collectors.toSet());
+-    List<Shipment> list = shipments.findAllById(ids);
+     Map<UUID, ShipmentProfit> result = new HashMap<>();
+-    for (ShipmentProfit p : profitBasis.of(list)) {
++    // Sefer varlığı yüklenmez; taban yalnız gereken sütunları okur (D-28).
++    for (ShipmentProfit p : profitBasis.ofIds(ids)) {
+       result.put(p.shipmentId(), p);
+     }
+     return result;
+diff --git a/backend/src/main/java/org/ece/blackrose/reporting/service/ReportService.java b/backend/src/main/java/org/ece/blackrose/reporting/service/ReportService.java
+index 3973f97..8598a95 100644
+--- a/backend/src/main/java/org/ece/blackrose/reporting/service/ReportService.java
++++ b/backend/src/main/java/org/ece/blackrose/reporting/service/ReportService.java
+@@ -15,6 +15,7 @@ import java.util.HashSet;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
++import java.util.Objects;
+ import java.util.Set;
+ import java.util.TreeSet;
+ import java.util.UUID;
+@@ -253,12 +254,16 @@ public class ReportService {
+             .toList();
+     Collection<Bucket> buckets = buckets(group, basis, names(basis)).values();
+     if (group == ProfitGroup.VEHICLE) {
+-      YearMonth first = YearMonth.from(from);
+-      YearMonth last = YearMonth.from(to);
++      // Poliçe payı araç başına değil tek toplu sorguyla (D-28).
++      Map<UUID, Map<YearMonth, BigDecimal>> monthly =
++          policies.monthly(
++              buckets.stream().map(bucket -> bucket.vehicleId).filter(Objects::nonNull).toList(),
++              YearMonth.from(from),
++              YearMonth.from(to));
+       for (Bucket bucket : buckets) {
+         if (bucket.vehicleId != null) {
+           bucket.policy =
+-              policies.monthly(bucket.vehicleId, first, last).values().stream()
++              monthly.get(bucket.vehicleId).values().stream()
+                   .reduce(BigDecimal.ZERO, BigDecimal::add);
+         }
+       }
+diff --git a/backend/src/main/java/org/ece/blackrose/shipment/service/ProfitBasis.java b/backend/src/main/java/org/ece/blackrose/shipment/service/ProfitBasis.java
+index b03bea6..5670e07 100644
+--- a/backend/src/main/java/org/ece/blackrose/shipment/service/ProfitBasis.java
++++ b/backend/src/main/java/org/ece/blackrose/shipment/service/ProfitBasis.java
+@@ -4,6 +4,10 @@ import jakarta.persistence.EntityManager;
+ import jakarta.persistence.PersistenceContext;
+ import java.math.BigDecimal;
+ import java.math.RoundingMode;
++import java.sql.Timestamp;
++import java.time.Instant;
++import java.time.LocalDate;
++import java.time.OffsetDateTime;
+ import java.util.ArrayList;
+ import java.util.Collection;
+ import java.util.Comparator;
+@@ -13,29 +17,18 @@ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.Objects;
++import java.util.Optional;
+ import java.util.Set;
+ import java.util.UUID;
+ import java.util.stream.Collectors;
+-import org.ece.blackrose.common.error.BusinessException;
+-import org.ece.blackrose.common.money.Money;
+ import org.ece.blackrose.costshare.repository.CostShareQuery;
+ import org.ece.blackrose.finance.repository.ExpenseRepositories.ExpenseRepository;
+ import org.ece.blackrose.finance.service.ExchangeRateService;
+-import org.ece.blackrose.fleet.domain.VehicleExpense;
+ import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleExpenseRepository;
+-import org.ece.blackrose.shipment.domain.FreightInvoice;
+-import org.ece.blackrose.shipment.domain.FreightInvoiceLine;
+ import org.ece.blackrose.shipment.domain.Shipment;
+ import org.ece.blackrose.shipment.domain.ShipmentLeg;
+ import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
+-import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceStatus;
+ import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
+-import org.ece.blackrose.shipment.domain.TripCost;
+-import org.ece.blackrose.shipment.repository.ShipmentRepositories.FreightInvoiceLineRepository;
+-import org.ece.blackrose.shipment.repository.ShipmentRepositories.FreightInvoiceRepository;
+-import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentLegRepository;
+-import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
+-import org.ece.blackrose.shipment.repository.ShipmentRepositories.TripCostRepository;
+ import org.ece.blackrose.tenant.TenantClock;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -75,7 +68,15 @@ import org.springframework.transaction.annotation.Transactional;
+ public class ProfitBasis {
+ 
+   static final int SCALE = 2;
+-  private static final int CHUNK = 1000;
++
++  /**
++   * Bir turda işlenen sefer sayısı; sefer başına birkaç sorgu değil tur başına sabit sayıda sorgu
++   * atılır (D-28: 5.000 ile 3 yılda ~90 sorgu). Kimlik listeleri ayrıca {@link #BLOCK}'luk
++   * dilimlere bölünür (PostgreSQL'in deyim başına 32.767 parametre sınırı).
++   */
++  private static final int CHUNK = 5000;
++
++  private static final int BLOCK = 5000;
+   static final String EXPENSE_KIND = "EXPENSE";
+   private static final String PER_DIEM_KIND = CostKind.PER_DIEM.name();
+ 
+@@ -150,52 +151,104 @@ public class ProfitBasis {
+     }
+   }
+ 
+-  private final ShipmentRepository shipments;
+-  private final ShipmentLegRepository legs;
+-  private final TripCostRepository costs;
++  /**
++   * Kârlılığın okuduğu sefer alanları. Rapor yolu ({@link #ofIds}) seferi varlık olarak yüklemez,
++   * yalnız bu sütunları okur (D-28: 30 bin seferde varlık doldurma rapor süresinin çoğuydu).
++   */
++  private record Trip(
++      UUID id,
++      String number,
++      UUID accountId,
++      String origin,
++      String destination,
++      ShipmentStatus status,
++      BigDecimal netAmount,
++      String currency,
++      Instant plannedPickup,
++      BigDecimal waitingHours,
++      BigDecimal waitingHourlyRate) {
++
++    static Trip of(Shipment s) {
++      return new Trip(
++          s.getId(),
++          s.getNumber(),
++          s.getAccountId(),
++          s.getOrigin(),
++          s.getDestination(),
++          s.getStatus(),
++          s.getNet().amount(),
++          s.getCurrency(),
++          s.getPlannedPickup(),
++          s.getWaitingHours(),
++          s.getWaitingHourlyRate());
++    }
++  }
++
++  /** Sefer gideri satırının kârlılıkta okunan alanları. */
++  private record Cost(
++      UUID id,
++      UUID shipmentId,
++      UUID vehicleExpenseId,
++      CostKind kind,
++      UUID accountId,
++      BigDecimal tlAmount) {}
++
++  /** Etap payını belirleyen alanlar (varlıktan ya da sütun okumasından). */
++  private record Leg(
++      UUID id,
++      UUID shipmentId,
++      int sequenceNo,
++      UUID vehicleId,
++      UUID trailerId,
++      UUID driverId,
++      UUID carrierAccountId,
++      BigDecimal actualKm,
++      BigDecimal startOdometer,
++      BigDecimal endOdometer) {
++
++    static Leg of(ShipmentLeg leg) {
++      return new Leg(
++          leg.getId(),
++          leg.getShipmentId(),
++          leg.getSequenceNo(),
++          leg.getVehicleId(),
++          leg.getTrailerId(),
++          leg.getDriverId(),
++          leg.getCarrierAccountId(),
++          leg.getActualKm(),
++          leg.getStartOdometer(),
++          leg.getEndOdometer());
++    }
++  }
++
+   private final VehicleExpenseRepository vehicleExpenses;
+-  private final FreightInvoiceRepository invoices;
+-  private final FreightInvoiceLineRepository lines;
+   private final ExpenseRepository expenses;
+   private final CostShareQuery costShares;
+   private final ExchangeRateService rates;
+   private final TenantClock clock;
+-  private final TripCharges tripCharges;
+ 
+   @PersistenceContext private EntityManager entityManager;
+ 
+   public ProfitBasis(
+-      ShipmentRepository shipments,
+-      ShipmentLegRepository legs,
+-      TripCostRepository costs,
+       VehicleExpenseRepository vehicleExpenses,
+-      FreightInvoiceRepository invoices,
+-      FreightInvoiceLineRepository lines,
+       ExpenseRepository expenses,
+       CostShareQuery costShares,
+       ExchangeRateService rates,
+-      TenantClock clock,
+-      TripCharges tripCharges) {
+-    this.shipments = shipments;
+-    this.legs = legs;
+-    this.costs = costs;
++      TenantClock clock) {
+     this.vehicleExpenses = vehicleExpenses;
+-    this.invoices = invoices;
+-    this.lines = lines;
+     this.expenses = expenses;
+     this.costShares = costShares;
+     this.rates = rates;
+     this.clock = clock;
+-    this.tripCharges = tripCharges;
+   }
+ 
+-  /** Verilen seferlerin tabanı (bulunmayan kimlik atlanır); sıra korunmaz. */
++  /** Verilen seferlerin tabanı (bulunmayan ya da silinmiş kimlik atlanır); sıra korunmaz. */
+   @Transactional(readOnly = true)
+   public List<ShipmentProfit> ofIds(Collection<UUID> shipmentIds) {
+     List<UUID> ids = List.copyOf(new HashSet<>(shipmentIds));
+     List<ShipmentProfit> result = new ArrayList<>();
+     for (int i = 0; i < ids.size(); i += CHUNK) {
+-      result.addAll(chunk(shipments.findAllById(ids.subList(i, Math.min(ids.size(), i + CHUNK)))));
++      result.addAll(chunk(trips(ids.subList(i, Math.min(ids.size(), i + CHUNK)))));
+     }
+     return result;
+   }
+@@ -205,47 +258,51 @@ public class ProfitBasis {
+   public List<ShipmentProfit> of(List<Shipment> list) {
+     List<ShipmentProfit> result = new ArrayList<>();
+     for (int i = 0; i < list.size(); i += CHUNK) {
+-      result.addAll(chunk(list.subList(i, Math.min(list.size(), i + CHUNK))));
++      result.addAll(
++          chunk(list.subList(i, Math.min(list.size(), i + CHUNK)).stream().map(Trip::of).toList()));
+     }
+     return result;
+   }
+ 
+-  private List<ShipmentProfit> chunk(List<Shipment> list) {
++  private List<ShipmentProfit> chunk(List<Trip> list) {
+     if (list.isEmpty()) {
+       return List.of();
+     }
+-    List<UUID> ids = list.stream().map(Shipment::getId).toList();
+-    List<TripCost> allCosts = costs.findByShipmentIdIn(ids);
++    List<UUID> ids = list.stream().map(Trip::id).toList();
++    List<Cost> allCosts = costs(ids);
+     Map<UUID, Map<String, BigDecimal>> costByKind = costTotals(ids, allCosts);
+     Map<UUID, BigDecimal> rebill = costShares.customerTlByShipment(ids);
+-    Map<UUID, FreightInvoice> invoiceByShipment =
+-        ShipmentViews.index(
+-            invoices.findByShipmentIdInAndStatus(ids, InvoiceStatus.ISSUED),
+-            FreightInvoice::getShipmentId);
++    Map<UUID, BigDecimal> invoiceNetTl = invoiceNetTl(ids);
+     Set<UUID> bulkInvoiced = new HashSet<>();
+     Map<UUID, BigDecimal> bulk = bulkRevenue(ids, allCosts, bulkInvoiced);
+-    Map<UUID, List<TripCharges.Charge>> extras = tripCharges.of(list);
+-    Map<UUID, List<ShipmentLeg>> legsByShipment =
+-        legs.findByShipmentIdIn(ids).stream()
+-            .sorted(Comparator.comparingInt(ShipmentLeg::getSequenceNo))
+-            .collect(Collectors.groupingBy(ShipmentLeg::getShipmentId));
++    Map<UUID, List<Leg>> legsByShipment =
++        legs(ids).stream()
++            .sorted(Comparator.comparingInt(Leg::sequenceNo))
++            .collect(Collectors.groupingBy(Leg::shipmentId));
++    // İptal edilen sefer faturalanmaz: yansıtılacak gider gelir tahmini değildir (zarar görünür).
++    List<Trip> toEstimate =
++        list.stream()
++            .filter(
++                t ->
++                    t.status() != ShipmentStatus.CANCELLED
++                        && !invoiceNetTl.containsKey(t.id())
++                        && !bulkInvoiced.contains(t.id()))
++            .toList();
++    Map<UUID, BigDecimal> freightTl = estimateRevenue(toEstimate);
+     List<ShipmentProfit> rows = new ArrayList<>();
+-    for (Shipment shipment : list) {
+-      UUID id = shipment.getId();
+-      FreightInvoice invoice = invoiceByShipment.get(id);
+-      boolean cancelled = shipment.getStatus() == ShipmentStatus.CANCELLED;
+-      boolean invoiced = invoice != null || bulkInvoiced.contains(id);
++    for (Trip trip : list) {
++      UUID id = trip.id();
++      BigDecimal invoiceTl = invoiceNetTl.get(id);
++      boolean cancelled = trip.status() == ShipmentStatus.CANCELLED;
++      boolean invoiced = invoiceTl != null || bulkInvoiced.contains(id);
+       BigDecimal billed =
+-          (invoice != null ? invoice.getNetTl() : BigDecimal.ZERO)
++          (invoiceTl != null ? invoiceTl : BigDecimal.ZERO)
+               .add(bulk.getOrDefault(id, BigDecimal.ZERO));
+       BigDecimal estimated;
+       if (invoiced || cancelled) {
+-        // İptal edilen sefer faturalanmaz: yansıtılacak gider gelir tahmini değildir (zarar
+-        // görünür).
+         estimated = BigDecimal.ZERO;
+       } else {
+-        BigDecimal freight =
+-            estimateRevenue(shipment, TripCharges.total(extras.getOrDefault(id, List.of())));
++        BigDecimal freight = freightTl.get(id);
+         estimated = freight == null ? null : freight.add(rebill.getOrDefault(id, BigDecimal.ZERO));
+       }
+       Map<String, BigDecimal> kinds = costByKind.getOrDefault(id, Map.of());
+@@ -256,38 +313,173 @@ public class ProfitBasis {
+       rows.add(
+           new ShipmentProfit(
+               id,
+-              shipment.getNumber(),
+-              shipment.getAccountId(),
+-              shipment.getOrigin(),
+-              shipment.getDestination(),
+-              shipment.getStatus(),
++              trip.number(),
++              trip.accountId(),
++              trip.origin(),
++              trip.destination(),
++              trip.status(),
+               billed,
+               estimated,
+               cost,
+               invoiced,
+               cancelled,
+-              legShares(legsByShipment.getOrDefault(id, List.of()), billed, estimated, cost),
++              shares(legsByShipment.getOrDefault(id, List.of()), billed, estimated, cost),
+               breakdown(kinds, cost)));
+     }
+     return rows;
+   }
+ 
++  // ------------------------------------------------------------- sütun okumaları (D-28)
++  // Varlık yüklenmez. Her okuma, ilgili varlığın silinmiş kayıt süzgecini (@SQLRestriction
++  // "deleted = false") aynen uygular; süzgeçsiz varlık olan sefer faturasında uygulamaz.
++
++  /** Seferlerin kârlılık alanları; silinmiş sefer atlanır ({@code findAllById} ile aynı). */
++  private List<Trip> trips(List<UUID> ids) {
++    List<Trip> result = new ArrayList<>();
++    for (Object[] r :
++        rows(
++            "select s.id, s.number, s.account_id, s.origin, s.destination, s.status,"
++                + " s.net_amount, s.currency, s.planned_pickup, s.waiting_hours,"
++                + " s.waiting_hourly_rate from shipment s where s.deleted = false and s.id in (:ids)",
++            ids)) {
++      result.add(
++          new Trip(
++              toUuid(r[0]),
++              (String) r[1],
++              toUuidOrNull(r[2]),
++              (String) r[3],
++              (String) r[4],
++              ShipmentStatus.valueOf(r[5].toString()),
++              toDecimal(r[6]),
++              r[7].toString(),
++              toInstant(r[8]),
++              toDecimalOrNull(r[9]),
++              toDecimalOrNull(r[10])));
++    }
++    return result;
++  }
++
++  private List<Cost> costs(List<UUID> ids) {
++    List<Cost> result = new ArrayList<>();
++    for (Object[] r :
++        rows(
++            "select c.id, c.shipment_id, c.vehicle_expense_id, c.kind, c.account_id, c.tl_amount"
++                + " from trip_cost c where c.deleted = false and c.shipment_id in (:ids)",
++            ids)) {
++      result.add(
++          new Cost(
++              toUuid(r[0]),
++              toUuid(r[1]),
++              toUuidOrNull(r[2]),
++              CostKind.valueOf(r[3].toString()),
++              toUuidOrNull(r[4]),
++              toDecimalOrNull(r[5])));
++    }
++    return result;
++  }
++
++  /** Seferin kesilmiş faturasının net TL'si; birden çoksa ilk okunan (eski indeksle aynı). */
++  private Map<UUID, BigDecimal> invoiceNetTl(List<UUID> ids) {
++    Map<UUID, BigDecimal> result = new HashMap<>();
++    for (Object[] r :
++        rows(
++            "select i.shipment_id, i.net_tl from freight_invoice i"
++                + " where i.status = 'ISSUED' and i.shipment_id in (:ids)",
++            ids)) {
++      result.putIfAbsent(toUuid(r[0]), toDecimal(r[1]));
++    }
++    return result;
++  }
++
++  private List<Leg> legs(List<UUID> ids) {
++    List<Leg> result = new ArrayList<>();
++    for (Object[] r :
++        rows(
++            "select l.id, l.shipment_id, l.sequence_no, l.vehicle_id, l.trailer_id, l.driver_id,"
++                + " l.carrier_account_id, l.actual_km, l.start_odometer, l.end_odometer"
++                + " from shipment_leg l where l.deleted = false and l.shipment_id in (:ids)",
++            ids)) {
++      result.add(
++          new Leg(
++              toUuid(r[0]),
++              toUuid(r[1]),
++              ((Number) r[2]).intValue(),
++              toUuidOrNull(r[3]),
++              toUuidOrNull(r[4]),
++              toUuidOrNull(r[5]),
++              toUuidOrNull(r[6]),
++              toDecimalOrNull(r[7]),
++              toDecimalOrNull(r[8]),
++              toDecimalOrNull(r[9])));
++    }
++    return result;
++  }
++
++  /** Durak masraflarının sefer başına toplamı (seferin para biriminde; {@link TripCharges}). */
++  private Map<UUID, BigDecimal> stopCharges(List<UUID> ids) {
++    Map<UUID, BigDecimal> result = new HashMap<>();
++    for (Object[] r :
++        rows(
++            "select st.shipment_id, st.charge_amount from shipment_stop st"
++                + " where st.deleted = false and st.charge_amount is not null"
++                + " and st.shipment_id in (:ids)",
++            ids)) {
++      result.merge(toUuid(r[0]), toDecimal(r[1]), BigDecimal::add);
++    }
++    return result;
++  }
++
++  /** Seferin navlun kalemleri (toplu fatura): sefer ve net TL. */
++  private static final String SHIPMENT_LINES =
++      "select l.shipment_id, l.net_tl from freight_invoice_line l"
++          + " where l.deleted = false and l.shipment_id in (:ids)";
++
++  /** Seferin ek alacak kalemleri (bekleme, durak masrafı): sefer ve net TL. */
++  private static final String CHARGE_LINES =
++      "select l.charge_shipment_id, l.net_tl from freight_invoice_line l"
++          + " where l.deleted = false and l.charge_shipment_id in (:ids)";
++
++  /** Sefer giderinin yansıtma kalemleri: gider ve net TL. */
++  private static final String COST_LINES =
++      "select l.trip_cost_id, l.net_tl from freight_invoice_line l"
++          + " where l.deleted = false and l.trip_cost_id in (:ids)";
++
++  /** Kimlik listesiyle yerel sorgu; liste {@link #BLOCK}'luk dilimlerle sorgulanır. */
++  @SuppressWarnings("unchecked")
++  private List<Object[]> rows(String sql, Collection<UUID> ids) {
++    List<Object[]> result = new ArrayList<>();
++    for (List<UUID> block : blocks(ids)) {
++      result.addAll(
++          entityManager.createNativeQuery(sql).setParameter("ids", block).getResultList());
++    }
++    return result;
++  }
++
++  static List<List<UUID>> blocks(Collection<UUID> ids) {
++    List<UUID> list = List.copyOf(ids);
++    List<List<UUID>> blocks = new ArrayList<>();
++    for (int i = 0; i < list.size(); i += BLOCK) {
++      blocks.add(list.subList(i, Math.min(list.size(), i + BLOCK)));
++    }
++    return blocks;
++  }
++
+   /**
+    * Sefer gideri, türe göre: ters kaydı alınmış (silinmiş) araç giderine bağlı ve poliçe/MTV
+    * masrafına bağlı satırlar hariç sefer giderleri + kayıtlı masrafın KDV hariç neti + onaylı
+    * harcırah. Onaylı harcırahı olan seferde PER_DIEM türlü sefer gideri sayılmaz (çift sayım yok).
+    */
+-  private Map<UUID, Map<String, BigDecimal>> costTotals(List<UUID> ids, List<TripCost> allCosts) {
++  private Map<UUID, Map<String, BigDecimal>> costTotals(List<UUID> ids, List<Cost> allCosts) {
+     Set<UUID> linked =
+         allCosts.stream()
+-            .map(TripCost::getVehicleExpenseId)
++            .map(Cost::vehicleExpenseId)
+             .filter(Objects::nonNull)
+             .collect(Collectors.toSet());
+-    Set<UUID> live =
+-        vehicleExpenses.findAllById(linked).stream()
+-            .map(VehicleExpense::getId)
+-            .collect(Collectors.toCollection(HashSet::new));
+-    live.removeAll(policyExpenses(linked));
++    Set<UUID> live = new HashSet<>();
++    for (List<UUID> block : blocks(linked)) {
++      vehicleExpenses.findAllById(block).forEach(expense -> live.add(expense.getId()));
++      live.removeAll(policyExpenses(block));
++    }
+     Map<UUID, BigDecimal> perDiem = new HashMap<>();
+     // Onaylı harcırahın sefer + sürücü carisi: aynı cariye girilmiş harcırah gideri kârdan düşer.
+     Set<List<UUID>> perDiemAccounts = new HashSet<>();
+@@ -297,16 +489,15 @@ public class ProfitBasis {
+       perDiemAccounts.add(List.of(toUuid(cells[0]), toUuid(cells[2])));
+     }
+     Map<UUID, Map<String, BigDecimal>> totals = new HashMap<>();
+-    for (TripCost cost : allCosts) {
+-      boolean counted =
+-          cost.getVehicleExpenseId() == null || live.contains(cost.getVehicleExpenseId());
++    for (Cost cost : allCosts) {
++      boolean counted = cost.vehicleExpenseId() == null || live.contains(cost.vehicleExpenseId());
+       boolean perDiemTwice =
+-          cost.getKind() == CostKind.PER_DIEM
+-              && (cost.getAccountId() == null
+-                  ? perDiem.containsKey(cost.getShipmentId())
+-                  : perDiemAccounts.contains(List.of(cost.getShipmentId(), cost.getAccountId())));
++          cost.kind() == CostKind.PER_DIEM
++              && (cost.accountId() == null
++                  ? perDiem.containsKey(cost.shipmentId())
++                  : perDiemAccounts.contains(List.of(cost.shipmentId(), cost.accountId())));
+       if (counted && !perDiemTwice) {
+-        add(totals, cost.getShipmentId(), cost.getKind().name(), cost.getTlAmount());
++        add(totals, cost.shipmentId(), cost.kind().name(), cost.tlAmount());
+       }
+     }
+     for (Object[] row : expenses.netTlByShipment(ids)) {
+@@ -371,7 +562,7 @@ public class ProfitBasis {
+   }
+ 
+   /** Poliçe/MTV kaydının ürettiği araç masrafları (P7-B6: kârlılığa aylık dağıtımla girer). */
+-  private Set<UUID> policyExpenses(Set<UUID> vehicleExpenseIds) {
++  private Set<UUID> policyExpenses(Collection<UUID> vehicleExpenseIds) {
+     if (vehicleExpenseIds.isEmpty()) {
+       return Set.of();
+     }
+@@ -392,66 +583,94 @@ public class ProfitBasis {
+    * invoiced} kümesine eklenir.
+    */
+   private Map<UUID, BigDecimal> bulkRevenue(
+-      List<UUID> ids, List<TripCost> allCosts, Set<UUID> invoiced) {
++      List<UUID> ids, List<Cost> allCosts, Set<UUID> invoiced) {
+     Map<UUID, BigDecimal> result = new HashMap<>();
+-    for (FreightInvoiceLine line : lines.findByShipmentIdIn(ids)) {
+-      invoiced.add(line.getShipmentId());
+-      if (line.getNetTl() != null) {
+-        result.merge(line.getShipmentId(), line.getNetTl(), BigDecimal::add);
++    for (Object[] line : rows(SHIPMENT_LINES, ids)) {
++      invoiced.add(toUuid(line[0]));
++      if (line[1] != null) {
++        result.merge(toUuid(line[0]), toDecimal(line[1]), BigDecimal::add);
+       }
+     }
+-    for (FreightInvoiceLine line : lines.findByChargeShipmentIdIn(ids)) {
++    for (Object[] line : rows(CHARGE_LINES, ids)) {
+       // Tek seferli faturanın ek kalemi boştur (başlık net TL'sinde); toplu faturada doludur.
+-      if (line.getNetTl() != null) {
+-        result.merge(line.getChargeShipmentId(), line.getNetTl(), BigDecimal::add);
++      if (line[1] != null) {
++        result.merge(toUuid(line[0]), toDecimal(line[1]), BigDecimal::add);
+       }
+     }
+     Map<UUID, UUID> costShipment =
+-        allCosts.stream()
+-            .collect(Collectors.toMap(TripCost::getId, TripCost::getShipmentId, (a, b) -> a));
++        allCosts.stream().collect(Collectors.toMap(Cost::id, Cost::shipmentId, (a, b) -> a));
+     if (!costShipment.isEmpty()) {
+-      for (FreightInvoiceLine line : lines.findByTripCostIdIn(costShipment.keySet())) {
+-        if (line.getNetTl() != null) {
+-          result.merge(costShipment.get(line.getTripCostId()), line.getNetTl(), BigDecimal::add);
++      for (Object[] line : rows(COST_LINES, costShipment.keySet())) {
++        if (line[1] != null) {
++          result.merge(costShipment.get(toUuid(line[0])), toDecimal(line[1]), BigDecimal::add);
+         }
+       }
+     }
+     return result;
+   }
+ 
+-  /** Fatura kesilmeden gelir tahminidir (navlun + ek alacaklar); kur bulunamazsa boş döner. */
+-  private BigDecimal estimateRevenue(Shipment shipment, BigDecimal extras) {
+-    try {
+-      return rates
+-          .convert(
+-              new Money(shipment.getNet().amount().add(extras), shipment.getCurrency()),
+-              clock.dateOf(shipment.getPlannedPickup()),
+-              null)
+-          .tlAmount();
+-    } catch (BusinessException ex) {
+-      return null;
++  /**
++   * Fatura kesilmeden gelir tahminidir (navlun + ek alacaklar: bekleme ve durak masrafı), sefer
++   * alış gününün kuruyla TL; kur bulunamayan sefer haritada yoktur (gelir boş). Kur {@link
++   * ExchangeRateService#convert}'in kuralıyla (günün elle kuru, yoksa TCMB'nin o gün ya da
++   * öncesindeki son kuru) ve aynı yuvarlamayla seçilir, ama sefer başına değil para birimi başına
++   * toplu okunur (D-28: sorgu sayısı sefer sayısından bağımsız).
++   */
++  private Map<UUID, BigDecimal> estimateRevenue(List<Trip> list) {
++    Map<UUID, BigDecimal> result = new HashMap<>();
++    if (list.isEmpty()) {
++      return result;
++    }
++    Map<UUID, BigDecimal> stops = stopCharges(list.stream().map(Trip::id).toList());
++    Map<String, Set<LocalDate>> daysByCurrency = new HashMap<>();
++    Map<UUID, LocalDate> dayOf = new HashMap<>();
++    for (Trip trip : list) {
++      LocalDate day = clock.dateOf(trip.plannedPickup());
++      dayOf.put(trip.id(), day);
++      daysByCurrency.computeIfAbsent(trip.currency(), c -> new HashSet<>()).add(day);
++    }
++    Map<String, Map<LocalDate, Optional<BigDecimal>>> rateTable = new HashMap<>();
++    daysByCurrency.forEach(
++        (currency, days) -> rateTable.put(currency, rates.findRates(currency, days)));
++    for (Trip trip : list) {
++      Optional<BigDecimal> rate = rateTable.get(trip.currency()).get(dayOf.get(trip.id()));
++      if (rate.isPresent()) {
++        BigDecimal waiting =
++            TripCharges.waitingAmount(trip.waitingHours(), trip.waitingHourlyRate());
++        BigDecimal amount =
++            trip.netAmount()
++                .add(waiting == null ? BigDecimal.ZERO : waiting)
++                .add(stops.getOrDefault(trip.id(), BigDecimal.ZERO));
++        result.put(trip.id(), rates.tlAt(amount, rate.get()));
++      }
+     }
++    return result;
+   }
+ 
+   static List<LegShare> legShares(
+       List<ShipmentLeg> legs, BigDecimal billed, BigDecimal estimated, BigDecimal cost) {
++    return shares(legs.stream().map(Leg::of).toList(), billed, estimated, cost);
++  }
++
++  private static List<LegShare> shares(
++      List<Leg> legs, BigDecimal billed, BigDecimal estimated, BigDecimal cost) {
+     if (legs.isEmpty()) {
+       return List.of(new LegShare(null, null, null, null, null, billed, estimated, cost));
+     }
+-    List<BigDecimal> weights = weights(legs);
++    List<BigDecimal> weights = legWeights(legs);
+     List<BigDecimal> billedShares = split(billed, weights);
+     List<BigDecimal> estimatedShares = split(estimated, weights);
+     List<BigDecimal> costShares = split(cost, weights);
+     List<LegShare> shares = new ArrayList<>();
+     for (int i = 0; i < legs.size(); i++) {
+-      ShipmentLeg leg = legs.get(i);
++      Leg leg = legs.get(i);
+       shares.add(
+           new LegShare(
+-              leg.getId(),
+-              leg.getVehicleId(),
+-              leg.getTrailerId(),
+-              leg.getDriverId(),
+-              leg.getCarrierAccountId(),
++              leg.id(),
++              leg.vehicleId(),
++              leg.trailerId(),
++              leg.driverId(),
++              leg.carrierAccountId(),
+               billedShares.get(i),
+               estimatedShares.get(i),
+               costShares.get(i)));
+@@ -461,6 +680,10 @@ public class ProfitBasis {
+ 
+   /** Etap ağırlıkları: hepsinin km'si varsa km, yoksa eşit. */
+   static List<BigDecimal> weights(List<ShipmentLeg> legs) {
++    return legWeights(legs.stream().map(Leg::of).toList());
++  }
++
++  private static List<BigDecimal> legWeights(List<Leg> legs) {
+     List<BigDecimal> kms = legs.stream().map(ProfitBasis::km).toList();
+     if (kms.stream().allMatch(Objects::nonNull)) {
+       return kms;
+@@ -470,11 +693,15 @@ public class ProfitBasis {
+ 
+   /** Etabın km'si: gerçek km, yoksa sayaç farkı; ikisi de yoksa ya da sıfırsa boş. */
+   static BigDecimal km(ShipmentLeg leg) {
+-    if (leg.getActualKm() != null && leg.getActualKm().signum() > 0) {
+-      return leg.getActualKm();
++    return km(Leg.of(leg));
++  }
++
++  private static BigDecimal km(Leg leg) {
++    if (leg.actualKm() != null && leg.actualKm().signum() > 0) {
++      return leg.actualKm();
+     }
+-    if (leg.getStartOdometer() != null && leg.getEndOdometer() != null) {
+-      BigDecimal diff = leg.getEndOdometer().subtract(leg.getStartOdometer());
++    if (leg.startOdometer() != null && leg.endOdometer() != null) {
++      BigDecimal diff = leg.endOdometer().subtract(leg.startOdometer());
+       return diff.signum() > 0 ? diff : null;
+     }
+     return null;
+@@ -511,6 +738,24 @@ public class ProfitBasis {
+     return value instanceof UUID uuid ? uuid : UUID.fromString(value.toString());
+   }
+ 
++  private static UUID toUuidOrNull(Object value) {
++    return value == null ? null : toUuid(value);
++  }
++
++  private static BigDecimal toDecimalOrNull(Object value) {
++    return value == null ? null : toDecimal(value);
++  }
++
++  private static Instant toInstant(Object value) {
++    if (value instanceof Instant instant) {
++      return instant;
++    }
++    if (value instanceof OffsetDateTime offset) {
++      return offset.toInstant();
++    }
++    return ((Timestamp) value).toInstant();
++  }
++
+   private static BigDecimal toDecimal(Object value) {
+     return value instanceof BigDecimal decimal ? decimal : new BigDecimal(value.toString());
+   }
+diff --git a/backend/src/main/java/org/ece/blackrose/shipment/service/TripCharges.java b/backend/src/main/java/org/ece/blackrose/shipment/service/TripCharges.java
+index 0641cfe..3d3711b 100644
+--- a/backend/src/main/java/org/ece/blackrose/shipment/service/TripCharges.java
++++ b/backend/src/main/java/org/ece/blackrose/shipment/service/TripCharges.java
+@@ -100,13 +100,15 @@ public class TripCharges {
+ 
+   /** Bekleme tutarı = saat × saat ücreti (2 hane); bekleme yoksa boş. */
+   public static BigDecimal waitingAmount(Shipment shipment) {
+-    if (shipment.getWaitingHours() == null || shipment.getWaitingHourlyRate() == null) {
++    return waitingAmount(shipment.getWaitingHours(), shipment.getWaitingHourlyRate());
++  }
++
++  /** Bekleme tutarı saat ve saat ücretinden (varlık yüklemeyen kârlılık yolu, D-28). */
++  public static BigDecimal waitingAmount(BigDecimal hours, BigDecimal hourlyRate) {
++    if (hours == null || hourlyRate == null) {
+       return null;
+     }
+-    return shipment
+-        .getWaitingHours()
+-        .multiply(shipment.getWaitingHourlyRate())
+-        .setScale(SCALE, RoundingMode.HALF_UP);
++    return hours.multiply(hourlyRate).setScale(SCALE, RoundingMode.HALF_UP);
+   }
+ 
+   /** Kalemlerin toplamı (seferin para biriminde). */
+diff --git a/backend/src/test/java/org/ece/blackrose/shipment/service/ProfitBasisTest.java b/backend/src/test/java/org/ece/blackrose/shipment/service/ProfitBasisTest.java
+index 9932c2b..28c3f7d 100644
+--- a/backend/src/test/java/org/ece/blackrose/shipment/service/ProfitBasisTest.java
++++ b/backend/src/test/java/org/ece/blackrose/shipment/service/ProfitBasisTest.java
+@@ -142,4 +142,13 @@ class ProfitBasisTest {
+     assertThat(ProfitBasis.breakdown(raw, d("0.00"))).isEmpty();
+     assertThat(ProfitBasis.breakdown(java.util.Map.of(), d("0.00"))).isEmpty();
+   }
++
++  @Test
++  void idListsAreQueriedInBlocksUnderTheParameterLimit() {
++    List<UUID> ids = java.util.stream.Stream.generate(UUID::randomUUID).limit(12_001).toList();
++    List<List<UUID>> blocks = ProfitBasis.blocks(ids);
++    assertThat(blocks).extracting(List::size).containsExactly(5000, 5000, 2001);
++    assertThat(blocks.stream().flatMap(List::stream).toList()).isEqualTo(ids);
++    assertThat(ProfitBasis.blocks(List.of())).isEmpty();
++  }
+ }
