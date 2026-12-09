@@ -615,24 +615,48 @@ public class FleetManagementReports {
     List<Object[]> perDiems = support.query(sql.toString(), p);
 
     Map<String, Object> ap = support.params();
+    ap.put("from", f.from());
+    ap.put("to", f.to());
     ap.put("start", support.startOf(f.from()));
     ap.put("end", support.startOf(f.to().plusDays(1)));
     StringBuilder advSql =
         new StringBuilder(
             """
-            select d.full_name, s.number, r.paid_at, r.amount, r.currency, r.kind
+            select d.full_name, s.number, st.settlement_date, r.paid_at, r.amount, r.currency, r.kind
             from driver_advance_request r join driver d on d.id = r.driver_id
               left join shipment s on s.id = r.shipment_id
+              left join settlement st on st.id = r.settlement_id and st.deleted = false
             where r.deleted = false and r.status = 'PAID'
-              and r.paid_at >= :start and r.paid_at < :end
+              and ((st.settlement_date is not null and st.settlement_date between :from and :to)
+                   or (st.settlement_date is null and r.paid_at >= :start and r.paid_at < :end))
             """);
     advSql.append(support.scopeClause(f, "r.branch_id", "r.company_id", ap, false));
     if (f.driverId() != null) {
       advSql.append(" and r.driver_id = :driver");
       ap.put("driver", f.driverId());
     }
-    advSql.append(" order by d.full_name, r.paid_at");
+    advSql.append(
+        " order by d.full_name, coalesce(st.settlement_date, cast(r.paid_at as date)), r.paid_at");
     List<Object[]> advances = support.query(advSql.toString(), ap);
+
+    Map<String, Object> dp = support.params();
+    dp.put("from", f.from());
+    dp.put("to", f.to());
+    StringBuilder dpSql =
+        new StringBuilder(
+            """
+            select d.full_name, dp.payment_date, dp.amount, dp.currency
+            from driver_payment dp join driver d on d.id = dp.driver_id
+            where dp.deleted = false and dp.status = 'POSTED' and dp.kind = 'PER_DIEM'
+              and dp.payment_date between :from and :to
+            """);
+    dpSql.append(support.scopeClause(f, "dp.branch_id", "dp.company_id", dp, false));
+    if (f.driverId() != null) {
+      dpSql.append(" and dp.driver_id = :driver");
+      dp.put("driver", f.driverId());
+    }
+    dpSql.append(" order by d.full_name, dp.payment_date");
+    List<Object[]> driverPayments = support.query(dpSql.toString(), dp);
 
     GridBuilder g =
         new GridBuilder()
@@ -668,18 +692,35 @@ public class FleetManagementReports {
           money(amount.subtract(offset)),
           "PAID".equals(text(r[8])) ? "Ödendi" : "Onaylı");
     }
+    for (Object[] r : driverPayments) {
+      BigDecimal amount = nz(dec(r[2]));
+      currencies.add(text(r[3]));
+      totals.merge("amount", amount, BigDecimal::add);
+      g.row(
+          "Harcırah ödemesi",
+          text(r[0]),
+          null,
+          iso(date(r[1])),
+          null,
+          null,
+          money(amount),
+          text(r[3]),
+          money(BigDecimal.ZERO),
+          money(amount),
+          "Ödendi");
+    }
     for (Object[] r : advances) {
-      BigDecimal amount = nz(dec(r[3]));
+      BigDecimal amount = nz(dec(r[4]));
       totals.merge("advance", amount, BigDecimal::add);
       g.row(
           "Avans (ödenmiş)",
           text(r[0]),
           text(r[1]),
-          iso(support.clock().dateOf(instant(r[2]))),
+          iso(r[2] != null ? date(r[2]) : support.clock().dateOf(instant(r[3]))),
           null,
           null,
           money(amount),
-          text(r[4]),
+          text(r[5]),
           null,
           null,
           "Ödendi");

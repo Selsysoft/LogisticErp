@@ -26,6 +26,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -629,7 +630,7 @@ public class TripManagementReports {
             .financialText("state", "Durum");
     BigDecimal sumDiff = BigDecimal.ZERO;
     // Aynı müşteri/güzergâh/araç tipi/gün/yük için tarife bir kez çözülür (istek başına önbellek).
-    Map<PriceRequest, Object> priced = new HashMap<>();
+    Map<PriceRequest, Optional<PriceBreakdown>> priced = new HashMap<>();
     for (Object[] r : rows) {
       BigDecimal billed = dec(r[13]);
       String currency = text(r[12]);
@@ -637,26 +638,29 @@ public class TripManagementReports {
       BigDecimal multiplier = null;
       BigDecimal expected = null;
       String state;
-      try {
-        PriceBreakdown price =
-            price(
-                priced,
-                new PriceRequest(
-                    uuid(r[5]),
-                    null,
-                    null,
-                    day(r[11]),
-                    text(r[7]),
-                    text(r[8]),
-                    text(r[9]),
-                    dec(r[15]),
-                    null,
-                    dec(r[10]),
-                    null,
-                    null,
-                    false,
-                    null,
-                    uuid(r[14])));
+      Optional<PriceBreakdown> found =
+          price(
+              priced,
+              new PriceRequest(
+                  uuid(r[5]),
+                  null,
+                  null,
+                  day(r[11]),
+                  text(r[7]),
+                  text(r[8]),
+                  text(r[9]),
+                  dec(r[15]),
+                  null,
+                  dec(r[10]),
+                  null,
+                  null,
+                  false,
+                  null,
+                  uuid(r[14])));
+      if (found.isEmpty()) {
+        state = "Tarife yok";
+      } else {
+        PriceBreakdown price = found.get();
         if (price.currency() != null && !price.currency().equals(currency)) {
           state = "Para birimi farklı (" + price.currency() + ")";
         } else {
@@ -665,8 +669,6 @@ public class TripManagementReports {
           expected = price.suggestedPrice();
           state = "Karşılaştırıldı";
         }
-      } catch (BusinessException ex) {
-        state = "Tarife yok";
       }
       BigDecimal diff = expected == null ? null : billed.subtract(expected);
       if (diff != null) {
@@ -701,22 +703,13 @@ public class TripManagementReports {
     return g.build(ManagementReportKind.PRICE_COMPLIANCE, "Fiyat uyumu", periodText(f));
   }
 
-  /** Önbellekli fiyat: tarife bulunamadıysa aynı hata yeniden fırlatılır, sorgu tekrarlanmaz. */
-  private PriceBreakdown price(Map<PriceRequest, Object> cache, PriceRequest request) {
-    Object hit =
-        cache.computeIfAbsent(
-            request,
-            key -> {
-              try {
-                return pricing.price(key);
-              } catch (BusinessException ex) {
-                return ex;
-              }
-            });
-    if (hit instanceof BusinessException ex) {
-      throw ex;
-    }
-    return (PriceBreakdown) hit;
+  /**
+   * Önbellekli fiyat: tarife bulunamadıysa aynı hata yeniden dönülmeden boş döner, sorgu
+   * tekrarlanmaz.
+   */
+  private Optional<PriceBreakdown> price(
+      Map<PriceRequest, Optional<PriceBreakdown>> cache, PriceRequest request) {
+    return cache.computeIfAbsent(request, pricing::findPrice);
   }
 
   // ------------------------------------------------------------- R.23 müşteri hizmet karnesi

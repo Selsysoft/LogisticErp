@@ -361,6 +361,72 @@ class FleetManagementReportIT extends ManagementReportTestSupport {
     }
   }
 
+  @Test
+  void perDiemAdvanceUsesSettlementDateAndIncludesDriverPerDiemPayments() throws Exception {
+    Seed s = seed();
+    UUID settlementId = UUID.randomUUID();
+    Map<String, Object> settlement = new LinkedHashMap<>();
+    settlement.put("id", settlementId);
+    settlement.put("type", "PAYMENT");
+    settlement.put("method", "CASH");
+    settlement.put("branch_id", uuid(s.w().a1()));
+    settlement.put("company_id", uuid(s.w().companyA()));
+    settlement.put("fund_account_id", uuid(s.w().fundA1()));
+    settlement.put("amount", new BigDecimal("300"));
+    settlement.put("currency", "TRY");
+    settlement.put("settlement_date", TODAY.minusDays(20));
+    settlement.put("status", "POSTED");
+    settlement.put("idempotency_key", "it-adv-settle-" + settlementId);
+    insert(s.w(), "settlement", settlement);
+
+    Map<String, Object> adv = new LinkedHashMap<>();
+    adv.put("request_no", "AV-IT-" + s.w().t());
+    adv.put("driver_id", uuid(s.driver()));
+    adv.put("company_id", uuid(s.w().companyA()));
+    adv.put("branch_id", uuid(s.w().a1()));
+    adv.put("kind", "TRIP");
+    adv.put("amount", new BigDecimal("300"));
+    adv.put("currency", "TRY");
+    adv.put("status", "PAID");
+    adv.put("channel", "OFFICE");
+    adv.put("requested_at", Timestamp.from(Instant.now()));
+    adv.put("paid_at", Timestamp.from(Instant.now()));
+    adv.put("pay_count", 1);
+    adv.put("settlement_id", settlementId);
+    UUID advId = insert(s.w(), "driver_advance_request", adv);
+
+    Map<String, Object> payment = new LinkedHashMap<>();
+    payment.put("driver_id", uuid(s.driver()));
+    payment.put("company_id", uuid(s.w().companyA()));
+    payment.put("branch_id", uuid(s.w().a1()));
+    payment.put("kind", "PER_DIEM");
+    payment.put("amount", new BigDecimal("450"));
+    payment.put("currency", "TRY");
+    payment.put("payment_date", TODAY.minusDays(18));
+    payment.put("status", "POSTED");
+    UUID payId = insert(s.w(), "driver_payment", payment);
+
+    try {
+      JsonNode grid =
+          report(
+              s.w(),
+              null,
+              "/per-diem-advance",
+              Map.of("from", TODAY.minusDays(25).toString(), "to", TODAY.minusDays(15).toString()));
+      assertThat(grid.get("rows")).hasSize(2);
+      assertThat(cell(grid, "kind", "Avans (ödenmiş)", "date").asText())
+          .isEqualTo(TODAY.minusDays(20).toString());
+      assertThat(cell(grid, "kind", "Harcırah ödemesi", "date").asText())
+          .isEqualTo(TODAY.minusDays(18).toString());
+      assertThat(total(grid, "amount").decimalValue()).isEqualByComparingTo("450");
+      assertThat(total(grid, "net").decimalValue()).isEqualByComparingTo("450");
+    } finally {
+      update(s.w(), "update %s.driver_advance_request set deleted = true where id = ?", advId);
+      update(s.w(), "update %s.driver_payment set deleted = true where id = ?", payId);
+      update(s.w(), "update %s.settlement set deleted = true where id = ?", settlementId);
+    }
+  }
+
   // ------------------------------------------------------------------------------- R.44
 
   @Test

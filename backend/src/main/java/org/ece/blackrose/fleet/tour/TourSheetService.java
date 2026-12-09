@@ -871,23 +871,31 @@ public class TourSheetService {
         entityManager
             .createNativeQuery(
                 """
-                select r.id, r.request_no, r.paid_at, r.amount, r.currency, r.kind
+                select r.id, r.request_no, st.settlement_date, r.paid_at, r.amount, r.currency, r.kind
                 from driver_advance_request r
+                  left join settlement st on st.id = r.settlement_id and st.deleted = false
                 where r.deleted = false and r.status = 'PAID' and r.driver_id = :driver
-                  and ((r.paid_at >= :from and r.paid_at < :to) or r.shipment_id in (:ships))
+                  and (((st.settlement_date is not null and st.settlement_date between :fromDate and :toDate)
+                        or (st.settlement_date is null and r.paid_at >= :from and r.paid_at < :to))
+                       or r.shipment_id in (:ships))
                   and not exists (select 1 from driver_advance_installment i
                                   where i.advance_request_id = r.id and i.deleted = false)
-                order by r.paid_at
+                order by coalesce(st.settlement_date, cast(r.paid_at as date)), r.paid_at
                 """)
             .setParameter("driver", driver)
+            .setParameter("fromDate", t.getStartDate())
+            .setParameter("toDate", t.getEndDate())
             .setParameter("from", from)
             .setParameter("to", to)
             .setParameter("ships", c.shipmentsOrNone())
             .getResultList()) {
       Object[] r = (Object[]) item;
-      LocalDate date = r[2] == null ? t.getStartDate() : clock.dateOf(instant(r[2]));
-      BigDecimal amount = (BigDecimal) r[3];
-      String currency = r[4].toString().trim();
+      LocalDate date =
+          r[2] != null
+              ? date(r[2])
+              : (r[3] == null ? t.getStartDate() : clock.dateOf(instant(r[3])));
+      BigDecimal amount = (BigDecimal) r[4];
+      String currency = r[5].toString().trim();
       c.minus(
           "ADVANCE",
           uuid(r[0]),

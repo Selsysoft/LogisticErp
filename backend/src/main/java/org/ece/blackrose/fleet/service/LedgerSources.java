@@ -540,12 +540,14 @@ final class LedgerSources {
 
     private static final String SQL =
         """
-        select a.id, a.paid_at, a.driver_id, d.full_name, a.kind, a.reason, a.request_no,
+        select a.id, st.settlement_date, a.paid_at, a.driver_id, d.full_name, a.kind, a.reason, a.request_no,
                a.shipment_id, a.currency, a.amount
         from driver_advance_request a join driver d on d.id = a.driver_id
+          left join settlement st on st.id = a.settlement_id and st.deleted = false
         where a.deleted = false and a.status = 'PAID' and %s
-          and a.paid_at >= :from and a.paid_at < :to
-        order by a.paid_at
+          and ((st.settlement_date is not null and st.settlement_date between :fromDate and :toDate)
+               or (st.settlement_date is null and a.paid_at >= :from and a.paid_at < :to))
+        order by coalesce(st.settlement_date, cast(a.paid_at as date)), a.paid_at
         """;
 
     DriverAdvanceSource(TenantClock clock) {
@@ -569,24 +571,27 @@ final class LedgerSources {
     }
 
     private List<LedgerEntry> query(String condition, Object id, LocalDate from, LocalDate to) {
-      return rows(SQL.formatted(condition), Map.of("id", id, "from", lower(from), "to", upper(to)))
+      return rows(
+              SQL.formatted(condition),
+              Map.of(
+                  "id", id, "from", lower(from), "to", upper(to), "fromDate", from, "toDate", to))
           .stream()
           .map(
               r ->
                   new LedgerEntry(
-                      dateOfInstant(r[1]),
+                      r[1] != null ? date(r[1]) : dateOfInstant(r[2]),
                       LedgerEntryType.DRIVER_ADVANCE,
                       uuid(r[0]),
-                      text(r[6]),
-                      "Avans (" + text(r[4]) + ")" + (r[5] == null ? "" : " · " + text(r[5])),
-                      uuid(r[7]),
+                      text(r[7]),
+                      "Avans (" + text(r[5]) + ")" + (r[6] == null ? "" : " · " + text(r[6])),
+                      uuid(r[8]),
                       null,
                       null,
-                      uuid(r[2]),
-                      text(r[3]),
+                      uuid(r[3]),
+                      text(r[4]),
                       null,
                       null,
-                      "TRY".equals(text(r[8])) ? decimal(r[9]) : null,
+                      "TRY".equals(text(r[9])) ? decimal(r[10]) : null,
                       "PAID"))
           .toList();
     }

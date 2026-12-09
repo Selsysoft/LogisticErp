@@ -78,6 +78,16 @@ public class PricingService {
     this.settings = settings;
   }
 
+  /** Tarifesi bulunamayan kalemlerde transaction'ı rollback-only işaretlemeden boş döner. */
+  @Transactional(readOnly = true)
+  public Optional<PriceBreakdown> findPrice(PriceRequest request) {
+    try {
+      return Optional.of(price(request));
+    } catch (BusinessException ex) {
+      return Optional.empty();
+    }
+  }
+
   @Transactional(readOnly = true)
   public PriceBreakdown price(PriceRequest request) {
     MoneyRounding rounding = rounding();
