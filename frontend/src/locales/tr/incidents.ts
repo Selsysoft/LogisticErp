@@ -22,6 +22,7 @@ export default {
   type: {
     TRAFFIC_FINE: "Trafik cezası",
     TOLL_EVASION: "HGS kaçak geçiş",
+    FUEL_FINE: "Sınır yakıt cezası",
     ACCIDENT: "Kaza",
     DAMAGE: "Hasar",
   },
@@ -80,6 +81,7 @@ export default {
     files: "Belgeler",
     noFiles: "Henüz belge yüklenmedi.",
     upload: "Belge yükle",
+    split: "Paylaştır",
     markPaid: "Ödendi işaretle",
     reverse: "İptal et",
     reverseTitle: "Kaydı iptal et",

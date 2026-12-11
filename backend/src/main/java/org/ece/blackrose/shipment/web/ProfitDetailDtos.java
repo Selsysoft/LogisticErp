@@ -56,6 +56,7 @@ public final class ProfitDetailDtos {
       Amount revenue,
       LocalDate revenueDate,
       BigDecimal revenueUsdRate,
+      List<DetailLine> revenueLines,
       List<SummaryRow> costs,
       /**
        * DA-22: özetin üç bölümü (DRIVER şoför hak edişi, FIXED turun sabit payları, OPERATION sefer

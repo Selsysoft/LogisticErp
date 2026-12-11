@@ -318,4 +318,24 @@ describe("müşteriden tahsil edilecekler süzgeci (P4-UI2b)", { timeout: 30_000
     expect(post?.body).toMatchObject({ documentNo: "YF-9" });
     expect((post?.body as { date: string }).date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
+
+  it("faturası kesilmiş veya kapanmış sefere bağlı müşteri payına yansıtma faturası kesilir", async () => {
+    extraRows = [
+      row("r10", {
+        source: "VEHICLE_EXPENSE",
+        shipmentId: "s10",
+        shipmentNumber: "SV-2026-000010",
+        shipmentStatus: "CLOSED",
+        pendingDays: 0,
+        shareId: "sh10",
+        invoiceMode: "REFLECTION_INVOICE",
+        invoiceable: true,
+      }),
+    ];
+    wrap(<RebillablesPage />);
+    const issue = await screen.findByRole("button", { name: "Yansıtma faturası kes: Gider r10" });
+    fireEvent.click(issue);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "Faturayı kes" })).toBeTruthy();
+  });
 });

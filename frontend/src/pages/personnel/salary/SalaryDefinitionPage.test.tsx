@@ -130,7 +130,7 @@ describe("Maaş tanımı ekranı (P8-F1)", () => {
   it("sefer ücretli şoförde ücret kendi para biriminde (varsayılan USD) gider", async () => {
     renderPage();
     await screen.findByLabelText("Ana ödeme — Ali Veli");
-    fireEvent.click(screen.getAllByLabelText("Sefer ücretli")[0]);
+    fireEvent.click(screen.getByLabelText("Sefer ücretli — Ali Veli"));
     fireEvent.change(screen.getByLabelText("Sefer ücreti — Ali Veli"), {
       target: { value: "3000" },
     });

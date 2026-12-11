@@ -76,7 +76,9 @@ public final class FinanceRepositories {
           + BASE_TYPE
           + "= 'SETTLEMENT' then (case"
           + BASE_DIRECTION
-          + "when 'DEBIT' then 'PAYMENT' else 'COLLECTION' end) else (case"
+          + "when 'DEBIT' then 'PAYMENT' else 'COLLECTION' end) when"
+          + BASE_TYPE
+          + "= 'DRIVER_CASH_COLLECTION_CUSTOMER' then 'COLLECTION' else (case"
           + BASE_DIRECTION
           + "when 'DEBIT' then 'RECEIVABLE' else 'DEBT' end) end) ";
 

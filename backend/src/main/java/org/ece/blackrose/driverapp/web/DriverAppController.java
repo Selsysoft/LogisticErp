@@ -113,6 +113,21 @@ public class DriverAppController {
         id, clientId, kind, amount, currency, date, description, receiptNo, receipt);
   }
 
+  @PostMapping(
+      path = "/api/v1/driver/trips/{id}/collections",
+      consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  @PreAuthorize(DRIVER)
+  ClientOpResponse collection(
+      @PathVariable UUID id,
+      @RequestParam UUID clientId,
+      @RequestParam BigDecimal amount,
+      @RequestParam String currency,
+      @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+      @RequestParam(required = false) String note,
+      @RequestParam(required = false) MultipartFile receipt) {
+    return app.addCollection(id, clientId, amount, currency, date, note, receipt);
+  }
+
   @GetMapping("/api/v1/driver/expenses")
   @PreAuthorize(DRIVER)
   List<MyExpenseResponse> myExpenses() {

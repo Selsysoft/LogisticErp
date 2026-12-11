@@ -50,6 +50,21 @@ export interface FuelStatementSaved {
   warnings: string[];
 }
 
+/** Şema `FuelStatementSummaryResponse`. */
+export interface FuelStatementSummary {
+  id: string;
+  stationId: string;
+  stationName: string | null;
+  branchId: string;
+  periodFrom: string;
+  periodTo: string;
+  totalAmount: number | null;
+  currency: string;
+  totalLiters: number;
+  lineCount: number;
+  description: string | null;
+}
+
 /** Aramalı istasyon listesi (pasifler yalnız `includeInactive`). */
 export function stationPath(search: string, includeInactive: boolean, size: number) {
   const params = new URLSearchParams({ size: String(size) });
@@ -89,5 +104,17 @@ export function useStationOptions(enabled: boolean) {
     queryFn: () => apiGet<Page<FuelStation>>(stationPath("", false, 200)),
     select: (page) => page.content,
     enabled,
+  });
+}
+
+/** Etkin yakıt ekstreleri listesi (`GET /fleet/fuel-statements`). */
+export function useFuelStatements(stationId?: string) {
+  const params = new URLSearchParams({ size: "50" });
+  if (stationId) params.set("stationId", stationId);
+  return useQuery({
+    queryKey: ["fleet", "fuel-statements", stationId ?? ""],
+    queryFn: () =>
+      apiGet<Page<FuelStatementSummary>>(`/fleet/fuel-statements?${params.toString()}`),
+    placeholderData: keepPreviousData,
   });
 }

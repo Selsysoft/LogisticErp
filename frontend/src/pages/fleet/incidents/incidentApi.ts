@@ -3,7 +3,13 @@ import { apiGet } from "../../../api/client";
 import { CLIENT_LIMIT } from "../../../components/filters/clientFacets";
 import type { Money, Page } from "../../finance/types";
 
-export const INCIDENT_TYPES = ["TRAFFIC_FINE", "TOLL_EVASION", "ACCIDENT", "DAMAGE"] as const;
+export const INCIDENT_TYPES = [
+  "TRAFFIC_FINE",
+  "TOLL_EVASION",
+  "FUEL_FINE",
+  "ACCIDENT",
+  "DAMAGE",
+] as const;
 export const INCIDENT_PAYERS = ["SUPPLIER", "FUND", "DRIVER"] as const;
 
 /** Dosya sahibi türü (`IncidentFilePolicy.OWNER_TYPE`). */

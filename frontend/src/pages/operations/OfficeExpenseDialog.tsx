@@ -8,6 +8,7 @@ import { ShareEditor } from "../../components/costs/ShareEditor";
 import { evaluateShares, newDraft, shareLinesOf } from "../../components/costs/shareMath";
 import type { ShareDraft } from "../../components/costs/types";
 import {
+  DialogQueryFallback,
   FieldDef,
   FormDialog,
   normalizeAmount,
@@ -74,15 +75,25 @@ export function OfficeExpenseDialog({
       apiGet<ShipmentListResponse>(
         "/shipment/shipments?statusGroup=NOT_DELIVERED&statusGroup=DELIVERED&size=200&sort=plannedPickup,desc",
       ),
-    select: (page) =>
-      page.content.filter((row) => row.status !== "CLOSED" && row.status !== "CANCELLED"),
+    select: (page) => page.content.filter((row) => row.status !== "CANCELLED"),
     enabled: canShipment,
   });
   const shipmentId =
     typeof current.shipmentId === "string" && current.shipmentId ? current.shipmentId : null;
   const shareOptions = useShareOptions(shipmentId);
-  // Varsayılan sürücü adla bulunur: liste yüklenmeden pencere açılmaz (form varsayılanı bir kez).
-  if (!currencies.data || (preset && canFleet && drivers.isPending)) return null;
+  // Varsayılan sürücü adla bulunur: yükleme/hata durumunda kapanabilir diyalog gösterilir.
+  const waitingPreset = Boolean(preset && canFleet && drivers.isPending);
+  const setupError = currencies.error ?? drivers.error ?? shipments.error;
+  if (!currencies.data || waitingPreset || setupError) {
+    return (
+      <DialogQueryFallback
+        title={t(`${E}.title`)}
+        isPending={!setupError && (currencies.isPending || waitingPreset)}
+        error={setupError}
+        onClose={onClose}
+      />
+    );
+  }
   const driverList = drivers.data ?? [];
   const presetDriver = preset
     ? driverList.find((driver) => driver.fullName === preset.driverNames[0])
@@ -231,7 +242,11 @@ export function OfficeExpenseDialog({
       {sharing && (
         <>
           <Alert severity="info">{t(`${E}.shareHelp`)}</Alert>
-          {shareOptions.ready && total > 0 ? (
+          {total <= 0 ? (
+            <Alert severity="warning">{t(`${E}.shareNeedsAmount`)}</Alert>
+          ) : !shareOptions.ready ? (
+            <Alert severity="info">{t("common.loading")}</Alert>
+          ) : (
             <ShareEditor
               idPrefix="hizli-pay"
               total={total}
@@ -242,8 +257,6 @@ export function OfficeExpenseDialog({
               hasShipment={shipmentId !== null}
               evaluation={evaluation}
             />
-          ) : (
-            <Alert severity="warning">{t(`${E}.shareNeedsAmount`)}</Alert>
           )}
         </>
       )}

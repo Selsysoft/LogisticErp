@@ -8,6 +8,7 @@ import { orNull } from "../crm/common";
 import { DailyRateNotice } from "../finance/DailyRateNotice";
 import { companyOfBranch, fundsOfCompany } from "../finance/branchOptions";
 import {
+  DialogQueryFallback,
   FieldDef,
   formatDate,
   FormDialog,
@@ -104,7 +105,15 @@ export function ExpenseDialog({
 }: {
   kind: string;
   vehicles: Pick<Vehicle, "id" | "plate">[];
-  initial?: { vehicleId?: string; driverId?: string; shipmentId?: string };
+  initial?: {
+    vehicleId?: string;
+    driverId?: string;
+    shipmentId?: string;
+    supplierAccountId?: string;
+    paidBy?: "SUPPLIER" | "FUND" | "DRIVER" | "UTTS";
+    currency?: string;
+    branchId?: string;
+  };
   onClose: () => void;
   /** `split` işaretliyse oluşan masrafla çağrılır (pay penceresi açılır). */
   onSaved: (split: CreatedExpense | null) => void;
@@ -131,13 +140,26 @@ export function ExpenseDialog({
       apiGet<ShipmentListResponse>(
         "/shipment/shipments?statusGroup=NOT_DELIVERED&statusGroup=DELIVERED&size=200&sort=plannedPickup,desc",
       ),
-    select: (page) =>
-      page.content.filter((row) => row.status !== "CLOSED" && row.status !== "CANCELLED"),
+    select: (page) => page.content.filter((row) => row.status !== "CANCELLED"),
     enabled: canShipment,
   });
 
+  const setupError =
+    branches.error ??
+    currencies.error ??
+    options.error ??
+    drivers.error ??
+    stations.error ??
+    shipments.error;
   if (!branches.isSuccess || !currencies.isSuccess || !options.isSuccess) {
-    return null;
+    return (
+      <DialogQueryFallback
+        title={t(`${C}.add`)}
+        isPending={!setupError && (branches.isPending || currencies.isPending || options.isPending)}
+        error={setupError}
+        onClose={onClose}
+      />
+    );
   }
   const plateOf = (vehicleId: string) => vehicles.find((v) => v.id === vehicleId)?.plate ?? "";
   const initialVehicle = initial.vehicleId ?? (vehicles.length === 1 ? vehicles[0].id : "");
@@ -157,6 +179,7 @@ export function ExpenseDialog({
       label: t("finance.field.branch"),
       type: "select",
       required: true,
+      defaultValue: initial.branchId ?? "",
       options: optionsFor(),
     },
     {
@@ -172,7 +195,7 @@ export function ExpenseDialog({
       label: t("finance.field.currency"),
       type: "select",
       required: true,
-      defaultValue: "TRY",
+      defaultValue: initial.currency ?? "TRY",
       options: currencies.data.map((c) => ({ value: c.code, label: c.code })),
     },
     {
@@ -187,7 +210,7 @@ export function ExpenseDialog({
       label: t(`${C}.paidBy`),
       type: "select",
       required: true,
-      defaultValue: initial.driverId ? "DRIVER" : "SUPPLIER",
+      defaultValue: initial.paidBy ?? (initial.driverId ? "DRIVER" : "SUPPLIER"),
       helperText: t(`${C}.paidByHint`),
       options:
         kind === "FUEL"
@@ -198,6 +221,8 @@ export function ExpenseDialog({
       name: "supplierAccountId",
       label: t("fleet.field.supplier"),
       type: "select",
+      defaultValue: initial.supplierAccountId ?? "",
+      visibleWhen: (values) => values.paidBy === "SUPPLIER",
       optionsFrom: (values) =>
         values.paidBy === "SUPPLIER"
           ? options.data.suppliers.map((supplier) => ({
@@ -210,6 +235,7 @@ export function ExpenseDialog({
       name: "fundAccountId",
       label: t("finance.field.fund"),
       type: "select",
+      visibleWhen: (values) => values.paidBy === "FUND",
       // Yalnız seçili iş yerinin şirketinin fonları (başka şirketin fonu 422 COMPANY_MISMATCH).
       optionsFrom: (values) =>
         values.paidBy === "FUND"

@@ -103,6 +103,13 @@ describe("sendOp", () => {
     expect(upload.mock.calls[0][0]).toBe("/driver/trips/t1/expenses");
     expect((upload.mock.calls[0][1].get("receipt") as File).name).toBe("fis.jpg");
   });
+
+  it("tahsilatı tahsilat ucuna gönderir", async () => {
+    await sendOp(op({ kind: "COLLECTION", fields: { amount: "1000", currency: "USD" } }));
+
+    expect(upload.mock.calls[0][0]).toBe("/driver/trips/t1/collections");
+    expect(upload.mock.calls[0][1].get("amount")).toBe("1000");
+  });
 });
 
 describe("useDriverQueue", () => {

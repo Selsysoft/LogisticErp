@@ -47,6 +47,27 @@ function respond(call: Call): unknown {
   if (method === "GET" && path.startsWith("/finance/currencies")) return [{ code: "TRY" }];
   if (method === "GET" && path === "/shipment/options") return { customers: [], carriers: [] };
   if (method === "GET" && path.includes("/costs")) return [];
+  if (method === "GET" && path.startsWith("/shipment/shipments")) {
+    return {
+      content: [
+        {
+          id: "s-closed",
+          number: "SV-1",
+          customerName: "M1",
+          status: "CLOSED",
+          driverNames: ["Ali Veli"],
+        },
+        {
+          id: "s-cancelled",
+          number: "SV-2",
+          customerName: "M2",
+          status: "CANCELLED",
+          driverNames: ["Ali Veli"],
+        },
+      ],
+      totalElements: 2,
+    };
+  }
   if (method === "GET") return { content: [], totalElements: 0 };
   return { id: "e1", status: "APPROVED" };
 }
@@ -150,5 +171,14 @@ describe("operasyondan hızlı sürücü masrafı (2026-12-03)", { timeout: 30_0
     const body = posts()[0].body as Record<string, unknown>;
     expect(body.approve).toBeUndefined();
     expect(body.shares).toBeUndefined();
+  });
+
+  it("kapanmış seferleri listede gösterir, iptal edilenleri gizler", async () => {
+    renderDialog();
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: /^Sefer/ }));
+    const listbox = await screen.findByRole("listbox");
+    expect(within(listbox).getByRole("option", { name: /SV-1/ })).toBeTruthy();
+    expect(within(listbox).queryByRole("option", { name: /SV-2/ })).toBeNull();
   });
 });

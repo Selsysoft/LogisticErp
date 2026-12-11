@@ -11,6 +11,7 @@ public final class IncidentTypes {
   public enum IncidentType {
     TRAFFIC_FINE("Trafik cezası", ExpenseKind.FINE),
     TOLL_EVASION("HGS kaçak geçiş", ExpenseKind.FINE),
+    FUEL_FINE("Sınır yakıt cezası", ExpenseKind.FINE),
     ACCIDENT("Kaza", ExpenseKind.REPAIR),
     DAMAGE("Hasar", ExpenseKind.REPAIR);
 

@@ -467,6 +467,7 @@ export default {
     rate: "kur {{rate}}",
     infoOnly: "bilgi, toplama girmez",
     group: {
+      REVENUE: "Gelir kalemleri (navlun / tahmini)",
       DRIVER: "Şoför hak edişi",
       FIXED_TRACTOR: "Çekici sabit payları (kasko, trafik sigortası, muayene …)",
       FIXED_TRAILER: "Dorse sabit payları (kasko, sigorta, muayene …)",
@@ -475,6 +476,9 @@ export default {
       OPERATION: "Sefer giderleri",
     },
     kind: {
+      FREIGHT_INVOICE: "Navlun faturası",
+      CANCELLATION_FEE: "İptal bedeli faturası",
+      ESTIMATED_FREIGHT: "Tahmini navlun",
       TRIP_FEE_OFFSET: "Resmi maaştan mahsup (eski kayıt)",
       TRIP_FEE_CASH: "Sefer hakedişi (şoför carisine alacak)",
       TRIP_ADVANCE: "Sefere özel avans (ücretten mahsup edilir)",

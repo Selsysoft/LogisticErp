@@ -1,4 +1,16 @@
-import { Alert, Box, Button, Chip, Stack, Tooltip, Typography } from "@mui/material";
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Stack,
+  Tooltip,
+  Typography,
+} from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,6 +20,7 @@ import { ErrorState } from "../../components/ErrorState";
 import {
   Column,
   DataTable,
+  DialogQueryFallback,
   FormDialog,
   formatAmount,
   formatDate,
@@ -17,6 +30,7 @@ import {
   shiftDays,
   today,
   useCan,
+  useConfirm,
   useCurrencies,
 } from "../finance/common";
 import { orNull } from "../crm/common";
@@ -180,6 +194,7 @@ export function InvoiceSection({ shipment }: { shipment: Shipment }) {
                       render: (r: FreightInvoice) => (
                         <Button
                           size="small"
+                          disabled={pdf.isPending}
                           aria-label={`${r.number} ${t("operations.action.pdf")}`}
                           onClick={() => pdf.mutate(r)}
                         >
@@ -285,7 +300,14 @@ function CancellationFeeDialog({
   const { t } = useTranslation();
   const options = useShipmentOptions();
   if (!options.data) {
-    return options.error ? <ErrorState error={options.error} /> : null;
+    return (
+      <DialogQueryFallback
+        title={t("costs.invoice.issueFee")}
+        isPending={!options.error && options.isPending}
+        error={options.error}
+        onClose={onClose}
+      />
+    );
   }
   return (
     <FormDialog
@@ -351,7 +373,29 @@ function LinkExpenseDialog({
     queryFn: () => apiGet<LinkableExpense[]>(`/shipment/shipments/${shipmentId}/linkable-expenses`),
   });
   if (!expenses.data) {
-    return expenses.error ? <ErrorState error={expenses.error} /> : null;
+    return (
+      <DialogQueryFallback
+        title={t("operations.action.linkExpense")}
+        isPending={!expenses.error && expenses.isPending}
+        error={expenses.error}
+        onClose={onClose}
+      />
+    );
+  }
+  if (expenses.data.length === 0) {
+    return (
+      <Dialog open onClose={onClose} fullWidth maxWidth="xs">
+        <DialogTitle>{t("operations.action.linkExpense")}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            {t("common.searchSelect.noOption")}
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={onClose}>{t("common.a11y.close")}</Button>
+        </DialogActions>
+      </Dialog>
+    );
   }
   return (
     <FormDialog
@@ -433,8 +477,16 @@ function AddCostDialog({
   const options = useShipmentOptions();
   const currencies = useCurrencies();
   const created = useRef<TripCost | null>(null);
+  const setupError = options.error ?? currencies.error;
   if (!options.data || !currencies.data) {
-    return null;
+    return (
+      <DialogQueryFallback
+        title={t("operations.action.addCost")}
+        isPending={!setupError && (options.isPending || currencies.isPending)}
+        error={setupError}
+        onClose={onClose}
+      />
+    );
   }
   return (
     <FormDialog
@@ -613,6 +665,11 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
     [t(`operations.costKind.${c.kind}`, { defaultValue: c.kind }), c.accountName]
       .filter(Boolean)
       .join(" · ");
+  const confirmDelete = useConfirm({
+    title: t("ztoFinans:modal.deleteTitle"),
+    confirm: t("common.delete"),
+    cancel: t("common.cancel"),
+  });
   const remove = useMutation({
     mutationFn: (id: string) => apiRequest("DELETE", `/shipment/costs/${id}`),
     onSuccess: refresh,
@@ -640,7 +697,11 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
       {dialog === "fuel" && (
         <ShipmentFuelDialog shipment={shipment} onClose={() => setDialog(null)} />
       )}
-      <QueryState isPending={costs.isPending} error={costs.error} />
+      <QueryState
+        isPending={costs.isPending}
+        error={costs.error ?? (canFinancial ? profit.error : null)}
+      />
+      {confirmDelete.dialog}
       {remove.isError && <ErrorState error={remove.error} />}
       {costs.data && (
         <DataTable
@@ -769,7 +830,17 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
                   {c.postedAt || (c.status && c.status !== "OPEN") ? (
                     t("operations.field.posted")
                   ) : canDispatch && open && c.kind !== "SUBCONTRACTOR" && !c.rebillInvoiceId ? (
-                    <Button size="small" color="error" onClick={() => remove.mutate(c.id)}>
+                    <Button
+                      size="small"
+                      color="error"
+                      disabled={remove.isPending}
+                      aria-label={`${t("common.delete")}: ${costLabel(c)}`}
+                      onClick={async () => {
+                        if (await confirmDelete.ask(t("ztoFinans:modal.deleteQuestion"))) {
+                          remove.mutate(c.id);
+                        }
+                      }}
+                    >
                       {t("common.delete")}
                     </Button>
                   ) : null}

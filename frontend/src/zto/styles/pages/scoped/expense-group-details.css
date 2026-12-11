@@ -165,11 +165,13 @@
 }
 
 .bg-success {
-  background-color: #28a745 !important;
+  background-color: #1e7e34 !important;
 }
 
-.bg-info {
-  background-color: #17a2b8 !important;
+.bg-info,
+.btn-info {
+  background-color: #117a8b !important;
+  border-color: #10707f !important;
 }
 
 .bg-warning {
@@ -232,7 +234,7 @@
   transition: all 0.3s ease;
 }
 .group-header {
-  background-color: #17a2b8;
+  background-color: #117a8b;
   color: white;
   padding: 15px;
   border-radius: 5px;
@@ -255,7 +257,7 @@
 .summary-value {
   font-size: 1.2em;
   font-weight: bold;
-  color: #17a2b8;
+  color: #117a8b;
 }
 
 .back-button {

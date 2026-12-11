@@ -653,4 +653,66 @@ final class LedgerSources {
           .toList();
     }
   }
+
+  /** Şoförün alıcıdan elden aldığı nakit tahsilatlar (sürücü carisine BORÇ / avans gibi). */
+  @Component
+  static class DriverCashCollectionSource extends NativeLedgerSource {
+
+    private static final String SQL =
+        """
+        select c.id, c.collection_date, c.driver_id, d.full_name, a.name, c.note, c.shipment_id,
+               s.number, c.currency, c.amount, c.tl_amount, c.status
+        from driver_cash_collection c
+          join driver d on d.id = c.driver_id
+          join account a on a.id = c.customer_id
+          left join shipment s on s.id = c.shipment_id
+        where c.deleted = false and c.status = 'POSTED' and %s
+          and c.collection_date between :from and :to
+        order by c.collection_date, c.created_at
+        """;
+
+    DriverCashCollectionSource(TenantClock clock) {
+      super(clock);
+    }
+
+    @Override
+    public Set<LedgerEntryType> types() {
+      return Set.of(LedgerEntryType.DRIVER_ADVANCE);
+    }
+
+    @Override
+    public List<LedgerEntry> driverEntries(UUID driverId, LocalDate from, LocalDate to) {
+      return query("c.driver_id = :id", driverId, from, to);
+    }
+
+    @Override
+    public List<LedgerEntry> driversEntries(
+        Collection<UUID> driverIds, LocalDate from, LocalDate to) {
+      return driverIds.isEmpty() ? List.of() : query("c.driver_id in (:id)", driverIds, from, to);
+    }
+
+    private List<LedgerEntry> query(String condition, Object id, LocalDate from, LocalDate to) {
+      return rows(SQL.formatted(condition), Map.of("id", id, "from", from, "to", to)).stream()
+          .map(
+              r ->
+                  new LedgerEntry(
+                      date(r[1]),
+                      LedgerEntryType.DRIVER_ADVANCE,
+                      uuid(r[0]),
+                      text(r[7]),
+                      "Alıcıdan elden tahsilat · "
+                          + text(r[4])
+                          + (r[5] == null ? "" : " · " + text(r[5])),
+                      uuid(r[6]),
+                      null,
+                      null,
+                      uuid(r[2]),
+                      text(r[3]),
+                      null,
+                      null,
+                      decimal(r[10]),
+                      text(r[11])))
+          .toList();
+    }
+  }
 }

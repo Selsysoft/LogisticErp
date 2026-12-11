@@ -155,12 +155,19 @@ export function SalaryDefinitionPage() {
   const [names, setNames] = useState<Record<string, string>>({});
   const [debts, setDebts] = useState<Record<string, number | null>>({});
   const [problems, setProblems] = useState<string[]>([]);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, Set<string>>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const rows = list.data?.content ?? [];
 
   const draftOf = (row: SalaryRow) => drafts[row.personnelId] ?? baseDraft(row);
   const edit = (row: SalaryRow, patch: Partial<Draft>) => {
     setProblems([]);
+    setFieldErrors((current) => {
+      if (!current[row.personnelId]) return current;
+      const copy = { ...current };
+      delete copy[row.personnelId];
+      return copy;
+    });
     setNames((current) => ({ ...current, [row.personnelId]: row.fullName }));
     const next = { ...draftOf(row), ...patch };
     setDrafts((current) => {
@@ -188,6 +195,11 @@ export function SalaryDefinitionPage() {
 
   const submit = () => {
     const errors: string[] = [];
+    const bad: Record<string, Set<string>> = {};
+    const mark = (id: string, ...keys: string[]) => {
+      bad[id] ??= new Set();
+      keys.forEach((k) => bad[id].add(k));
+    };
     const body: Record<string, unknown>[] = [];
     for (const [id, draft] of Object.entries(drafts)) {
       const name = names[id] ?? id;
@@ -196,14 +208,20 @@ export function SalaryDefinitionPage() {
       const tripFee = draft.trip ? parseMoneyInput(draft.tripFee) : null;
       if (official === null || cash === null) {
         errors.push(t("salary.errors.amount", { name }));
+        if (official === null) mark(id, "official");
+        if (cash === null) mark(id, "cash");
       } else if (draft.trip && (tripFee === null || tripFee <= 0)) {
         errors.push(t("salary.errors.tripFee", { name }));
+        mark(id, "tripFee");
       } else if (draft.trip && cash !== 0) {
         errors.push(t("salary.errors.tripFeeCash", { name }));
+        mark(id, "cash");
       } else if (!draft.trip && draft.official.trim() === "" && draft.cash.trim() === "") {
         errors.push(t("salary.errors.bothEmpty", { name }));
+        mark(id, "official", "cash");
       } else if (!draft.validFrom) {
         errors.push(t("salary.errors.validFrom", { name }));
+        mark(id, "validFrom");
       } else {
         body.push({
           personnelId: id,
@@ -219,6 +237,7 @@ export function SalaryDefinitionPage() {
       }
     }
     setProblems(errors);
+    setFieldErrors(bad);
     if (errors.length === 0 && body.length > 0) save.mutate({ rows: body });
   };
 
@@ -258,7 +277,10 @@ export function SalaryDefinitionPage() {
         size="small"
         value={text}
         onChange={(event) => edit(row, { [key]: event.target.value })}
-        error={text.trim() !== "" && parseMoneyInput(text) === null}
+        error={
+          (text.trim() !== "" && parseMoneyInput(text) === null) ||
+          Boolean(fieldErrors[row.personnelId]?.has(key))
+        }
         inputProps={{
           inputMode: "decimal",
           "aria-label": `${t(`salary.columns.${key}`)} — ${row.fullName}`,
@@ -282,6 +304,7 @@ export function SalaryDefinitionPage() {
             <Checkbox
               size="small"
               checked={draft.trip}
+              inputProps={{ "aria-label": `${t("salary.tripFeeSwitch")} — ${row.fullName}` }}
               onChange={(event) =>
                 edit(row, {
                   trip: event.target.checked,
@@ -297,7 +320,10 @@ export function SalaryDefinitionPage() {
             size="small"
             value={draft.tripFee}
             onChange={(event) => edit(row, { tripFee: event.target.value })}
-            error={draft.tripFee.trim() !== "" && parseMoneyInput(draft.tripFee) === null}
+            error={
+              (draft.tripFee.trim() !== "" && parseMoneyInput(draft.tripFee) === null) ||
+              Boolean(fieldErrors[row.personnelId]?.has("tripFee"))
+            }
             inputProps={{
               inputMode: "decimal",
               "aria-label": `${t("salary.columns.tripFee")} — ${row.fullName}`,
@@ -464,8 +490,12 @@ export function SalaryDefinitionPage() {
                     canManage ? (
                       <DateField
                         size="small"
-                        label={t("salary.columns.validFrom")}
+                        label={`${t("salary.columns.validFrom")} — ${r.fullName}`}
                         value={draftOf(r).validFrom}
+                        error={
+                          !draftOf(r).validFrom ||
+                          Boolean(fieldErrors[r.personnelId]?.has("validFrom"))
+                        }
                         onChange={(iso) => edit(r, { validFrom: iso })}
                       />
                     ) : r.validFrom ? (

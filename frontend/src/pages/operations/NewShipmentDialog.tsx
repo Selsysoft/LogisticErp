@@ -28,7 +28,7 @@ import { useAvailability, useAvailabilityOptions } from "../fleet/availabilityOp
 import { useDriverOptions, useTrailerOptions } from "../fleet/vehicleApi";
 import { orNull } from "../crm/common";
 import { companyOfBranch, fundsOfCompany } from "../finance/branchOptions";
-import { useBranchOptions, useCan, useCurrencies } from "../finance/common";
+import { DialogQueryFallback, useBranchOptions, useCan, useCurrencies } from "../finance/common";
 import { Page } from "../finance/types";
 import { RiskLimitNotice } from "../finance/RiskLimitNotice";
 import { hasRiskNotice, useRiskSummary, type RiskLimitSummary } from "../finance/riskLimitApi";
@@ -428,10 +428,15 @@ export function NewShipmentDialog({
         }
       }
       if (tour) {
-        // Sefer tura bağlanır (Sefer Hesabı girdileri, sabit pay ve hak ediş dağıtımı).
-        await apiRequest("POST", `/fleet/tours/${tour.id}/shipments`, {
-          shipmentIds: [created.id],
-        });
+        // Sefer tura bağlanır (Sefer Hesabı girdileri, sabit pay ve hak ediş dağıtımı). Bağlantı
+        // düşse bile sefer oluştuğu için ikinci kez açılmaz.
+        try {
+          await apiRequest("POST", `/fleet/tours/${tour.id}/shipments`, {
+            shipmentIds: [created.id],
+          });
+        } catch {
+          // Kullanıcı tur detayında adayla ekleyebilir; yinelenen sefer açılmaz.
+        }
       }
       const riskWarning =
         (created as { riskWarning?: RiskLimitSummary | null }).riskWarning ?? null;
@@ -448,8 +453,16 @@ export function NewShipmentDialog({
     },
   });
 
+  const setupError = options.error ?? branches.error ?? currencies.error;
   if (!options.data || !branches.data || !currencies.data) {
-    return null;
+    return (
+      <DialogQueryFallback
+        title={t("operations.action.newShipment")}
+        isPending={!setupError && (options.isPending || branches.isPending || currencies.isPending)}
+        error={setupError}
+        onClose={onClose}
+      />
+    );
   }
   const set = (name: string) => (event: { target: { value: string } }) => {
     setValues((current) => ({ ...current, [name]: event.target.value }));
@@ -543,15 +556,12 @@ export function NewShipmentDialog({
       if (ADVANCED.includes(first)) {
         setAdvanced(true);
       }
-      // Kapalı bölümdeki alan da görünür olsun (ör. fiyat, teslim tarihi).
-      window.setTimeout(
-        () =>
-          document
-            .getElementById(`new-shipment-${first}`)
-            ?.scrollIntoView?.({ block: "center", behavior: "smooth" }),
-        0,
-      );
-      document.getElementById(`new-shipment-${first}`)?.focus();
+      // Kapalı bölümdeki alan da görünür olsun ve açıldıktan sonra odaklansın (ör. fiyat, teslim tarihi).
+      window.setTimeout(() => {
+        const el = document.getElementById(`new-shipment-${first}`);
+        el?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+        el?.focus();
+      }, 0);
       return;
     }
     if ("error" in builtStops) {
@@ -617,7 +627,7 @@ export function NewShipmentDialog({
       open
       fullWidth
       maxWidth={showSuggestions ? "md" : "sm"}
-      onClose={onClose}
+      onClose={create.isPending ? undefined : onClose}
       aria-labelledby="new-shipment-title"
     >
       <form noValidate onSubmit={submit}>
@@ -777,12 +787,16 @@ export function NewShipmentDialog({
                 onChange={(_, open) => setAdvanced(open)}
               >
                 <AccordionSummary
+                  id="new-shipment-advanced-header"
                   expandIcon={<ExpandMoreIcon />}
                   aria-controls="new-shipment-advanced"
                 >
                   <Typography>{t("operations.action.showAdvanced")}</Typography>
                 </AccordionSummary>
-                <AccordionDetails id="new-shipment-advanced">
+                <AccordionDetails
+                  id="new-shipment-advanced"
+                  aria-labelledby="new-shipment-advanced-header"
+                >
                   <Stack spacing={2}>
                     {ADVANCED.filter(
                       (name) => canSeeMoney || !["tariffId", "tollAmount"].includes(name),
@@ -831,7 +845,7 @@ export function NewShipmentDialog({
             </Button>
           ) : (
             <>
-              <Button type="button" onClick={onClose}>
+              <Button type="button" disabled={create.isPending} onClick={onClose}>
                 {t("common.cancel")}
               </Button>
               <Button type="submit" variant="contained" disabled={create.isPending}>

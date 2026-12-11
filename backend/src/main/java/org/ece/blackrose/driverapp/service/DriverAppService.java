@@ -15,6 +15,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.ece.blackrose.common.error.BusinessException;
+import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.driverapp.domain.DriverEvent;
 import org.ece.blackrose.driverapp.domain.DriverExpense;
 import org.ece.blackrose.driverapp.repository.DriverAppRepositories.DriverEventRepository;
@@ -31,6 +32,8 @@ import org.ece.blackrose.fleet.domain.DriverAdvanceTypes.AdvanceChannel;
 import org.ece.blackrose.fleet.domain.Vehicle;
 import org.ece.blackrose.fleet.repository.FleetRepositories.VehicleRepository;
 import org.ece.blackrose.fleet.service.CurrentDriver;
+import org.ece.blackrose.fleet.service.DriverCashCollectionService;
+import org.ece.blackrose.fleet.service.DriverCashCollectionService.CreateCommand;
 import org.ece.blackrose.fleet.service.ExpenseReceiptGuard;
 import org.ece.blackrose.identity.security.AuthenticatedUser;
 import org.ece.blackrose.integration.service.GpsService;
@@ -99,6 +102,7 @@ public class DriverAppService {
   private final CurrentDriver currentDriver;
   private final CompanyResolver companies;
   private final ExpenseReceiptGuard receipts;
+  private final DriverCashCollectionService cashCollections;
 
   @SuppressWarnings("java:S107")
   public DriverAppService(
@@ -117,7 +121,9 @@ public class DriverAppService {
       ApplicationEventPublisher publisher,
       CurrentDriver currentDriver,
       CompanyResolver companies,
-      ExpenseReceiptGuard receipts) {
+      ExpenseReceiptGuard receipts,
+      DriverCashCollectionService cashCollections) {
+    this.cashCollections = cashCollections;
     this.currentDriver = currentDriver;
     this.companies = companies;
     this.receipts = receipts;
@@ -284,6 +290,52 @@ public class DriverAppService {
         new DriverExpenseEvent(
             expense, AuthenticatedUser.current().map(AuthenticatedUser::email).orElse(null)));
     return new ClientOpResponse(expense.getId(), false);
+  }
+
+  /**
+   * Şoförün seferde müşteriden elden nakit tahsilat bildirmesi: müşteri carisine alacak, şoför
+   * carisine borç işler; makbuz fotoğrafı varsa sefere kaydedilir. İstemci anahtarıyla tekil.
+   */
+  @Transactional
+  public ClientOpResponse addCollection(
+      UUID shipmentId,
+      UUID clientId,
+      BigDecimal amount,
+      String currency,
+      LocalDate date,
+      String note,
+      MultipartFile receipt) {
+    Driver driver = currentDriver();
+    requireOwnTrip(driver, shipmentId);
+    UUID duplicate = claim(clientId, driver, "COLLECTION");
+    if (duplicate != null) {
+      return new ClientOpResponse(duplicate, true);
+    }
+    if (amount == null || amount.signum() <= 0) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST, "AMOUNT_INVALID", "Tutar sıfırdan büyük olmalıdır.");
+    }
+    if (currency == null || !currency.matches("^[A-Z]{3}$")) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST, "CURRENCY_INVALID", "Para birimi geçersiz.");
+    }
+    Shipment shipment = shipments.findById(shipmentId).orElseThrow();
+    if (receipt != null && !receipt.isEmpty()) {
+      storeImage(shipmentId, "tahsilat", receipt);
+    }
+    var saved =
+        cashCollections.recordFromDriverApp(
+            driver.getId(),
+            new CreateCommand(
+                shipment.getAccountId(),
+                shipmentId,
+                date != null ? date : clock.today(),
+                new Money(amount, currency),
+                null,
+                trim(note),
+                "driver-col:" + clientId));
+    finish(clientId, saved.id());
+    return new ClientOpResponse(saved.id(), false);
   }
 
   @Transactional(readOnly = true)

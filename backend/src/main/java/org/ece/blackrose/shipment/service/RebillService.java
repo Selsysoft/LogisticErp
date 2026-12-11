@@ -187,26 +187,29 @@ public class RebillService {
   }
 
   /**
-   * Faturalanabilir: sefersiz pay her zaman (yansıtma faturası); sefere bağlı pay sefer teslim
-   * edilmiş, seferin müşterisine ait ve seferin para biriminde ise (navlun faturası kuralı; aksi
-   * halde fatura 422 verir).
+   * Faturalanabilir: sefersiz ya da faturası kesilmiş/kapanmış seferin payı her zaman (yansıtma
+   * faturası); açık/teslim edilmiş sefere bağlı pay sefer teslim edilmiş, seferin müşterisine ait
+   * ve seferin para biriminde ise (navlun faturası kuralı; aksi halde fatura 422 verir).
    */
-  private static RebillCostResponse toResponse(Row row, LocalDate today) {
+  static RebillCostResponse toResponse(Row row, LocalDate today) {
     boolean onTrip = row.shipmentId() != null;
+    ShipmentStatus status =
+        row.shipmentStatus() == null ? null : ShipmentStatus.valueOf(row.shipmentStatus());
+    boolean attachesToFreight =
+        onTrip && status != ShipmentStatus.INVOICED && status != ShipmentStatus.CLOSED;
     boolean invoiceable =
-        !onTrip
-            || row.shipmentStatus() != null
-                && ShipmentStatus.valueOf(row.shipmentStatus()) == ShipmentStatus.DELIVERED
+        !attachesToFreight
+            || (status == ShipmentStatus.DELIVERED
                 && row.accountId() != null
                 && row.accountId().equals(row.shipmentAccountId())
                 && row.currency() != null
-                && row.currency().equals(row.shipmentCurrency());
+                && row.currency().equals(row.shipmentCurrency()));
     return new RebillCostResponse(
         row.id(),
         row.source(),
         row.shipmentId(),
         row.shipmentNumber(),
-        row.shipmentStatus() == null ? null : ShipmentStatus.valueOf(row.shipmentStatus()),
+        status,
         row.accountId(),
         row.accountName(),
         row.branchId(),
@@ -221,6 +224,6 @@ public class RebillService {
         row.paidOn() == null ? 0 : Math.max(0, ChronoUnit.DAYS.between(row.paidOn(), today)),
         invoiceable,
         row.shareId(),
-        onTrip ? InvoiceMode.FREIGHT_INVOICE : InvoiceMode.REFLECTION_INVOICE);
+        attachesToFreight ? InvoiceMode.FREIGHT_INVOICE : InvoiceMode.REFLECTION_INVOICE);
   }
 }

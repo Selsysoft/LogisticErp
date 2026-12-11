@@ -1,5 +1,17 @@
 import CloseIcon from "@mui/icons-material/Close";
-import { Box, Button, Drawer, IconButton, Link, Stack, Tab, Tabs, Typography } from "@mui/material";
+import {
+  Box,
+  Button,
+  Drawer,
+  IconButton,
+  Link,
+  Stack,
+  Tab,
+  Tabs,
+  Typography,
+  useMediaQuery,
+  useTheme,
+} from "@mui/material";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyboardEvent, ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,6 +24,7 @@ import { apiGet, apiRequest } from "../../api/client";
 import { orNull } from "../crm/common";
 import { FilesSection } from "../crm/FilesSection";
 import {
+  DialogQueryFallback,
   FieldDef,
   FormDialog,
   QueryState,
@@ -25,6 +38,7 @@ import { BlocksSection, DocumentsSection } from "./ResourceSections";
 import { Driver, DriverAssignment, Vehicle } from "./types";
 import { DriverStatementTab, DriverSummary, useDriverTabAccess } from "./DriverActivitySections";
 import { DriverAdvancesTab, DriverLeavesTab } from "./advance/DriverRequestTabs";
+import { DriverCollectionDialog } from "./DriverCollectionDialog";
 import { AdvancePayDialog } from "./driverDialogs";
 import { DriverUserSection } from "./DriverUserSection";
 import { driverPayload } from "./driverForm";
@@ -171,7 +185,16 @@ function DriverAssignmentsTab({ driverId }: { driverId: string }) {
           </Button>
         </SectionHeader>
       )}
+      <QueryState isPending={false} error={history.error ?? vehicleAvailability.error} />
       <VehicleHistorySection driverId={driverId} />
+      {assigning && !vehicles.data && (
+        <DialogQueryFallback
+          title={current ? t("fleet.card.changeVehicle") : t("fleet.card.assignVehicle")}
+          isPending={!vehicles.error && vehicles.isPending}
+          error={vehicles.error}
+          onClose={() => setAssigning(false)}
+        />
+      )}
       {assigning && vehicles.data && (
         <FormDialog
           title={current ? t("fleet.card.changeVehicle") : t("fleet.card.assignVehicle")}
@@ -218,8 +241,10 @@ function DriverGeneralTab({ driver }: { driver: Driver }) {
   const canEdit = useCan("FLEET_EDIT");
   // P4b-B2a: avans ödemesi ödeme izniyle (FINANCE_PAYMENT_CREATE).
   const canPay = useCan("FINANCE_PAYMENT_CREATE");
+  const canCollect = canEdit || canPay;
   const [editing, setEditing] = useState(false);
   const [advancing, setAdvancing] = useState(false);
+  const [collecting, setCollecting] = useState(false);
   const [assigningAsset, setAssigningAsset] = useState(false);
   const fields = useDriverFields(driver);
   return (
@@ -234,6 +259,11 @@ function DriverGeneralTab({ driver }: { driver: Driver }) {
           {canPay && driver.status !== "LEFT" && (
             <Button variant="outlined" onClick={() => setAdvancing(true)}>
               {t("fleet.action.giveAdvance")}
+            </Button>
+          )}
+          {canCollect && driver.status !== "LEFT" && (
+            <Button variant="outlined" onClick={() => setCollecting(true)}>
+              {t("fleet.action.collectFromCustomer")}
             </Button>
           )}
           {canEdit && driver.status !== "LEFT" && (
@@ -253,6 +283,13 @@ function DriverGeneralTab({ driver }: { driver: Driver }) {
         />
       )}
       {advancing && <AdvancePayDialog driver={driver} onClose={() => setAdvancing(false)} />}
+      {collecting && (
+        <DriverCollectionDialog
+          driverId={driver.id}
+          driverName={driver.fullName}
+          onClose={() => setCollecting(false)}
+        />
+      )}
       {editing && (
         <FormDialog
           title={t("common.edit")}
@@ -392,15 +429,17 @@ export function DriverCard({
   );
 }
 
-/** Sürücü listesinin sağ çekmecesi (kalıcı, modal değil). */
+/** Sürücü listesinin sağ çekmecesi (geniş ekranda kalıcı, mobilde geçici). */
 export function DriverDrawer() {
   const { t } = useTranslation();
   const { id, tab, setTab, close } = useDriverDrawer();
+  const mobile = useMediaQuery(useTheme().breakpoints.down("md"));
   return (
     <Drawer
       anchor="right"
-      variant="persistent"
+      variant={mobile ? "temporary" : "persistent"}
       open={!!id}
+      onClose={mobile ? close : undefined}
       slotProps={{
         paper: {
           sx: { width: { xs: "100%", md: 760 }, p: 2, boxShadow: 8, ...SIDE_DRAWER_PAPER_OFFSET },

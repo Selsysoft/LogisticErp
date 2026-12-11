@@ -27,13 +27,23 @@ import { DateField } from "../../../components/DateField";
 import { EmptyState } from "../../../components/EmptyState";
 import { PageHeader } from "../../../components/PageHeader";
 import { TOKENS } from "../../../theme";
-import { formatAmount, today, useBranchOptions, useCan } from "../../finance/common";
+import {
+  formatAmount,
+  formatDate,
+  QueryState,
+  today,
+  useBranchOptions,
+  useCan,
+  useConfirm,
+} from "../../finance/common";
 import { useVehicleList } from "../vehicleApi";
 import {
   FuelStation,
   FuelStatementLinePreview,
   FuelStatementPreview,
   FuelStatementSaved,
+  FuelStatementSummary,
+  useFuelStatements,
 } from "./fuelApi";
 import { StationAutocomplete } from "./StationAutocomplete";
 import {
@@ -147,7 +157,15 @@ export function FuelStatementsPage() {
   const [previewKey, setPreviewKey] = useState<string | null>(null);
   const [pastedCount, setPastedCount] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+  const [reversingId, setReversingId] = useState<string | null>(null);
   const [saved, setSaved] = useState<FuelStatementSaved | null>(null);
+  const statements = useFuelStatements(station?.id);
+  const confirm = useConfirm({
+    title: t(`${S}.reverseTitle`),
+    confirm: t(`${S}.reverseConfirm`),
+    cancel: t("common.cancel"),
+  });
 
   const effectiveBranch = branchId || (branchOptions.length === 1 ? branchOptions[0].value : "");
   const totals = rowsTotals(rows);
@@ -164,11 +182,12 @@ export function FuelStatementsPage() {
   });
   const signature = JSON.stringify(body());
 
-  /** Alan değişince önizleme ve satır durumları geçersizleşir. */
+  /** Alan değişince önizleme, yapıştırma bilgisi ve satır durumları geçersizleşir. */
   const touch = () => {
     setPreviewKey(null);
     setStates(new Map());
     setSaved(null);
+    setPastedCount(0);
   };
   const updateRow = (key: string, patch: Partial<StatementRow>) => {
     touch();
@@ -253,6 +272,20 @@ export function FuelStatementsPage() {
       void client.invalidateQueries({ queryKey: ["fleet"] });
     },
     onError: applyServerError,
+  });
+  const reverse = useMutation({
+    mutationFn: (id: string) => {
+      setReversingId(id);
+      setListError(null);
+      return apiRequest<void>("POST", `/fleet/fuel-statements/${id}/reverse`, { date: today() });
+    },
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["fleet"] });
+    },
+    onError: (error) => {
+      setListError(error instanceof Error ? error.message : String(error));
+    },
+    onSettled: () => setReversingId(null),
   });
 
   const onPreview = () => {
@@ -559,16 +592,92 @@ export function FuelStatementsPage() {
 
           {canEdit && (
             <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-              <Button variant="outlined" onClick={onPreview} disabled={preview.isPending}>
+              <Button
+                variant="outlined"
+                onClick={onPreview}
+                disabled={preview.isPending || save.isPending}
+              >
                 {t(`${S}.preview`)}
               </Button>
-              <Button variant="contained" onClick={onSave} disabled={save.isPending}>
+              <Button
+                variant="contained"
+                onClick={onSave}
+                disabled={save.isPending || preview.isPending}
+              >
                 {t(`${S}.save`)}
               </Button>
             </Stack>
           )}
         </Stack>
       </Paper>
+
+      <Paper variant="outlined" sx={{ p: 3, mt: 3 }}>
+        <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
+          {t(`${S}.listTitle`)}
+        </Typography>
+        <QueryState isPending={statements.isPending} error={statements.error ?? vehicles.error} />
+        {listError && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {listError}
+          </Alert>
+        )}
+        {statements.data && statements.data.content.length === 0 ? (
+          <Typography variant="body2" color="text.secondary">
+            {t(`${S}.listEmpty`)}
+          </Typography>
+        ) : (
+          <TableContainer>
+            <Table size="small" aria-label={t(`${S}.listTitle`)}>
+              <TableHead>
+                <TableRow>
+                  <TableCell>{t(`${S}.station`)}</TableCell>
+                  <TableCell>{t(`${S}.period`)}</TableCell>
+                  <TableCell align="right">{t(`${S}.lineCount`)}</TableCell>
+                  <TableCell align="right">{t(`${S}.col.liters`)}</TableCell>
+                  <TableCell align="right">{t(`${S}.col.amount`)}</TableCell>
+                  <TableCell>{t(`${S}.description`)}</TableCell>
+                  {canEdit && <TableCell>{t(`${S}.col.actions`)}</TableCell>}
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {(statements.data?.content ?? []).map((item: FuelStatementSummary) => (
+                  <TableRow key={item.id}>
+                    <TableCell>{item.stationName ?? "—"}</TableCell>
+                    <TableCell>
+                      {formatDate(item.periodFrom)} – {formatDate(item.periodTo)}
+                    </TableCell>
+                    <TableCell align="right">{item.lineCount}</TableCell>
+                    <TableCell align="right">{formatAmount(item.totalLiters)} L</TableCell>
+                    <TableCell align="right">
+                      {item.totalAmount === null
+                        ? "—"
+                        : `${formatAmount(item.totalAmount)} ${item.currency}`}
+                    </TableCell>
+                    <TableCell>{item.description ?? "—"}</TableCell>
+                    {canEdit && (
+                      <TableCell>
+                        <Button
+                          size="small"
+                          color="error"
+                          disabled={reverse.isPending}
+                          onClick={async () => {
+                            if (await confirm.ask(t(`${S}.reverseBody`))) {
+                              reverse.mutate(item.id);
+                            }
+                          }}
+                        >
+                          {reversingId === item.id ? t("common.loading") : t(`${S}.reverse`)}
+                        </Button>
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
+      </Paper>
+      {confirm.dialog}
     </>
   );
 }

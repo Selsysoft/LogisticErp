@@ -136,6 +136,7 @@ function Body({ data, currency }: { data: ProfitDetail; currency: ProfitCurrency
   ];
   const percent = currency === "USD" ? data.marginPercentUsd : data.marginPercentTl;
   const panelGroups = data.groups.filter((group) => group.key !== "OPERATION");
+  const revenueLines = data.revenueLines ?? [];
   return (
     <Stack spacing={2}>
       {currency === "USD" && data.usdMissing > 0 && (
@@ -208,7 +209,13 @@ function Body({ data, currency }: { data: ProfitDetail; currency: ProfitCurrency
               : t(`${P}.basisNote`)}
           </Typography>
         </Box>
-        <DetailPanel groups={panelGroups} currency={currency} kindLabel={kindLabel} />
+        <DetailPanel
+          groups={panelGroups}
+          revenueLines={revenueLines}
+          revenue={data.revenue}
+          currency={currency}
+          kindLabel={kindLabel}
+        />
       </Box>
     </Stack>
   );
@@ -287,10 +294,14 @@ function OperationsTable({
 
 function DetailPanel({
   groups,
+  revenueLines,
+  revenue,
   currency,
   kindLabel,
 }: {
   groups: ProfitDetail["groups"];
+  revenueLines: ProfitDetailLine[];
+  revenue: ProfitAmount;
   currency: ProfitCurrency;
   kindLabel: (kind: string) => string;
 }) {
@@ -308,13 +319,23 @@ function DetailPanel({
       <Typography id="kar-detay-baslik" variant="subtitle1" component="h3" sx={{ mb: 1 }}>
         {t(`${D}.panelTitle`)}
       </Typography>
-      {groups.length === 0 ? (
+      {groups.length === 0 && revenueLines.length === 0 ? (
         <Typography variant="body2" color="text.secondary">
           {t(`${D}.empty`)}
         </Typography>
       ) : (
         <Table size="small" aria-label={t(`${D}.panelTitle`)}>
           <TableBody>
+            {revenueLines.length > 0 && (
+              <GroupRows
+                key="REVENUE"
+                title={t(`${D}.group.REVENUE`)}
+                lines={revenueLines}
+                total={revenue}
+                currency={currency}
+                lineLabel={lineLabel}
+              />
+            )}
             {groups.map((group) => (
               <GroupRows
                 key={group.key}

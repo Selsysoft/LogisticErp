@@ -48,6 +48,7 @@ import org.ece.blackrose.identity.service.AuditService;
 import org.ece.blackrose.organization.BranchScopeService;
 import org.ece.blackrose.organization.CompanyResolver;
 import org.ece.blackrose.shipment.domain.Shipment;
+import org.ece.blackrose.shipment.domain.ShipmentTypes;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.TripCostStatus;
 import org.ece.blackrose.shipment.domain.TripCost;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
@@ -180,7 +181,7 @@ public class CostShareService {
           HttpStatus.CONFLICT, "SHARE_NOT_OPEN", "Pay faturalanmış ya da kapanmış.");
     }
     Source source = sources.resolve(share.getSourceType(), share.getSourceId());
-    if (source.tripCostId() != null) {
+    if (attachesToFreight(source)) {
       throw new BusinessException(
           HttpStatus.CONFLICT,
           "SHARE_ON_TRIP",
@@ -503,9 +504,9 @@ public class CostShareService {
   }
 
   /**
-   * Sefer giderine bağlı yeni müşteri payı (navlun faturasına kalem): faturası kesilmiş/kapanmış ya
-   * da iptal edilmiş sefer 422. Sefer bağlamlı kayıtlı masrafın müşteri payı yansıtma faturasıyla
-   * kesildiği için sefer durumundan bağımsızdır (Paket 16b).
+   * Sefer giderine bağlı yeni müşteri payı: iptal edilmiş seferde 422. Açık seferde navlun
+   * faturasına kalem olur; faturası kesilmiş/kapanmış seferde ise yansıtma faturasına düşer (bkz.
+   * {@link #attachesToFreight}).
    */
   private void requireTripOpen(Source source, List<Planned> planned) {
     if (source.tripCostId() == null
@@ -513,21 +514,22 @@ public class CostShareService {
       return;
     }
     Shipment shipment = shipments.findById(source.shipmentId()).orElseThrow();
-    switch (shipment.getStatus()) {
-      case INVOICED, CLOSED ->
-          throw new BusinessException(
-              HttpStatus.UNPROCESSABLE_ENTITY,
-              "SHIPMENT_ALREADY_INVOICED",
-              "Faturası kesilmiş sefere müşteriye yansıtılacak pay eklenemez.");
-      case CANCELLED ->
-          throw new BusinessException(
-              HttpStatus.UNPROCESSABLE_ENTITY,
-              "SHIPMENT_CANCELLED",
-              "İptal edilen sefer faturalanmaz; pay müşteriye yansıtılamaz.");
-      default -> {
-        // açık sefer
-      }
+    if (shipment.getStatus() == ShipmentTypes.ShipmentStatus.CANCELLED) {
+      throw new BusinessException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "SHIPMENT_CANCELLED",
+          "İptal edilen sefer faturalanmaz; pay müşteriye yansıtılamaz.");
     }
+  }
+
+  private boolean attachesToFreight(Source source) {
+    if (source.tripCostId() == null) {
+      return false;
+    }
+    Shipment shipment = shipments.findById(source.shipmentId()).orElse(null);
+    return shipment == null
+        || (shipment.getStatus() != ShipmentTypes.ShipmentStatus.INVOICED
+            && shipment.getStatus() != ShipmentTypes.ShipmentStatus.CLOSED);
   }
 
   /** "Masrafın sahibi" özetini kaynak satırlara yazar (eski ekranlar ve 1.40 uyarıları için). */
@@ -964,8 +966,12 @@ public class CostShareService {
         source.tripCostId(),
         source.money(),
         source.tlAmount(),
-        source.tripCostId() != null ? InvoiceMode.FREIGHT_INVOICE : InvoiceMode.REFLECTION_INVOICE,
+        attachToFreightMode(source),
         list.stream().map(s -> toResponse(s, names)).toList());
+  }
+
+  private InvoiceMode attachToFreightMode(Source source) {
+    return attachesToFreight(source) ? InvoiceMode.FREIGHT_INVOICE : InvoiceMode.REFLECTION_INVOICE;
   }
 
   private static CostShareResponse toResponse(CostShare s, Map<UUID, String> names) {

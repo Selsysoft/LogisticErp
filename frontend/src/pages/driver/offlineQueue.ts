@@ -1,7 +1,7 @@
 import { ApiError } from "../../api/client";
 import { TripStatus } from "./types";
 
-export type OpKind = "EVENT" | "POD" | "EXPENSE";
+export type OpKind = "EVENT" | "POD" | "EXPENSE" | "COLLECTION";
 
 /**
  * Sürücü işlemi önce cihaza yazılır, sonra gönderilir. İşlem anahtarı sunucuda tekilleştirme
@@ -164,5 +164,6 @@ export function nextActions(status: TripStatus) {
     unload: status === "IN_TRANSIT",
     deliver: status === "IN_TRANSIT",
     expense: status !== "DELIVERED",
+    collection: true,
   };
 }

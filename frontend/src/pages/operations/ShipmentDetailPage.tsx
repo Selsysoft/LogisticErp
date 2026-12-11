@@ -23,6 +23,7 @@ import { ShipmentDrawer } from "./ShipmentDrawer";
 import { ShipmentFilesSection } from "./ShipmentFilesSection";
 import { useShipmentDrawer } from "./shipmentDrawerParams";
 import { PodSection } from "./PodSection";
+import { DriverCollectionDialog } from "../fleet/DriverCollectionDialog";
 import { Shipment, ShipmentDocument, ShipmentEvent } from "./types";
 import { TrackingLinkDialog } from "./TrackingLinkDialog";
 
@@ -334,8 +335,12 @@ export function ShipmentDetailPage() {
   const client = useQueryClient();
   const canDispatch = useCan("SHIPMENT_DISPATCH");
   const canInvoice = useCan("SHIPMENT_INVOICE");
+  const canFleetEdit = useCan("FLEET_EDIT");
+  const canPay = useCan("FINANCE_PAYMENT_CREATE");
+  const canCollect = canFleetEdit || canPay || canDispatch;
   const [cancelling, setCancelling] = useState(false);
   const [tracking, setTracking] = useState(false);
+  const [collecting, setCollecting] = useState(false);
   const [search, setSearch] = useSearchParams();
   const drawer = useShipmentDrawer();
   const shipment = useQuery({
@@ -353,6 +358,7 @@ export function ShipmentDetailPage() {
     return <QueryState isPending={shipment.isPending} error={shipment.error} />;
   }
   const data = shipment.data;
+  const driverLeg = data.legs.find((leg) => leg.driverId !== null);
   // DA-1 1.2: sıradaki adım sunucunun kural tablosundan; izin yoksa düğme pasif ve neden yazılı.
   const steps = data.nextSteps ?? [];
   const primary = steps.find((step) => step.primary && step.action === "STATUS");
@@ -442,6 +448,11 @@ export function ShipmentDetailPage() {
               <Button variant="outlined" onClick={() => setTracking(true)}>
                 {t("tracking.link.open")}
               </Button>
+              {canCollect && driverLeg?.driverId && (
+                <Button variant="outlined" onClick={() => setCollecting(true)}>
+                  {t("fleet.action.collectFromCustomer")}
+                </Button>
+              )}
               {cancelMode && (
                 <Button color="error" onClick={() => setCancelling(true)}>
                   {t("operations.action.cancel")}
@@ -527,6 +538,17 @@ export function ShipmentDetailPage() {
           shipment={data}
           mode={cancelMode}
           onClose={() => setCancelling(false)}
+        />
+      )}
+      {collecting && driverLeg?.driverId && (
+        <DriverCollectionDialog
+          driverId={driverLeg.driverId}
+          driverName={driverLeg.driverName ?? ""}
+          defaultCustomerId={data.accountId}
+          defaultShipmentId={data.id}
+          defaultCurrency={data.total.currency}
+          onClose={() => setCollecting(false)}
+          onSaved={refresh}
         />
       )}
     </>

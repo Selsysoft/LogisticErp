@@ -227,6 +227,10 @@ export default {
       "Girdiğiniz tutar, eğer 'Borca Yansıt' işaretliyse <b>{{name}}</b> cari hesabın işletmenize olan borcu olarak eklenecektir. 'Borca Yansıt' işaretli değilse sadece fatura bilgisi olarak kayıt yapılacaktır.",
     creditNote:
       "Girdiğiniz tutar, <b>{{name}}</b> cari hesabından işletmenizin alacağı olarak eklenecektir.",
+    supplierFuelHint:
+      "Yakıt alımları ve araç/sefer giderlerini doğrudan Operasyon veya Filo modülünden girin; buradan girilen cari belgeler sefer kârlılığına otomatik yansımaz.",
+    openFuelExpense: "Yakıt / Araç Gideri Ekle",
+    fuelExpenseSaved: "Yakıt gideri hem filoya hem cari hesaba işlendi.",
     cancel: "İptal",
     save: "Kaydet",
     saving: "Kaydediliyor...",

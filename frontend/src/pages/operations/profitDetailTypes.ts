@@ -31,6 +31,7 @@ export interface ProfitDetail {
   revenue: ProfitAmount;
   revenueDate: string;
   revenueUsdRate: number | null;
+  revenueLines?: ProfitDetailLine[];
   costs: { kind: string; amount: ProfitAmount }[];
   sections: { kind: ProfitSectionKey; amount: ProfitAmount }[];
   cost: ProfitAmount;

@@ -176,7 +176,7 @@ export function RebillablesPage() {
         queryKey={["shipment", "rebill"]}
         fetchFacets={fetchFacets}
       />
-      <QueryState isPending={rows.isPending} error={rows.error} />
+      <QueryState isPending={rows.isPending} error={rows.error ?? summary.error} />
       {rows.data && (
         <DataTable
           rows={rows.data.content}
@@ -236,7 +236,7 @@ export function RebillablesPage() {
             {
               id: "description",
               header: t("finance.field.description"),
-              render: (r) => r.description ?? "",
+              render: (r) => r.description || "—",
             },
             {
               id: "money",

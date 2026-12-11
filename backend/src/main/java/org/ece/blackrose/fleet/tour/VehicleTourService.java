@@ -369,10 +369,14 @@ public class VehicleTourService {
           "TOUR_FUEL_CHARGED",
           "Yakıt açığı kesintisi olan tur silinemez; önce kesintiyi iptal edin.");
     }
-    links.findByTourIdOrderByCreatedAtAsc(id).forEach(VehicleTourShipment::markDeleted);
+    List<VehicleTourShipment> existingLinks = links.findByTourIdOrderByCreatedAtAsc(id);
+    List<UUID> removedShipments =
+        existingLinks.stream().map(VehicleTourShipment::getShipmentId).toList();
+    existingLinks.forEach(VehicleTourShipment::markDeleted);
     entitlements.findByTourIdOrderByCreatedAtAsc(id).forEach(VehicleTourEntitlement::markDeleted);
     tour.markDeleted();
     tours.save(tour);
+    removedShipments.forEach(tripFees::resyncShipment);
     audit.record(AuditEvent.VEHICLE_TOUR_DELETED, target(tour), tour.getTourNo());
   }
 
@@ -410,6 +414,7 @@ public class VehicleTourService {
       }
       throw ex;
     }
+    requested.forEach(tripFees::resyncShipment);
     return shipments(id);
   }
 
@@ -423,6 +428,7 @@ public class VehicleTourService {
               l.markDeleted();
               links.save(l);
             });
+    tripFees.resyncShipment(shipmentId);
     return shipments(id);
   }
 

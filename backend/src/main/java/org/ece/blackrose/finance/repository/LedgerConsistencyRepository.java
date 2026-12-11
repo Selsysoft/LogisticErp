@@ -48,6 +48,16 @@ public class LedgerConsistencyRepository {
           new Source("EXPENSE", "expense", "s.status = 'REVERSED'", true),
           new Source("TRIP_COST", "trip_cost", "s.status = 'REVERSED'", false),
           new Source("VEHICLE_EXPENSE", "vehicle_expense", null, true),
+          new Source(
+              "DRIVER_CASH_COLLECTION_CUSTOMER",
+              "driver_cash_collection",
+              "s.status = 'REVERSED'",
+              true),
+          new Source(
+              "DRIVER_CASH_COLLECTION_DRIVER",
+              "driver_cash_collection",
+              "s.status = 'REVERSED'",
+              true),
           new Source(REVERSAL, "account_transaction", null, true));
 
   /** Banka/kasa hareket kaynakları (FundLedgerService çağıranları). */

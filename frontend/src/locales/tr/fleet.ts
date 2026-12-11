@@ -41,6 +41,7 @@ export default {
     addDocument: "Belge ekle",
     addBlock: "Kapatma ekle",
     giveAdvance: "Avans ver",
+    collectFromCustomer: "Alıcıdan elden tahsilat",
   },
   field: {
     subject: "Araç/Sürücü",

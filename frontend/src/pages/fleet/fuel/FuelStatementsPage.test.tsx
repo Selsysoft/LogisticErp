@@ -50,6 +50,23 @@ vi.mock("../../../api/client", async (importOriginal) => {
       if (path.startsWith("/organization/branches")) {
         return page([{ id: "b1", name: "Merkez", companyId: "c1", active: true }]);
       }
+      if (path.startsWith("/fleet/fuel-statements")) {
+        return page([
+          {
+            id: "st1",
+            stationId: "s1",
+            stationName: "Opet Gebze",
+            branchId: "b1",
+            periodFrom: "2026-11-01",
+            periodTo: "2026-11-30",
+            totalAmount: 3430.5,
+            currency: "TRY",
+            totalLiters: 85.75,
+            lineCount: 3,
+            description: "Kasım ekstresi",
+          },
+        ]);
+      }
       if (path.startsWith("/fleet/vehicles")) return page([{ id: "v1", plate: "34ABC123" }]);
       return page([]);
     },
@@ -265,5 +282,17 @@ describe("FuelStatementsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Önizle" }));
     expect(await screen.findByText("Plaka, tarih, litre ve tutar zorunlu.")).toBeTruthy();
     expect(calls.some((c) => c.path.endsWith("/preview"))).toBe(false);
+  });
+
+  it("kaydedilmiş yakıt ekstrelerini listeler ve iptal çağrısı yapar", async () => {
+    renderPage();
+    expect(await screen.findByText("Kasım ekstresi")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "İptal et" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Evet, iptal et" }));
+    await waitFor(() =>
+      expect(
+        calls.some((c) => c.method === "POST" && c.path === "/fleet/fuel-statements/st1/reverse"),
+      ).toBe(true),
+    );
   });
 });

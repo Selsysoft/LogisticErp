@@ -11,6 +11,7 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -90,6 +91,22 @@ public class TripFeeService {
         accruals.findByShipmentIdAndStatus(shipmentId, TripFeeAccrual.ACTIVE)) {
       targets.add(List.of(row.getPersonnelId(), YearMonth.parse(row.getPeriod())));
     }
+    for (Object item :
+        entityManager
+            .createNativeQuery(
+                "select vts2.shipment_id from vehicle_tour_shipment vts1"
+                    + " join vehicle_tour vt on vt.id = vts1.tour_id and vt.deleted = false"
+                    + " join vehicle_tour_shipment vts2 on vts2.tour_id = vt.id"
+                    + " and vts2.deleted = false"
+                    + " where vts1.shipment_id = :id and vts1.deleted = false")
+            .setParameter("id", shipmentId)
+            .getResultList()) {
+      UUID siblingId = uuid(item);
+      for (TripFeeAccrual row :
+          accruals.findByShipmentIdAndStatus(siblingId, TripFeeAccrual.ACTIVE)) {
+        targets.add(List.of(row.getPersonnelId(), YearMonth.parse(row.getPeriod())));
+      }
+    }
     List<?> personnel =
         entityManager
             .createNativeQuery(
@@ -122,12 +139,16 @@ public class TripFeeService {
       return;
     }
     Map<UUID, TripFeeAccrual> wanted = new HashMap<>();
+    Map<UUID, String> tourLabels = new HashMap<>();
     if (card.getDriverId() != null) {
       List<SalaryDefinition> defs = definitions.findByPersonnelIdOrderByValidFrom(card.getId());
       for (Trip trip : trips(card.getDriverId(), period)) {
         SalaryDefinition def = covering(defs, trip.date());
         if (def == null || def.getPayModel() != PayModel.TRIP_FEE) {
           continue;
+        }
+        if (trip.tourNo() != null) {
+          tourLabels.put(trip.id(), trip.tourNo());
         }
         wanted.put(
             trip.id(),
@@ -164,7 +185,11 @@ public class TripFeeService {
     for (TripFeeAccrual row : fresh) {
       accruals.saveAndFlush(row);
       if (row.getAmount().signum() > 0) {
-        String text = "Sefer hakedişi: " + number(numbers, row.getShipmentId());
+        String label =
+            tourLabels.containsKey(row.getShipmentId())
+                ? tourLabels.get(row.getShipmentId())
+                : number(numbers, row.getShipmentId());
+        String text = "Sefer hakedişi: " + label;
         ledger.post(
             new Posting(
                 card.getAccountId(),
@@ -203,30 +228,49 @@ public class TripFeeService {
 
   // --- iç
 
-  private record Trip(UUID id, LocalDate date, String number) {}
+  private record Trip(UUID id, LocalDate date, String number, String tourNo) {}
 
-  /** Şoförün teslim edilmiş seferleri; günü (tenant saat dilimi) dönem içinde olanlar, sıralı. */
+  /**
+   * Şoförün teslim edilmiş seferleri; aynı aktif turdaki birden çok sefer tek tur hakkedişi olarak
+   * en erken sefere toplanır, günü (tenant saat dilimi) dönem içinde olanlar sıralı döner.
+   */
   private List<Trip> trips(UUID driverId, YearMonth period) {
-    List<Trip> result = new ArrayList<>();
+    Map<UUID, List<Trip>> byGroup = new LinkedHashMap<>();
     for (Object item :
         entityManager
             .createNativeQuery(
-                "select s.id, coalesce(min(l2.planned_start), s.planned_pickup), s.number"
+                "select s.id, coalesce(min(l2.planned_start), s.planned_pickup), s.number,"
+                    + " vt.id, vt.tour_no"
                     + " from shipment s"
                     + " join shipment_leg l on l.shipment_id = s.id and l.deleted = false"
                     + " and l.driver_id = :driver"
                     + " left join shipment_leg l2 on l2.shipment_id = s.id and l2.deleted = false"
+                    + " left join vehicle_tour_shipment vts"
+                    + "   on vts.shipment_id = s.id and vts.deleted = false"
+                    + " left join vehicle_tour vt on vt.id = vts.tour_id and vt.deleted = false"
                     + " where s.deleted = false and s.status in ('DELIVERED', 'INVOICED', 'CLOSED')"
                     + " and s.planned_pickup >= :from and s.planned_pickup < :to"
-                    + " group by s.id, s.planned_pickup, s.number")
+                    + " group by s.id, s.planned_pickup, s.number, vt.id, vt.tour_no")
             .setParameter("driver", driverId)
             .setParameter("from", clock.startOf(period.atDay(1).minusDays(45)))
             .setParameter("to", clock.startOf(period.atEndOfMonth().plusDays(46)))
             .getResultList()) {
       Object[] row = (Object[]) item;
+      UUID shipmentId = uuid(row[0]);
       LocalDate day = clock.dateOf(instant(row[1]));
-      if (YearMonth.from(day).equals(period)) {
-        result.add(new Trip(uuid(row[0]), day, String.valueOf(row[2])));
+      String number = String.valueOf(row[2]);
+      UUID groupKey = row[3] == null ? shipmentId : uuid(row[3]);
+      String tourNo = row[4] == null ? null : String.valueOf(row[4]);
+      byGroup
+          .computeIfAbsent(groupKey, k -> new ArrayList<>())
+          .add(new Trip(shipmentId, day, number, tourNo));
+    }
+    List<Trip> result = new ArrayList<>();
+    for (List<Trip> group : byGroup.values()) {
+      group.sort(Comparator.comparing(Trip::date).thenComparing(Trip::number));
+      Trip first = group.get(0);
+      if (YearMonth.from(first.date()).equals(period)) {
+        result.add(first);
       }
     }
     result.sort(Comparator.comparing(Trip::date).thenComparing(Trip::number));

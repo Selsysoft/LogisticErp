@@ -46,6 +46,7 @@ import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetPayableLine;
 import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetResponse;
 import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetTank;
 import org.ece.blackrose.fleet.tour.TourSheetDtos.TourSheetWarning;
+import org.ece.blackrose.fleet.tour.TourTypes.EntitlementKind;
 import org.ece.blackrose.fleet.tour.TourTypes.FixedCostAllocation;
 import org.ece.blackrose.fleet.tour.TourTypes.FixedCostKind;
 import org.ece.blackrose.fleet.tour.TourTypes.FixedCostPeriod;
@@ -336,13 +337,19 @@ public class TourSheetService {
 
   private void outputs(Ctx c) {
     UUID driver = c.tour.getDriverId();
+    List<VehicleTourEntitlement> entitlementList =
+        entitlements.findByTourIdOrderByCreatedAtAsc(c.tour.getId());
     if (driver != null) {
       driverExpenses(c, driver);
+      driverVehicleExpenses(c, driver);
       perDiems(c, driver);
+      if (entitlementList.stream().noneMatch(e -> e.getKind() == EntitlementKind.TRIP_FEE)) {
+        automaticTripFees(c, driver);
+      }
     } else {
       c.warn("TOUR_NO_DRIVER", "Turun şoförü seçilmemiş; şoför masrafı ve kesintiler okunmadı.");
     }
-    for (VehicleTourEntitlement e : entitlements.findByTourIdOrderByCreatedAtAsc(c.tour.getId())) {
+    for (VehicleTourEntitlement e : entitlementList) {
       LocalDate date =
           e.getEntitlementDate() == null ? c.tour.getEndDate() : e.getEntitlementDate();
       BigDecimal amount = c.rates.convert(e.getAmount(), e.getCurrency(), date);
@@ -423,6 +430,184 @@ public class TourSheetService {
               false));
       BigDecimal reimbursable = amount == null ? null : amount.subtract(nz(driverShare));
       c.plus("DRIVER_EXPENSE", id, text, date, original, currency, reimbursable);
+    }
+  }
+
+  /**
+   * Şoförün cebinden ödediği yakıt/gemi dışı araç masrafları (ör. geçiş, ceza, onarım): şoför
+   * carisine ve tur hak edişine eklenir (kendi payı düşülerek); yakıt/AdBlue/gemi {@link #fuelCard}
+   * tarafından zaten okunur ve {@code driver_expense} bağlantılı olanlar elenir.
+   */
+  private void driverVehicleExpenses(Ctx c, UUID driver) {
+    List<?> rows =
+        entityManager
+            .createNativeQuery(
+                """
+                select ve.id, ve.expense_date, ve.kind, ve.description, ve.amount, ve.currency,
+                  coalesce((select sum(cs.amount) from cost_share cs
+                     where cs.deleted = false and cs.status <> 'REVERSED' and cs.party = 'CUSTOMER'
+                       and cs.currency = ve.currency and cs.source_type = 'VEHICLE_EXPENSE'
+                       and cs.source_id = ve.id), 0),
+                  coalesce((select sum(cs.amount) from cost_share cs
+                     where cs.deleted = false and cs.status <> 'REVERSED'
+                       and cs.party in ('DRIVER', 'SUBCONTRACTOR') and cs.currency = ve.currency
+                       and cs.source_type = 'VEHICLE_EXPENSE' and cs.source_id = ve.id), 0)
+                from vehicle_expense ve
+                where ve.deleted = false and ve.paid_by = 'DRIVER' and ve.driver_id = :driver
+                  and ve.kind not in ('FUEL', 'ADBLUE')
+                  and not (ve.kind = 'OTHER' and lower(coalesce(ve.description, '')) ~ :pattern)
+                  and ((ve.vehicle_id in (:vehicles) and ve.expense_date between :from and :to)
+                       or exists (select 1 from trip_cost tc where tc.vehicle_expense_id = ve.id
+                                  and tc.shipment_id in (:ships) and tc.deleted = false))
+                  and not exists (select 1 from driver_expense de join trip_cost tc
+                                  on tc.id = de.trip_cost_id
+                                  where de.deleted = false and tc.vehicle_expense_id = ve.id)
+                order by ve.expense_date, ve.created_at
+                """)
+            .setParameter("driver", driver)
+            .setParameter("pattern", SHIP_PATTERN)
+            .setParameter("vehicles", c.vehicleIds())
+            .setParameter("from", c.tour.getStartDate())
+            .setParameter("to", c.tour.getEndDate())
+            .setParameter("ships", c.shipmentsOrNone())
+            .getResultList();
+    for (Object item : rows) {
+      Object[] r = (Object[]) item;
+      UUID id = uuid(r[0]);
+      LocalDate date = date(r[1]);
+      String kind = String.valueOf(r[2]);
+      String text = r[3] == null || r[3].toString().isBlank() ? kind : r[3].toString();
+      BigDecimal original = (BigDecimal) r[4];
+      String currency = r[5].toString().trim();
+      BigDecimal amount = c.rates.convert(original, currency, date);
+      BigDecimal customer = c.rates.convert((BigDecimal) r[6], currency, date);
+      BigDecimal driverShare = c.rates.convert((BigDecimal) r[7], currency, date);
+      c.addOutput(
+          new Out(
+              "VEHICLE_EXPENSE",
+              id,
+              kind,
+              text,
+              date,
+              original,
+              currency,
+              amount,
+              customer,
+              driverShare,
+              false));
+      BigDecimal reimbursable = amount == null ? null : amount.subtract(nz(driverShare));
+      c.plus("DRIVER_EXPENSE", id, text, date, original, currency, reimbursable);
+    }
+  }
+
+  /**
+   * Maaş tanımında sefer ücretli ({@code TRIP_FEE}) şoförün bu turdaki sefer hak edişleri: önce
+   * gerçekleşen {@code trip_fee_accrual}, yoksa açık seferler için geçerli {@code
+   * salary_definition} üzerinden hesaplanır (yalnız turda elle {@code TRIP_FEE} girilmemişse).
+   */
+  private void automaticTripFees(Ctx c, UUID driver) {
+    if (c.shipmentIds.isEmpty()) {
+      return;
+    }
+    Set<UUID> accruedShipments = new HashSet<>();
+    for (Object item :
+        entityManager
+            .createNativeQuery(
+                """
+                select tfa.id, tfa.shipment_id, s.number, tfa.trip_date, tfa.amount, tfa.currency
+                from trip_fee_accrual tfa
+                  join shipment s on s.id = tfa.shipment_id
+                  join personnel p on p.id = tfa.personnel_id and p.deleted = false
+                where tfa.deleted = false and tfa.status = 'ACTIVE'
+                  and tfa.shipment_id in (:ships) and p.driver_id = :driver
+                order by tfa.trip_date, s.number
+                """)
+            .setParameter("ships", c.shipmentIds)
+            .setParameter("driver", driver)
+            .getResultList()) {
+      Object[] r = (Object[]) item;
+      UUID id = uuid(r[0]);
+      UUID shipmentId = uuid(r[1]);
+      accruedShipments.add(shipmentId);
+      String text = "Sefer ücreti · " + c.tour.getTourNo() + " (Maaş tanımı)";
+      LocalDate date = date(r[3]);
+      BigDecimal original = (BigDecimal) r[4];
+      String currency = r[5].toString().trim();
+      BigDecimal amount = c.rates.convert(original, currency, date);
+      c.addOutput(
+          new Out(
+              "TRIP_FEE",
+              id,
+              "TRIP_FEE",
+              text,
+              date,
+              original,
+              currency,
+              amount,
+              null,
+              null,
+              false));
+      c.plus("TRIP_FEE", id, text, date, original, currency, amount);
+    }
+    if (!accruedShipments.isEmpty()) {
+      return;
+    }
+    for (Object item :
+        entityManager
+            .createNativeQuery(
+                """
+                with t as (
+                  select s.id, s.number, coalesce(min(l.planned_start), s.planned_pickup) as at
+                  from shipment s left join shipment_leg l on l.shipment_id = s.id and l.deleted = false
+                  where s.id in (:ships) and s.deleted = false and s.status <> 'CANCELLED'
+                    and exists (select 1 from shipment_leg sl where sl.shipment_id = s.id
+                                and sl.deleted = false and sl.driver_id = :driver)
+                  group by s.id, s.number, s.planned_pickup)
+                select t.id, t.number, t.at, p.id as personnel_id
+                from t join personnel p on p.driver_id = :driver and p.deleted = false
+                where exists (select 1 from salary_definition d where d.personnel_id = p.id
+                              and d.deleted = false and d.pay_model = 'TRIP_FEE')
+                order by t.at, t.number
+                """)
+            .setParameter("ships", c.shipmentIds)
+            .setParameter("driver", driver)
+            .getResultList()) {
+      Object[] r = (Object[]) item;
+      UUID shipmentId = uuid(r[0]);
+      LocalDate day = clock.dateOf(instant(r[2]));
+      List<?> defs =
+          entityManager
+              .createNativeQuery(
+                  "select trip_fee, coalesce(trip_fee_currency, currency) from salary_definition"
+                      + " where personnel_id = :p and deleted = false and pay_model = 'TRIP_FEE'"
+                      + " and valid_from <= :day and (valid_to is null or valid_to >= :day)"
+                      + " order by valid_from desc")
+              .setParameter("p", uuid(r[3]))
+              .setParameter("day", day)
+              .getResultList();
+      if (defs.isEmpty()) {
+        continue;
+      }
+      Object[] def = (Object[]) defs.get(0);
+      BigDecimal original = (BigDecimal) def[0];
+      String currency = def[1].toString().trim();
+      BigDecimal amount = c.rates.convert(original, currency, day);
+      String text = "Sefer ücreti · " + c.tour.getTourNo() + " (Maaş tanımı)";
+      c.addOutput(
+          new Out(
+              "TRIP_FEE",
+              shipmentId,
+              "TRIP_FEE",
+              text,
+              day,
+              original,
+              currency,
+              amount,
+              null,
+              null,
+              false));
+      c.plus("TRIP_FEE", shipmentId, text, day, original, currency, amount);
+      break;
     }
   }
 
@@ -992,6 +1177,9 @@ public class TourSheetService {
           c.rates.convert(amount, currency, date),
           false);
     }
+    driverVehicleCostShares(c, driver);
+    officialSalaryOffsets(c, driver);
+    driverCashCollections(c, driver);
     if (c.charged != null) {
       c.minus(
           "FUEL_SHORTAGE",
@@ -1014,6 +1202,157 @@ public class TourSheetService {
           t.getDisplayCurrency(),
           c.shortageAmount,
           true);
+    }
+  }
+
+  private void driverVehicleCostSharesForAccount(Ctx c, UUID accountId) {
+    for (Object item :
+        entityManager
+            .createNativeQuery(
+                """
+                select cs.id, cs.share_date, cs.amount, cs.currency, ve.kind, ve.description
+                from cost_share cs join vehicle_expense ve on ve.id = cs.source_id
+                where cs.deleted = false and cs.status <> 'REVERSED'
+                  and cs.party = 'DRIVER' and cs.source_type = 'VEHICLE_EXPENSE'
+                  and cs.account_id = :accountId
+                  and ve.deleted = false and ve.paid_by <> 'DRIVER'
+                  and ((ve.vehicle_id in (:vehicles) and ve.expense_date between :from and :to)
+                       or exists (select 1 from trip_cost tc where tc.vehicle_expense_id = ve.id
+                                  and tc.shipment_id in (:ships) and tc.deleted = false))
+                order by cs.share_date, cs.created_at
+                """)
+            .setParameter("accountId", accountId)
+            .setParameter("vehicles", c.vehicleIds())
+            .setParameter("from", c.tour.getStartDate())
+            .setParameter("to", c.tour.getEndDate())
+            .setParameter("ships", c.shipmentsOrNone())
+            .getResultList()) {
+      Object[] r = (Object[]) item;
+      LocalDate date = date(r[1]);
+      BigDecimal amount = (BigDecimal) r[2];
+      String currency = r[3].toString().trim();
+      String text =
+          r[5] == null || r[5].toString().isBlank()
+              ? "Masraf/ceza payı · " + r[4]
+              : r[5].toString();
+      c.minus(
+          "COST_SHARE",
+          uuid(r[0]),
+          text,
+          date,
+          amount,
+          currency,
+          c.rates.convert(amount, currency, date),
+          false);
+    }
+  }
+
+  private void driverVehicleCostShares(Ctx c, UUID driver) {
+    drivers
+        .findById(driver)
+        .map(Driver::getAccountId)
+        .ifPresent(accountId -> driverVehicleCostSharesForAccount(c, accountId));
+  }
+
+  /**
+   * Sefer ücretli (TRIP_FEE) şoföre o ay bankadan ödenen resmi maaş mahsubu (DA-23): aynı aydaki
+   * ilk tur kartından düşülür, böylece ayda birden fazla tur varsa resmi maaş iki kez düşülmez.
+   */
+  private void officialSalaryOffsets(Ctx c, UUID driver) {
+    LocalDate ref = c.tour.getEndDate() != null ? c.tour.getEndDate() : c.tour.getStartDate();
+    if (ref == null) {
+      return;
+    }
+    YearMonth period = YearMonth.from(ref);
+    List<?> earliest =
+        entityManager
+            .createNativeQuery(
+                """
+                select id from vehicle_tour
+                where deleted = false and driver_id = :driver
+                  and start_date <= :monthEnd and end_date >= :monthStart
+                order by start_date asc, created_at asc
+                """)
+            .setParameter("driver", driver)
+            .setParameter("monthStart", period.atDay(1))
+            .setParameter("monthEnd", period.atEndOfMonth())
+            .setMaxResults(1)
+            .getResultList();
+    if (earliest.isEmpty() || !c.tour.getId().equals(uuid(earliest.get(0)))) {
+      return;
+    }
+    for (Object item :
+        entityManager
+            .createNativeQuery(
+                """
+                select sp.id,
+                       coalesce(fx.transaction_date, sp.payment_date),
+                       coalesce(fx.amount, sp.amount),
+                       coalesce(fx.currency, sp.currency)
+                from salary_payment sp
+                  join salary_accrual sa on sa.id = sp.accrual_id and sa.deleted = false
+                  join salary_definition sd on sd.id = sa.salary_definition_id
+                   and sd.deleted = false and sd.pay_model = 'TRIP_FEE'
+                  join personnel p on p.id = sp.personnel_id and p.deleted = false
+                  left join account_transaction fx
+                    on fx.source_type = 'PAYMENT_FX_OUT'
+                   and fx.source_id = sp.settlement_id
+                   and fx.deleted = false
+                   and fx.direction = 'DEBIT'
+                where sp.deleted = false and sp.status = 'POSTED' and sp.part = 'OFFICIAL'
+                  and sp.period = :period and p.driver_id = :driver
+                order by sp.payment_date, sp.created_at
+                """)
+            .setParameter("period", period.toString())
+            .setParameter("driver", driver)
+            .getResultList()) {
+      Object[] r = (Object[]) item;
+      LocalDate date = date(r[1]);
+      BigDecimal amount = (BigDecimal) r[2];
+      String currency = r[3].toString().trim();
+      c.minus(
+          "OFFICIAL_SALARY_OFFSET",
+          uuid(r[0]),
+          "Resmi maaş mahsubu (banka · " + period + ")",
+          date,
+          amount,
+          currency,
+          c.rates.convert(amount, currency, date),
+          false);
+    }
+  }
+
+  private void driverCashCollections(Ctx c, UUID driver) {
+    for (Object item :
+        entityManager
+            .createNativeQuery(
+                """
+                select dcc.id, dcc.collection_date, dcc.amount, dcc.currency, a.name, dcc.note
+                from driver_cash_collection dcc join account a on a.id = dcc.customer_id
+                where dcc.deleted = false and dcc.status = 'POSTED' and dcc.driver_id = :driver
+                  and (dcc.shipment_id in (:ships)
+                       or (dcc.shipment_id is null and dcc.collection_date between :from and :to))
+                order by dcc.collection_date, dcc.created_at
+                """)
+            .setParameter("driver", driver)
+            .setParameter("ships", c.shipmentsOrNone())
+            .setParameter("from", c.tour.getStartDate())
+            .setParameter("to", c.tour.getEndDate())
+            .getResultList()) {
+      Object[] r = (Object[]) item;
+      LocalDate date = date(r[1]);
+      BigDecimal amount = (BigDecimal) r[2];
+      String currency = r[3].toString().trim();
+      String text = "Alıcıdan tahsilat · " + r[4] + (r[5] == null ? "" : " (" + r[5] + ")");
+      c.minus(
+          "CUSTOMER_COLLECTION",
+          uuid(r[0]),
+          text,
+          date,
+          amount,
+          currency,
+          c.rates.convert(amount, currency, date),
+          false);
     }
   }
 

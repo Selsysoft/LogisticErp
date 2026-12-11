@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChangeEvent, FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiDownload, apiGet, apiRequest, apiUpload } from "../../../api/client";
+import { CostSharesDialog } from "../../../components/costs/CostSharesDialog";
 import { DateField } from "../../../components/DateField";
 import { ErrorState } from "../../../components/ErrorState";
 import { formatDate, formatMoney, today, useCan, useConfirm } from "../../finance/common";
@@ -189,6 +190,7 @@ export function IncidentDetailDialog({
   const client = useQueryClient();
   const canEdit = useCan("FLEET_EDIT");
   const [sharing, setSharing] = useState(false);
+  const [splitting, setSplitting] = useState(false);
   const confirm = useConfirm({
     title: t(`${S}.reverseTitle`),
     confirm: t(`${S}.reverse`),
@@ -281,6 +283,11 @@ export function IncidentDetailDialog({
                   {t(`${S}.share.open`)}
                 </Button>
               )}
+              {incident.vehicleExpenseId && (
+                <Button type="button" onClick={() => setSplitting(true)} disabled={act.isPending}>
+                  {t(`${S}.split`)}
+                </Button>
+              )}
               {incident.driverShareId && (
                 <Button
                   type="button"
@@ -306,6 +313,15 @@ export function IncidentDetailDialog({
         </DialogActions>
       </Dialog>
       {sharing && <DriverShareDialog incident={incident} onClose={() => setSharing(false)} />}
+      {splitting && incident.vehicleExpenseId && (
+        <CostSharesDialog
+          sourceType="VEHICLE_EXPENSE"
+          sourceId={incident.vehicleExpenseId}
+          name={`${incident.plate} · ${t(`incidents.type.${incident.type}`, { defaultValue: incident.type })}`}
+          onClose={() => setSplitting(false)}
+          onSaved={() => void client.invalidateQueries({ queryKey: ["fleet"] })}
+        />
+      )}
       {confirm.dialog}
     </>
   );

@@ -29,7 +29,7 @@ export function sendOp(op: QueuedOp) {
   Object.entries(op.files).forEach(([key, blob]) => {
     form.set(key, blob, FILE_NAMES[key] ?? key);
   });
-  const path = op.kind === "POD" ? "pod" : "expenses";
+  const path = op.kind === "POD" ? "pod" : op.kind === "COLLECTION" ? "collections" : "expenses";
   return apiUpload(`/driver/trips/${op.tripId}/${path}`, form);
 }
 

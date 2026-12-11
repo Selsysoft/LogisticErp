@@ -17,6 +17,7 @@ import {
   FuelReverseDialog,
 } from "./TourActionDialogs";
 import { NewShipmentDialog } from "../../operations/NewShipmentDialog";
+import { DriverCollectionDialog } from "../DriverCollectionDialog";
 import { TourDialog } from "./TourDialog";
 import {
   FixedSection,
@@ -47,7 +48,8 @@ type Open =
   | { kind: "entitlement"; entitlement?: VehicleTourEntitlement }
   | { kind: "charge" }
   | { kind: "reverse" }
-  | { kind: "newShipment" };
+  | { kind: "newShipment" }
+  | { kind: "collection" };
 
 /**
  * Tur detayı — "Sefer Hesabı" (K12; 14 §5.8): müşterinin tablo düzenine yakın bölümler. Geniş
@@ -63,6 +65,8 @@ export function TourDetailPage() {
   const canFinance = useCan("FINANCIAL_VIEW");
   const canEditFinance = canEdit && canFinance;
   const canDispatch = useCan("SHIPMENT_DISPATCH");
+  const canPay = useCan("FINANCE_PAYMENT_CREATE");
+  const canCollect = canEdit || canPay || canDispatch;
   const tour = useTour(id);
   const sheet = useTourSheet(id);
   const entitlements = useTourEntitlements(id);
@@ -175,7 +179,7 @@ export function TourDetailPage() {
                   <Button
                     size="small"
                     variant="outlined"
-                    disabled={locked}
+                    disabled={locked || action.isPending}
                     onClick={() => setOpen({ kind: "edit" })}
                   >
                     {t(`${S}.detail.edit`)}
@@ -203,10 +207,20 @@ export function TourDetailPage() {
                     <Button
                       size="small"
                       variant="outlined"
-                      disabled={locked}
+                      disabled={locked || action.isPending}
                       onClick={() => setOpen({ kind: "newShipment" })}
                     >
                       {t(`${S}.detail.newShipment`)}
+                    </Button>
+                  )}
+                  {canCollect && data.driverId && (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      disabled={action.isPending}
+                      onClick={() => setOpen({ kind: "collection" })}
+                    >
+                      {t("fleet.action.collectFromCustomer")}
                     </Button>
                   )}
                   <Button
@@ -257,7 +271,7 @@ export function TourDetailPage() {
               <InputsSection
                 sheet={sh}
                 canEdit={canEdit}
-                locked={locked}
+                locked={locked || action.isPending}
                 onAdd={() => setOpen({ kind: "candidates" })}
                 onRemove={(shipmentId) =>
                   run("DELETE", `${TOURS_PATH}/${id}/shipments/${shipmentId}`)
@@ -267,7 +281,7 @@ export function TourDetailPage() {
                 sheet={sh}
                 entitlements={entitlements.data ?? []}
                 canEditFinance={canEditFinance}
-                locked={locked}
+                locked={locked || action.isPending}
                 onAdd={() => setOpen({ kind: "entitlement" })}
                 onEdit={(entitlement) => setOpen({ kind: "entitlement", entitlement })}
                 onDelete={(entitlement) => void removeEntitlement(entitlement)}
@@ -316,6 +330,16 @@ export function TourDetailPage() {
             close();
             void client.invalidateQueries({ queryKey: TOURS_KEY });
           }}
+        />
+      )}
+      {data && open?.kind === "collection" && data.driverId && (
+        <DriverCollectionDialog
+          driverId={data.driverId}
+          driverName={data.driverName ?? ""}
+          defaultShipmentId={sh?.inputs.length === 1 ? sh.inputs[0].shipmentId : null}
+          defaultCurrency={data.displayCurrency}
+          onClose={close}
+          onSaved={() => void client.invalidateQueries({ queryKey: TOURS_KEY })}
         />
       )}
       {confirm.dialog}

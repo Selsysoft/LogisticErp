@@ -1,8 +1,10 @@
 import { createColumnHelper } from "@tanstack/react-table";
-import { CSSProperties, MouseEvent, useMemo, useState } from "react";
+import { CSSProperties, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 import { apiBlobUrl, apiGet } from "../../../../api/client";
+import { CostSharesDialog } from "../../../../components/costs/CostSharesDialog";
+import { useCanEditShares } from "../../../../components/costs/costsApi";
 import type { StoredFile } from "../../../../pages/crm/types";
 import { useCan, useCompanyName, useMultiCompany } from "../../../../pages/finance/common";
 import {
@@ -38,7 +40,7 @@ import { InvoiceDetailsModal } from "./InvoiceDetailsModal";
 type Row = ExpenseListItem & { no: number };
 const column = createColumnHelper<Row>();
 
-const CURRENCY_CARD: CSSProperties = { borderLeft: "4px solid #17a2b8" };
+const CURRENCY_CARD: CSSProperties = { borderLeft: "4px solid #117a8b" };
 const FILTER_LABEL: CSSProperties = { fontWeight: "bold" };
 const FILTER_SELECT: CSSProperties = { maxWidth: 250 };
 const HEADER_ROW: CSSProperties = {
@@ -53,7 +55,7 @@ const HEADER_ROW: CSSProperties = {
 const HEADER_TOOLS: CSSProperties = { display: "flex", alignItems: "center", gap: 8 };
 const ALIGN_CENTER: CSSProperties = { alignItems: "center" };
 const TABLE_TITLE: CSSProperties = { margin: 0, fontSize: 14 };
-const TABLE: CSSProperties = { fontSize: 11 };
+const TABLE: CSSProperties = { fontSize: 13 };
 const RIGHT: CSSProperties = { textAlign: "right" };
 const TRASH_ICON: CSSProperties = { fontSize: 48, color: "#dc3545" };
 const GROUP_TITLE: CSSProperties = {
@@ -96,14 +98,17 @@ export function ExpenseItemInvoicesPage() {
     t(`expenses.deleteModal.${key}`, options);
   const snackbar = useZtoSnackbar();
   const canManage = useCan("FINANCE_MANAGE");
+  const canEditShares = useCanEditShares();
   const multiCompany = useMultiCompany();
   const companyName = useCompanyName();
   const [branchId, setBranchId] = useState("");
   const [currency, setCurrency] = useState("");
   const [picked, setPicked] = useState<Row | null>(null);
+  const [sharing, setSharing] = useState<Row | null>(null);
   const [deleting, setDeleting] = useState<Row | null>(null);
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState(false);
+  const [openingDocId, setOpeningDocId] = useState<string | null>(null);
   const branchIds = branchIdsOf(branchId);
 
   const items = useExpenseItems();
@@ -196,25 +201,28 @@ export function ExpenseItemInvoicesPage() {
         cell: ({ row }) =>
           row.original.hasDocument ? (
             <div className="btn-group" role="group">
-              <a
-                href="#"
+              <button
+                type="button"
                 className="btn btn-sm btn-dark"
+                disabled={openingDocId === row.original.id}
                 title={c("viewDocument")}
                 aria-label={c("viewDocument")}
-                onClick={(event: MouseEvent) => {
-                  event.preventDefault();
-                  openDocument(row.original.id).catch((error: unknown) =>
-                    snackbar.show(
-                      t("expenses.invoices.documentFailed", {
-                        message: error instanceof Error ? error.message : String(error),
-                      }),
-                      "error",
-                    ),
-                  );
+                onClick={() => {
+                  setOpeningDocId(row.original.id);
+                  openDocument(row.original.id)
+                    .catch((error: unknown) =>
+                      snackbar.show(
+                        t("expenses.invoices.documentFailed", {
+                          message: error instanceof Error ? error.message : String(error),
+                        }),
+                        "error",
+                      ),
+                    )
+                    .finally(() => setOpeningDocId(null));
                 }}
               >
                 <i className="fas fa-receipt" aria-hidden="true" />
-              </a>
+              </button>
               <button
                 type="button"
                 className="btn btn-sm btn-info text-white view-details-btn"
@@ -235,34 +243,51 @@ export function ExpenseItemInvoicesPage() {
         enableSorting: false,
         meta: { searchable: false, exportable: false },
         cell: ({ row }) =>
-          canManage ? (
+          canManage || canEditShares ? (
             <>
-              <Link
-                to={expenseEditPath(row.original.id)}
-                className="btn btn-sm btn-warning text-white"
-                title={c("edit")}
-                aria-label={c("edit")}
-              >
-                <i className="fas fa-edit" aria-hidden="true" />
-              </Link>{" "}
-              <button
-                type="button"
-                className="btn btn-sm btn-danger text-white"
-                title={c("delete")}
-                aria-label={c("delete")}
-                onClick={() => {
-                  setReason("");
-                  setReasonError(false);
-                  setDeleting(row.original);
-                }}
-              >
-                <i className="fas fa-trash" aria-hidden="true" />
-              </button>
+              {canEditShares && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary text-white"
+                    title={c("split")}
+                    aria-label={c("split")}
+                    onClick={() => setSharing(row.original)}
+                  >
+                    <i className="fas fa-share-alt" aria-hidden="true" />
+                  </button>{" "}
+                </>
+              )}
+              {canManage && (
+                <>
+                  <Link
+                    to={expenseEditPath(row.original.id)}
+                    className="btn btn-sm btn-warning text-dark"
+                    title={c("edit")}
+                    aria-label={c("edit")}
+                  >
+                    <i className="fas fa-edit" aria-hidden="true" />
+                  </Link>{" "}
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger text-white"
+                    title={c("delete")}
+                    aria-label={c("delete")}
+                    onClick={() => {
+                      setReason("");
+                      setReasonError(false);
+                      setDeleting(row.original);
+                    }}
+                  >
+                    <i className="fas fa-trash" aria-hidden="true" />
+                  </button>
+                </>
+              )}
             </>
           ) : null,
       }),
     ];
-  }, [t, multiCompany, companyName, canManage, snackbar]);
+  }, [t, multiCompany, companyName, canManage, canEditShares, snackbar]);
 
   const confirmDelete = async () => {
     if (!deleting || reverse.isPending) return;
@@ -307,9 +332,14 @@ export function ExpenseItemInvoicesPage() {
         </h1>
       </div>
 
-      {(items.isError || list.isError) && (
+      {(items.isError || summary.isError || list.isError) && (
         <div className="alert alert-danger" role="alert">
-          {k("loadFailed")} {(items.error ?? list.error)?.message}
+          {k("loadFailed")} {(items.error ?? summary.error ?? list.error)?.message}
+        </div>
+      )}
+      {(items.isPending || summary.isPending || list.isPending) && (
+        <div className="alert alert-info" role="status">
+          {t("expenses.invoiceDetails.loading")}
         </div>
       )}
       {items.isSuccess && !item && (
@@ -345,13 +375,13 @@ export function ExpenseItemInvoicesPage() {
               </div>
             </div>
           ))
-        ) : (
+        ) : summary.isSuccess ? (
           <div className="col-md-12">
             <div className="alert alert-info">
               <i className="fas fa-info-circle" aria-hidden="true" /> {k("noCurrency")}
             </div>
           </div>
-        )}
+        ) : null}
         <div className="col-md-2">
           <div className="summary-card">
             <div className="summary-title">{k("taxNumber")}</div>
@@ -401,6 +431,7 @@ export function ExpenseItemInvoicesPage() {
                 <button
                   id="clearFilter"
                   type="button"
+                  disabled={!currency}
                   className="btn btn-sm btn-secondary ms-2 ml-2"
                   onClick={() => setCurrency("")}
                 >
@@ -425,13 +456,14 @@ export function ExpenseItemInvoicesPage() {
         <div className="card-header">
           <div style={HEADER_ROW}>
             <div style={ALIGN_CENTER}>
-              <h5 className="card-title mb-0" style={TABLE_TITLE}>
+              <h2 className="card-title mb-0" style={TABLE_TITLE}>
                 <i className="fas fa-list" aria-hidden="true" /> {k("tableTitle")}
-              </h5>
+              </h2>
             </div>
             <div style={HEADER_TOOLS}>
               <ZtoBranchSelect
                 id="workPlaceFilterEGD"
+                aria-label={t("transactions.toolbar.workplace")}
                 className="pe-filter-select no-select2"
                 value={branchId}
                 allowAll
@@ -482,6 +514,17 @@ export function ExpenseItemInvoicesPage() {
         invoiceNumber={picked?.invoiceNumber ?? null}
         onHide={() => setPicked(null)}
       />
+
+      {sharing && (
+        <CostSharesDialog
+          sourceType="EXPENSE"
+          sourceId={sharing.id}
+          name={
+            [sharing.invoiceNumber, sharing.description].filter(Boolean).join(" · ") || undefined
+          }
+          onClose={() => setSharing(null)}
+        />
+      )}
 
       <ZtoModal
         show={deleting !== null}

@@ -2,7 +2,7 @@
 export default {
   noAccess: "Görebileceğiniz bir rapor yok.",
   profitNote:
-    "Yalnız faturası kesilmiş seferler sayılır. Gelir faturanın net TL tutarı, gider sefere yazılmış ve iptal edilmemiş giderlerdir. Dönem, planlanan yükleme tarihine göredir.",
+    "İptal ve teklif dışı seferler sayılır; faturalı seferlerde faturanın net TL tutarı, faturasız seferlerde tahmini navlun ve yansıtılacak giderler esas alınır. Giderler sefere yazılmış ve iptal edilmemiş giderlerdir. Dönem, planlanan yükleme tarihine göredir.",
   legSplitNote:
     "Birden çok etaplı seferin geliri ve gideri etaplara eşit bölünür; gerçek km'ye göre bölünmez.",
   kpiNote:

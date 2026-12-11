@@ -24,7 +24,7 @@ import { EventKind, ExpenseKind } from "./types";
 
 const TOUCH = { minHeight: 56 };
 const EXPENSE_KINDS: ExpenseKind[] = ["FUEL", "TOLL", "PER_DIEM", "OTHER"];
-const CURRENCIES = ["TRY", "EUR", "USD"];
+const CURRENCIES = ["TRY", "USD", "EUR", "RUB", "AZN", "GEL"];
 const AMOUNT = /^\d+([.,]\d{1,2})?$/;
 
 function PhotoInput({
@@ -57,23 +57,59 @@ function SignaturePad({ onChange }: { onChange: (signed: HTMLCanvasElement | nul
 
   useEffect(() => {
     const element = canvas.current;
-    if (element) {
-      element.width = element.offsetWidth;
-      element.height = element.offsetHeight;
-    }
+    if (!element) return;
+    const syncSize = () => {
+      const ratio = window.devicePixelRatio || 1;
+      const width = Math.max(1, element.offsetWidth);
+      const height = Math.max(1, element.offsetHeight);
+      const nextW = Math.round(width * ratio);
+      const nextH = Math.round(height * ratio);
+      if (element.width === nextW && element.height === nextH) return;
+      const snapshot =
+        element.width > 0 && element.height > 0 ? element.toDataURL("image/png") : null;
+      element.width = nextW;
+      element.height = nextH;
+      const context = element.getContext("2d");
+      if (context) {
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
+        if (snapshot) {
+          const img = new Image();
+          img.onload = () => context.drawImage(img, 0, 0, width, height);
+          img.src = snapshot;
+        }
+      }
+    };
+    syncSize();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(syncSize);
+    observer.observe(element);
+    return () => observer.disconnect();
   }, []);
 
   const point = (event: PointerEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     return [event.clientX - rect.left, event.clientY - rect.top] as const;
   };
+  const strokeSetup = (context: CanvasRenderingContext2D) => {
+    context.strokeStyle = "#000";
+    context.fillStyle = "#000";
+    context.lineWidth = 2;
+    context.lineCap = "round";
+  };
   const start = (event: PointerEvent<HTMLCanvasElement>) => {
-    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
     drawing.current = true;
     const context = event.currentTarget.getContext("2d");
     const [x, y] = point(event);
-    context?.beginPath();
-    context?.moveTo(x, y);
+    if (context) {
+      strokeSetup(context);
+      context.beginPath();
+      context.arc(x, y, 1, 0, Math.PI * 2);
+      context.fill();
+      context.beginPath();
+      context.moveTo(x, y);
+    }
+    onChange(event.currentTarget);
   };
   const move = (event: PointerEvent<HTMLCanvasElement>) => {
     if (!drawing.current) {
@@ -82,8 +118,7 @@ function SignaturePad({ onChange }: { onChange: (signed: HTMLCanvasElement | nul
     const context = event.currentTarget.getContext("2d");
     if (context) {
       const [x, y] = point(event);
-      context.lineWidth = 2;
-      context.lineCap = "round";
+      strokeSetup(context);
       context.lineTo(x, y);
       context.stroke();
       onChange(event.currentTarget);
@@ -109,6 +144,9 @@ function SignaturePad({ onChange }: { onChange: (signed: HTMLCanvasElement | nul
         onPointerUp={() => {
           drawing.current = false;
         }}
+        onPointerCancel={() => {
+          drawing.current = false;
+        }}
         sx={{
           width: "100%",
           height: 180,
@@ -120,7 +158,7 @@ function SignaturePad({ onChange }: { onChange: (signed: HTMLCanvasElement | nul
           touchAction: "none",
         }}
       />
-      <Button size="small" onClick={clear}>
+      <Button size="small" onClick={clear} sx={TOUCH}>
         {t("driver.pod.clearSignature")}
       </Button>
     </Box>
@@ -152,7 +190,12 @@ function PodDialog({ tripId, onClose }: { tripId: string; onClose: () => void })
       const signed = await new Promise<Blob | null>((resolve) =>
         signature.toBlob(resolve, "image/png"),
       );
-      const files: Record<string, Blob> = { signature: signed! };
+      if (!signed) {
+        setError(t("driver.pod.signatureRequired"));
+        setSaving(false);
+        return;
+      }
+      const files: Record<string, Blob> = { signature: signed };
       if (photo) {
         files.photo = await shrinkImage(photo);
       }
@@ -178,7 +221,7 @@ function PodDialog({ tripId, onClose }: { tripId: string; onClose: () => void })
   };
 
   return (
-    <Dialog open fullScreen onClose={onClose}>
+    <Dialog open fullScreen onClose={saving ? undefined : onClose}>
       <DialogTitle>{t("driver.action.deliver")}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
@@ -201,7 +244,7 @@ function PodDialog({ tripId, onClose }: { tripId: string; onClose: () => void })
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} sx={TOUCH}>
+        <Button disabled={saving} onClick={onClose} sx={TOUCH}>
           {t("common.cancel")}
         </Button>
         <Button variant="contained" disabled={saving} onClick={() => void save()} sx={TOUCH}>
@@ -253,7 +296,7 @@ function ExpenseDialog({ tripId, onClose }: { tripId: string; onClose: () => voi
   };
 
   return (
-    <Dialog open fullScreen onClose={onClose}>
+    <Dialog open fullScreen onClose={saving ? undefined : onClose}>
       <DialogTitle>{t("driver.action.addExpense")}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
@@ -310,7 +353,115 @@ function ExpenseDialog({ tripId, onClose }: { tripId: string; onClose: () => voi
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} sx={TOUCH}>
+        <Button disabled={saving} onClick={onClose} sx={TOUCH}>
+          {t("common.cancel")}
+        </Button>
+        <Button variant="contained" disabled={saving} onClick={() => void save()} sx={TOUCH}>
+          {t("common.save")}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function CollectionDialog({
+  tripId,
+  consigneeName,
+  onClose,
+}: {
+  tripId: string;
+  consigneeName: string | null;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const enqueue = useDriverQueue((state) => state.enqueue);
+  const [amount, setAmount] = useState("");
+  const [currency, setCurrency] = useState("USD");
+  const [date, setDate] = useState(today());
+  const [note, setNote] = useState("");
+  const [receipt, setReceipt] = useState<File | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    if (!AMOUNT.test(amount.trim())) {
+      setError(t("driver.expense.amountInvalid"));
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await enqueue({
+        kind: "COLLECTION",
+        tripId,
+        label: t("driver.action.addCollection"),
+        fields: {
+          amount: amount.trim().replace(",", "."),
+          currency,
+          date,
+          note: note.trim(),
+        },
+        files: receipt ? { receipt: await shrinkImage(receipt) } : {},
+      });
+      onClose();
+    } catch (cause) {
+      setError((cause as Error).message);
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open fullScreen onClose={saving ? undefined : onClose}>
+      <DialogTitle>{t("driver.action.addCollection")}</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ pt: 1 }}>
+          {error && <Alert severity="error">{error}</Alert>}
+          {consigneeName && (
+            <Typography variant="body2" color="text.secondary">
+              {t("driver.trip.consignee")}: {consigneeName}
+            </Typography>
+          )}
+          <Stack direction="row" spacing={1}>
+            <TextField
+              required
+              fullWidth
+              label={t("driver.expense.amount")}
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              slotProps={{ htmlInput: { inputMode: "decimal" } }}
+            />
+            <TextField
+              select
+              label={t("driver.expense.currency")}
+              value={currency}
+              onChange={(event) => setCurrency(event.target.value)}
+              sx={{ minWidth: 100 }}
+            >
+              {CURRENCIES.map((value) => (
+                <MenuItem key={value} value={value}>
+                  {value}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Stack>
+          <TextField
+            type="date"
+            label={t("driver.expense.date")}
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+            slotProps={{ inputLabel: { shrink: true } }}
+          />
+          <PhotoInput label={t("driver.expense.receipt")} value={receipt} onChange={setReceipt} />
+          <TextField
+            label={t("driver.expense.description")}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+          />
+          <Alert severity="info">{t("driver.collection.note")}</Alert>
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button disabled={saving} onClick={onClose} sx={TOUCH}>
           {t("common.cancel")}
         </Button>
         <Button variant="contained" disabled={saving} onClick={() => void save()} sx={TOUCH}>
@@ -327,17 +478,20 @@ export function DriverTripPage() {
   const trips = useTrips();
   const ops = useDriverQueue((state) => state.ops);
   const enqueue = useDriverQueue((state) => state.enqueue);
-  const [dialog, setDialog] = useState<"pod" | "expense" | null>(null);
+  const [dialog, setDialog] = useState<"pod" | "expense" | "collection" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const trip = trips.data?.trips.find((item) => item.id === id);
 
   if (!trip) {
     return (
-      <>
+      <Stack spacing={2}>
+        <Button component={RouterLink} to="/driver" sx={{ alignSelf: "flex-start" }}>
+          {t("driver.nav.back")}
+        </Button>
         <QueryState isPending={trips.isPending} error={trips.error} />
         {trips.data && <Typography>{t("driver.tripGone")}</Typography>}
-      </>
+      </Stack>
     );
   }
 
@@ -427,7 +581,7 @@ export function DriverTripPage() {
           </Button>
         )}
         {can.deliver && (
-          <Button variant="contained" sx={TOUCH} onClick={() => setDialog("pod")}>
+          <Button variant="contained" disabled={busy} sx={TOUCH} onClick={() => setDialog("pod")}>
             {t("driver.action.deliver")}
           </Button>
         )}
@@ -452,13 +606,35 @@ export function DriverTripPage() {
           </Button>
         )}
         {can.expense && (
-          <Button variant="outlined" sx={TOUCH} onClick={() => setDialog("expense")}>
+          <Button
+            variant="outlined"
+            disabled={busy}
+            sx={TOUCH}
+            onClick={() => setDialog("expense")}
+          >
             {t("driver.action.addExpense")}
+          </Button>
+        )}
+        {can.collection && (
+          <Button
+            variant="outlined"
+            disabled={busy}
+            sx={TOUCH}
+            onClick={() => setDialog("collection")}
+          >
+            {t("driver.action.addCollection")}
           </Button>
         )}
       </Stack>
       {dialog === "pod" && <PodDialog tripId={trip.id} onClose={() => setDialog(null)} />}
       {dialog === "expense" && <ExpenseDialog tripId={trip.id} onClose={() => setDialog(null)} />}
+      {dialog === "collection" && (
+        <CollectionDialog
+          tripId={trip.id}
+          consigneeName={trip.consigneeName}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </Stack>
   );
 }

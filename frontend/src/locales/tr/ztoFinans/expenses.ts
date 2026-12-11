@@ -120,6 +120,7 @@ export default {
     viewDocument: "Belgeyi Aç",
     details: "Fatura Detayları",
     edit: "Düzenle",
+    split: "Paylaştır",
     delete: "Sil",
     total: "TOPLAM:",
     mixed: "Karışık",
@@ -266,6 +267,8 @@ export default {
     contextPlaceholder: "Seçiniz",
     contextSearchPlaceholder: "Ara...",
     contextNoResults: "Sonuç bulunamadı",
+    contextGuidance:
+      "Seferle ilgili masraflar için Sefer No, çekici/dorse masrafları için Araç seçin (genel seçilirse sefer kârlılığına yansımaz). Araç yakıt alımlarını Filo › Yakıt / Araç Giderleri ekranından girin.",
     sectionDetails: "Masraf Detayları",
     detailNo: "Detay #{{n}}",
     removeDetail: "Sil",

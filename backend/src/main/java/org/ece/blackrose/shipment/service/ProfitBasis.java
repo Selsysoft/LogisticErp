@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -431,12 +432,17 @@ public class ProfitBasis {
             .sorted(Comparator.comparingInt(ShipmentLeg::getSequenceNo))
             .collect(Collectors.groupingBy(ShipmentLeg::getShipmentId));
     List<ShipmentShare> shares = costShares.sharesByShipment(ids);
-    Map<UUID, Map<String, BigDecimal>> costByKind =
-        costTotals(ids, allCosts, shares, fuelAllocated(list, legsByShipment), items);
     Revenue revenue = revenue(list, ids, allCosts, shares);
     Map<UUID, BigDecimal> billedById = revenue.billed();
     Map<UUID, BigDecimal> estimatedById = revenue.estimated();
-    addTripFees(list, costByKind, items);
+    Map<UUID, Map<String, BigDecimal>> costByKind =
+        costTotals(
+            ids,
+            allCosts,
+            shares,
+            fuelAllocated(list, legsByShipment, billedById, estimatedById),
+            items);
+    addTripFees(list, billedById, estimatedById, costByKind, items);
     addEntitlements(ids, billedById, estimatedById, costByKind, items);
     List<ShipmentProfit> rows = new ArrayList<>();
     for (Shipment shipment : list) {
@@ -634,6 +640,8 @@ public class ProfitBasis {
                   }
                   add(costByKind, member, FIXED_SHARE_KIND, parts.get(i));
                   if (items != null && fixedTotal.signum() != 0) {
+                    String shareSuffix =
+                        members.size() > 1 ? shareNote(parts.get(i), fixedTotal) : "";
                     for (TripEntitlementSource.EntitlementTl line : fixedLines) {
                       BigDecimal tl =
                           parts
@@ -644,7 +652,7 @@ public class ProfitBasis {
                           member,
                           FIXED_SHARE_KIND,
                           line.group(),
-                          line.label(),
+                          line.label() + shareSuffix,
                           tl,
                           line.currency(),
                           proportional(line.originalAmount(), tl, line.amountTl()),
@@ -666,11 +674,13 @@ public class ProfitBasis {
                       && !(MEAL.equals(line.kind()) && hasPerDiem(costByKind, member))) {
                     add(costByKind, member, kind, parts.get(i));
                     if (items != null) {
+                      String shareSuffix =
+                          members.size() > 1 ? shareNote(parts.get(i), line.amountTl()) : "";
                       items.track(
                           member,
                           kind,
                           line.group(),
-                          line.label(),
+                          line.label() + shareSuffix,
                           parts.get(i),
                           line.currency(),
                           proportional(line.originalAmount(), parts.get(i), line.amountTl()),
@@ -683,12 +693,17 @@ public class ProfitBasis {
   }
 
   /**
-   * DA-20b P3: sefer ücretli şoförün (maaş tanımı TRIP_FEE, seferin gününde geçerli) ücreti, etap
-   * şoförü başına bir kez, seferin günündeki kurla TL. Teslim beklemeden tahmindir; iptal edilen
-   * sefere girmez. Aylık modeldeki şoförde satır yoktur.
+   * DA-20b P3: sefer ücretli şoförün (maaş tanımı TRIP_FEE, seferin gününde geçerli) ücreti. Turda
+   * olmayan seferlerde etap şoförü başına bir kez seferin günündeki kurla; tur içindeki seferlerde
+   * ise tur başına bir kez turun en erken sefer günündeki kurla hesaplanıp tur seferlerine gelir
+   * ağırlığıyla paylaştırılır (çok bacaklı gidiş-dönüş turda çift sayılmaz).
    */
   private void addTripFees(
-      List<Shipment> list, Map<UUID, Map<String, BigDecimal>> costByKind, Items items) {
+      List<Shipment> list,
+      Map<UUID, BigDecimal> billedById,
+      Map<UUID, BigDecimal> estimatedById,
+      Map<UUID, Map<String, BigDecimal>> costByKind,
+      Items items) {
     List<UUID> ids =
         list.stream()
             .filter(s -> s.getStatus() != ShipmentStatus.CANCELLED)
@@ -697,6 +712,44 @@ public class ProfitBasis {
     if (ids.isEmpty()) {
       return;
     }
+    Map<UUID, UUID> tourOfShipment = new HashMap<>();
+    Map<UUID, LocalDate> tourStartDates = new HashMap<>();
+    for (Object item :
+        entityManager
+            .createNativeQuery(
+                "select vts.shipment_id, vt.id, vt.start_date from vehicle_tour_shipment vts"
+                    + " join vehicle_tour vt on vt.id = vts.tour_id and vt.deleted = false"
+                    + " where vts.deleted = false and vts.shipment_id in (:ids)")
+            .setParameter("ids", ids)
+            .getResultList()) {
+      Object[] row = (Object[]) item;
+      UUID shipmentId = toUuid(row[0]);
+      UUID tourId = toUuid(row[1]);
+      tourOfShipment.put(shipmentId, tourId);
+      if (row[2] != null) {
+        LocalDate start =
+            row[2] instanceof LocalDate ld ? ld : ((java.sql.Date) row[2]).toLocalDate();
+        tourStartDates.put(tourId, start);
+      }
+    }
+    List<UUID> standalone = ids.stream().filter(id -> !tourOfShipment.containsKey(id)).toList();
+    if (!standalone.isEmpty()) {
+      addStandaloneTripFees(standalone, costByKind, items);
+    }
+    if (!tourOfShipment.isEmpty()) {
+      addTourTripFees(
+          ids,
+          Set.copyOf(tourOfShipment.values()),
+          tourStartDates,
+          billedById,
+          estimatedById,
+          costByKind,
+          items);
+    }
+  }
+
+  private void addStandaloneTripFees(
+      List<UUID> ids, Map<UUID, Map<String, BigDecimal>> costByKind, Items items) {
     for (Object item :
         entityManager
             .createNativeQuery(
@@ -706,29 +759,25 @@ public class ProfitBasis {
                     + " x as (select distinct l.shipment_id, l.driver_id from shipment_leg l"
                     + " where l.shipment_id in (:ids) and l.deleted = false"
                     + " and l.driver_id is not null)"
-                    + " select t.id, t.at, p.id as personnel_id from t"
+                    + " select t.id, t.at, p.id as personnel_id, d.full_name from t"
                     + " join x on x.shipment_id = t.id"
+                    + " join driver d on d.id = x.driver_id and d.deleted = false"
                     + " join personnel p on p.driver_id = x.driver_id and p.deleted = false"
-                    + " where exists (select 1 from salary_definition d where d.personnel_id = p.id"
-                    + " and d.deleted = false and d.pay_model = 'TRIP_FEE')")
+                    + " where exists (select 1 from salary_definition sd where sd.personnel_id = p.id"
+                    + " and sd.deleted = false and sd.pay_model = 'TRIP_FEE')")
             .setParameter("ids", ids)
             .getResultList()) {
       Object[] row = (Object[]) item;
       UUID shipment = toUuid(row[0]);
-      java.time.Instant at =
-          row[1] instanceof java.time.Instant i
-              ? i
-              : row[1] instanceof java.time.OffsetDateTime o
-                  ? o.toInstant()
-                  : ((java.sql.Timestamp) row[1]).toInstant();
-      LocalDate day = clock.dateOf(at);
+      LocalDate day = clock.dateOf(toInstant(row[1]));
       List<?> defs =
           entityManager
               .createNativeQuery(
                   "select trip_fee, coalesce(trip_fee_currency, currency) from salary_definition"
                       + " where personnel_id = :p"
                       + " and deleted = false and pay_model = 'TRIP_FEE' and valid_from <= :day"
-                      + " and (valid_to is null or valid_to >= :day)")
+                      + " and (valid_to is null or valid_to >= :day)"
+                      + " order by valid_from desc")
               .setParameter("p", toUuid(row[2]))
               .setParameter("day", day)
               .getResultList();
@@ -747,7 +796,7 @@ public class ProfitBasis {
               shipment,
               TRIP_FEE_KIND,
               "DRIVER",
-              null,
+              "Maaş tanımı · " + row[3],
               tl,
               def[1].toString().trim(),
               toDecimal(def[0]),
@@ -757,6 +806,176 @@ public class ProfitBasis {
         // Kur yok: ücret kâra girmez (kur uyarısı sefer ekranında).
       }
     }
+  }
+
+  private void addTourTripFees(
+      List<UUID> ownIds,
+      Set<UUID> tourIds,
+      Map<UUID, LocalDate> tourStartDates,
+      Map<UUID, BigDecimal> billedById,
+      Map<UUID, BigDecimal> estimatedById,
+      Map<UUID, Map<String, BigDecimal>> costByKind,
+      Items items) {
+    Map<UUID, List<UUID>> membersByTour = new LinkedHashMap<>();
+    Set<UUID> allMemberIds = new HashSet<>();
+    for (Object item :
+        entityManager
+            .createNativeQuery(
+                "select vts.tour_id, vts.shipment_id from vehicle_tour_shipment vts"
+                    + " join shipment s on s.id = vts.shipment_id"
+                    + " and s.deleted = false and s.status <> 'CANCELLED'"
+                    + " where vts.deleted = false and vts.tour_id in (:tours)"
+                    + " order by vts.created_at")
+            .setParameter("tours", tourIds)
+            .getResultList()) {
+      Object[] row = (Object[]) item;
+      UUID tourId = toUuid(row[0]);
+      UUID shipmentId = toUuid(row[1]);
+      membersByTour.computeIfAbsent(tourId, k -> new ArrayList<>()).add(shipmentId);
+      allMemberIds.add(shipmentId);
+    }
+    if (allMemberIds.isEmpty()) {
+      return;
+    }
+    Set<UUID> own = new HashSet<>(ownIds);
+    Map<UUID, BigDecimal> revenue =
+        revenueWeightMap(ownIds, allMemberIds, billedById, estimatedById);
+    for (Object item :
+        entityManager
+            .createNativeQuery(
+                "with ship_date as ("
+                    + " select s.id, coalesce(min(l2.planned_start), s.planned_pickup) as at"
+                    + " from shipment s"
+                    + " left join shipment_leg l2 on l2.shipment_id = s.id and l2.deleted = false"
+                    + " where s.id in (:members) group by s.id, s.planned_pickup)"
+                    + " select vts.tour_id, min(sd.at), p.id as personnel_id, d.full_name"
+                    + " from vehicle_tour_shipment vts"
+                    + " join shipment_leg l on l.shipment_id = vts.shipment_id"
+                    + " and l.deleted = false and l.driver_id is not null"
+                    + " join ship_date sd on sd.id = vts.shipment_id"
+                    + " join driver d on d.id = l.driver_id and d.deleted = false"
+                    + " join personnel p on p.driver_id = l.driver_id and p.deleted = false"
+                    + " where vts.deleted = false and vts.tour_id in (:tours)"
+                    + " and vts.shipment_id in (:members)"
+                    + " and exists (select 1 from salary_definition sd2"
+                    + "             where sd2.personnel_id = p.id and sd2.deleted = false"
+                    + "             and sd2.pay_model = 'TRIP_FEE')"
+                    + " group by vts.tour_id, p.id, d.full_name")
+            .setParameter("tours", tourIds)
+            .setParameter("members", allMemberIds)
+            .getResultList()) {
+      Object[] row = (Object[]) item;
+      UUID tourId = toUuid(row[0]);
+      List<UUID> members = membersByTour.getOrDefault(tourId, List.of());
+      if (members.isEmpty()) {
+        continue;
+      }
+      LocalDate tourDay =
+          row[1] != null ? clock.dateOf(toInstant(row[1])) : tourStartDates.get(tourId);
+      if (tourDay == null) {
+        continue;
+      }
+      List<?> defs =
+          entityManager
+              .createNativeQuery(
+                  "select trip_fee, coalesce(trip_fee_currency, currency) from salary_definition"
+                      + " where personnel_id = :p"
+                      + " and deleted = false and pay_model = 'TRIP_FEE' and valid_from <= :day"
+                      + " and (valid_to is null or valid_to >= :day)"
+                      + " order by valid_from desc")
+              .setParameter("p", toUuid(row[2]))
+              .setParameter("day", tourDay)
+              .getResultList();
+      if (defs.isEmpty()) {
+        continue;
+      }
+      Object[] def = (Object[]) defs.get(0);
+      BigDecimal original = toDecimal(def[0]);
+      String currency = def[1].toString().trim();
+      try {
+        BigDecimal totalTl = rates.convert(new Money(original, currency), tourDay, null).tlAmount();
+        List<BigDecimal> weights = weightsOf(members, revenue);
+        List<BigDecimal> parts = split(totalTl, weights);
+        for (int i = 0; i < members.size(); i++) {
+          UUID member = members.get(i);
+          if (!own.contains(member)) {
+            continue;
+          }
+          add(costByKind, member, TRIP_FEE_KIND, parts.get(i));
+          if (items != null) {
+            String suffix = members.size() > 1 ? shareNote(parts.get(i), totalTl) : "";
+            items.track(
+                member,
+                TRIP_FEE_KIND,
+                "DRIVER",
+                "Maaş tanımı · " + row[3] + suffix,
+                parts.get(i),
+                currency,
+                proportional(original, parts.get(i), totalTl),
+                tourDay);
+          }
+        }
+      } catch (BusinessException ex) {
+        // Kur yok: ücret kâra girmez.
+      }
+    }
+  }
+
+  private Map<UUID, BigDecimal> revenueWeightMap(
+      Collection<UUID> ownIds,
+      Collection<UUID> allNeededIds,
+      Map<UUID, BigDecimal> billedById,
+      Map<UUID, BigDecimal> estimatedById) {
+    Map<UUID, BigDecimal> revenue = new HashMap<>();
+    for (UUID id : ownIds) {
+      BigDecimal estimated = estimatedById.get(id);
+      revenue.put(id, billedById.get(id).add(estimated == null ? BigDecimal.ZERO : estimated));
+    }
+    Map<UUID, BigDecimal> memo = revenueMemo.get();
+    if (memo != null) {
+      memo.putAll(revenue);
+    }
+    Set<UUID> siblings = new HashSet<>(allNeededIds);
+    siblings.removeAll(revenue.keySet());
+    if (memo != null) {
+      for (Iterator<UUID> it = siblings.iterator(); it.hasNext(); ) {
+        UUID sibling = it.next();
+        BigDecimal known = memo.get(sibling);
+        if (known != null) {
+          revenue.put(sibling, known);
+          it.remove();
+        }
+      }
+    }
+    if (!siblings.isEmpty()) {
+      Map<UUID, BigDecimal> computed = revenueWeights(siblings);
+      revenue.putAll(computed);
+      if (memo != null) {
+        memo.putAll(computed);
+      }
+    }
+    return revenue;
+  }
+
+  private static List<BigDecimal> weightsOf(List<UUID> members, Map<UUID, BigDecimal> revenue) {
+    List<BigDecimal> weights =
+        members.stream()
+            .map(m -> revenue.getOrDefault(m, BigDecimal.ZERO).max(BigDecimal.ZERO))
+            .toList();
+    if (weights.stream().allMatch(weight -> weight.signum() == 0)) {
+      return members.stream().map(m -> BigDecimal.ONE).toList();
+    }
+    return weights;
+  }
+
+  private static Instant toInstant(Object value) {
+    if (value instanceof Instant i) {
+      return i;
+    }
+    if (value instanceof java.time.OffsetDateTime o) {
+      return o.toInstant();
+    }
+    return ((java.sql.Timestamp) value).toInstant();
   }
 
   private static boolean hasPerDiem(Map<UUID, Map<String, BigDecimal>> costByKind, UUID shipment) {
@@ -824,21 +1043,99 @@ public class ProfitBasis {
         }
       }
     }
+    Set<UUID> detailedExpenses = new HashSet<>();
+    if (items != null) {
+      for (Object row :
+          entityManager
+              .createNativeQuery(
+                  "select e.id, e.shipment_id, e.invoice_date, ei.name, e.description,"
+                      + " e.net_amount, e.currency, e.exchange_rate"
+                      + " from expense e join expense_item ei on ei.id = e.expense_item_id"
+                      + " where e.shipment_id in (:ids) and e.status = 'POSTED'"
+                      + " and e.deleted = false and e.net_amount > 0"
+                      + " order by e.invoice_date, e.created_at")
+              .setParameter("ids", ids)
+              .getResultList()) {
+        Object[] r = (Object[]) row;
+        UUID sid = toUuid(r[1]);
+        detailedExpenses.add(sid);
+        String label =
+            r[4] != null && !r[4].toString().isBlank() ? r[3] + " · " + r[4] : String.valueOf(r[3]);
+        BigDecimal net = toDecimal(r[5]);
+        BigDecimal tl = round(net.multiply(toDecimal(r[7])));
+        LocalDate dt = r[2] instanceof LocalDate ld ? ld : ((java.sql.Date) r[2]).toLocalDate();
+        items.trackSource(
+            sid,
+            new CostItem(
+                EXPENSE_KIND,
+                null,
+                label,
+                tl,
+                r[6].toString().trim(),
+                net,
+                dt,
+                EXPENSE_KIND,
+                toUuid(r[0])));
+      }
+    }
     for (Object[] row : expenses.netTlByShipment(ids)) {
-      add(totals, toUuid(row[0]), EXPENSE_KIND, toDecimal(row[1]));
-      if (items != null) {
-        items.track(toUuid(row[0]), EXPENSE_KIND, null, null, toDecimal(row[1]), null, null, null);
+      UUID sid = toUuid(row[0]);
+      add(totals, sid, EXPENSE_KIND, toDecimal(row[1]));
+      if (items != null && !detailedExpenses.contains(sid)) {
+        items.track(sid, EXPENSE_KIND, null, null, toDecimal(row[1]), null, null, null);
       }
     }
     perDiem.forEach((shipment, amount) -> add(totals, shipment, PER_DIEM_KIND, amount));
     fuelAllocated.forEach((shipment, amount) -> add(totals, shipment, FUEL_ALLOCATED_KIND, amount));
     if (items != null) {
+      Set<UUID> detailedPerDiems = new HashSet<>();
+      for (Object row :
+          entityManager
+              .createNativeQuery(
+                  "select p.id, p.shipment_id, p.approval_date, d.full_name, p.days,"
+                      + " p.amount, p.currency, t.tl_amount"
+                      + " from per_diem p join driver d on d.id = p.driver_id"
+                      + " join account_transaction t on t.source_type = 'PER_DIEM'"
+                      + " and t.source_id = p.id and t.deleted = false"
+                      + " where p.shipment_id in (:ids) and p.status <> 'REVERSED'"
+                      + " and p.deleted = false order by p.approval_date")
+              .setParameter("ids", ids)
+              .getResultList()) {
+        Object[] r = (Object[]) row;
+        UUID sid = toUuid(r[1]);
+        detailedPerDiems.add(sid);
+        LocalDate dt = r[2] instanceof LocalDate ld ? ld : ((java.sql.Date) r[2]).toLocalDate();
+        String label = r[3] + (r[4] != null ? " (" + r[4] + " gün)" : "");
+        items.trackSource(
+            sid,
+            new CostItem(
+                PER_DIEM_KIND,
+                null,
+                label,
+                toDecimal(r[7]),
+                r[6].toString().trim(),
+                toDecimal(r[5]),
+                dt,
+                PER_DIEM_KIND,
+                toUuid(r[0])));
+      }
       perDiem.forEach(
-          (shipment, amount) ->
-              items.track(shipment, PER_DIEM_KIND, null, null, amount, null, null, null));
+          (shipment, amount) -> {
+            if (!detailedPerDiems.contains(shipment)) {
+              items.track(shipment, PER_DIEM_KIND, null, null, amount, null, null, null);
+            }
+          });
       fuelAllocated.forEach(
           (shipment, amount) ->
-              items.track(shipment, FUEL_ALLOCATED_KIND, null, null, amount, null, null, null));
+              items.track(
+                  shipment,
+                  FUEL_ALLOCATED_KIND,
+                  null,
+                  "Depo km oranlı yakıt payı",
+                  amount,
+                  null,
+                  null,
+                  null));
     }
     // Sürücü/taşeron payı: yalnız sayılan giderin (ya da sayılan kayıtlı masrafın) payı düşülür.
     for (ShipmentShare share : shares) {
@@ -851,7 +1148,7 @@ public class ProfitBasis {
               share.shipmentId(),
               RECOVERED_KIND,
               null,
-              null,
+              share.party() == Party.DRIVER ? "Şoför payı geri alımı" : "Taşeron payı geri alımı",
               share.netTl().negate(),
               null,
               null,
@@ -865,10 +1162,14 @@ public class ProfitBasis {
   /**
    * Km oranlı yakıt payı, sefer başına (firma ayarı kapalıysa boş). Dönem: partideki en erken
    * planlanan yükleme/etap başlangıcından bir gün öncesi ile bugün; o aralıkta kapanan depolar.
-   * Parti başına en çok üç sorgu (ayar, etap sayaçları, dolumlar).
+   * Depo payı dönmeyen tur seferlerinde, çekicinin tur tarihlerindeki sefere bağlanmamış havuz
+   * yakıtları tur seferlerine gelir ağırlığıyla paylaştırılır.
    */
   private Map<UUID, BigDecimal> fuelAllocated(
-      List<Shipment> list, Map<UUID, List<ShipmentLeg>> legsByShipment) {
+      List<Shipment> list,
+      Map<UUID, List<ShipmentLeg>> legsByShipment,
+      Map<UUID, BigDecimal> billedById,
+      Map<UUID, BigDecimal> estimatedById) {
     Set<UUID> vehicles = new HashSet<>();
     LocalDate from = null;
     for (Shipment shipment : list) {
@@ -880,21 +1181,124 @@ public class ProfitBasis {
         }
       }
     }
-    if (vehicles.isEmpty() || from == null || !fuelAllocationEnabled()) {
+    if (!fuelAllocationEnabled()) {
       return Map.of();
     }
-    Map<UUID, BigDecimal> byLeg = fuel.tripFuelTl(vehicles, from.minusDays(1), clock.today());
     Map<UUID, BigDecimal> result = new HashMap<>();
-    legsByShipment.forEach(
-        (shipment, own) -> {
-          for (ShipmentLeg leg : own) {
-            BigDecimal amount = byLeg.get(leg.getId());
-            if (amount != null) {
-              result.merge(shipment, amount, BigDecimal::add);
+    if (!vehicles.isEmpty() && from != null) {
+      Map<UUID, BigDecimal> byLeg = fuel.tripFuelTl(vehicles, from.minusDays(1), clock.today());
+      legsByShipment.forEach(
+          (shipment, own) -> {
+            for (ShipmentLeg leg : own) {
+              BigDecimal amount = byLeg.get(leg.getId());
+              if (amount != null) {
+                result.merge(shipment, amount, BigDecimal::add);
+              }
             }
-          }
-        });
+          });
+    }
+    addTourFuelFallback(list, result, billedById, estimatedById);
     return result;
+  }
+
+  private void addTourFuelFallback(
+      List<Shipment> list,
+      Map<UUID, BigDecimal> allocated,
+      Map<UUID, BigDecimal> billedById,
+      Map<UUID, BigDecimal> estimatedById) {
+    List<UUID> ownIds =
+        list.stream()
+            .filter(s -> s.getStatus() != ShipmentStatus.CANCELLED)
+            .map(Shipment::getId)
+            .toList();
+    if (ownIds.isEmpty()) {
+      return;
+    }
+    Set<UUID> tourIds = new LinkedHashSet<>();
+    for (Object id :
+        entityManager
+            .createNativeQuery(
+                "select distinct vts.tour_id from vehicle_tour_shipment vts"
+                    + " join vehicle_tour vt on vt.id = vts.tour_id and vt.deleted = false"
+                    + " where vts.deleted = false and vts.shipment_id in (:ids)")
+            .setParameter("ids", ownIds)
+            .getResultList()) {
+      tourIds.add(toUuid(id));
+    }
+    if (tourIds.isEmpty()) {
+      return;
+    }
+    Map<UUID, List<UUID>> membersByTour = new LinkedHashMap<>();
+    Set<UUID> allMemberIds = new HashSet<>();
+    for (Object rowObj :
+        entityManager
+            .createNativeQuery(
+                "select vts.tour_id, vts.shipment_id from vehicle_tour_shipment vts"
+                    + " join shipment s on s.id = vts.shipment_id"
+                    + " and s.deleted = false and s.status <> 'CANCELLED'"
+                    + " where vts.deleted = false and vts.tour_id in (:tours)"
+                    + " order by vts.created_at")
+            .setParameter("tours", tourIds)
+            .getResultList()) {
+      Object[] r = (Object[]) rowObj;
+      UUID tid = toUuid(r[0]);
+      UUID sid = toUuid(r[1]);
+      membersByTour.computeIfAbsent(tid, k -> new ArrayList<>()).add(sid);
+      allMemberIds.add(sid);
+    }
+    Set<UUID> candidateTours = new LinkedHashSet<>();
+    for (UUID tid : tourIds) {
+      List<UUID> members = membersByTour.getOrDefault(tid, List.of());
+      if (!members.isEmpty() && members.stream().noneMatch(allocated::containsKey)) {
+        candidateTours.add(tid);
+      }
+    }
+    if (candidateTours.isEmpty()) {
+      return;
+    }
+    Map<UUID, BigDecimal> poolTlByTour = new HashMap<>();
+    for (Object rowObj :
+        entityManager
+            .createNativeQuery(
+                "select vt.id, ve.tl_amount, ve.net_amount, ve.amount"
+                    + " from vehicle_tour vt"
+                    + " join vehicle_expense ve on ve.vehicle_id = vt.tractor_id"
+                    + " where vt.id in (:tours) and vt.deleted = false"
+                    + " and ve.deleted = false and ve.kind = 'FUEL'"
+                    + " and ve.expense_date between vt.start_date and vt.end_date"
+                    + " and not exists (select 1 from trip_cost tc"
+                    + "                 where tc.vehicle_expense_id = ve.id and tc.deleted = false)")
+            .setParameter("tours", candidateTours)
+            .getResultList()) {
+      Object[] r = (Object[]) rowObj;
+      UUID tid = toUuid(r[0]);
+      BigDecimal tl = toDecimal(r[1]);
+      BigDecimal net = r[2] == null ? null : toDecimal(r[2]);
+      BigDecimal amt = toDecimal(r[3]);
+      BigDecimal eff =
+          net == null || amt.signum() == 0
+              ? tl
+              : tl.multiply(net).divide(amt, SCALE, RoundingMode.HALF_UP);
+      if (eff.signum() > 0) {
+        poolTlByTour.merge(tid, eff, BigDecimal::add);
+      }
+    }
+    if (poolTlByTour.isEmpty()) {
+      return;
+    }
+    Set<UUID> own = new HashSet<>(ownIds);
+    Map<UUID, BigDecimal> revenue =
+        revenueWeightMap(ownIds, allMemberIds, billedById, estimatedById);
+    for (Map.Entry<UUID, BigDecimal> entry : poolTlByTour.entrySet()) {
+      List<UUID> members = membersByTour.getOrDefault(entry.getKey(), List.of());
+      List<BigDecimal> parts = split(entry.getValue(), weightsOf(members, revenue));
+      for (int i = 0; i < members.size(); i++) {
+        UUID member = members.get(i);
+        if (own.contains(member) && parts.get(i).signum() != 0) {
+          allocated.merge(member, parts.get(i), BigDecimal::add);
+        }
+      }
+    }
   }
 
   private LocalDate earliest(LocalDate current, Instant instant) {
@@ -951,6 +1355,14 @@ public class ProfitBasis {
       shares.add(new CostKindShare(kinds.get(i), amounts.get(i)));
     }
     return shares;
+  }
+
+  private static String shareNote(BigDecimal part, BigDecimal total) {
+    if (part == null || total == null || total.signum() <= 0) {
+      return "";
+    }
+    BigDecimal pct = part.multiply(new BigDecimal("100")).divide(total, 1, RoundingMode.HALF_UP);
+    return " (Tur payı %" + pct.stripTrailingZeros().toPlainString() + ")";
   }
 
   /** Onaylı sefer harcırahının TL karşılığı (cari hareketinin TL tutarı), sefer başına. */

@@ -70,6 +70,7 @@ public class DriverEarningsService {
                   when x.cat = 'SALARY_BONUS' then 'BONUS'
                   when x.cat in ('SALARY_DEDUCTION', 'SALARY_DEDUCTION_CARRY') then 'DEDUCTION'
                   when x.cat = 'SETTLEMENT' and ar.id is not null then 'ADVANCE'
+                  when x.cat = 'DRIVER_CASH_COLLECTION_DRIVER' then 'ADVANCE'
                   when x.cat = 'SETTLEMENT' then 'PAID'
                   when x.cat in ('PAYMENT_FX_OUT', 'PAYMENT_FX_IN') then 'PAID'
                   when x.cat = 'DRIVER_PAYMENT' and dp.kind = 'SALARY_OFFICIAL' then 'OFFICIAL'

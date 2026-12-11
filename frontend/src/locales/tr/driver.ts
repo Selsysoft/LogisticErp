@@ -12,6 +12,7 @@ export default {
     deliver: "Teslim et",
     confirmDelivery: "Teslimi kaydet",
     addExpense: "Masraf ekle",
+    addCollection: "Alıcıdan tahsilat bildir",
     sendNow: "Şimdi gönder",
     retry: "Tekrar dene",
     discard: "Kaldır",
@@ -47,6 +48,9 @@ export default {
     description: "Açıklama",
     amountInvalid: "Geçerli bir tutar girin.",
     note: "Masraf ofis onayına gider. Onaylanana kadar cariye yazılmaz.",
+  },
+  collection: {
+    note: "Müşteri carisine alacak, hesabınıza borç yazılır; dekont fotoğrafı sefere eklenir.",
   },
   expenseKind: { FUEL: "Yakıt", TOLL: "Geçiş", PER_DIEM: "Harcırah", OTHER: "Diğer" },
   expenseStatus: {

@@ -18922,6 +18922,12 @@
             "format" : "date",
             "type" : "string"
           },
+          "revenueLines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProfitDetailLine"
+            },
+            "type" : "array"
+          },
           "revenueUsdRate" : {
             "type" : "number"
           },

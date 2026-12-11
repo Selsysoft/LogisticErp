@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type FocusEvent } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { Trans, useTranslation } from "react-i18next";
@@ -11,8 +12,15 @@ import {
   useFinanceMutation,
   useIdempotencyKey,
 } from "../../../../pages/finance/accountApi";
-import { today, useBranches, useCurrencies } from "../../../../pages/finance/common";
+import {
+  DialogQueryFallback,
+  today,
+  useBranches,
+  useCurrencies,
+} from "../../../../pages/finance/common";
 import type { Account, DocumentSide } from "../../../../pages/finance/types";
+import { ExpenseDialog } from "../../../../pages/fleet/ExpenseDialog";
+import { useVehicleOptions } from "../../../../pages/fleet/maintenance/maintenanceApi";
 import { fieldA11yProps, fieldStateOf, useFormErrorAnnouncer } from "../../../a11y";
 import {
   ZtoBranchSelect,
@@ -77,7 +85,9 @@ export function DocumentModal({
   const document = useAccountDocument(documentId ?? undefined);
   const idempotencyKey = useIdempotencyKey(show);
   const announcer = useFormErrorAnnouncer();
+  const queryClient = useQueryClient();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [fuelOpen, setFuelOpen] = useState(false);
 
   const typeList = useMemo(
     () => documentTypeOptions(types.data ?? [], side, customer),
@@ -280,6 +290,9 @@ export function DocumentModal({
       *
     </span>
   );
+  const waitingDocument = Boolean(documentId) && document.isPending;
+  const setupError =
+    types.error ?? currencies.error ?? branches.error ?? (documentId ? document.error : null);
   const readOnlyMoney = (id: string, value: number, extraClass = "bg-light") => (
     <div className="input-group">
       <input
@@ -476,299 +489,404 @@ export function DocumentModal({
   );
 
   return (
-    <ZtoModal
-      show={show}
-      onHide={onHide}
-      bare
-      size="lg"
-      scrollable
-      rootId={debt ? "addDebtModal" : "addCreditModal"}
-      ariaLabelledBy={titleId}
-    >
-      <div className="modal-header">
-        <h5 className="modal-title" id={titleId}>
-          <i className="fas fa-plus-circle mr-2" aria-hidden="true" />
-          {title}
-        </h5>
-        <button
-          type="button"
-          className="close text-white"
-          aria-label={t("modal.close")}
-          onClick={onHide}
-        >
-          <span aria-hidden="true">&times;</span>
-        </button>
-      </div>
-      <form
-        id={debt ? "addDebtForm" : "addCreditForm"}
-        noValidate
-        onSubmit={handleSubmit((v) => {
-          setServerError(null);
-          mutation.mutate(v);
-        })}
+    <>
+      <ZtoModal
+        show={show}
+        onHide={mutation.isPending ? () => undefined : onHide}
+        bare
+        size="lg"
+        scrollable
+        backdrop={mutation.isPending ? "static" : true}
+        keyboard={!mutation.isPending}
+        closeDisabled={mutation.isPending}
+        rootId={debt ? "addDebtModal" : "addCreditModal"}
+        ariaLabelledBy={titleId}
       >
-        <div
-          className="modal-body"
-          style={{ maxHeight: "70vh", overflowY: "auto", overflowX: "hidden" }}
+        <div className="modal-header">
+          <h5 className="modal-title" id={titleId}>
+            <i className="fas fa-plus-circle mr-2" aria-hidden="true" />
+            {title}
+          </h5>
+          <button
+            type="button"
+            className="close text-white"
+            disabled={mutation.isPending}
+            aria-label={t("modal.close")}
+            onClick={onHide}
+          >
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </div>
+        <form
+          id={debt ? "addDebtForm" : "addCreditForm"}
+          noValidate
+          onSubmit={handleSubmit((v) => {
+            setServerError(null);
+            mutation.mutate(v);
+          })}
         >
-          {(summary || serverError) && (
-            <div className="alert alert-danger" role="alert">
-              {serverError ?? t(`transactions.document.${summary!}`)}
-            </div>
-          )}
-          <div className="row">
-            <div className="col-md-3 mb-3">
-              <label htmlFor={`${p}Date`} className="font-weight-bold">
-                <i className="fas fa-calendar-alt" aria-hidden="true" />{" "}
-                {t("transactions.document.date")} {req}
-              </label>
-              <input
-                type="date"
-                className={`form-control${invalid("documentDate", `${p}Date`)}`}
-                required
-                aria-required="true"
-                autoFocus
-                {...a11y("documentDate", `${p}Date`)}
-                {...reg("documentDate", t("transactions.document.date"))}
-              />
-              {errorText("documentDate", `${p}Date`)}
-            </div>
-            <div className="col-md-3 mb-3">
-              <label htmlFor={`${p}DocumentNo`} className="font-weight-bold">
-                <i className="fas fa-file-alt" aria-hidden="true" />{" "}
-                {t("transactions.document.documentNo")} {req}
-              </label>
-              <input
-                type="text"
-                className={`form-control${invalid("documentNo", `${p}DocumentNo`)}`}
-                placeholder={t(
-                  debt
-                    ? "transactions.document.debtNoPlaceholder"
-                    : "transactions.document.creditNoPlaceholder",
-                )}
-                required
-                aria-required="true"
-                maxLength={50}
-                autoComplete="off"
-                {...a11y("documentNo", `${p}DocumentNo`)}
-                {...reg("documentNo", t("transactions.document.documentNo"))}
-              />
-              {errorText("documentNo", `${p}DocumentNo`)}
-            </div>
-            <div className="col-md-3 mb-3">
-              <label htmlFor={`${p}DocumentType`} className="font-weight-bold">
-                <i className="fas fa-tag" aria-hidden="true" />{" "}
-                {t("transactions.document.documentType")} {req}
-              </label>
-              <select
-                className={`form-control no-select2${invalid("documentType", `${p}DocumentType`)}`}
-                required
-                aria-required="true"
-                style={{ cursor: "pointer" }}
-                {...a11y("documentType", `${p}DocumentType`)}
-                {...reg("documentType", t("transactions.document.documentType"))}
-              >
-                <option value="" disabled={debt && customer}>
-                  {t("transactions.document.select")}
-                </option>
-                {typeList.options.map((type) => (
-                  <option key={type.code} value={type.code}>
-                    {type.name}
-                  </option>
-                ))}
-              </select>
-              {errorText("documentType", `${p}DocumentType`)}
-            </div>
-            <div className="col-md-3 mb-3">
-              <label htmlFor={`${p}DueDate`} className="font-weight-bold">
-                <i className="fas fa-calendar-check" aria-hidden="true" />{" "}
-                {t(debt ? "transactions.document.debtDue" : "transactions.document.due")}
-              </label>
-              <input
-                type="date"
-                className="form-control"
-                id={`${p}DueDate`}
-                {...register("dueDate")}
-              />
-            </div>
-            <div className="col-md-3 mb-3">
-              <label htmlFor={`${p}Amount`} className="font-weight-bold">
-                <i className="fas fa-money-bill" aria-hidden="true" />{" "}
-                {t(debt ? "transactions.document.debtAmount" : "transactions.document.amount")}{" "}
-                {req}
-              </label>
-              <div className="input-group">
+          <div
+            className="modal-body"
+            style={{ maxHeight: "70vh", overflowY: "auto", overflowX: "hidden" }}
+          >
+            {(summary || serverError || setupError) && (
+              <div className="alert alert-danger" role="alert">
+                {serverError ??
+                  (setupError instanceof Error ? setupError.message : null) ??
+                  t(`transactions.document.${summary!}`)}
+              </div>
+            )}
+            {waitingDocument && (
+              <div className="alert alert-info" role="status">
+                {t("expenses.invoiceDetails.loading")}
+              </div>
+            )}
+            <div className="row">
+              <div className="col-md-3 mb-3">
+                <label htmlFor={`${p}Date`} className="font-weight-bold">
+                  <i className="fas fa-calendar-alt" aria-hidden="true" />{" "}
+                  {t("transactions.document.date")} {req}
+                </label>
                 <input
-                  type="number"
-                  className={`form-control${invalid("amount", `${p}Amount`)}`}
-                  placeholder="0.00"
-                  step="0.01"
-                  min="0.01"
-                  inputMode="decimal"
+                  type="date"
+                  className={`form-control${invalid("documentDate", `${p}Date`)}`}
                   required
                   aria-required="true"
-                  {...a11y("amount", `${p}Amount`)}
-                  {...reg(
-                    "amount",
-                    t(debt ? "transactions.document.debtAmount" : "transactions.document.amount"),
-                  )}
+                  autoFocus
+                  {...a11y("documentDate", `${p}Date`)}
+                  {...reg("documentDate", t("transactions.document.date"))}
                 />
-                <div className="input-group-append">
-                  <span
-                    className={`input-group-text ${p}-currency-symbol`}
-                    id={`${p}CurrencySymbol`}
-                  >
-                    {symbol}
-                  </span>
-                </div>
+                {errorText("documentDate", `${p}Date`)}
               </div>
-              {errorText("amount", `${p}Amount`)}
-            </div>
-            <div className="col-md-3 mb-3">
-              <label htmlFor={`${p}CurrencyID`} className="form-label small">
-                {t("transactions.document.currency")} <span aria-hidden="true">*</span>
-              </label>
-              <select
-                className={`form-control no-select2${invalid("currency", `${p}CurrencyID`)}`}
-                required
-                aria-required="true"
-                {...a11y("currency", `${p}CurrencyID`)}
-                {...reg("currency", t("transactions.document.currency"))}
-              >
-                {(currencies.data ?? [{ code: defaultCurrency, name: defaultCurrency }]).map(
-                  (c) => (
-                    <option key={c.code} value={c.code}>
-                      {`${c.name} (${currencySymbol(c.code)})`}
-                    </option>
-                  ),
-                )}
-              </select>
-            </div>
-            <div className="col-md-3 mb-3">
-              <label htmlFor={`${p}PaymentMethod`} className="font-weight-bold">
-                <i className="fas fa-money-check-alt" aria-hidden="true" />{" "}
-                {t("transactions.document.paymentMethod")} {req}
-              </label>
-              <select
-                className={`form-control no-select2${invalid("paymentMethod", `${p}PaymentMethod`)}`}
-                required
-                aria-required="true"
-                style={debt ? undefined : { cursor: "pointer" }}
-                {...a11y("paymentMethod", `${p}PaymentMethod`)}
-                {...reg("paymentMethod", t("transactions.document.paymentMethod"))}
-              >
-                <option value="">{t("transactions.document.select")}</option>
-                {PAYMENT_METHODS.map((m) => (
-                  <option key={m} value={m}>
-                    {t(`translation:finance.paymentMethod.${m}`)}
-                  </option>
-                ))}
-              </select>
-              <small className="form-text text-muted">
-                <i className="fas fa-info" aria-hidden="true" />{" "}
-                {t("transactions.document.infoOnly")}
-              </small>
-              {errorText("paymentMethod", `${p}PaymentMethod`)}
-            </div>
-            <div className="col-md-3 mb-3">
-              <label
-                htmlFor={debt ? "workPlaceID" : "creditWorkPlaceID"}
-                className="font-weight-bold"
-              >
-                <i className="fas fa-building" aria-hidden="true" />{" "}
-                {t("transactions.document.workplace")} {req}
-              </label>
-              <ZtoBranchSelect
-                id={debt ? "workPlaceID" : "creditWorkPlaceID"}
-                value={values.branchId ?? ""}
-                onChange={(id) =>
-                  setValue("branchId", id, {
-                    shouldValidate: formState.isSubmitted,
-                    shouldTouch: true,
-                  })
-                }
-                required
-                className="form-control no-select2"
-                placeholder={t("transactions.document.workplacePlaceholder")}
-                aria-invalid={branchA11y["aria-invalid"]}
-                aria-describedby={branchA11y["aria-describedby"]}
-              />
-              {errorText("branchId", debt ? "workPlaceID" : "creditWorkPlaceID")}
-            </div>
-            {debt && reflectBox}
-            {debt && invoiceFields}
-            {debt && gapNote}
-            {descriptionField}
-          </div>
-          {!debt && invoiceFields}
-          {!debt && <div className="row">{gapNote}</div>}
-          <div className={debt ? "alert mb-0 alert-info" : "alert mb-0 alert-success"}>
-            <i className="fas fa-info-circle mr-2" aria-hidden="true" />
-            <strong>{t("transactions.document.note")}:</strong>{" "}
-            <Trans
-              t={t}
-              i18nKey={debt ? "transactions.document.debtNote" : "transactions.document.creditNote"}
-              values={{ name: account.name }}
-              components={{ b: <b /> }}
-            />
-          </div>
-        </div>
-        <div className="modal-footer">
-          {!debt && (
-            <div className="mr-auto" style={{ minWidth: 240 }}>
-              <label
-                className="small font-weight-bold mb-1 d-block"
-                htmlFor="creditFooterNetPayable"
-              >
-                <i className="fas fa-hand-holding-usd text-success" aria-hidden="true" />{" "}
-                {t("transactions.document.netCollectable")}
-              </label>
-              <div className="input-group input-group-sm">
+              <div className="col-md-3 mb-3">
+                <label htmlFor={`${p}DocumentNo`} className="font-weight-bold">
+                  <i className="fas fa-file-alt" aria-hidden="true" />{" "}
+                  {t("transactions.document.documentNo")} {req}
+                </label>
                 <input
                   type="text"
-                  className="form-control bg-success text-white font-weight-bold"
-                  id="creditFooterNetPayable"
-                  readOnly
-                  aria-readonly="true"
-                  value={formatN2(footerNet)}
+                  className={`form-control${invalid("documentNo", `${p}DocumentNo`)}`}
+                  placeholder={t(
+                    debt
+                      ? "transactions.document.debtNoPlaceholder"
+                      : "transactions.document.creditNoPlaceholder",
+                  )}
+                  required
+                  aria-required="true"
+                  maxLength={50}
+                  autoComplete="off"
+                  {...a11y("documentNo", `${p}DocumentNo`)}
+                  {...reg("documentNo", t("transactions.document.documentNo"))}
                 />
-                <div className="input-group-append">
-                  <span
-                    className="input-group-text credit-currency-symbol bg-success text-white"
-                    id="creditFooterNetSymbol"
+                {errorText("documentNo", `${p}DocumentNo`)}
+              </div>
+              <div className="col-md-3 mb-3">
+                <label htmlFor={`${p}DocumentType`} className="font-weight-bold">
+                  <i className="fas fa-tag" aria-hidden="true" />{" "}
+                  {t("transactions.document.documentType")} {req}
+                </label>
+                <select
+                  className={`form-control no-select2${invalid("documentType", `${p}DocumentType`)}`}
+                  required
+                  aria-required="true"
+                  style={{ cursor: "pointer" }}
+                  {...a11y("documentType", `${p}DocumentType`)}
+                  {...reg("documentType", t("transactions.document.documentType"))}
+                >
+                  <option value="" disabled={debt && customer}>
+                    {t("transactions.document.select")}
+                  </option>
+                  {typeList.options.map((type) => (
+                    <option key={type.code} value={type.code}>
+                      {type.name}
+                    </option>
+                  ))}
+                </select>
+                {errorText("documentType", `${p}DocumentType`)}
+              </div>
+              <div className="col-md-3 mb-3">
+                <label htmlFor={`${p}DueDate`} className="font-weight-bold">
+                  <i className="fas fa-calendar-check" aria-hidden="true" />{" "}
+                  {t(debt ? "transactions.document.debtDue" : "transactions.document.due")}
+                </label>
+                <input
+                  type="date"
+                  className="form-control"
+                  id={`${p}DueDate`}
+                  {...register("dueDate")}
+                />
+              </div>
+              <div className="col-md-3 mb-3">
+                <label htmlFor={`${p}Amount`} className="font-weight-bold">
+                  <i className="fas fa-money-bill" aria-hidden="true" />{" "}
+                  {t(debt ? "transactions.document.debtAmount" : "transactions.document.amount")}{" "}
+                  {req}
+                </label>
+                <div className="input-group">
+                  <input
+                    type="number"
+                    className={`form-control${invalid("amount", `${p}Amount`)}`}
+                    placeholder="0.00"
+                    step="0.01"
+                    min="0.01"
+                    inputMode="decimal"
+                    required
+                    aria-required="true"
+                    {...a11y("amount", `${p}Amount`)}
+                    {...reg(
+                      "amount",
+                      t(debt ? "transactions.document.debtAmount" : "transactions.document.amount"),
+                    )}
+                  />
+                  <div className="input-group-append">
+                    <span
+                      className={`input-group-text ${p}-currency-symbol`}
+                      id={`${p}CurrencySymbol`}
+                    >
+                      {symbol}
+                    </span>
+                  </div>
+                </div>
+                {errorText("amount", `${p}Amount`)}
+              </div>
+              <div className="col-md-3 mb-3">
+                <label htmlFor={`${p}CurrencyID`} className="font-weight-bold">
+                  {t("transactions.document.currency")} {req}
+                </label>
+                <select
+                  className={`form-control no-select2${invalid("currency", `${p}CurrencyID`)}`}
+                  required
+                  aria-required="true"
+                  {...a11y("currency", `${p}CurrencyID`)}
+                  {...reg("currency", t("transactions.document.currency"))}
+                >
+                  {(currencies.data ?? [{ code: defaultCurrency, name: defaultCurrency }]).map(
+                    (c) => (
+                      <option key={c.code} value={c.code}>
+                        {`${c.name} (${currencySymbol(c.code)})`}
+                      </option>
+                    ),
+                  )}
+                </select>
+                {errorText("currency", `${p}CurrencyID`)}
+              </div>
+              <div className="col-md-3 mb-3">
+                <label htmlFor={`${p}PaymentMethod`} className="font-weight-bold">
+                  <i className="fas fa-money-check-alt" aria-hidden="true" />{" "}
+                  {t("transactions.document.paymentMethod")} {req}
+                </label>
+                <select
+                  className={`form-control no-select2${invalid("paymentMethod", `${p}PaymentMethod`)}`}
+                  required
+                  aria-required="true"
+                  style={debt ? undefined : { cursor: "pointer" }}
+                  {...a11y("paymentMethod", `${p}PaymentMethod`)}
+                  {...reg("paymentMethod", t("transactions.document.paymentMethod"))}
+                >
+                  <option value="">{t("transactions.document.select")}</option>
+                  {PAYMENT_METHODS.map((m) => (
+                    <option key={m} value={m}>
+                      {t(`translation:finance.paymentMethod.${m}`)}
+                    </option>
+                  ))}
+                </select>
+                <small className="form-text text-muted">
+                  <i className="fas fa-info" aria-hidden="true" />{" "}
+                  {t("transactions.document.infoOnly")}
+                </small>
+                {errorText("paymentMethod", `${p}PaymentMethod`)}
+              </div>
+              <div className="col-md-3 mb-3">
+                <label
+                  htmlFor={debt ? "workPlaceID" : "creditWorkPlaceID"}
+                  className="font-weight-bold"
+                >
+                  <i className="fas fa-building" aria-hidden="true" />{" "}
+                  {t("transactions.document.workplace")} {req}
+                </label>
+                <ZtoBranchSelect
+                  id={debt ? "workPlaceID" : "creditWorkPlaceID"}
+                  value={values.branchId ?? ""}
+                  onChange={(id) =>
+                    setValue("branchId", id, {
+                      shouldValidate: formState.isSubmitted,
+                      shouldTouch: true,
+                    })
+                  }
+                  required
+                  className="form-control no-select2"
+                  placeholder={t("transactions.document.workplacePlaceholder")}
+                  aria-invalid={branchA11y["aria-invalid"]}
+                  aria-describedby={branchA11y["aria-describedby"]}
+                />
+                {errorText("branchId", debt ? "workPlaceID" : "creditWorkPlaceID")}
+              </div>
+              {debt && reflectBox}
+              {debt && invoiceFields}
+              {debt && gapNote}
+              {descriptionField}
+            </div>
+            {!debt && invoiceFields}
+            {!debt && <div className="row">{gapNote}</div>}
+            <div className={debt ? "alert mb-0 alert-info" : "alert mb-0 alert-success"}>
+              <i className="fas fa-info-circle mr-2" aria-hidden="true" />
+              <strong>{t("transactions.document.note")}:</strong>{" "}
+              <Trans
+                t={t}
+                i18nKey={
+                  debt ? "transactions.document.debtNote" : "transactions.document.creditNote"
+                }
+                values={{ name: account.name }}
+                components={{ b: <b /> }}
+              />
+            </div>
+            {account.type === "SUPPLIER" && (
+              <div
+                className="alert alert-warning mt-2 mb-0 d-flex flex-wrap align-items-center justify-content-between"
+                role="note"
+              >
+                <span>
+                  <i className="fas fa-gas-pump mr-2" aria-hidden="true" />
+                  {t("transactions.document.supplierFuelHint")}
+                </span>
+                {debt && !documentId && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-dark mt-1 mt-md-0"
+                    onClick={() => setFuelOpen(true)}
                   >
-                    {symbol}
-                  </span>
+                    <i className="fas fa-truck mr-1" aria-hidden="true" />
+                    {t("transactions.document.openFuelExpense")}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="modal-footer">
+            {!debt && (
+              <div className="mr-auto" style={{ minWidth: 240 }}>
+                <label
+                  className="small font-weight-bold mb-1 d-block"
+                  htmlFor="creditFooterNetPayable"
+                >
+                  <i className="fas fa-hand-holding-usd text-success" aria-hidden="true" />{" "}
+                  {t("transactions.document.netCollectable")}
+                </label>
+                <div className="input-group input-group-sm">
+                  <input
+                    type="text"
+                    className="form-control bg-success text-white font-weight-bold"
+                    id="creditFooterNetPayable"
+                    readOnly
+                    aria-readonly="true"
+                    value={formatN2(footerNet)}
+                  />
+                  <div className="input-group-append">
+                    <span
+                      className="input-group-text credit-currency-symbol bg-success text-white"
+                      id="creditFooterNetSymbol"
+                    >
+                      {symbol}
+                    </span>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
-          <button type="button" className="btn btn-secondary" onClick={onHide}>
-            <i className="fas fa-times mr-1" aria-hidden="true" />{" "}
-            {t("transactions.document.cancel")}
-          </button>
-          <button
-            type="submit"
-            className={debt ? "btn btn-primary" : "btn btn-success"}
-            id={debt ? "saveDebtBtn" : "saveCreditBtn"}
-            disabled={mutation.isPending}
-            aria-busy={mutation.isPending}
-          >
-            {mutation.isPending ? (
-              <>
-                <i className="fas fa-spinner fa-spin mr-1" aria-hidden="true" />{" "}
-                {t("transactions.document.saving")}
-              </>
-            ) : (
-              <>
-                <i className="fas fa-save mr-1" aria-hidden="true" />{" "}
-                {t("transactions.document.save")}
-              </>
             )}
-          </button>
-        </div>
-      </form>
-      {announcer.region}
-    </ZtoModal>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={mutation.isPending}
+              onClick={onHide}
+            >
+              <i className="fas fa-times mr-1" aria-hidden="true" />{" "}
+              {t("transactions.document.cancel")}
+            </button>
+            <button
+              type="submit"
+              className={debt ? "btn btn-primary" : "btn btn-success"}
+              id={debt ? "saveDebtBtn" : "saveCreditBtn"}
+              disabled={
+                mutation.isPending || waitingDocument || Boolean(documentId && document.isError)
+              }
+              aria-busy={mutation.isPending}
+            >
+              {mutation.isPending ? (
+                <>
+                  <i className="fas fa-spinner fa-spin mr-1" aria-hidden="true" />{" "}
+                  {t("transactions.document.saving")}
+                </>
+              ) : (
+                <>
+                  <i className="fas fa-save mr-1" aria-hidden="true" />{" "}
+                  {t("transactions.document.save")}
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+        {announcer.region}
+      </ZtoModal>
+      {fuelOpen && (
+        <SupplierFuelDialogBridge
+          accountId={account.id}
+          currency={values.currency ?? defaultCurrency}
+          branchId={values.branchId || defaultBranchId}
+          onClose={() => setFuelOpen(false)}
+          onSaved={() => {
+            void queryClient.invalidateQueries({ queryKey: ["ztoFinans"] });
+            void queryClient.invalidateQueries({ queryKey: ["accounts"] });
+            void queryClient.invalidateQueries({ queryKey: ["fleet"] });
+            void queryClient.invalidateQueries({ queryKey: ["shipment"] });
+            setFuelOpen(false);
+            onHide();
+            snackbar.show(t("transactions.document.fuelExpenseSaved"), "success");
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function SupplierFuelDialogBridge({
+  accountId,
+  currency,
+  branchId,
+  onClose,
+  onSaved,
+}: {
+  accountId: string;
+  currency: string;
+  branchId: string;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { t } = useTranslation("ztoFinans");
+  const fleet = useVehicleOptions();
+  const vehicles = (fleet.data ?? [])
+    .filter((v) => v.kind !== "TRAILER")
+    .map((v) => ({ id: v.id, plate: v.plate }));
+  if (!fleet.data) {
+    return (
+      <DialogQueryFallback
+        title={t("transactions.document.openFuelExpense")}
+        isPending={!fleet.error && fleet.isPending}
+        error={fleet.error}
+        onClose={onClose}
+      />
+    );
+  }
+  return (
+    <ExpenseDialog
+      kind="FUEL"
+      vehicles={vehicles}
+      initial={{
+        supplierAccountId: accountId,
+        paidBy: "SUPPLIER",
+        currency,
+        branchId,
+      }}
+      onClose={onClose}
+      onSaved={onSaved}
+    />
   );
 }

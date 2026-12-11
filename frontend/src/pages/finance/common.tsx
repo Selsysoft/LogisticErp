@@ -1,8 +1,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  Backdrop,
   Box,
   Button,
   Checkbox,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -476,7 +478,7 @@ export function FormDialog({
   const failed = save.isError && !(save.error instanceof SubmitCancelled);
 
   return (
-    <Dialog open fullWidth maxWidth={maxWidth} onClose={onClose}>
+    <Dialog open fullWidth maxWidth={maxWidth} onClose={save.isPending ? undefined : onClose}>
       <form noValidate onSubmit={handleSubmit((values) => save.mutate(values))}>
         <DialogTitle>{title}</DialogTitle>
         <DialogContent>
@@ -587,7 +589,9 @@ export function FormDialog({
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={onClose}>{t("common.cancel")}</Button>
+          <Button disabled={save.isPending} onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
           <Button type="submit" variant="contained" disabled={save.isPending || submitDisabled}>
             {submitLabel ?? t("common.save")}
           </Button>
@@ -882,4 +886,41 @@ export function QueryState({ isPending, error }: { isPending: boolean; error: un
     return <ErrorState error={error} />;
   }
   return isPending ? <Typography>{t("common.loading")}</Typography> : null;
+}
+
+/** Form seçenekleri yüklenirken veya hata verirken kapanabilir durum. */
+export function DialogQueryFallback({
+  title,
+  isPending,
+  error,
+  onClose,
+}: {
+  title: string;
+  isPending: boolean;
+  error: unknown;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  if (!error) {
+    return (
+      <Backdrop
+        open={isPending}
+        onClick={onClose}
+        sx={{ zIndex: (theme) => theme.zIndex.modal + 1 }}
+      >
+        <CircularProgress color="inherit" aria-label={t("common.loading")} />
+      </Backdrop>
+    );
+  }
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="xs">
+      <DialogTitle>{title}</DialogTitle>
+      <DialogContent>
+        <QueryState isPending={false} error={error} />
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>{t("common.a11y.close")}</Button>
+      </DialogActions>
+    </Dialog>
+  );
 }

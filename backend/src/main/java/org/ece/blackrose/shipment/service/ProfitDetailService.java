@@ -17,6 +17,7 @@ import java.util.UUID;
 import org.ece.blackrose.finance.service.ExchangeRateService;
 import org.ece.blackrose.shipment.domain.FreightInvoice;
 import org.ece.blackrose.shipment.domain.Shipment;
+import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.InvoiceStatus;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.FreightInvoiceRepository;
 import org.ece.blackrose.shipment.service.ProfitBasis.CostItem;
@@ -73,12 +74,14 @@ public class ProfitDetailService {
                 ? shipment.getPlannedPickup()
                 : shipment.getCreatedAt());
     LocalDate tripDay = planned.isAfter(clock.today()) ? clock.today() : planned;
+    List<FreightInvoice> issuedInvoices =
+        invoices.findByShipmentIdInAndStatus(List.of(shipment.getId()), InvoiceStatus.ISSUED);
+    List<BulkRevenueRow> bulkLines = bulkRevenueLines(shipment.getId());
     LocalDate revenueDay =
-        invoices
-            .findByShipmentIdInAndStatus(List.of(shipment.getId()), InvoiceStatus.ISSUED)
-            .stream()
+        issuedInvoices.stream()
             .map(FreightInvoice::getInvoiceDate)
             .min(Comparator.naturalOrder())
+            .or(() -> bulkLines.stream().map(BulkRevenueRow::date).min(Comparator.naturalOrder()))
             .orElse(clock.dateOf(shipment.getCreatedAt()));
 
     List<CostItem> items = reconcile(detail.items(), profit.costBreakdown());
@@ -86,6 +89,8 @@ public class ProfitDetailService {
     Set<LocalDate> days = new HashSet<>();
     days.add(revenueDay);
     days.add(tripDay);
+    issuedInvoices.forEach(inv -> days.add(inv.getInvoiceDate()));
+    bulkLines.forEach(row -> days.add(row.date()));
     items.forEach(item -> days.add(item.date() == null ? tripDay : item.date()));
     extras.forEach(extra -> days.add(extra.date()));
     Map<LocalDate, Optional<BigDecimal>> usd = rates.findRates(USD, days);
@@ -194,12 +199,15 @@ public class ProfitDetailService {
         });
     List<SummaryRow> sectionRows = new ArrayList<>();
     sections.forEach((key, amount) -> sectionRows.add(new SummaryRow(key, amount)));
+    List<DetailLine> revenueLines =
+        buildRevenueLines(shipment, profit, issuedInvoices, bulkLines, revenueDay, usd);
     return new ProfitDetailResponse(
         shipment.getId(),
         profit.invoiced(),
         new Amount(revenueTl, revenueUsd),
         revenueDay,
         revenueRate,
+        revenueLines,
         costs,
         sectionRows,
         new Amount(profit.costTl(), costUsd),
@@ -255,6 +263,123 @@ public class ProfitDetailService {
     return "DRIVER".equals(item.group()) ? "DRIVER" : "OPERATION";
   }
 
+  private record BulkRevenueRow(
+      UUID invoiceId,
+      String invoiceNumber,
+      LocalDate date,
+      String description,
+      String currency,
+      BigDecimal netAmount,
+      BigDecimal netTl) {}
+
+  private List<BulkRevenueRow> bulkRevenueLines(UUID shipmentId) {
+    List<BulkRevenueRow> result = new ArrayList<>();
+    for (Object row :
+        entityManager
+            .createNativeQuery(
+                """
+                select f.id,
+                       f.number,
+                       f.invoice_date,
+                       l.description,
+                       l.currency,
+                       l.net_amount,
+                       l.net_tl
+                from freight_invoice_line l
+                join freight_invoice f on f.id = l.invoice_id
+                where (l.shipment_id = :sid or l.charge_shipment_id = :sid)
+                  and f.shipment_id is null
+                  and f.status = 'ISSUED'
+                  and f.deleted = false
+                  and l.deleted = false
+                order by f.invoice_date asc, f.number asc
+                """)
+            .setParameter("sid", shipmentId)
+            .getResultList()) {
+      Object[] r = (Object[]) row;
+      LocalDate date = r[2] instanceof LocalDate ld ? ld : ((java.sql.Date) r[2]).toLocalDate();
+      result.add(
+          new BulkRevenueRow(
+              r[0] instanceof UUID id ? id : UUID.fromString(r[0].toString()),
+              r[1].toString(),
+              date,
+              r[3] == null ? null : r[3].toString(),
+              r[4].toString().trim(),
+              (BigDecimal) r[5],
+              (BigDecimal) r[6]));
+    }
+    return result;
+  }
+
+  private static List<DetailLine> buildRevenueLines(
+      Shipment shipment,
+      ShipmentProfit profit,
+      List<FreightInvoice> issuedInvoices,
+      List<BulkRevenueRow> bulkLines,
+      LocalDate revenueDay,
+      Map<LocalDate, Optional<BigDecimal>> usd) {
+    List<DetailLine> lines = new ArrayList<>();
+    for (FreightInvoice inv : issuedInvoices) {
+      BigDecimal rate = usd.getOrDefault(inv.getInvoiceDate(), Optional.empty()).orElse(null);
+      BigDecimal netTl = inv.getNetTl() == null ? null : round(inv.getNetTl());
+      String currency = inv.getNet().currency();
+      BigDecimal original = inv.getNet().amount();
+      lines.add(
+          new DetailLine(
+              inv.getKind() == InvoiceKind.CANCELLATION_FEE
+                  ? "CANCELLATION_FEE"
+                  : "FREIGHT_INVOICE",
+              inv.getNumber(),
+              new Amount(netTl, toUsd(netTl, currency, original, rate)),
+              currency,
+              original == null ? null : round(original),
+              inv.getInvoiceDate(),
+              usdRate(currency, rate),
+              false,
+              "FREIGHT_INVOICE",
+              inv.getId()));
+    }
+    for (BulkRevenueRow row : bulkLines) {
+      BigDecimal rate = usd.getOrDefault(row.date(), Optional.empty()).orElse(null);
+      BigDecimal tl = row.netTl() == null ? null : round(row.netTl());
+      lines.add(
+          new DetailLine(
+              "FREIGHT_INVOICE",
+              row.description() != null && !row.description().isBlank()
+                  ? row.invoiceNumber() + " · " + row.description()
+                  : row.invoiceNumber(),
+              new Amount(tl, toUsd(tl, row.currency(), row.netAmount(), rate)),
+              row.currency(),
+              row.netAmount() == null ? null : round(row.netAmount()),
+              row.date(),
+              usdRate(row.currency(), rate),
+              false,
+              "FREIGHT_INVOICE",
+              row.invoiceId()));
+    }
+    if (!profit.invoiced()
+        && profit.estimatedRevenueTl() != null
+        && profit.estimatedRevenueTl().signum() != 0) {
+      BigDecimal estTl = round(profit.estimatedRevenueTl());
+      BigDecimal rate = usd.getOrDefault(revenueDay, Optional.empty()).orElse(null);
+      String currency = shipment.getCurrency();
+      BigDecimal original = shipment.getNet().amount();
+      lines.add(
+          new DetailLine(
+              "ESTIMATED_FREIGHT",
+              shipment.getNumber() + " (Tahmini)",
+              new Amount(estTl, toUsd(estTl, currency, original, rate)),
+              currency,
+              original == null ? null : round(original),
+              revenueDay,
+              usdRate(currency, rate),
+              false,
+              "SHIPMENT",
+              shipment.getId()));
+    }
+    return lines;
+  }
+
   /** Bilgi satırı: sefer hakedişi (eski kayıtta resmi maaş mahsubu), sefere özel avans. */
   private record Extra(String kind, BigDecimal amount, String currency, LocalDate date) {}
 
@@ -282,19 +407,19 @@ public class ProfitDetailService {
     for (Object row :
         entityManager
             .createNativeQuery(
-                "select amount, currency, cast(coalesce(paid_at, requested_at) as date)"
-                    + " from driver_advance_request where shipment_id = :id and kind = 'TRIP'"
-                    + " and status in ('APPROVED', 'PAID') and deleted = false"
-                    + " order by requested_at")
+                "select r.amount, r.currency,"
+                    + " coalesce(st.settlement_date, cast(coalesce(r.paid_at, r.requested_at) as date))"
+                    + " from driver_advance_request r"
+                    + " left join settlement st on st.id = r.settlement_id and st.deleted = false"
+                    + " where r.shipment_id = :id and r.kind = 'TRIP'"
+                    + " and r.status in ('APPROVED', 'PAID') and r.deleted = false"
+                    + " order by coalesce(st.settlement_date, cast(coalesce(r.paid_at, r.requested_at) as date)),"
+                    + " r.requested_at")
             .setParameter("id", shipmentId)
             .getResultList()) {
       Object[] r = (Object[]) row;
-      result.add(
-          new Extra(
-              "TRIP_ADVANCE",
-              (BigDecimal) r[0],
-              r[1].toString().trim(),
-              ((java.sql.Date) r[2]).toLocalDate()));
+      LocalDate date = r[2] instanceof LocalDate ld ? ld : ((java.sql.Date) r[2]).toLocalDate();
+      result.add(new Extra("TRIP_ADVANCE", (BigDecimal) r[0], r[1].toString().trim(), date));
     }
     return result;
   }
