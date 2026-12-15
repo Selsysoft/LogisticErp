@@ -243,7 +243,7 @@ export function FleetExpenseItemsDialog({ onClose }: { onClose: () => void }) {
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>{t("common.close")}</Button>
+        <Button onClick={onClose}>{t("common.a11y.close")}</Button>
       </DialogActions>
     </Dialog>
   );
