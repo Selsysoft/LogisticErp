@@ -112,6 +112,9 @@ public class FleetAssetService {
   /** Kesintinin cari kaynak türü (zimmet başına tek kayıt). */
   static final String LOSS_SOURCE = "ASSET_LOSS";
 
+  /** Araç masrafıyla birlikte açılan demirbaş ve zimmet kimlikleri. */
+  public record AssetLink(UUID assetId, UUID assignmentId) {}
+
   /** Zimmet tutanağı PDF'i. */
   public record AssignmentSheet(String fileName, byte[] content) {}
 
@@ -207,6 +210,107 @@ public class FleetAssetService {
     FleetAsset.Details details = details(request, null);
     FleetAsset asset = assets.save(new FleetAsset(company, request.branchId(), details));
     return toResponse(asset, 0);
+  }
+
+  /**
+   * Bir araca aynı adlı demirbaşın daha önce verilip verilmediğini döner (en yeni başta);
+   * operatöre "daha önce şu tarihte şu kişiye zimmetlendi" uyarısı göstermek içindir.
+   */
+  @Transactional(readOnly = true)
+  public List<AssignmentResponse> vehicleAssetHistory(UUID vehicleId, String assetName) {
+    if (vehicleId == null || blankToNull(assetName) == null) {
+      return List.of();
+    }
+    scope.requireVisible(vehicle(vehicleId).getBranchId());
+    List<FleetAssetAssignment> rows =
+        assignments.findVehicleHistoryByAssetName(vehicleId, assetName.trim());
+    return rows.isEmpty() ? List.of() : toResponses(rows);
+  }
+
+  /**
+   * Araç gideri kaydıyla tek işlemde demirbaş oluşturup araca (ve seçildiyse sürücüye) zimmetler.
+   */
+  @Transactional
+  @SuppressWarnings("java:S107")
+  public AssetLink createAndAssignForExpense(
+      UUID companyId,
+      UUID branchId,
+      UUID vehicleId,
+      UUID driverId,
+      LocalDate date,
+      Money value,
+      String name,
+      String category,
+      String serialNo,
+      Integer quantity,
+      LocalDate endDate,
+      String notes) {
+    String cleanName = blankToNull(name);
+    if (cleanName == null) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST,
+          "ASSET_NAME_REQUIRED",
+          "Zimmetlenecek ekipman / demirbaş adı zorunludur.");
+    }
+    int qty = quantity == null ? 1 : quantity;
+    if (qty < 1) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST, "ASSET_QUANTITY_INVALID", "Adet en az 1 olmalıdır.");
+    }
+    String cleanCategory = blankToNull(category);
+    String effectiveCategory = cleanCategory == null ? "Araç ekipmanı" : cleanCategory;
+    String serial = blankToNull(serialNo);
+    if (serial != null && qty > 1) {
+      throw serialQuantity();
+    }
+    if (serial != null && assets.existsBySerialNoIgnoreCaseAndIdNot(serial, new UUID(0, 0))) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "ASSET_SERIAL_DUPLICATE",
+          "Bu seri numarası başka bir demirbaşta kayıtlı.");
+    }
+    FleetAsset.Details assetDetails =
+        new FleetAsset.Details(
+            null,
+            cleanName,
+            effectiveCategory,
+            serial,
+            qty,
+            value,
+            endDate,
+            blankToNull(notes));
+    FleetAsset asset = assets.save(new FleetAsset(companyId, branchId, assetDetails));
+    FleetAssetAssignment assignment =
+        assignments.save(
+            new FleetAssetAssignment(
+                asset, vehicleId, driverId, qty, date, blankToNull(notes)));
+    return new AssetLink(asset.getId(), assignment.getId());
+  }
+
+  /**
+   * Araç gideri ters çevrildiğinde bağlı zimmeti iade olarak kapatır ve başka etkin zimmet yoksa
+   * demirbaşı pasife alır.
+   */
+  @Transactional
+  public void closeFromReversedExpense(UUID assignmentId, UUID assetId, LocalDate date) {
+    if (assignmentId != null) {
+      assignments
+          .findById(assignmentId)
+          .filter(FleetAssetAssignment::isActive)
+          .ifPresent(
+              a -> {
+                LocalDate closeDate =
+                    date != null && !date.isBefore(a.getAssignedOn()) ? date : a.getAssignedOn();
+                a.close(AssignmentStatus.RETURNED, closeDate, "Araç gideri iptal edildi");
+              });
+      assignments.flush();
+    }
+    if (assetId != null && !assignments.existsByAssetIdAndStatus(assetId, AssignmentStatus.ACTIVE)) {
+      assets
+          .findById(assetId)
+          .filter(FleetAsset::isActive)
+          .ifPresent(FleetAsset::deactivate);
+    }
   }
 
   /**

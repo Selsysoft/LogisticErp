@@ -72,6 +72,14 @@ public class FleetAssetController {
     return service.categories();
   }
 
+  /** Aynı araca aynı adlı demirbaşın geçmiş zimmetlerini döner (mükerrer alım uyarısı). */
+  @GetMapping("/assets/vehicle-history")
+  @PreAuthorize(VIEW)
+  List<AssignmentResponse> vehicleHistory(
+      @RequestParam UUID vehicleId, @RequestParam String name) {
+    return service.vehicleAssetHistory(vehicleId, name);
+  }
+
   @GetMapping("/assets/{id}")
   @PreAuthorize(VIEW)
   AssetResponse get(@PathVariable UUID id) {

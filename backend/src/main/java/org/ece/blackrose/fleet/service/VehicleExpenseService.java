@@ -28,6 +28,7 @@ import org.ece.blackrose.finance.service.LedgerService;
 import org.ece.blackrose.finance.service.LedgerService.Posting;
 import org.ece.blackrose.finance.service.SettlementService;
 import org.ece.blackrose.finance.web.FinanceDtos.SettlementRequest;
+import org.ece.blackrose.fleet.asset.FleetAssetService;
 import org.ece.blackrose.fleet.domain.Driver;
 import org.ece.blackrose.fleet.domain.FleetTypes.ExpenseKind;
 import org.ece.blackrose.fleet.domain.FleetTypes.ExpensePayer;
@@ -75,6 +76,7 @@ public class VehicleExpenseService {
   private final FuelStationService fuelStations;
   private final AccountAccess access;
   private final CompanyIdentityRule identityRule;
+  private final FleetAssetService fleetAssets;
 
   @SuppressWarnings("java:S107")
   public VehicleExpenseService(
@@ -96,9 +98,11 @@ public class VehicleExpenseService {
       OdometerService odometer,
       FuelStationService fuelStations,
       AccountAccess access,
-      CompanyIdentityRule identityRule) {
+      CompanyIdentityRule identityRule,
+      FleetAssetService fleetAssets) {
     this.access = access;
     this.identityRule = identityRule;
+    this.fleetAssets = fleetAssets;
     this.odometer = odometer;
     this.fuelStations = fuelStations;
     this.costShares = costShares;
@@ -249,7 +253,51 @@ public class VehicleExpenseService {
     if (request.shipmentId() != null) {
       expense.linkedTo(tripLink.link(request.shipmentId(), request.legId(), expense));
     }
+    if (shouldAssignAsAsset(request)) {
+      String assetName =
+          request.assetName() != null && !request.assetName().isBlank()
+              ? request.assetName()
+              : request.description();
+      if (assetName != null && !assetName.isBlank()) {
+        var previous = fleetAssets.vehicleAssetHistory(vehicleId, assetName);
+        if (!previous.isEmpty()) {
+          var latest = previous.get(0);
+          String assignee =
+              latest.driverName() != null ? " · Zimmetli: " + latest.driverName() : "";
+          expense.warn(
+              "Bu araca daha önce \""
+                  + assetName.trim()
+                  + "\" verilmiş ("
+                  + latest.assignedOn()
+                  + assignee
+                  + ").");
+        }
+      }
+      String assetNote = "Araç gideri · " + vehicle.getPlate();
+      var link =
+          fleetAssets.createAndAssignForExpense(
+              companyId,
+              request.branchId(),
+              vehicleId,
+              request.driverId(),
+              request.date(),
+              request.money(),
+              assetName,
+              request.assetCategory(),
+              request.assetSerialNo(),
+              request.assetQuantity(),
+              request.assetEndDate(),
+              assetNote);
+      expense.linkAsset(link.assetId(), link.assignmentId());
+    }
     return expense;
+  }
+
+  private static boolean shouldAssignAsAsset(SaveVehicleExpenseRequest request) {
+    if (request.assignAsAsset() != null) {
+      return request.assignAsAsset();
+    }
+    return request.kind() == ExpenseKind.EQUIPMENT;
   }
 
   private void post(
@@ -425,6 +473,10 @@ public class VehicleExpenseService {
     }
     expense.markDeleted();
     expenses.flush();
+    if (expense.getFleetAssetAssignmentId() != null || expense.getFleetAssetId() != null) {
+      fleetAssets.closeFromReversedExpense(
+          expense.getFleetAssetAssignmentId(), expense.getFleetAssetId(), date);
+    }
     // Km geçmişindeki gider kaydı da düşer (P7-B1).
     odometer.dropExpense(expense.getVehicleId(), id);
   }
@@ -481,11 +533,15 @@ public class VehicleExpenseService {
           case FUEL -> "FUEL";
           case TIRE -> "TIRE";
           case MAINTENANCE, REPAIR -> "REPAIR";
+          case SPARE_PART -> "SPARE_PART";
           case TOLL -> "TOLL";
           case FINE -> "FINE";
           case WASH -> "WASH";
           case PARKING -> "PARKING";
+          case INSPECTION -> "INSPECTION";
+          case CONSUMABLE -> "CONSUMABLE";
           case ADBLUE -> "ADBLUE";
+          case EQUIPMENT -> "EQUIPMENT";
           case OTHER -> "VEHICLE_OTHER";
         };
     return expenseItems

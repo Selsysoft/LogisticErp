@@ -57,6 +57,34 @@ function respond(call: Call): unknown {
   if (method === "GET" && path.includes("/current-assignment")) {
     return { driverId: null, driverName: null };
   }
+  if (method === "GET" && path.startsWith("/fleet/expense-items")) {
+    return [
+      {
+        id: "ei-1",
+        name: "Yangın tüpü",
+        expenseKind: "EQUIPMENT",
+        assetTracked: true,
+        assetCategory: "Güvenlik ekipmanı",
+        active: true,
+      },
+    ];
+  }
+  if (method === "GET" && path.startsWith("/fleet/assets/vehicle-history")) {
+    return [
+      {
+        id: "prev-1",
+        assetId: "asset-prev",
+        assetName: "Yangın tüpü",
+        vehicleId: "v1",
+        vehiclePlate: "34 AB 1",
+        driverId: "d1",
+        driverName: "Ali Veli",
+        quantity: 1,
+        assignedOn: "2026-11-10",
+        status: "ACTIVE",
+      },
+    ];
+  }
   if (method === "GET") return page([]);
   return {};
 }
@@ -203,5 +231,51 @@ describe("Araç masrafları (P4b-F4)", { timeout: 30_000 }, () => {
     await waitFor(() =>
       expect(within(second).getByRole("columnheader", { name: "Tutar" })).toBeTruthy(),
     );
+  });
+
+  it("iki gruplu gider menüsü, zimmetli ekipman alımı ve Zimmet rozeti çalışır", async () => {
+    expenses = [
+      {
+        id: "x3",
+        vehicleId: "v1",
+        kind: "EQUIPMENT",
+        expenseDate: "2026-12-15",
+        odometerKm: null,
+        description: "6 kg KKT Yangın söndürücü",
+        money: { amount: "1250.00", currency: "TRY" },
+        tlAmount: 1250,
+        branchId: "b1",
+        paidBy: "DRIVER",
+        driverId: "d1",
+        receiptNo: "YS-01",
+        fleetAssetId: "asset-1",
+        fleetAssetAssignmentId: "assign-1",
+      },
+    ];
+    renderAt("/fleet/expenses");
+    const table = await screen.findByRole("table");
+    await waitFor(() => expect(table.textContent).toContain("Demirbaş / Ekipman"));
+    expect(within(table).getByText("Zimmet")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Gider ekle" }));
+    const menu = await screen.findByRole("menu", { name: "Gider türü seçin" });
+    expect(within(menu).getByText("Operasyon & bakım giderleri")).toBeTruthy();
+    expect(within(menu).getByText("Demirbaş / ekipman (zimmetli alım)")).toBeTruthy();
+    for (const kind of ["Yedek parça", "Muayene / Vize", "Sarf malzeme", "Demirbaş / Ekipman"]) {
+      expect(within(menu).getByRole("menuitem", { name: kind })).toBeTruthy();
+    }
+
+    fireEvent.click(within(menu).getByRole("menuitem", { name: /Yangın tüpü/ }));
+    const dialog = await screen.findByRole("dialog");
+    const checkbox = within(dialog).getByLabelText(
+      "Araca zimmet / demirbaş olarak ekle",
+    ) as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+    expect(
+      (within(dialog).getByLabelText("Ekipman / demirbaş adı") as HTMLInputElement).value,
+    ).toBe("Yangın tüpü");
+    const warning = await within(dialog).findByTestId("mukerrer-zimmet-uyari");
+    expect(warning.textContent).toContain("Yangın tüpü");
+    expect(warning.textContent).toContain("Ali Veli");
   });
 });

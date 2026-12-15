@@ -129,12 +129,16 @@ final class LedgerSources {
           LedgerEntryType.FUEL,
           LedgerEntryType.MAINTENANCE,
           LedgerEntryType.REPAIR,
+          LedgerEntryType.SPARE_PART,
           LedgerEntryType.TIRE,
           LedgerEntryType.TOLL,
           LedgerEntryType.FINE,
           LedgerEntryType.WASH,
           LedgerEntryType.PARKING,
+          LedgerEntryType.INSPECTION,
+          LedgerEntryType.CONSUMABLE,
           LedgerEntryType.ADBLUE,
+          LedgerEntryType.EQUIPMENT,
           LedgerEntryType.OTHER);
     }
 

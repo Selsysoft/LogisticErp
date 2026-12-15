@@ -1,4 +1,13 @@
-import { Button, Menu, MenuItem, Stack, Typography } from "@mui/material";
+import {
+  Button,
+  Chip,
+  Divider,
+  ListSubheader,
+  Menu,
+  MenuItem,
+  Stack,
+  Typography,
+} from "@mui/material";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -30,7 +39,18 @@ import {
 } from "../finance/common";
 import { Page } from "../finance/types";
 import { useListEmpty } from "../operations/listTools";
-import { ALL_EXPENSE_KINDS, CreatedExpense, ExpenseDialog } from "./ExpenseDialog";
+import {
+  ALL_EXPENSE_KINDS,
+  ASSET_EXPENSE_KINDS,
+  CreatedExpense,
+  ExpenseDialog,
+  OPERATIONAL_EXPENSE_KINDS,
+} from "./ExpenseDialog";
+import {
+  type FleetExpenseItem,
+  FleetExpenseItemsDialog,
+  useFleetExpenseItems,
+} from "./FleetExpenseItemsDialog";
 import { Vehicle, VehicleExpense } from "./types";
 
 const SEARCH_KEY = "ara";
@@ -50,6 +70,8 @@ type ExpenseRow = VehicleExpense & {
   paidBy?: "SUPPLIER" | "FUND" | "DRIVER" | null;
   driverId?: string | null;
   receiptNo?: string | null;
+  fleetAssetId?: string | null;
+  fleetAssetAssignmentId?: string | null;
 };
 
 /**
@@ -84,12 +106,14 @@ export function ExpensesPage() {
   const canFinancial = useCan("FINANCIAL_VIEW");
   const branches = useBranches();
   const [search, setSearch] = useSearchParams();
-  const [adding, setAdding] = useState<string | null>(null);
+  const [adding, setAdding] = useState<{ kind: string; item?: FleetExpenseItem } | null>(null);
+  const [managingItems, setManagingItems] = useState(false);
   // "auto": `?yeni=1` gelince tür menüsü kendiliğinden açılır; kullanıcı kapatınca "closed".
   const [menuState, setMenuState] = useState<"auto" | "open" | "closed">("auto");
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const [reversing, setReversing] = useState<ExpenseRow | null>(null);
   const [sharing, setSharing] = useState<CreatedExpense | null>(null);
+  const expenseItems = useFleetExpenseItems(true);
 
   const vehicles = useQuery({
     queryKey: ["fleet", "vehicles", "options"],
@@ -170,6 +194,9 @@ export function ExpensesPage() {
         />
         {canEdit && (
           <>
+            <Button variant="outlined" onClick={() => setManagingItems(true)}>
+              {t("costs.expenseItems.button")}
+            </Button>
             <Button
               ref={setAnchor}
               id="gider-ekle"
@@ -191,17 +218,58 @@ export function ExpensesPage() {
               }}
               slotProps={{ list: { "aria-label": t(`${C}.addMenu`) } }}
             >
-              {ALL_EXPENSE_KINDS.map((value) => (
+              <ListSubheader disableSticky>{t("costs.expenseGroup.OPERATIONAL")}</ListSubheader>
+              {OPERATIONAL_EXPENSE_KINDS.map((value) => (
                 <MenuItem
                   key={value}
                   onClick={() => {
                     setMenu(false);
-                    setAdding(value);
+                    setAdding({ kind: value });
                   }}
                 >
                   {t(`costs.expenseKind.${value}`)}
                 </MenuItem>
               ))}
+              <Divider />
+              <ListSubheader disableSticky>{t("costs.expenseGroup.ASSET")}</ListSubheader>
+              {ASSET_EXPENSE_KINDS.map((value) => (
+                <MenuItem
+                  key={value}
+                  onClick={() => {
+                    setMenu(false);
+                    setAdding({ kind: value });
+                  }}
+                >
+                  {t(`costs.expenseKind.${value}`)}
+                </MenuItem>
+              ))}
+              {(expenseItems.data ?? []).length > 0 && (
+                <>
+                  <Divider />
+                  <ListSubheader disableSticky>{t("costs.expenseGroup.CUSTOM")}</ListSubheader>
+                  {(expenseItems.data ?? []).map((item) => (
+                    <MenuItem
+                      key={item.id}
+                      onClick={() => {
+                        setMenu(false);
+                        setAdding({ kind: item.expenseKind, item });
+                      }}
+                    >
+                      <Stack direction="row" spacing={1} alignItems="center">
+                        <span>{item.name}</span>
+                        {item.assetTracked && (
+                          <Chip
+                            size="small"
+                            color="info"
+                            variant="outlined"
+                            label={t(`${C}.assetLinkedBadge`)}
+                          />
+                        )}
+                      </Stack>
+                    </MenuItem>
+                  ))}
+                </>
+              )}
             </Menu>
           </>
         )}
@@ -231,7 +299,19 @@ export function ExpensesPage() {
             {
               id: "kind",
               header: t("fleet.field.kind"),
-              render: (r) => t(`costs.expenseKind.${r.kind}`, { defaultValue: r.kind }),
+              render: (r) => (
+                <Stack direction="row" spacing={0.75} alignItems="center">
+                  <span>{t(`costs.expenseKind.${r.kind}`, { defaultValue: r.kind })}</span>
+                  {r.fleetAssetAssignmentId && (
+                    <Chip
+                      size="small"
+                      color="info"
+                      variant="outlined"
+                      label={t(`${C}.assetLinkedBadge`)}
+                    />
+                  )}
+                </Stack>
+              ),
             },
             {
               id: "driver",
@@ -306,9 +386,16 @@ export function ExpensesPage() {
       )}
       {adding && vehicles.data && (
         <ExpenseDialog
-          kind={adding}
+          kind={adding.kind}
           vehicles={vehicles.data}
-          initial={{ vehicleId: presetVehicle, driverId: presetDriver }}
+          initial={{
+            vehicleId: presetVehicle,
+            driverId: presetDriver,
+            assignAsAsset: adding.item ? adding.item.assetTracked : undefined,
+            assetName: adding.item?.assetTracked ? adding.item.name : undefined,
+            assetCategory: adding.item?.assetCategory ?? undefined,
+            description: adding.item ? adding.item.name : undefined,
+          }}
           onClose={() => {
             setAdding(null);
             clearPreset();
@@ -321,6 +408,7 @@ export function ExpensesPage() {
           }}
         />
       )}
+      {managingItems && <FleetExpenseItemsDialog onClose={() => setManagingItems(false)} />}
       {reversing && (
         // Ters kayıt tarihli onay penceresi (P4b denetim bulgusu 10): onaysız ve bugüne sabit değil.
         <FormDialog
