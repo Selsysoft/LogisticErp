@@ -21,6 +21,8 @@ import { useAuthStore } from "../../auth/authStore";
 import { ErrorState } from "../../components/ErrorState";
 import { useUnreadCount } from "../../pwa/notifications";
 import { PwaNotices } from "../../pwa/PwaNotices";
+import { useDriverChatUnread } from "../chat/chatApi";
+import { ContextChatButton } from "../chat/ContextChatButton";
 import { disablePush } from "../../pwa/push";
 import { BRAND, driverTheme } from "../../theme";
 import { formatAmount, formatDate, QueryState } from "../finance/common";
@@ -73,6 +75,7 @@ export function DriverLayout() {
   const { ops, syncing, sentCount, init, sync, retry, discard, store, owner } = useDriverQueue();
   const trips = useTrips();
   const unread = useUnreadCount();
+  const chatUnread = useDriverChatUnread().data?.count ?? 0;
   const [sharing, setSharing] = useState(locationEnabled());
   const known = useRef<Set<string> | null>(null);
   const [newTrip, setNewTrip] = useState(false);
@@ -181,6 +184,11 @@ export function DriverLayout() {
             </Button>
             <Button component={RouterLink} to="/driver/expenses" sx={ACTIVE_TOUCH}>
               {t("driver.nav.expenses")}
+            </Button>
+            <Button component={RouterLink} to="/driver/messages" sx={ACTIVE_TOUCH}>
+              {chatUnread > 0
+                ? t("driver.nav.messagesCount", { count: chatUnread })
+                : t("driver.nav.messages")}
             </Button>
             <Button component={RouterLink} to="/driver/notifications" sx={ACTIVE_TOUCH}>
               {unread > 0
@@ -319,6 +327,10 @@ export function DriverExpensesPage() {
               {row.reviewNote}
             </Typography>
           )}
+          <ContextChatButton
+            title={`${t("chat.context")} · ${t(`driver.expenseKind.${row.kind}`)}`}
+            scope={{ side: "driver", contextType: "DRIVER_EXPENSE", contextId: row.id }}
+          />
         </Card>
       ))}
     </Stack>

@@ -2,6 +2,7 @@ import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
 import AccountBalanceWalletIcon from "@mui/icons-material/AccountBalanceWallet";
 import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import AssessmentIcon from "@mui/icons-material/Assessment";
+import ForumIcon from "@mui/icons-material/Forum";
 import BadgeIcon from "@mui/icons-material/Badge";
 import CalculateIcon from "@mui/icons-material/Calculate";
 import CardMembershipIcon from "@mui/icons-material/CardMembership";
@@ -110,6 +111,13 @@ export const MODULE_ITEMS: NavItem[] = [
     label: "nav.operations",
     permission: "SHIPMENT_VIEW",
     Icon: LocalShippingIcon,
+    section: "logistics",
+  },
+  // Şoför Masası (sofor.md SFR-070, SFR-031 c): tüm ofis rolleri; sunucu şoför-yalnızı reddeder.
+  {
+    path: "/driver-desk",
+    label: "nav.driverDesk",
+    Icon: ForumIcon,
     section: "logistics",
   },
   // P4b-F0 sırası: Operasyon · (Araçlar · Sürücüler) · Filo · Satış/CRM · Depo · Gümrük.

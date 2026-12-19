@@ -17,6 +17,9 @@ const SPEC = resolve(SRC, "../../docs/api/openapi.json");
 
 /** Adı şemadakinden farklı olan tipler: "modül/Tip" -> şema adı. */
 const SCHEMA_OF: Record<string, string> = {
+  // Şoför portalı (sofor.md F03, F04).
+  "chat/ChatMessage": "MessageResponse",
+  "driver/TripSteps": "TripStepsView",
   "crm/StoredFile": "FileResponse",
   "personnel/SalaryRow": "SalaryDefinitionRowResponse",
   "crm/Dashboard": "CrmDashboardResponse",
@@ -133,6 +136,8 @@ const TWELVE_EIGHT_TYPES: Record<string, string> = {
 
 /** API yanıtı olmayan, yalnız ekranda kullanılan tipler. */
 const LOCAL = new Set([
+  // Sohbet ekranının süzgeç tanımı; API tipi değil.
+  "chat/ChatScope",
   "driver/QueuedOp",
   "operations/OfficeExpensePreset",
   "operations/ShipmentTourPreset",

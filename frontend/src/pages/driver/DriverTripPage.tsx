@@ -616,6 +616,14 @@ export function DriverTripPage() {
             ),
           )}
         {stepped && steps.length === 0 && <Alert severity="success">{t("driver.step.done")}</Alert>}
+        <Button
+          component={RouterLink}
+          to={`/driver/messages?trip=${trip.id}`}
+          variant="outlined"
+          sx={TOUCH}
+        >
+          {t("driver.nav.tripChat")}
+        </Button>
         {canUndo && trip.steps?.undoKind && (
           <Button color="warning" disabled={busy} sx={TOUCH} onClick={() => void undo()}>
             {t("driver.step.undo", {

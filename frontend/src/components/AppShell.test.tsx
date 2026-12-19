@@ -254,7 +254,7 @@ describe("AppShell kabuk (DA-T T2)", () => {
     expect(logout).toHaveBeenCalledTimes(1);
   });
 
-  it("Lojistik: Operasyon · Araçlar · Sürücüler · Sefer Hesabı · Filo sırası; /driver ofis menüsünde yok (P4b-F0, K12b)", () => {
+  it("Lojistik: Operasyon · Araçlar · Sürücüler · Sefer Hesabı · Şoför Masası · Filo sırası; /driver ofis menüsünde yok (P4b-F0, K12b)", () => {
     useAuthStore.setState({
       me: {
         ...me,
@@ -273,6 +273,7 @@ describe("AppShell kabuk (DA-T T2)", () => {
       ["Araçlar", "/fleet/vehicles"],
       ["Sürücüler", "/fleet/drivers"],
       ["Sefer Hesabı", "/fleet/tours"],
+      ["Şoför Masası", "/driver-desk"],
       ["Filo", "/fleet"],
       ["Satış/CRM", "/crm"],
     ]);

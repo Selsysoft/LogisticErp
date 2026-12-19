@@ -22,6 +22,7 @@ import {
 } from "@mui/material";
 import { FormEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ContextChatButton } from "../chat/ContextChatButton";
 import { useSearchParams } from "react-router-dom";
 import { ErrorState } from "../../components/ErrorState";
 import { EmptyState } from "../../components/EmptyState";
@@ -220,6 +221,10 @@ function AdvanceCard({
             {t("driverSelf.advances.rejectReason", { reason: request.rejectReason })}
           </Alert>
         )}
+        <ContextChatButton
+          title={`${t("chat.context")} · ${request.requestNo}`}
+          scope={{ side: "driver", contextType: "DRIVER_ADVANCE", contextId: request.id }}
+        />
         {CANCELLABLE.includes(request.status) && (
           <Button color="error" onClick={() => onCancel(request)} sx={{ mt: 1, px: 0 }}>
             {t("driverSelf.advances.cancel")}

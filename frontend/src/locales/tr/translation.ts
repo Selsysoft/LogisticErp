@@ -16,6 +16,7 @@ import crm from "./crm";
 import crmImport from "./crmImport";
 import customs from "./customs";
 import dailyRates from "./dailyRates";
+import chat from "./chat";
 import driver from "./driver";
 import driverSelf from "./driverSelf";
 import error from "./error";
@@ -77,6 +78,7 @@ export default {
   finance,
   crm,
   operations,
+  chat,
   driver,
   subscription,
   saas,

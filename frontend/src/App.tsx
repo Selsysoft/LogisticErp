@@ -191,6 +191,11 @@ const DriverExpensesPage = lazyPage(() => import("./pages/driver/DriverApp"), "D
 const DriverLayout = lazyPage(() => import("./pages/driver/DriverApp"), "DriverLayout");
 const DriverTripsPage = lazyPage(() => import("./pages/driver/DriverApp"), "DriverTripsPage");
 const DriverTripPage = lazyPage(() => import("./pages/driver/DriverTripPage"), "DriverTripPage");
+const DriverMessagesPage = lazyPage(
+  () => import("./pages/driver/DriverMessagesPage"),
+  "DriverMessagesPage",
+);
+const DriverDeskPage = lazyPage(() => import("./pages/chat/DriverDeskPage"), "DriverDeskPage");
 const DriverNotificationsPage = lazyPage(
   () => import("./pages/driver/DriverNotificationsPage"),
   "DriverNotificationsPage",
@@ -569,6 +574,7 @@ export function App() {
             <Route path="trips/:id" element={<DriverTripPage />} />
             <Route path="expenses" element={<DriverExpensesPage />} />
             <Route path="notifications" element={<DriverNotificationsPage />} />
+            <Route path="messages" element={<DriverMessagesPage />} />
           </Route>
           {/* P4b-F3b: sürücü "Hesabım" — ofis kabuğu dışında yalın kabuk; sürücü-yalnız kullanıcının
               ofis adresleri ShellSwitch ile buraya döner. */}
@@ -657,6 +663,7 @@ export function App() {
           <Route element={<ShellSwitch />}>
             <Route path="/" element={<LandingRedirect />} />
             <Route path="/dashboard" element={<HomePage />} />
+            <Route path="/driver-desk" element={<DriverDeskPage />} />
             <Route
               path="/finance"
               element={

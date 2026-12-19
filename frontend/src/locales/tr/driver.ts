@@ -13,6 +13,9 @@ export default {
     account: "Hesabım",
     notifications: "Bildirimler",
     notificationsCount: "Bildirimler ({{count}})",
+    messages: "Mesajlar",
+    messagesCount: "Mesajlar ({{count}})",
+    tripChat: "Sefer sohbeti",
     back: "Seferlere dön",
   },
   notifications: {

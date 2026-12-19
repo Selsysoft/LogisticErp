@@ -4,6 +4,7 @@ export default {
   finance: "Finans",
   ztoFinance: "ZTO Finans",
   operations: "Operasyon",
+  driverDesk: "Şoför Masası",
   integrations: "Entegrasyonlar",
   reports: "Raporlar",
   crm: "Satış/CRM",

@@ -597,14 +597,14 @@ Durum değerleri: `Bekliyor` · `Devam` · `Bitti` · `Engelli` (engel nedeni ya
 
 | ID | Görev | Durum |
 |---|---|---|
-| SFR-F04-001 | Mesaj, sürüm, okundu, duyuru tabloları; `client_op_id` tekilliği | Bekliyor |
-| SFR-F04-002 | Şoför uçları: genel akış, sefer bağlamı, bağlamlı gönderim, 5 dk düzenleme, geri çekme, okundu | Bekliyor |
-| SFR-F04-003 | Ek: fotoğraf + PDF; mesaj eki için dosya politikası (ClamAV, 20 MB mevcut kurallar) | Bekliyor |
-| SFR-F04-004 | Ofis uçları: tüm ofis rolleri (A-5 teyidiyle), duyuru gönderme | Bekliyor |
-| SFR-F04-005 | Masraf ve avans detayında bağlamlı mesaj alanı (aynı kayıt) | Bekliyor |
-| SFR-F04-006 | Şoför arayüzü: genel sohbet + sefer başlıkları akordeonu; "düzenlendi"/"geri çekildi" görünümü | Bekliyor |
-| SFR-F04-007 | Şoför Masası (ofis): şoför listesi + okunmamış, genel akış, son iki sefer akordeonu, duyuru | Bekliyor |
-| SFR-F04-008 | Yeni mesajda push + uygulama içi bildirim (F02) | Bekliyor |
+| SFR-F04-001 | Mesaj, sürüm, okundu, duyuru tabloları; `client_op_id` tekilliği | Bitti |
+| SFR-F04-002 | Şoför uçları: genel akış, sefer bağlamı, bağlamlı gönderim, 5 dk düzenleme, geri çekme, okundu | Bitti |
+| SFR-F04-003 | Ek: fotoğraf + PDF; mesaj eki için dosya politikası (ClamAV, 20 MB mevcut kurallar) | Bitti |
+| SFR-F04-004 | Ofis uçları: tüm ofis rolleri (A-5 teyidiyle), duyuru gönderme | Bitti |
+| SFR-F04-005 | Masraf ve avans detayında bağlamlı mesaj alanı (aynı kayıt) | Bitti |
+| SFR-F04-006 | Şoför arayüzü: genel sohbet + sefer başlıkları akordeonu; "düzenlendi"/"geri çekildi" görünümü | Bitti |
+| SFR-F04-007 | Şoför Masası (ofis): şoför listesi + okunmamış, genel akış, son iki sefer akordeonu, duyuru | Bitti |
+| SFR-F04-008 | Yeni mesajda push + uygulama içi bildirim (F02) | Bitti |
 
 **F05 — Acil konum**
 
@@ -793,6 +793,27 @@ Yalnız inceleme yapıldı; kod, veritabanı ve ekran değişmedi. Docker kapal�
 - `vitest src/pages/driver src/pages/selfservice src/pwa`: geçti (yeni `tripSteps.test.ts` 4).
 - `lint` 0 hata, `build` başarılı.
 - Ofisin girdiği seferlerde (şoför uygulaması kullanılmadan) davranış değişmedi; ofis uçlarına dokunulmadı.
+
+### 24.9 Faz F04 raporu — 2026-12-20
+
+| Görev | Yapılan |
+|---|---|
+| F04-001 | V113: `driver_message` (şoför başına tek konuşma; isteğe bağlı sefer ve bağlam; `client_id` tekil; silme yok), `driver_message_version` (düzenlemede önceki metin), `driver_message_read` (kişi başına okundu) |
+| F04-002 | Şoför uçları: `GET/POST /driver/messages` (genel, `shipmentId` ya da bağlam süzgeci; çok parçalı gönderim), `unread-count`, `read`; ortak `PUT /messages/{id}` (yalnız gönderen, 5 dk), `POST /messages/{id}/retract` (yalnız gönderen; şoförde metin gizlenir, ofiste kalır). Aynı istemci anahtarı ikinci satır açmaz |
+| F04-003 | Ek: yalnız PNG/JPEG/PDF (içerikten tanınır), en çok 10 MB, ClamAV taramalı `storeSubmitted`; `GET /messages/{id}/file` yalnız konuşmanın taraflarına. Ek dosyalar genel dosya uçlarından açılmaz |
+| F04-004 | Ofis uçları (`/fleet/driver-messages/...`, `/fleet/drivers/{id}/messages`, `recent-trips`, `versions`, `announcements`): sürücü-yalnız kullanıcı 403 `OFFICE_ONLY`; ⚠️ A-5 cevabı beklenmeden plandaki varsayılan uygulandı: mevcut iş yeri kapsamı (`branch_scope`) geçerli |
+| F04-005 | Bağlam: `DRIVER_EXPENSE` ve `DRIVER_ADVANCE` (kayıt şoföre ait olmalı; sefer kayıttan türetilir). Şoför tarafında masraf ve avans kartlarında "Mesajlar" penceresi — yazılan mesaj aynı satır olarak genel akışta ve sefer sohbetinde görünür. Ofis bu mesajları Şoför Masası'nda görür; ofisin masraf/avans onay ekranlarına ayrı bağlam penceresi eklenmedi |
+| F04-006 | `/driver/messages`: genel akış + sefer başlıkları akordeonu (aktif seferler ve mesajı olan seferler), `?trip=` ile tek sefer sohbeti; sefer ekranında "Sefer sohbeti"; "düzenlendi", "geri çekildi", "okundu", duyuru ve acil işaretleri |
+| F04-007 | Şoför Masası (`/driver-desk`, ofis menüsünde Lojistik altında, tüm ofis rolleri): aramalı konuşma listesi (okunmamış sayısı, okunmamış acil vurgusu), seçili şoförün akışı, son iki seferin sohbet akordeonu, duyuru gönderme |
+| F04-008 | Ofisten şoföre mesaj ve duyuru uygulama içi bildirim + push (F02) üretir; şoför mesajı ofise push üretmez (Şoför Masası sayaçları) |
+
+**Düzeltme (F01–F04 genelinde):** `OpenApiContractIT` depodaki `docs/api/openapi.json`'un güncelliğini şart koşuyor; F01–F03 commit'lerinde bu dosya güncellenmemişti (test o commit'lerde kırık kalırdı). F04 commit'inde şema `-Dopenapi.update=true` ile yeniden üretildi ve ön yüz sözleşme testine yeni tipler eşlendi.
+
+#### Faz F04 test raporu — 2026-12-20
+- `mvn verify -Dit.test=DriverChatIT`: 4/4 (tek kayıt + bağlam + okundu + ofis yanıtında bildirim; düzenleme sürümü, geri çekme görünürlüğü, sınırlar; ek türü ve erişim; duyuru).
+- `mvn verify -Dit.test=OpenApiContractIT`: 2/2 (şema yenilendi).
+- `vitest src/pages/chat src/pages/driver src/pages/selfservice src/components src/pwa src/api`: geçti (yeni `ChatThread.test.tsx` 3; menü sırası testine Şoför Masası eklendi; sözleşme testi 28/28).
+- `lint` 0 hata, `format:check` temiz, `build` başarılı.
 
 ## 25. Kabul kriterleri
 
