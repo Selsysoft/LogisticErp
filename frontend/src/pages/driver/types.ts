@@ -1,7 +1,23 @@
 import { Money } from "../finance/types";
 
 export type TripStatus = "PLANNED" | "LOADED" | "IN_TRANSIT" | "DELIVERED";
-export type EventKind = "LOADED" | "IN_TRANSIT" | "BREAK" | "UNLOADED";
+export type EventKind =
+  | "LOADED"
+  | "IN_TRANSIT"
+  | "BREAK"
+  | "UNLOADED"
+  | "ARRIVED_PICKUP"
+  | "ARRIVED_DELIVERY"
+  | "FINISHED";
+/** Sefer adımları (sofor.md §11); DELIVERED teslim tutanağıyla verilir. */
+export type StepKind = "ARRIVED_PICKUP" | "LOADED" | "ARRIVED_DELIVERY" | "DELIVERED" | "FINISHED";
+
+export interface TripSteps {
+  phase: string;
+  allowed: string[];
+  undoKind: StepKind | null;
+  undoUntil: string | null;
+}
 export type ExpenseKind = "FUEL" | "TOLL" | "PER_DIEM" | "OTHER";
 export type ExpenseStatus = "PENDING" | "APPROVED" | "REJECTED";
 
@@ -24,6 +40,8 @@ export interface Trip {
     plate: string | null;
   }[];
   cargo: { description: string; weightKg: string | null }[];
+  /** Eski önbellekte olmayabilir. */
+  steps?: TripSteps;
 }
 
 export interface MyExpense {

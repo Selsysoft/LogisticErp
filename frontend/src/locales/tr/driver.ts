@@ -45,6 +45,16 @@ export default {
     IN_TRANSIT: "Yola çıktım",
     BREAK: "Moladayım",
     UNLOADED: "Boşaltıldı",
+    ARRIVED_PICKUP: "Yükleme noktasına ulaştım",
+    ARRIVED_DELIVERY: "Müşteriye ulaştım",
+    FINISHED: "Seferi bitirdim",
+  },
+  step: {
+    title: "Sıradaki adım",
+    LOADED: "Yükleme tamamlandı",
+    undo: "Geri al: {{step}} ({{minutes}} dk)",
+    undoFailed: "Geri alınamadı: {{reason}}",
+    done: "Sefer adımları tamamlandı. Masraf ve mesaj eklemeye ofis kapatana kadar devam edebilirsiniz.",
   },
   trip: {
     pickup: "Yükleme",

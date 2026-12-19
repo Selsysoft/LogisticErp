@@ -18,8 +18,10 @@ import org.ece.blackrose.driverapp.web.DriverAppDtos.TripLeg;
 import org.ece.blackrose.driverapp.web.DriverSelfDtos.DriverOwnAsset;
 import org.ece.blackrose.driverapp.web.DriverSelfDtos.DriverSelfDocument;
 import org.ece.blackrose.driverapp.web.DriverSelfDtos.DriverSelfResponse;
+import org.ece.blackrose.driverapp.web.DriverSelfDtos.DriverTripAmount;
 import org.ece.blackrose.driverapp.web.DriverSelfDtos.DriverTripDestination;
 import org.ece.blackrose.driverapp.web.DriverSelfDtos.DriverTripDetailResponse;
+import org.ece.blackrose.driverapp.web.DriverSelfDtos.DriverTripExpense;
 import org.ece.blackrose.driverapp.web.DriverSelfDtos.DriverTripListItem;
 import org.ece.blackrose.driverapp.web.DriverSelfDtos.DriverTripStop;
 import org.ece.blackrose.driverapp.web.DriverSelfDtos.TripScope;
@@ -248,7 +250,54 @@ public class DriverSelfService {
             .toList(),
         stops.findByShipmentIdOrderBySequenceNo(shipmentId).stream()
             .map(stop -> stop(stop, upcoming))
-            .toList());
+            .toList(),
+        myFees(driver, shipmentId),
+        myExpenses(driver, shipmentId));
+  }
+
+  /** Şoförün personel kartına bağlı etkin sefer ücreti tahakkukları. */
+  @SuppressWarnings("unchecked")
+  private List<DriverTripAmount> myFees(Driver driver, UUID shipmentId) {
+    List<Object[]> rows =
+        entityManager
+            .createNativeQuery(
+                """
+                select a.amount, a.currency from trip_fee_accrual a
+                  join personnel p on p.id = a.personnel_id and p.deleted = false
+                where a.shipment_id = :shipment and a.status = 'ACTIVE' and p.driver_id = :driver
+                order by a.trip_date
+                """)
+            .setParameter("shipment", shipmentId)
+            .setParameter("driver", driver.getId())
+            .getResultList();
+    return rows.stream()
+        .map(r -> new DriverTripAmount((java.math.BigDecimal) r[0], r[1].toString().trim()))
+        .toList();
+  }
+
+  @SuppressWarnings("unchecked")
+  private List<DriverTripExpense> myExpenses(Driver driver, UUID shipmentId) {
+    List<Object[]> rows =
+        entityManager
+            .createNativeQuery(
+                """
+                select e.kind, e.amount, e.currency, e.status, e.expense_date from driver_expense e
+                where e.shipment_id = :shipment and e.driver_id = :driver and e.deleted = false
+                order by e.expense_date, e.created_at
+                """)
+            .setParameter("shipment", shipmentId)
+            .setParameter("driver", driver.getId())
+            .getResultList();
+    return rows.stream()
+        .map(
+            r ->
+                new DriverTripExpense(
+                    r[0].toString(),
+                    (java.math.BigDecimal) r[1],
+                    r[2].toString().trim(),
+                    r[3].toString(),
+                    r[4] instanceof java.sql.Date d ? d.toLocalDate() : (java.time.LocalDate) r[4]))
+        .toList();
   }
 
   private static DriverTripStop stop(ShipmentStop stop, boolean withContact) {

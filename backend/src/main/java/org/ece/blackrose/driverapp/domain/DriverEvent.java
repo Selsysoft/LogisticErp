@@ -20,7 +20,15 @@ public class DriverEvent extends AuditableEntity {
     IN_TRANSIT,
     BREAK,
     UNLOADED,
-    DELIVERED
+    DELIVERED,
+    /** Yükleme noktasına ulaştım (sofor.md §11); yükleme durağı ulaşıldı olur. */
+    ARRIVED_PICKUP,
+    /** Müşteriye ulaştım; teslim durağı ulaşıldı olur. */
+    ARRIVED_DELIVERY,
+    /** Seferi bitirdim; sevkiyat durumu değişmez, ofis kapatır. */
+    FINISHED,
+    /** Şoförün son adımı geri alması; ilk olay silinmez, bu satır onu düzeltir. */
+    CORRECTION
   }
 
   @Id private UUID id;
@@ -34,6 +42,8 @@ public class DriverEvent extends AuditableEntity {
   private BigDecimal latitude;
   private BigDecimal longitude;
   private String note;
+  private UUID stopId;
+  private UUID correctsEventId;
 
   protected DriverEvent() {}
 
@@ -57,5 +67,37 @@ public class DriverEvent extends AuditableEntity {
 
   public UUID getId() {
     return id;
+  }
+
+  public UUID getShipmentId() {
+    return shipmentId;
+  }
+
+  public UUID getDriverId() {
+    return driverId;
+  }
+
+  public Kind getKind() {
+    return kind;
+  }
+
+  public Instant getOccurredAt() {
+    return occurredAt;
+  }
+
+  public UUID getStopId() {
+    return stopId;
+  }
+
+  public UUID getCorrectsEventId() {
+    return correctsEventId;
+  }
+
+  public void attachStop(UUID stopId) {
+    this.stopId = stopId;
+  }
+
+  public void corrects(UUID eventId) {
+    this.correctsEventId = eventId;
   }
 }

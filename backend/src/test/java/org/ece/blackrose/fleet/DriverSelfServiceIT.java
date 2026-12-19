@@ -161,6 +161,10 @@ class DriverSelfServiceIT extends DriverAdvanceSupport {
                 .andExpect(status().isOk()));
     assertThat(pastDetail.get("stops").get(0).get("contactPhone").isNull()).isTrue();
     assertThat(pastDetail.get("stops").get(0).get("contactName").isNull()).isTrue();
+    // Kendi ücreti ve masrafları (sofor.md SFR-014): dizi olarak gelir; kâr ve fiyat yok.
+    assertThat(pastDetail.get("myFees").isArray()).isTrue();
+    assertThat(pastDetail.get("myExpenses").isArray()).isTrue();
+    assertThat(pastDetail.toString()).doesNotContain("revenue").doesNotContain("profit");
 
     // Kilit: başkasının seferi ve iptal edilen sefer 404.
     as(w.t(), d.token(), get(DRIVER + "/trips/" + foreign + "/detail"), null)
@@ -171,7 +175,7 @@ class DriverSelfServiceIT extends DriverAdvanceSupport {
     as(w.t(), d.token(), get(DRIVER + "/trips/" + UUID.randomUUID() + "/detail"), null)
         .andExpect(status().isNotFound());
 
-    // Aktif sefer kartı ucu değişmedi (PWA önbelleği): eski alan kümesi.
+    // Aktif sefer kartı ucu (PWA önbelleği): eski alanlar korunur; F03 yalnız "steps" ekler.
     JsonNode cards = body(as(w.t(), d.token(), get(DRIVER + "/trips"), null));
     List<String> fields = new ArrayList<>();
     cards.get(0).fieldNames().forEachRemaining(fields::add);
@@ -187,7 +191,8 @@ class DriverSelfServiceIT extends DriverAdvanceSupport {
             "shipperName",
             "consigneeName",
             "legs",
-            "cargo");
+            "cargo",
+            "steps");
   }
 
   // --- yardımcılar
@@ -254,7 +259,7 @@ class DriverSelfServiceIT extends DriverAdvanceSupport {
   }
 
   private void deliver(World w, Drv d, String trip) throws Exception {
-    for (String kind : List.of("LOADED", "IN_TRANSIT")) {
+    for (String kind : List.of("ARRIVED_PICKUP", "LOADED", "IN_TRANSIT", "ARRIVED_DELIVERY")) {
       as(
               w.t(),
               d.token(),

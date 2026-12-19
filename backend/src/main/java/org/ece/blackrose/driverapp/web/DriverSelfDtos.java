@@ -102,7 +102,20 @@ public final class DriverSelfDtos {
       String consigneeName,
       List<TripLeg> legs,
       List<TripCargo> cargo,
-      List<DriverTripStop> stops) {}
+      List<DriverTripStop> stops,
+      List<DriverTripAmount> myFees,
+      List<DriverTripExpense> myExpenses) {}
+
+  /** Şoförün bu seferdeki etkin sefer ücreti tahakkuku (sofor.md SFR-014); kâr ve fiyat yok. */
+  public record DriverTripAmount(java.math.BigDecimal amount, String currency) {}
+
+  /** Şoförün bu sefere girdiği masraf ve durumu. */
+  public record DriverTripExpense(
+      String kind,
+      java.math.BigDecimal amount,
+      String currency,
+      String status,
+      java.time.LocalDate expenseDate) {}
 
   /** İrtibat adı/telefonu yalnız gelecek seferde dolu. */
   public record DriverTripStop(

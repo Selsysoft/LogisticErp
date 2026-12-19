@@ -135,9 +135,24 @@ export function SelfTripsPage() {
       )}
       {data && data.content.length > 0 && (
         <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", m: 0, p: 0 }}>
-          {data.content.map((trip) => (
-            <TripCard key={trip.id} trip={trip} />
-          ))}
+          {scope === "PAST"
+            ? byMonth(data.content).map(([month, items]) => (
+                <li key={month}>
+                  <Typography
+                    variant="subtitle2"
+                    color="text.secondary"
+                    sx={{ textTransform: "capitalize", mt: 1, mb: 1 }}
+                  >
+                    {month}
+                  </Typography>
+                  <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", m: 0, p: 0 }}>
+                    {items.map((trip) => (
+                      <TripCard key={trip.id} trip={trip} />
+                    ))}
+                  </Stack>
+                </li>
+              ))
+            : data.content.map((trip) => <TripCard key={trip.id} trip={trip} />)}
         </Stack>
       )}
       {data && data.totalPages > 1 && (
@@ -151,6 +166,23 @@ export function SelfTripsPage() {
       )}
     </Stack>
   );
+}
+
+/** Geçmiş seferler ay başlıklarıyla (sofor.md SFR-014); sıra sunucudaki gibi kalır. */
+export function byMonth(trips: DriverTripListItem[]): [string, DriverTripListItem[]][] {
+  const groups = new Map<string, DriverTripListItem[]>();
+  for (const trip of trips) {
+    const at = trip.plannedPickup ? new Date(trip.plannedPickup) : null;
+    const key = at
+      ? at.toLocaleDateString("tr-TR", {
+          month: "long",
+          year: "numeric",
+          timeZone: "Europe/Istanbul",
+        })
+      : "—";
+    groups.set(key, [...(groups.get(key) ?? []), trip]);
+  }
+  return [...groups.entries()];
 }
 
 /** Koordinatlı durakta harita bağlantısı (OpenStreetMap; telefonda tarayıcıda açılır). */
@@ -283,6 +315,30 @@ export function SelfTripDetailPage() {
                     <Typography>
                       {leg.origin} → {leg.destination}
                       {leg.plate ? ` · ${leg.plate}` : ""}
+                    </Typography>
+                  </li>
+                ))}
+              </Box>
+            </Section>
+          )}
+          {!!data.myFees?.length && (
+            <Section title={t("driverSelf.trip.myFees")}>
+              {data.myFees.map((fee, index) => (
+                <Typography key={index}>
+                  {formatAmount(fee.amount)} {fee.currency}
+                </Typography>
+              ))}
+            </Section>
+          )}
+          {!!data.myExpenses?.length && (
+            <Section title={t("driverSelf.trip.myExpenses")}>
+              <Box component="ul" sx={{ m: 0, pl: 3 }}>
+                {data.myExpenses.map((expense, index) => (
+                  <li key={index}>
+                    <Typography>
+                      {t(`driver.expenseKind.${expense.kind}`, { defaultValue: expense.kind })} ·{" "}
+                      {formatAmount(expense.amount)} {expense.currency} ·{" "}
+                      {t(`driverSelf.trip.expenseStatus.${expense.status}`)}
                     </Typography>
                   </li>
                 ))}

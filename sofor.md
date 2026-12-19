@@ -585,13 +585,13 @@ Durum değerleri: `Bekliyor` · `Devam` · `Bitti` · `Engelli` (engel nedeni ya
 
 | ID | Görev | Durum |
 |---|---|---|
-| SFR-F03-001 | Şoförün durak `ARRIVED`/`COMPLETED` yapabilmesi (yalnız kendi seferi), olay kaydıyla | Bekliyor |
-| SFR-F03-002 | Sunucuda sıra zorunluluğu (çok duraklı sefer dahil); `BREAK`/`UNLOADED` sıra dışı | Bekliyor |
-| SFR-F03-003 | Son adımı 10 dk içinde geri alma = düzeltme olayı; durum değiştiren adımda önceki durum olayla geri gelir | Bekliyor |
-| SFR-F03-004 | "Seferi bitirdim" olayı; `CLOSED` sonrası şoför yazımları reddedilir | Bekliyor |
-| SFR-F03-005 | Ofiste adım düzeltme (mevcut uç + düzeltme olayı) ve sefer zaman çizelgesi | Bekliyor |
-| SFR-F03-006 | `/hesabim` geçmiş seferler: tüm geçmiş, ay akordeonu, yalnız kendi ücreti/masrafı | Bekliyor |
-| SFR-F03-007 | `/driver` sefer detayında 5 adım düğmeleri (yalnız sıradaki etkin), geri al düğmesi (10 dk sayacı) | Bekliyor |
+| SFR-F03-001 | Şoförün durak `ARRIVED`/`COMPLETED` yapabilmesi (yalnız kendi seferi), olay kaydıyla | Bitti |
+| SFR-F03-002 | Sunucuda sıra zorunluluğu (çok duraklı sefer dahil); `BREAK`/`UNLOADED` sıra dışı | Bitti |
+| SFR-F03-003 | Son adımı 10 dk içinde geri alma = düzeltme olayı; durum değiştiren adımda önceki durum olayla geri gelir | Bitti |
+| SFR-F03-004 | "Seferi bitirdim" olayı; `CLOSED` sonrası şoför yazımları reddedilir | Bitti |
+| SFR-F03-005 | Ofiste adım düzeltme (mevcut uç + düzeltme olayı) ve sefer zaman çizelgesi | Bitti |
+| SFR-F03-006 | `/hesabim` geçmiş seferler: tüm geçmiş, ay akordeonu, yalnız kendi ücreti/masrafı | Bitti |
+| SFR-F03-007 | `/driver` sefer detayında 5 adım düğmeleri (yalnız sıradaki etkin), geri al düğmesi (10 dk sayacı) | Bitti |
 
 **F04 — Sohbet**
 
@@ -774,6 +774,25 @@ Yalnız inceleme yapıldı; kod, veritabanı ve ekran değişmedi. Docker kapal�
 - `vitest src/pwa src/pages/driver src/pages/selfservice`: 9 dosya, 67/67 geçti (yeni `push.test.ts` 4, `DriverNotificationsPage.test.tsx` 2).
 - `lint` 0 hata (1 eski uyarı), `format:check` temiz, `build` başarılı.
 - Gerçek push servisine (FCM/Apple/Mozilla) gönderim ve iOS ana ekran bildirimi gerçek cihazda denenmedi → F12-001. Üretimde VAPID anahtarı tanımlanmalı (gizli paket).
+
+### 24.8 Faz F03 raporu — 2026-12-19
+
+| Görev | Yapılan |
+|---|---|
+| F03-001 | Şoför "yükleme noktasına ulaştım" ve "müşteriye ulaştım" adımlarında sıradaki bekleyen yükleme/teslim durağı ulaşıldı olur; "yükleme tamamlandı" ulaşılmış yükleme durağını, teslim tutanağı ulaşılmış teslim durağını tamamlar (mevcut durak servisinin kuralları ve geçmiş kaydıyla). Durağı olmayan seferde yalnız olay yazılır |
+| F03-002 | `TripSteps` (saf kural) + `TripStepService`: sıra sunucuda zorunlu (409 `STEP_OUT_OF_ORDER`); aşama, düzeltilmemiş son adım olayından ve sevkiyat durumundan hesaplanır (ofisin ilerlettiği sefer de doğru görünür), saklanmaz. Çok yükleme duraklı seferde "yükleme noktasına ulaştım" tekrar edilebilir. Mola ve boşaltma sıra dışı. Sevkiyat satır kilidiyle eşzamanlı adım sırayı bozamaz |
+| F03-003 | `POST /driver/trips/{id}/undo` (istemci anahtarıyla idempotent): yalnız son adım, sunucu kayıt zamanından 10 dk içinde; ilk olay silinmez, `CORRECTION` olayı yazılır (V112 `corrects_event_id`), varış adımının durağı bekliyor durumuna döner. ⚠️ Karar uygulanırken daraltıldı: şoför yalnız varış adımlarını ve "seferi bitirdim"i geri alabilir; "yükleme tamamlandı" (sevkiyat durumunu değiştirir) ve teslim tutanağı (belge) şoför tarafından geri alınamaz, ofis düzeltir |
+| F03-004 | `FINISHED` olayı (sevkiyat durumu değişmez); `CLOSED`/`CANCELLED` seferde şoför olayı ve teslim 409 `TRIP_CLOSED`. "Yola çıktım" adımı kalktığı için müşteriye varış, yüklenmiş seferi otomatik "yolda" yapar (eski `IN_TRANSIT` olayı hâlâ kabul edilir) |
+| F03-005 | Ofis düzeltmesi mevcut durak durumu ucuyla yapılır; şoför adımları ve geri almalar sefer zaman çizelgesine "Sürücü: …" notu olarak düşer. Ayrı ofis ekranı yapılmadı (Şoför Masası F04) |
+| F03-006 | Hesabım geçmiş seferleri zaten tarih sınırsız ve fiyatsızdı; ay başlıklarıyla gruplandı. Sefer detayına `myFees` (kendi etkin sefer ücreti tahakkuku) ve `myExpenses` (kendi masrafları ve durumu) eklendi; kâr ve müşteri fiyatı yok |
+| F03-007 | Sürücü sefer ekranında sunucunun verdiği sıradaki adım düğmeleri, "Geri al (… dk)" düğmesi ve tüm adımlar bitince bilgi notu; çevrimdışı bekleyen adım sıradaki adımı cihazda ilerletir. Eski önbellekte `steps` yoksa eski düğmeler kalır. Sürücü sefer kartı yanıtına `steps` alanı eklendi (geriye uyumlu) |
+
+#### Faz F03 test raporu — 2026-12-19
+- Birim: `TripStepsTest` 4 — geçti.
+- `mvn verify -Dit.test=DriverAppIT,DriverSelfServiceIT,DriverListIT,ShipmentStopIT,StopChargeWaitingIT`: 24/24 geçti. Yeni test: `DriverAppIT.tripStepsMoveStopsInOrderAndLastArrivalCanBeUndone` (sıra, durak etkileri, geri alma + idempotent anahtar, süre/izin, teslim ve bitiş). Sıra zorunluluğu nedeniyle `DriverAppIT`, `DriverListIT`, `DriverSelfServiceIT` testlerine varış adımları eklendi; `DriverSelfServiceIT` alan listesi korumasına `steps` eklendi.
+- `vitest src/pages/driver src/pages/selfservice src/pwa`: geçti (yeni `tripSteps.test.ts` 4).
+- `lint` 0 hata, `build` başarılı.
+- Ofisin girdiği seferlerde (şoför uygulaması kullanılmadan) davranış değişmedi; ofis uçlarına dokunulmadı.
 
 ## 25. Kabul kriterleri
 

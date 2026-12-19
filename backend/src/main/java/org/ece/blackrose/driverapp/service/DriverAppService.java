@@ -26,6 +26,7 @@ import org.ece.blackrose.driverapp.web.DriverAppDtos.TripCargo;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.TripEventRequest;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.TripLeg;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.TripResponse;
+import org.ece.blackrose.driverapp.web.DriverAppDtos.TripStepsView;
 import org.ece.blackrose.files.FileService;
 import org.ece.blackrose.fleet.domain.Driver;
 import org.ece.blackrose.fleet.domain.DriverAdvanceTypes.AdvanceChannel;
@@ -80,7 +81,10 @@ public class DriverAppService {
           DriverEvent.Kind.LOADED, "Yüklendi",
           DriverEvent.Kind.IN_TRANSIT, "Yola çıktı",
           DriverEvent.Kind.BREAK, "Mola",
-          DriverEvent.Kind.UNLOADED, "Boşaltıldı");
+          DriverEvent.Kind.UNLOADED, "Boşaltıldı",
+          DriverEvent.Kind.ARRIVED_PICKUP, "Yükleme noktasına ulaştı",
+          DriverEvent.Kind.ARRIVED_DELIVERY, "Müşteriye ulaştı",
+          DriverEvent.Kind.FINISHED, "Seferi bitirdi");
   private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G'};
   private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
   private static final int MAX_NOTE = 500;
@@ -103,6 +107,7 @@ public class DriverAppService {
   private final CompanyResolver companies;
   private final ExpenseReceiptGuard receipts;
   private final DriverCashCollectionService cashCollections;
+  private final TripStepService steps;
 
   @SuppressWarnings("java:S107")
   public DriverAppService(
@@ -122,7 +127,9 @@ public class DriverAppService {
       CurrentDriver currentDriver,
       CompanyResolver companies,
       ExpenseReceiptGuard receipts,
-      DriverCashCollectionService cashCollections) {
+      DriverCashCollectionService cashCollections,
+      TripStepService steps) {
+    this.steps = steps;
     this.cashCollections = cashCollections;
     this.currentDriver = currentDriver;
     this.companies = companies;
@@ -164,10 +171,16 @@ public class DriverAppService {
       throw new BusinessException(
           HttpStatus.BAD_REQUEST, "POD_REQUIRED", "Teslim yalnız teslim tutanağıyla bildirilir.");
     }
+    if (request.kind() == DriverEvent.Kind.CORRECTION) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST, "UNDO_ENDPOINT", "Geri alma ayrı işlemle yapılır.");
+    }
     UUID previous = claim(request.clientId(), driver, "EVENT");
     if (previous != null) {
       return new ClientOpResponse(previous, true);
     }
+    Shipment locked = steps.lock(shipmentId);
+    steps.requireAllowed(locked, request.kind());
     Instant at = notInFuture(request.occurredAt());
     DriverEvent event =
         events.save(
@@ -179,16 +192,57 @@ public class DriverAppService {
                 request.latitude(),
                 request.longitude(),
                 request.note()));
+    steps.applyStop(shipmentId, event, at);
     String message = "Sürücü: " + EVENT_LABELS.get(request.kind()) + stamp(at, request);
+    boolean firstLoad = locked.getStatus() == ShipmentStatus.PLANNED;
     switch (request.kind()) {
-      case LOADED -> shipmentService.changeStatus(shipmentId, ShipmentStatus.LOADED, message);
+      // Birden fazla yükleme durağında ikinci "yükleme tamamlandı" yalnız not düşer.
+      case LOADED -> {
+        if (firstLoad) {
+          shipmentService.changeStatus(shipmentId, ShipmentStatus.LOADED, message);
+        } else {
+          shipmentEvents.save(new ShipmentEvent(shipmentId, EventType.NOTE, null, null, message));
+        }
+      }
       case IN_TRANSIT ->
           shipmentService.changeStatus(shipmentId, ShipmentStatus.IN_TRANSIT, message);
+      // "Yola çıktım" adımı yok (sofor.md SFR-010): müşteriye varış, yüklenmiş seferi yola alır.
+      case ARRIVED_DELIVERY -> {
+        if (locked.getStatus() == ShipmentStatus.LOADED) {
+          shipmentService.changeStatus(shipmentId, ShipmentStatus.IN_TRANSIT, message);
+        } else {
+          shipmentEvents.save(new ShipmentEvent(shipmentId, EventType.NOTE, null, null, message));
+        }
+      }
       default ->
           shipmentEvents.save(new ShipmentEvent(shipmentId, EventType.NOTE, null, null, message));
     }
     finish(request.clientId(), event.getId());
     return new ClientOpResponse(event.getId(), false);
+  }
+
+  /**
+   * Son adımı geri alır (sofor.md SFR-012 c): yalnız 10 dakika içinde ve yalnız varış ile seferi
+   * bitirdim; ilk olay silinmez, düzeltme olayı yazılır. Aynı istemci anahtarı tekrar işlem yapmaz.
+   */
+  @Transactional
+  public ClientOpResponse undoStep(UUID shipmentId, UUID clientId) {
+    Driver driver = currentDriver();
+    requireOwnTrip(driver, shipmentId);
+    UUID previous = claim(clientId, driver, "UNDO");
+    if (previous != null) {
+      return new ClientOpResponse(previous, true);
+    }
+    DriverEvent undone = steps.undo(steps.lock(shipmentId), driver.getId());
+    shipmentEvents.save(
+        new ShipmentEvent(
+            shipmentId,
+            EventType.NOTE,
+            null,
+            null,
+            "Sürücü: " + EVENT_LABELS.get(undone.getKind()) + " adımını geri aldı"));
+    finish(clientId, undone.getId());
+    return new ClientOpResponse(undone.getId(), false);
   }
 
   /** İmza zorunludur. Tutanak, dosyalar ve "teslim edildi" aynı işlemde kaydedilir. */
@@ -209,6 +263,7 @@ public class DriverAppService {
     if (previous != null) {
       return new ClientOpResponse(previous, true);
     }
+    steps.requireAllowed(steps.lock(shipmentId), DriverEvent.Kind.DELIVERED);
     if (recipientName == null || recipientName.isBlank()) {
       throw new BusinessException(
           HttpStatus.BAD_REQUEST, "RECIPIENT_REQUIRED", "Teslim alan kişinin adı zorunludur.");
@@ -225,9 +280,17 @@ public class DriverAppService {
     if (photo != null && !photo.isEmpty()) {
       storeImage(shipmentId, "teslim-foto", photo);
     }
-    events.save(
-        new DriverEvent(
-            shipmentId, driver.getId(), DriverEvent.Kind.DELIVERED, at, latitude, longitude, null));
+    DriverEvent delivered =
+        events.save(
+            new DriverEvent(
+                shipmentId,
+                driver.getId(),
+                DriverEvent.Kind.DELIVERED,
+                at,
+                latitude,
+                longitude,
+                null));
+    steps.applyStop(shipmentId, delivered, at);
     shipmentService.changeStatus(shipmentId, ShipmentStatus.DELIVERED, "Sürücü: Teslim edildi");
     finish(clientId, pod.getId());
     return new ClientOpResponse(pod.getId(), false);
@@ -370,6 +433,12 @@ public class DriverAppService {
                 request.speedKmh())));
   }
 
+  private TripStepsView stepsView(Shipment shipment) {
+    TripSteps.View view = steps.view(shipment);
+    return new TripStepsView(
+        view.phase().name(), view.allowed(), view.undoKind(), view.undoUntil());
+  }
+
   private TripResponse toTrip(Shipment shipment, Driver driver, Map<UUID, Vehicle> vehiclesById) {
     List<TripLeg> own =
         legs.findByShipmentIdOrderBySequenceNo(shipment.getId()).stream()
@@ -401,7 +470,8 @@ public class DriverAppService {
         shipment.getShipperName(),
         shipment.getConsigneeName(),
         own,
-        goods);
+        goods,
+        stepsView(shipment));
   }
 
   private Driver currentDriver() {

@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -46,21 +47,23 @@ class DriverListIT extends DriverAdvanceSupport {
         "34DL03",
         at(month.plusMonths(1).atDay(10), 8),
         at(month.plusMonths(1).atDay(11), 8));
-    // İlk sefer yüklendi → yolda.
-    mvc.perform(
-            post("/api/v1/driver/trips/" + first + "/events")
-                .with(user(w.t(), onTrip.token()))
-                .contentType("application/json")
-                .content(
-                    json.writeValueAsString(
-                        Map.of(
-                            "clientId",
-                            UUID.randomUUID().toString(),
-                            "kind",
-                            "LOADED",
-                            "occurredAt",
-                            java.time.Instant.now().toString()))))
-        .andExpect(status().isOk());
+    // İlk sefer yüklendi → yolda (sofor.md §11: önce yükleme noktasına varış).
+    for (String kind : List.of("ARRIVED_PICKUP", "LOADED")) {
+      mvc.perform(
+              post("/api/v1/driver/trips/" + first + "/events")
+                  .with(user(w.t(), onTrip.token()))
+                  .contentType("application/json")
+                  .content(
+                      json.writeValueAsString(
+                          Map.of(
+                              "clientId",
+                              UUID.randomUUID().toString(),
+                              "kind",
+                              kind,
+                              "occurredAt",
+                              java.time.Instant.now().toString()))))
+          .andExpect(status().isOk());
+    }
 
     // Güncel araç eşlemesi (serbest sürücü).
     String truck = vehicle(w, "34DL09");

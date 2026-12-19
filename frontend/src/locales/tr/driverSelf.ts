@@ -80,6 +80,9 @@ export default {
     legs: "Etaplar",
     cargo: "Yük",
     weight: "{{weight}} kg",
+    myFees: "Sefer ücretim",
+    myExpenses: "Bu seferdeki masraflarım",
+    expenseStatus: { PENDING: "Onay bekliyor", APPROVED: "Onaylandı", REJECTED: "Reddedildi" },
     stops: "Duraklar",
     noStops: "Durak bilgisi yok.",
     stopKind: {

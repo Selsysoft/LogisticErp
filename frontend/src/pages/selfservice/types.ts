@@ -109,6 +109,15 @@ export interface DriverTripDetail {
   legs: TripLeg[];
   cargo: TripCargo[];
   stops: DriverTripStop[];
+  /** Kendi sefer ücreti tahakkukları (sofor.md SFR-014); eski sunucuda yok. */
+  myFees?: { amount: string; currency: string }[];
+  myExpenses?: {
+    kind: string;
+    amount: string;
+    currency: string;
+    status: "PENDING" | "APPROVED" | "REJECTED";
+    expenseDate: string;
+  }[];
 }
 
 /** Şema `MyAdvanceRequestResponse`. */

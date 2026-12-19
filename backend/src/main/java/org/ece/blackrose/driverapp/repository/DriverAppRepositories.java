@@ -19,7 +19,11 @@ public final class DriverAppRepositories {
 
   private DriverAppRepositories() {}
 
-  public interface DriverEventRepository extends JpaRepository<DriverEvent, UUID> {}
+  public interface DriverEventRepository extends JpaRepository<DriverEvent, UUID> {
+
+    /** Sefer adımları için kayıt sırası (sunucu zamanı). */
+    List<DriverEvent> findByShipmentIdOrderByCreatedAtAsc(UUID shipmentId);
+  }
 
   public interface DriverExpenseRepository extends JpaRepository<DriverExpense, UUID> {
 

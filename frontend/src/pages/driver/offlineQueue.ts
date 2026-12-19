@@ -149,7 +149,11 @@ export function effectiveStatus(status: TripStatus, tripId: string, ops: QueuedO
       current = "DELIVERED";
     } else if (op.kind === "EVENT" && op.fields.kind === "LOADED") {
       current = "LOADED";
-    } else if (op.kind === "EVENT" && op.fields.kind === "IN_TRANSIT") {
+    } else if (
+      op.kind === "EVENT" &&
+      (op.fields.kind === "IN_TRANSIT" ||
+        (op.fields.kind === "ARRIVED_DELIVERY" && current === "LOADED"))
+    ) {
       current = "IN_TRANSIT";
     }
   }

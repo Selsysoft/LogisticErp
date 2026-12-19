@@ -38,7 +38,17 @@ public final class DriverAppDtos {
       String shipperName,
       String consigneeName,
       List<TripLeg> legs,
-      List<TripCargo> cargo) {}
+      List<TripCargo> cargo,
+      TripStepsView steps) {}
+
+  /**
+   * Sefer adımları (sofor.md §11): aşama, şu an yapılabilecek adımlar ve varsa geri alınabilecek
+   * son adımla geri alma süresinin sonu (sunucu zamanı).
+   */
+  public record TripStepsView(
+      String phase, List<DriverEvent.Kind> allowed, DriverEvent.Kind undoKind, Instant undoUntil) {}
+
+  public record UndoStepRequest(@NotNull UUID clientId) {}
 
   public record TripLeg(
       int sequenceNo,

@@ -90,6 +90,11 @@ class DriverAppIT extends AbstractIntegrationTest {
     Fixture f = fixture("drv-evt");
     String trip = plannedTrip(f, f.driverId(), "34EV01");
 
+    // Sıra zorunlu (sofor.md §11): varışsız yükleme reddedilir.
+    driver(f, event(trip, "LOADED"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("STEP_OUT_OF_ORDER"));
+    driver(f, event(trip, "ARRIVED_PICKUP")).andExpect(status().isOk());
     UUID clientId = UUID.randomUUID();
     JsonNode first = body(driver(f, event(trip, "LOADED", clientId)).andExpect(status().isOk()));
     assertThat(first.get("duplicate").asBoolean()).isFalse();
@@ -118,11 +123,106 @@ class DriverAppIT extends AbstractIntegrationTest {
   }
 
   @Test
+  void tripStepsMoveStopsInOrderAndLastArrivalCanBeUndone() throws Exception {
+    Fixture f = fixture("drv-step");
+    String trip = plannedTrip(f, f.driverId(), "34ST01");
+    String pickup = stop(f, trip, "PICKUP", "Depo");
+    String delivery = stop(f, trip, "DELIVERY", "Müşteri");
+
+    JsonNode steps = tripSteps(f, trip);
+    assertThat(steps.get("phase").asText()).isEqualTo("START");
+    assertThat(steps.get("allowed").toString()).isEqualTo("[\"ARRIVED_PICKUP\"]");
+
+    driver(f, event(trip, "ARRIVED_PICKUP")).andExpect(status().isOk());
+    assertThat(stopStatus(f, trip, pickup)).isEqualTo("ARRIVED");
+    steps = tripSteps(f, trip);
+    assertThat(steps.get("undoKind").asText()).isEqualTo("ARRIVED_PICKUP");
+
+    // Geri alma: durak bekliyor durumuna döner, aynı anahtarla ikinci istek tekrar işlem yapmaz.
+    UUID undoKey = UUID.randomUUID();
+    JsonNode undone = body(driver(f, undo(trip, undoKey)).andExpect(status().isOk()));
+    assertThat(undone.get("duplicate").asBoolean()).isFalse();
+    assertThat(body(driver(f, undo(trip, undoKey))).get("duplicate").asBoolean()).isTrue();
+    assertThat(stopStatus(f, trip, pickup)).isEqualTo("PENDING");
+    assertThat(tripSteps(f, trip).get("phase").asText()).isEqualTo("START");
+    driver(f, undo(trip, UUID.randomUUID()))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("UNDO_NOT_ALLOWED"));
+
+    driver(f, event(trip, "ARRIVED_PICKUP")).andExpect(status().isOk());
+    driver(f, event(trip, "LOADED")).andExpect(status().isOk());
+    assertThat(stopStatus(f, trip, pickup)).isEqualTo("COMPLETED");
+    assertThat(shipmentStatus(f, trip)).isEqualTo("LOADED");
+    // Yükleme tamamlandı şoför tarafından geri alınamaz.
+    driver(f, undo(trip, UUID.randomUUID())).andExpect(status().isConflict());
+    driver(f, pod(trip, UUID.randomUUID(), PNG, null))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("STEP_OUT_OF_ORDER"));
+    driver(f, event(trip, "ARRIVED_DELIVERY")).andExpect(status().isOk());
+    assertThat(stopStatus(f, trip, delivery)).isEqualTo("ARRIVED");
+    driver(f, pod(trip, UUID.randomUUID(), PNG, null)).andExpect(status().isOk());
+    assertThat(stopStatus(f, trip, delivery)).isEqualTo("COMPLETED");
+    assertThat(tripSteps(f, trip).get("allowed").toString()).isEqualTo("[\"FINISHED\"]");
+    driver(f, event(trip, "FINISHED")).andExpect(status().isOk());
+    assertThat(tripSteps(f, trip).get("phase").asText()).isEqualTo("FINISHED");
+    assertThat(shipmentStatus(f, trip)).isEqualTo("DELIVERED");
+    driver(
+            f,
+            json(
+                post(BASE + "/trips/" + trip + "/events"),
+                Map.of(
+                    "clientId",
+                    UUID.randomUUID().toString(),
+                    "kind",
+                    "CORRECTION",
+                    "occurredAt",
+                    Instant.now().toString())))
+        .andExpect(status().isBadRequest());
+  }
+
+  private JsonNode tripSteps(Fixture f, String trip) throws Exception {
+    for (JsonNode item : body(driver(f, get(BASE + "/trips")))) {
+      if (item.get("id").asText().equals(trip)) {
+        return item.get("steps");
+      }
+    }
+    throw new AssertionError("sefer listede yok: " + trip);
+  }
+
+  private MockHttpServletRequestBuilder undo(String trip, UUID clientId) throws Exception {
+    return json(post(BASE + "/trips/" + trip + "/undo"), Map.of("clientId", clientId.toString()));
+  }
+
+  private String stop(Fixture f, String trip, String kind, String name) throws Exception {
+    Map<String, Object> body = new HashMap<>();
+    body.put("kind", kind);
+    body.put("name", name);
+    body.put("city", "Ankara");
+    body.put("address", name + " adresi");
+    body.put("plannedAt", START.toString());
+    return created(owner(f, post("/api/v1/shipment/shipments/" + trip + "/stops"), body));
+  }
+
+  private String stopStatus(Fixture f, String trip, String stopId) throws Exception {
+    for (JsonNode s :
+        body(
+            mvc.perform(
+                get("/api/v1/shipment/shipments/" + trip + "/stops").with(asOwner(f.tenant()))))) {
+      if (s.get("id").asText().equals(stopId)) {
+        return s.get("status").asText();
+      }
+    }
+    throw new AssertionError("durak yok: " + stopId);
+  }
+
+  @Test
   void podRequiresSignatureThenDeliversAndRetryIsIdempotent() throws Exception {
     Fixture f = fixture("drv-pod");
     String trip = plannedTrip(f, f.driverId(), "34PD01");
+    driver(f, event(trip, "ARRIVED_PICKUP")).andExpect(status().isOk());
     driver(f, event(trip, "LOADED")).andExpect(status().isOk());
     driver(f, event(trip, "IN_TRANSIT")).andExpect(status().isOk());
+    driver(f, event(trip, "ARRIVED_DELIVERY")).andExpect(status().isOk());
 
     UUID clientId = UUID.randomUUID();
     driver(f, pod(trip, clientId, null, null))
@@ -243,8 +343,10 @@ class DriverAppIT extends AbstractIntegrationTest {
     assertThat(mine.toString()).contains("Fiş yok").contains("APPROVED");
 
     // Sefer kapanınca sürücü carisine alacak yazılır.
+    driver(f, event(trip, "ARRIVED_PICKUP")).andExpect(status().isOk());
     driver(f, event(trip, "LOADED")).andExpect(status().isOk());
     driver(f, event(trip, "IN_TRANSIT")).andExpect(status().isOk());
+    driver(f, event(trip, "ARRIVED_DELIVERY")).andExpect(status().isOk());
     driver(f, pod(trip, UUID.randomUUID(), PNG, null)).andExpect(status().isOk());
     owner(
             f,
@@ -271,6 +373,7 @@ class DriverAppIT extends AbstractIntegrationTest {
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("NO_ACTIVE_TRIP"));
 
+    driver(f, event(trip, "ARRIVED_PICKUP")).andExpect(status().isOk());
     driver(f, event(trip, "LOADED")).andExpect(status().isOk());
     driver(f, json(post(BASE + "/positions"), position)).andExpect(status().isNoContent());
 
@@ -462,8 +565,10 @@ class DriverAppIT extends AbstractIntegrationTest {
   void zararliVeyaTaranamayanDosyaKabulEdilmezVeSeferDegismez() throws Exception {
     Fixture f = fixture("drv-scan");
     String trip = plannedTrip(f, f.driverId(), "34DS90");
+    driver(f, event(trip, "ARRIVED_PICKUP")).andExpect(status().isOk());
     driver(f, event(trip, "LOADED")).andExpect(status().isOk());
     driver(f, event(trip, "IN_TRANSIT")).andExpect(status().isOk());
+    driver(f, event(trip, "ARRIVED_DELIVERY")).andExpect(status().isOk());
     byte[] infected = withMarker(FakeFileScannerConfig.THREAT_MARKER);
     byte[] outage = withMarker(FakeFileScannerConfig.OUTAGE_MARKER);
 

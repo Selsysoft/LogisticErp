@@ -187,6 +187,20 @@ public class ShipmentStopService {
     return stop;
   }
 
+  /**
+   * Şoförün geri aldığı varış (sofor.md SFR-012): yalnız ulaşılmış durak bekliyor durumuna döner;
+   * başka durumdaki durak değişmez (ofis bu arada ilerletmiş olabilir).
+   */
+  @Transactional
+  public void revertArrival(UUID stopId) {
+    ShipmentStop stop = find(stopId);
+    if (stop.getStatus() != StopStatus.ARRIVED) {
+      return;
+    }
+    log(stop, "status", stop.getStatus(), StopStatus.PENDING);
+    stop.revertArrival();
+  }
+
   private static void applyCharge(ShipmentStop stop, Shipment shipment, StopRequest request) {
     TripCharges.applyCharge(
         stop,

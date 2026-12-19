@@ -25,6 +25,7 @@ import org.ece.blackrose.driverapp.web.DriverAppDtos.RejectExpenseRequest;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.ReviewExpenseResponse;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.TripEventRequest;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.TripResponse;
+import org.ece.blackrose.driverapp.web.DriverAppDtos.UndoStepRequest;
 import org.ece.blackrose.finance.service.SecondApprovalGuard;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
 import org.springframework.data.domain.Pageable;
@@ -75,6 +76,12 @@ public class DriverAppController {
   @PreAuthorize(DRIVER)
   ClientOpResponse event(@PathVariable UUID id, @Valid @RequestBody TripEventRequest request) {
     return app.recordEvent(id, request);
+  }
+
+  @PostMapping("/api/v1/driver/trips/{id}/undo")
+  @PreAuthorize(DRIVER)
+  ClientOpResponse undo(@PathVariable UUID id, @Valid @RequestBody UndoStepRequest request) {
+    return app.undoStep(id, request.clientId());
   }
 
   @PostMapping(

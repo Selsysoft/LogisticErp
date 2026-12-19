@@ -133,6 +133,12 @@ public class ShipmentStop extends AuditableEntity {
     this.sequenceNo = sequenceNo;
   }
 
+  /** Şoförün varış adımını geri alması: ulaşıldı → bekliyor (sofor.md SFR-012). */
+  public void revertArrival() {
+    this.status = StopStatus.PENDING;
+    this.arrivedAt = null;
+  }
+
   /** Durum ve ilgili zaman damgası; geçiş kuralı serviste. */
   public void changeStatus(StopStatus status, Instant at) {
     this.status = status;

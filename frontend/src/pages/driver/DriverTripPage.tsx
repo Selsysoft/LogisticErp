@@ -14,13 +14,16 @@ import {
 } from "@mui/material";
 import { PointerEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink, useParams } from "react-router-dom";
+import { ApiError, apiRequest } from "../../api/client";
 import { QueryState, today } from "../finance/common";
 import { formatDateTime } from "../operations/common";
 import { useTrips } from "./DriverApp";
 import { currentPosition, shrinkImage, useDriverQueue } from "./driverQueue";
 import { effectiveStatus, nextActions } from "./offlineQueue";
-import { EventKind, ExpenseKind } from "./types";
+import { allowedSteps, undoAvailable } from "./tripSteps";
+import { EventKind, ExpenseKind, StepKind } from "./types";
 
 const TOUCH = { minHeight: 56 };
 const EXPENSE_KINDS: ExpenseKind[] = ["FUEL", "TOLL", "PER_DIEM", "OTHER"];
@@ -481,6 +484,12 @@ export function DriverTripPage() {
   const [dialog, setDialog] = useState<"pod" | "expense" | "collection" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const client = useQueryClient();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const trip = trips.data?.trips.find((item) => item.id === id);
 
   if (!trip) {
@@ -497,6 +506,28 @@ export function DriverTripPage() {
 
   const status = effectiveStatus(trip.status, trip.id, ops);
   const can = nextActions(status);
+  // Sunucu adımları (sofor.md §11); eski önbellekte yoksa eski düğmeler kalır.
+  const stepped = !!trip.steps;
+  const steps = allowedSteps(trip.steps, trip.id, ops);
+  const canUndo = undoAvailable(trip.steps, trip.id, ops, now);
+  const stepLabel = (step: StepKind) =>
+    step === "LOADED" ? t("driver.step.LOADED") : t(`driver.event.${step}`);
+  const undo = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiRequest("POST", `/driver/trips/${trip.id}/undo`, { clientId: crypto.randomUUID() });
+      await client.invalidateQueries({ queryKey: ["driver", "trips"] });
+    } catch (cause) {
+      setError(
+        t("driver.step.undoFailed", {
+          reason: cause instanceof ApiError ? cause.message : String(cause),
+        }),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
   const report = async (kind: EventKind) => {
     setBusy(true);
     setError(null);
@@ -560,7 +591,43 @@ export function DriverTripPage() {
       </Card>
       {error && <Alert severity="error">{error}</Alert>}
       <Stack spacing={1}>
-        {can.load && (
+        {stepped &&
+          steps.map((step) =>
+            step === "DELIVERED" ? (
+              <Button
+                key={step}
+                variant="contained"
+                disabled={busy}
+                sx={TOUCH}
+                onClick={() => setDialog("pod")}
+              >
+                {t("driver.action.deliver")}
+              </Button>
+            ) : (
+              <Button
+                key={step}
+                variant="contained"
+                disabled={busy}
+                sx={TOUCH}
+                onClick={() => void report(step as EventKind)}
+              >
+                {stepLabel(step)}
+              </Button>
+            ),
+          )}
+        {stepped && steps.length === 0 && <Alert severity="success">{t("driver.step.done")}</Alert>}
+        {canUndo && trip.steps?.undoKind && (
+          <Button color="warning" disabled={busy} sx={TOUCH} onClick={() => void undo()}>
+            {t("driver.step.undo", {
+              step: stepLabel(trip.steps.undoKind),
+              minutes: Math.max(
+                1,
+                Math.ceil((new Date(trip.steps.undoUntil ?? 0).getTime() - now) / 60_000),
+              ),
+            })}
+          </Button>
+        )}
+        {!stepped && can.load && (
           <Button
             variant="contained"
             disabled={busy}
@@ -570,7 +637,7 @@ export function DriverTripPage() {
             {t("driver.event.LOADED")}
           </Button>
         )}
-        {can.depart && (
+        {!stepped && can.depart && (
           <Button
             variant="contained"
             disabled={busy}
@@ -580,7 +647,7 @@ export function DriverTripPage() {
             {t("driver.event.IN_TRANSIT")}
           </Button>
         )}
-        {can.deliver && (
+        {!stepped && can.deliver && (
           <Button variant="contained" disabled={busy} sx={TOUCH} onClick={() => setDialog("pod")}>
             {t("driver.action.deliver")}
           </Button>
