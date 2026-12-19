@@ -310,8 +310,11 @@ Tümü ekleme-yalnız; para tutarı ve bakiye bu tablolarda **saklanmaz**, defte
 | A-3 | Ayrılış mutabakatında itiraz akışı (SFR-023) | Cevapta yok | İtiraz kaydı + sohbet mesajı; F11 başında sor |
 | A-4 | "admin" rolünün karşılığı (SFR-051) | Kiracıda ADMIN rolü yok | `PATRON`; F08 başında teyit et |
 | A-5 | Sohbette şube kapsamı (SFR-031) | "Tüm ofis rolleri" şube sınırını söylemiyor | Mevcut `branch_scope` uygulanır; F04 başında teyit et |
-| A-6 | SFR-024 ön kontrolü sorun çıkarırsa | Cevap koşullu | F00 raporu kullanıcıya sunulur; seçenek (a)'ya kendiliğinden geçilmez |
-| A-7 | Kazanç kodundaki "ilk seferde resmi maaş mahsubu" yorumu ↔ DA-23 | §4 ⚠️ | F00'da incelenir, uyumsuzsa kullanıcıya sorulur; bu planda kod değiştirilmez |
+| ~~A-6~~ | SFR-024 ön kontrolü | **Kapandı (F00-001):** sorun yok, (b) uygulanır | — |
+| ~~A-7~~ | Kazanç kodundaki "ilk seferde resmi maaş mahsubu" yorumu ↔ DA-23 | **Kapandı (F00-002):** hesap DA-23'e uygun, yalnız iki yorum eskimiş | Yorum düzeltmesi SFR-F06-006 |
+| ~~A-8~~ | İrsaliye kapsamı (SFR-060) | **Kapandı (2026-12-19):** "Şoföre gösterilecek irsaliye yalnız yüklenen sevkiyat irsaliyesi." → Sevkiyata **dosya olarak yüklenen** irsaliye gösterilir; sistemin ürettiği `WAYBILL` belgesi ve Uyumsoft e-irsaliyesi gösterilmez. Hazır yükleme türlerinde irsaliye olmadığı için F09'da `shipment_document_type`'a hazır `WAYBILL` "İrsaliye" türü eklenir | — |
+| ~~A-9~~ | POD kapsamı (SFR-060) | **Kapandı (2026-12-19):** POD olarak yalnız imza ve teslim fotoğrafı gösterilir; "Teslim evrakı" yüklemeleri gösterilmez | — |
+| ~~A-10~~ | Filo Müdürü'nün şoför hesabı açması (SFR-005) | **Kapandı (2026-12-19):** dar yol — Filo Müdürü şoför kartından yalnız `DRIVER` rollü hesap açar/kapatır; tam `USER_MANAGE` verilmez | — |
 
 ### 23.2 Önceki planlarla çelişkiler (durum)
 - ⚔️ **Ç1:** FAZ 10 "kilitli ekranda konum/push gerekirse native değerlendirilir" der; bellek kararı "yalnız PWA, native/mağaza yok". → PWA-only esas; FAZ 10 notu güncel değil.
@@ -550,11 +553,11 @@ Durum değerleri: `Bekliyor` · `Devam` · `Bitti` · `Engelli` (engel nedeni ya
 
 | ID | Görev | Durum |
 |---|---|---|
-| SFR-F00-001 | Şoför cari/kazanç ekranı ve finans cari ekranı dövizli hareketi nasıl gösteriyor; "TL karşılığı + döviz ayrıntı" hangi kurla, ekranlarda çelişki yaratır mı? Sonuç → A-6 | Bekliyor |
-| SFR-F00-002 | Kazanç kodundaki "ilk seferde resmi maaş mahsubu" yorumu DA-23 ile uyumlu mu? Sonuç → A-7 | Bekliyor |
-| SFR-F00-003 | Sevkiyat belge türlerinde CMR, irsaliye, POD'un kodlarını/kaynaklarını belirle (`shipment_document`, `shipment_document_type`, `proof_of_delivery`, e-irsaliye) | Bekliyor |
-| SFR-F00-004 | `compliance_document` şoför türlerinde uyarı günü kaynağını belirle (SFR-052) | Bekliyor |
-| SFR-F00-005 | Şoför kullanıcısını **oluşturma** (yalnız bağlama değil) hangi izni istiyor; Filo Müdürü yapabiliyor mu (SFR-005) | Bekliyor |
+| SFR-F00-001 | Şoför cari/kazanç ekranı ve finans cari ekranı dövizli hareketi nasıl gösteriyor; "TL karşılığı + döviz ayrıntı" hangi kurla, ekranlarda çelişki yaratır mı? Sonuç → A-6 | Bitti |
+| SFR-F00-002 | Kazanç kodundaki "ilk seferde resmi maaş mahsubu" yorumu DA-23 ile uyumlu mu? Sonuç → A-7 | Bitti |
+| SFR-F00-003 | Sevkiyat belge türlerinde CMR, irsaliye, POD'un kodlarını/kaynaklarını belirle (`shipment_document`, `shipment_document_type`, `proof_of_delivery`, e-irsaliye) | Bitti |
+| SFR-F00-004 | `compliance_document` şoför türlerinde uyarı günü kaynağını belirle (SFR-052) | Bitti |
+| SFR-F00-005 | Şoför kullanıcısını **oluşturma** (yalnız bağlama değil) hangi izni istiyor; Filo Müdürü yapabiliyor mu (SFR-005) | Bitti |
 
 **F01 — PWA temeli ve bağlantı**
 
@@ -565,7 +568,7 @@ Durum değerleri: `Bekliyor` · `Devam` · `Bitti` · `Engelli` (engel nedeni ya
 | SFR-F01-003 | `/driver` ↔ `/hesabim` karşılıklı bağlantı (üst/alt çubuk), Acil Konum düğmesi için ortak yer (düğme F05'te bağlanır) | Bekliyor |
 | SFR-F01-004 | Metinleri tek kaynağa taşıyan dil altyapısı; yalnız Türkçe metin dosyası | Bekliyor |
 | SFR-F01-005 | Cihaz uygunluğu: iOS < 16.4 / Android < 10 için uyarı; iOS'ta "Ana ekrana ekle" rehberi (ilk giriş) | Bekliyor |
-| SFR-F01-006 | Şoför hesabı açma/kapatma: Yönetici + Filo Müdürü (F00-005 sonucuna göre izin düzeltmesi) | Bekliyor |
+| SFR-F01-006 | Şoför hesabı açma/kapatma: Yönetici + Filo Müdürü. Filo Müdürü için şoför kartından **yalnız `DRIVER` rollü** hesap açma/kapatma yolu (tam `USER_MANAGE` verilmez; A-10 teyidi) | Bekliyor |
 
 **F02 — Bildirim**
 
@@ -621,7 +624,8 @@ Durum değerleri: `Bekliyor` · `Devam` · `Bitti` · `Engelli` (engel nedeni ya
 | SFR-F06-002 | Reddedileni yeni kayıtla yeniden gönder (eskisine bağ, eski korunur) | Bekliyor |
 | SFR-F06-003 | Kapanmış sefere masraf: ofis onayı zorunlu; onay mevcut sefer kârı düzeltme akışıyla | Bekliyor |
 | SFR-F06-004 | Masraf durum geçmişi (ekleme-yalnız) + avans olaylarının şoföre gösterimi | Bekliyor |
-| SFR-F06-005 | Cari ekranı TL karşılığı + döviz ayrıntı (yalnız F00-001 sorunsuzsa; değilse `Engelli` + kullanıcıya sor) | Bekliyor |
+| SFR-F06-005 | Cari ve kazanç ekranı TL karşılığı + döviz ayrıntı: finans carisiyle aynı kaynak (`tlBalance`, işlem günü kurları), aynı etiket "TL karşılığı"; kazanç sorgusuna `tl_amount` toplamı eklenir (F00-001) | Bekliyor |
+| SFR-F06-006 | Eskimiş yorumları düzelt: `DriverEarningsDtos` sefer ücreti alanı ve `TripFeeAccrual.officialOffset` açıklaması (F00-002) | Bekliyor |
 
 **F07 — Zimmet**
 
@@ -639,14 +643,14 @@ Durum değerleri: `Bekliyor` · `Devam` · `Bitti` · `Engelli` (engel nedeni ya
 | SFR-F08-001 | İki belge sisteminden şoföre ait kayıtların tek listede okunması (salt okuma birleşimi) | Bekliyor |
 | SFR-F08-002 | Şoför yükleme → başvuru kaydı; onay/ret (gerekçe) Filo Müdürü + PATRON (A-4 teyidi) | Bekliyor |
 | SFR-F08-003 | Onayda ilgili belge tablosuna yeni sürüm; eskisi silinmez | Bekliyor |
-| SFR-F08-004 | Süre hatırlatma push'u (uyarı günü, F00-004 sonucuna göre); günde bir kez, tekrar göndermez | Bekliyor |
+| SFR-F08-004 | Süre hatırlatma push'u: personel evrakında türün `warning_days` değeri, uyum belgesinde firma ayarı `reminderDays` (F00-004); günde bir kez, tekrar göndermez | Bekliyor |
 | SFR-F08-005 | Şoför Masası evrak onay kuyruğu | Bekliyor |
 
 **F09 — Sefer belgeleri**
 
 | ID | Görev | Durum |
 |---|---|---|
-| SFR-F09-001 | Dosya erişimi: sefere atanmış şoför yalnız CMR/irsaliye/POD'u açar (F00-003 listesi) | Bekliyor |
+| SFR-F09-001 | Dosya erişimi: sefere atanmış şoför yalnız CMR (`shipment_document` CMR PDF'i), sevkiyata **yüklenen irsaliye** dosyası (yeni hazır yükleme türü `WAYBILL` "İrsaliye") ve POD (imza + teslim fotoğrafı) açar (F00-003, A-8, A-9). **Dikkat:** şoförün masraf fişleri de sevkiyata bağlı dosya olarak saklanıyor; erişim sevkiyatın bütün dosyalarına açılmaz, yalnız bu listeye | Bekliyor |
 | SFR-F09-002 | Sefer detayında belge listesi; `canShare({files})` ile paylaş, yoksa indir | Bekliyor |
 | SFR-F09-003 | Evraklarım'da paylaş düğmesi olmadığının testi | Bekliyor |
 
@@ -692,6 +696,48 @@ Durum değerleri: `Bekliyor` · `Devam` · `Bitti` · `Engelli` (engel nedeni ya
 - Açık kalan konular / kullanıcıya sorulanlar:
 - Commit:
 ```
+
+### 24.5 Faz F00 raporu — 2026-12-19
+
+Yalnız inceleme yapıldı; kod, veritabanı ve ekran değişmedi. Docker kapalı olduğu için veritabanı sorgusu çalıştırılmadı.
+
+**SFR-F00-001 — Döviz gösterimi (SFR-024): sorun yok, (b) uygulanabilir.** ✅
+- Her cari hareket satırı işlem günü kuruyla hesaplanmış `tl_amount` taşıyor (V3 `account_transaction`).
+- Bakiye sorgusu (`FinanceRepositories` `BalanceRow`) para birimi başına bakiyeyle birlikte `tlBalance` döndürüyor. Finans cari ekranları bu değeri **"TL karşılığı"** etiketiyle gösteriyor (`pages/finance/AccountsPage.tsx`) ve cari listesinde para birimleri arasında TL toplamı alıyor (`zto/finans/pages/accounts/accountsListLogic.ts`).
+- Şoförün `account-summary` ucu (`DriverAdvanceRequestService.accountSummary`) **aynı sorguyu** kullanıyor ama `tlBalance`'ı atıyor; işaret de aynı (borç − alacak). Kazanç ucu (`DriverEarningsService`) satırları para birimine göre ayırıyor, TL karşılığı yok.
+- Sonuç: şoför ekranında aynı `tlBalance` ve aynı etiket kullanılırsa finans ekranıyla çelişki olmaz. Koşul: TL karşılığı **işlem günü kurlarıyla**dır, bugünkü kurla değerleme değildir (bilanço raporundaki `asOf` değerlemesinden farklıdır); ekranda bu not yazılır. Kur farkı kararı (rapor + elle onaylı belge) değişmez.
+
+**SFR-F00-002 — Resmi maaş mahsubu ↔ DA-23: hesap uyumlu, iki yorum eskimiş.** ✅
+- `TripFeeService.resync` her seferi **tam ücretle** yazıyor (`officialOffset` = 0).
+- Resmi maaş, ödeme gününün kuruyla sefer hak edişinden düşüyor: `PayrollService.feeObligation` (cari tarafı) ve `TourSheetService.officialSalaryOffsets` (ayın ilk tur kartı, `PAYMENT_FX_OUT` tutarı).
+- Sefer ücretli şoförde resmi maaş tahakkuku cariye ayrıca yazılmıyor (`PayrollService.feeCovered`), kazanç ekranında çift sayım yok.
+- Eskimiş yorumlar: `DriverEarningsDtos` (sefer ücreti alanı: "ilk seferde resmi maaş mahsubu sonrası") ve `TripFeeAccrual` (`officialOffset` "ayın ilk seferinde düşülen resmi maaş"). Düzeltme → SFR-F06-006.
+- ⚠️ Eski kayıtlarda sıfırdan farklı `official_offset` kalıp kalmadığı veritabanında sorgulanmadı.
+
+**SFR-F00-003 — CMR, irsaliye, POD kaynakları.** ✅
+| Belge | Kaynak | Şoföre gösterim |
+|---|---|---|
+| CMR | `shipment_document` (`type = CMR`, `DRAFT/ISSUED`), PDF: `GET /api/v1/.../documents/{id}/pdf` | CMR PDF'i |
+| İrsaliye | `shipment_document` (`type = WAYBILL`); ayrıca Uyumsoft e-irsaliyesi (`EDocumentService`, `EIRSALIYE`) | `WAYBILL` PDF'i; e-irsaliye açık (A-8) |
+| POD | `proof_of_delivery` kaydı + imza ve teslim fotoğrafı (sevkiyata bağlı görsel dosyalar); POD PDF'i **yok** | imza + fotoğraf; "Teslim evrakı" yüklemeleri açık (A-9) |
+- Ofisin türüyle yüklediği dosyalar `shipment_file_info` + kiracı tanımlı `shipment_document_type` (hazır türler: `WEIGHBRIDGE`, `DELIVERY_DOCUMENT`, `BREAKDOWN`, `INVOICE_RECEIPT`, `OTHER`); hazır türlerde CMR veya irsaliye yok.
+- Güvenlik notu: şoför masraf fişi de (`storeImage(..., "masraf", ...)`) sevkiyata bağlı dosya olarak saklanıyor. F09'da erişim sevkiyatın tüm dosyalarına açılırsa şoför başka şoförün fişini görebilir; erişim yalnız listedeki belgelerle sınırlanmalı.
+
+**SFR-F00-004 — Evrak uyarı günü kaynağı (SFR-052).** ✅
+- Personel evrakı (`driver_document`): türde `warning_days` var (V45, varsayılan 30).
+- Uyum belgesi (`compliance_document`): tür başına uyarı günü **yok**; alert modülü firma ayarlarındaki `reminderDays` (yaklaşan) ve `criticalDays` (kritik) değerlerini kullanıyor (`AlertService.compute`, `AlertContext`).
+- Plan: şoföre giden push aynı eşikleri kullanır (SFR-F08-004).
+
+**SFR-F00-005 — Şoför hesabını kim açabiliyor (SFR-005).** ✅
+- Kullanıcı oluşturma/silme/şifre işlemleri `USER_MANAGE` istiyor (`IdentityAdminController`); bu izin tohum verisinde hiçbir role verilmemiş, yalnız PATRON (tüm izinler) taşıyor.
+- Şoför kartındaki bağlama ucu (`PUT /api/v1/fleet/drivers/{id}/user`) `FLEET_EDIT` istiyor; Filo Müdürü'nde var ama yalnız **var olan** ve `DRIVER_APP` izinli bir kullanıcıyı bağlıyor; ayrıca `userScope.requireManageable` kontrolü var (⚠️ `USER_MANAGE` olmayan Filo Müdürü için sonucu testle doğrulanmadı).
+- Sonuç: bugün Filo Müdürü şoför hesabı **açamıyor ve kapatamıyor**. SFR-005 (b) için dar kapsamlı yol gerekir (A-10, SFR-F01-006).
+
+#### Faz F00 test raporu — 2026-12-19
+- Çalıştırılan komutlar: yalnız kaynak kod ve migration incelemesi (grep/okuma); test çalıştırılmadı (kod değişikliği yok).
+- Yeni testler: yok.
+- Açık kalan konular: A-8, A-9, A-10 — kullanıcı 2026-12-19'da cevapladı (§23.1).
+- Commit: yok (yalnız belge güncellendi).
 
 ## 25. Kabul kriterleri
 
