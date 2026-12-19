@@ -191,6 +191,10 @@ const DriverExpensesPage = lazyPage(() => import("./pages/driver/DriverApp"), "D
 const DriverLayout = lazyPage(() => import("./pages/driver/DriverApp"), "DriverLayout");
 const DriverTripsPage = lazyPage(() => import("./pages/driver/DriverApp"), "DriverTripsPage");
 const DriverTripPage = lazyPage(() => import("./pages/driver/DriverTripPage"), "DriverTripPage");
+const DriverNotificationsPage = lazyPage(
+  () => import("./pages/driver/DriverNotificationsPage"),
+  "DriverNotificationsPage",
+);
 const HomePage = lazyPage(() => import("./pages/HomePage"), "HomePage");
 const AccountPage = lazyPage(() => import("./pages/identity/AccountPage"), "AccountPage");
 // P4b-F3b: sürücü "Hesabım" yalın kabuğu ve sayfaları.
@@ -564,6 +568,7 @@ export function App() {
             <Route index element={<DriverTripsPage />} />
             <Route path="trips/:id" element={<DriverTripPage />} />
             <Route path="expenses" element={<DriverExpensesPage />} />
+            <Route path="notifications" element={<DriverNotificationsPage />} />
           </Route>
           {/* P4b-F3b: sürücü "Hesabım" — ofis kabuğu dışında yalın kabuk; sürücü-yalnız kullanıcının
               ofis adresleri ShellSwitch ile buraya döner. */}

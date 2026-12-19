@@ -7,6 +7,7 @@ import org.ece.blackrose.fleet.domain.Driver;
 import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
 import org.ece.blackrose.identity.domain.UserAccount;
 import org.ece.blackrose.identity.service.UserService;
+import org.ece.blackrose.notification.push.AppNotifier;
 import org.ece.blackrose.organization.BranchScopeService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -23,9 +24,11 @@ public class DriverAccountService {
   private final DriverRepository drivers;
   private final BranchScopeService scope;
   private final UserService users;
+  private final AppNotifier notifier;
 
   public DriverAccountService(
-      DriverRepository drivers, BranchScopeService scope, UserService users) {
+      DriverRepository drivers, BranchScopeService scope, UserService users, AppNotifier notifier) {
+    this.notifier = notifier;
     this.drivers = drivers;
     this.scope = scope;
     this.users = users;
@@ -51,6 +54,7 @@ public class DriverAccountService {
           HttpStatus.CONFLICT, "DRIVER_NOT_LINKED", "Bu sürücünün bağlı hesabı yok.");
     }
     users.removeDriver(driver.getUserId());
+    notifier.unsubscribeAll(driver.getUserId());
     driver.linkUser(null);
   }
 

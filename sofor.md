@@ -574,12 +574,12 @@ Durum değerleri: `Bekliyor` · `Devam` · `Bitti` · `Engelli` (engel nedeni ya
 
 | ID | Görev | Durum |
 |---|---|---|
-| SFR-F02-001 | `in_app_notification` + `push_subscription` tabloları (sıradaki V) | Bekliyor |
-| SFR-F02-002 | VAPID anahtarları (gizli paket/ortam değişkeni; repoya girmez), Web Push gönderici servis; geçersiz abonelik (404/410) iptal edilir | Bekliyor |
-| SFR-F02-003 | Abone ol/çık uçları (oturumdaki kullanıcıya bağlı); izin isteği yalnız kullanıcı dokunuşuyla | Bekliyor |
-| SFR-F02-004 | Servis çalışanında `push` ve `notificationclick` (ilgili ekrana gider); rozet sayısı | Bekliyor |
-| SFR-F02-005 | Bildirim konuları: mesaj, avans/masraf onay-ret, acil konum yanıtı, evrak süresi; mevcut e-posta tercih tablosuyla birlikte çalışır | Bekliyor |
-| SFR-F02-006 | Bildirimler ekranı (liste, okundu); 60 sn yoklama korunur | Bekliyor |
+| SFR-F02-001 | `in_app_notification` + `push_subscription` tabloları (sıradaki V) | Bitti |
+| SFR-F02-002 | VAPID anahtarları (gizli paket/ortam değişkeni; repoya girmez), Web Push gönderici servis; geçersiz abonelik (404/410) iptal edilir | Bitti |
+| SFR-F02-003 | Abone ol/çık uçları (oturumdaki kullanıcıya bağlı); izin isteği yalnız kullanıcı dokunuşuyla | Bitti |
+| SFR-F02-004 | Servis çalışanında `push` ve `notificationclick` (ilgili ekrana gider); rozet sayısı | Bitti |
+| SFR-F02-005 | Bildirim konuları: mesaj, avans/masraf onay-ret, acil konum yanıtı, evrak süresi; mevcut e-posta tercih tablosuyla birlikte çalışır | Bitti |
+| SFR-F02-006 | Bildirimler ekranı (liste, okundu); 60 sn yoklama korunur | Bitti |
 
 **F03 — Sefer adımları**
 
@@ -756,6 +756,24 @@ Yalnız inceleme yapıldı; kod, veritabanı ve ekran değişmedi. Docker kapal�
 - `npm run lint`: 0 hata (1 eski uyarı, `ExpenseItemInvoicesPage.tsx`); `format:check` temiz; `build` başarılı, `dist/sw.js` içinde derleme kimliği doğrulandı.
 - Gerçek cihazda ikon/açılış görseli ve güncelleme akışı denenmedi (F12-001).
 - Commit: F01 commit'i.
+
+### 24.7 Faz F02 raporu — 2026-12-19
+
+| Görev | Yapılan |
+|---|---|
+| F02-001 | V111: `app_notification` (silinmez, `read_at`), `push_subscription` (iptalde `revoked_at`; etkin adres tekil) |
+| F02-002 | Kütüphanesiz Web Push: `WebPushCrypto` (RFC 8291 / aes128gcm, RFC 8291 örneğini birebir üretir), `Vapid` (ES256 JWT), `PushDispatcher` (işlem sonrası, ayrı iş parçacığı; 404/410'da abonelik iptali). Anahtarlar `PUSH_VAPID_PUBLIC_KEY`/`PUSH_VAPID_PRIVATE_KEY` (üretim: `EcKeys` main); boşsa push kapalı, uygulama içi bildirim çalışır. Abonelik adresi yalnız bilinen push servisleri (https) — sunucu tarafı istek sahteciliğine karşı |
+| F02-003 | `GET /notifications/push/config`, `POST /notifications/push/subscribe`, `POST /notifications/push/unsubscribe` (kimlik oturumdan); ön yüzde `src/pwa/push.ts`, izin yalnız düğmeyle. Çıkışta ve şoför hesabı kapanınca abonelik kalkar |
+| F02-004 | `sw.js`: `push` (başlık, metin, acilse kalıcı, rozet sayısı) ve `notificationclick` (yalnız aynı kökene gider, açık pencereyi odaklar) |
+| F02-005 | Bağlanan konular: masraf kararı (`ExpenseDecisionNotifier`) ve avans onay/ret/ödeme (`DriverAdvanceChangedEvent` → `AdvanceDecisionNotifier`). Mesaj, acil konum yanıtı ve evrak süresi kendi fazlarında (F04, F05, F08) bağlanacak. E-posta tercihleri değişmedi |
+| F02-006 | `/driver/notifications` ekranı (okunmamış vurgulu, dokununca okunur ve bağlantıya gider, tümünü okundu say, bildirim aç/kapat kartı); Sürücü ve Hesabım kabuklarında okunmamış sayısı; 60 sn yoklama korunur |
+
+#### Faz F02 test raporu — 2026-12-19
+- Birim: `WebPushCryptoTest` 3 (RFC 8291 örneği birebir), `VapidTest` 2 — geçti.
+- `mvn verify -Dit.test=DriverAdvanceRequestIT,ApprovalInboxIT,DriverExpenseOfficeIT,DriverAppIT,PushNotificationIT,DriverAccountIT`: 29/29 geçti (yeni `PushNotificationIT` 3: adres/anahtar doğrulaması, avans kararında gelen kutusu + şifreli push, 410'da abonelik iptali).
+- `vitest src/pwa src/pages/driver src/pages/selfservice`: 9 dosya, 67/67 geçti (yeni `push.test.ts` 4, `DriverNotificationsPage.test.tsx` 2).
+- `lint` 0 hata (1 eski uyarı), `format:check` temiz, `build` başarılı.
+- Gerçek push servisine (FCM/Apple/Mozilla) gönderim ve iOS ana ekran bildirimi gerçek cihazda denenmedi → F12-001. Üretimde VAPID anahtarı tanımlanmalı (gizli paket).
 
 ## 25. Kabul kriterleri
 

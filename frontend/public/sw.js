@@ -65,3 +65,47 @@ self.addEventListener("fetch", (event) => {
     ),
   );
 });
+
+// Web Push (sofor.md SFR-F02-004): içerik sunucuda şifrelenir, tarayıcı çözer. Bildirime dokununca
+// açık bir uygulama penceresi varsa o odaklanıp bağlantıya gider, yoksa yeni pencere açılır.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { title: event.data ? event.data.text() : "" };
+  }
+  const title = data.title || "ZTO Lojistik";
+  const options = {
+    body: data.body || "",
+    icon: "/icons/icon-192.png",
+    badge: "/icons/icon-192.png",
+    tag: data.id || undefined,
+    requireInteraction: Boolean(data.urgent),
+    data: { link: data.link || "/driver/notifications", id: data.id || null },
+  };
+  const tasks = [self.registration.showNotification(title, options)];
+  if (typeof data.unread === "number" && "setAppBadge" in self.navigator) {
+    tasks.push(self.navigator.setAppBadge(data.unread).catch(() => undefined));
+  }
+  event.waitUntil(Promise.all(tasks));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const link = (event.notification.data && event.notification.data.link) || "/driver/notifications";
+  const target = new URL(link, self.location.origin);
+  if (target.origin !== self.location.origin) {
+    return;
+  }
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      for (const client of windows) {
+        if ("focus" in client && new URL(client.url).origin === target.origin) {
+          return client.focus().then((focused) => focused.navigate(target.href));
+        }
+      }
+      return self.clients.openWindow(target.href);
+    }),
+  );
+});

@@ -19,7 +19,9 @@ import { SuspenseOutlet } from "../../components/lazyPage";
 import { apiGet, apiRequest } from "../../api/client";
 import { useAuthStore } from "../../auth/authStore";
 import { ErrorState } from "../../components/ErrorState";
+import { useUnreadCount } from "../../pwa/notifications";
 import { PwaNotices } from "../../pwa/PwaNotices";
+import { disablePush } from "../../pwa/push";
 import { BRAND, driverTheme } from "../../theme";
 import { formatAmount, formatDate, QueryState } from "../finance/common";
 import { formatDateTime } from "../operations/common";
@@ -70,6 +72,7 @@ export function DriverLayout() {
   const logout = useAuthStore((state) => state.logout);
   const { ops, syncing, sentCount, init, sync, retry, discard, store, owner } = useDriverQueue();
   const trips = useTrips();
+  const unread = useUnreadCount();
   const [sharing, setSharing] = useState(locationEnabled());
   const known = useRef<Set<string> | null>(null);
   const [newTrip, setNewTrip] = useState(false);
@@ -134,6 +137,8 @@ export function DriverLayout() {
   const failed = ops.filter((op) => op.failure);
 
   const signOut = async () => {
+    // Ortak telefonda bir sonraki kullanıcıya bu şoförün bildirimi gitmesin.
+    await disablePush();
     if (owner) {
       await store.clearCache(owner);
     }
@@ -176,6 +181,11 @@ export function DriverLayout() {
             </Button>
             <Button component={RouterLink} to="/driver/expenses" sx={ACTIVE_TOUCH}>
               {t("driver.nav.expenses")}
+            </Button>
+            <Button component={RouterLink} to="/driver/notifications" sx={ACTIVE_TOUCH}>
+              {unread > 0
+                ? t("driver.nav.notificationsCount", { count: unread })
+                : t("driver.nav.notifications")}
             </Button>
             {/* Kişisel ve finans işleri Hesabım'da (sofor.md SFR-001 b). */}
             <Button component={RouterLink} to={SELF_SERVICE_PATH} sx={ACTIVE_TOUCH}>

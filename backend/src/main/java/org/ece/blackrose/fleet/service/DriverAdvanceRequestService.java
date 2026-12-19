@@ -711,6 +711,14 @@ public class DriverAdvanceRequestService {
             request.getStatus(),
             blankToNull(note),
             currentUserIdOrNull()));
+    publisher.publishEvent(
+        new DriverAdvanceChangedEvent(
+            request.getId(),
+            request.getDriverId(),
+            request.getRequestNo(),
+            action,
+            request.getStatus(),
+            request.getRejectReason()));
   }
 
   private Driver visibleDriver(UUID driverId) {

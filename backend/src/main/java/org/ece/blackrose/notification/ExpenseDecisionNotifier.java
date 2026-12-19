@@ -7,6 +7,8 @@ import org.ece.blackrose.driverapp.domain.DriverExpense;
 import org.ece.blackrose.driverapp.service.DriverExpenseEvent;
 import org.ece.blackrose.fleet.domain.Driver;
 import org.ece.blackrose.fleet.repository.FleetRepositories.DriverRepository;
+import org.ece.blackrose.notification.push.AppNotification;
+import org.ece.blackrose.notification.push.AppNotifier;
 import org.ece.blackrose.organization.BranchScopeService;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
 import org.ece.blackrose.shipment.repository.ShipmentRepositories.ShipmentRepository;
@@ -34,12 +36,15 @@ public class ExpenseDecisionNotifier {
   private final DriverRepository drivers;
   private final ShipmentRepository shipments;
   private final BranchScopeService scope;
+  private final AppNotifier appNotifier;
 
   public ExpenseDecisionNotifier(
       InstantMail mail,
       DriverRepository drivers,
       ShipmentRepository shipments,
-      BranchScopeService scope) {
+      BranchScopeService scope,
+      AppNotifier appNotifier) {
+    this.appNotifier = appNotifier;
     this.mail = mail;
     this.drivers = drivers;
     this.shipments = shipments;
@@ -91,6 +96,17 @@ public class ExpenseDecisionNotifier {
       return;
     }
     boolean approved = expense.getStatus() == DriverExpense.Status.APPROVED;
+    // Uygulama içi bildirim + push (sofor.md SFR-003): e-posta tercihinden bağımsız.
+    appNotifier.notify(
+        new AppNotifier.Notice(
+            driverUser,
+            AppNotification.Kind.EXPENSE_DECISION,
+            (approved ? "Masrafınız onaylandı: " : "Masrafınız reddedildi: ") + summary,
+            approved ? null : "Ret gerekçesi: " + expense.getReviewNote(),
+            "/driver/expenses",
+            "DRIVER_EXPENSE",
+            expense.getId(),
+            false));
     mail.send(
         NotificationTopic.EXPENSE_DECISION,
         event.actorEmail(),

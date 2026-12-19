@@ -79,6 +79,13 @@ app:
     tcmb:
       enabled: ${TCMB_ENABLED:true}
       url: ${TCMB_URL:https://www.tcmb.gov.tr/kurlar/today.xml}
+  # Şoför portalı F02 (sofor.md SFR-003): Web Push VAPID anahtarları. Boşsa push kapalıdır, uygulama
+  # içi bildirim yine çalışır. Üretmek: java -cp target/classes org.ece.blackrose.notification.push.EcKeys
+  push:
+    vapid-public-key: ${PUSH_VAPID_PUBLIC_KEY:}
+    vapid-private-key: ${PUSH_VAPID_PRIVATE_KEY:}
+    # VAPID "sub": mailto: ya da https: adresi; boşsa app.security.frontend-base-url kullanılır.
+    subject: ${PUSH_SUBJECT:}
   # DA-21a: araç takip sağlayıcılarından (Arvento) zamanlı konum çekme.
   tracking:
     poll-enabled: ${TRACKING_POLL_ENABLED:true}

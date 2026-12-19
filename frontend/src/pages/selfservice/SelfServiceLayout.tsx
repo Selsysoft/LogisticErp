@@ -1,7 +1,8 @@
 import LogoutIcon from "@mui/icons-material/Logout";
+import NotificationsIcon from "@mui/icons-material/Notifications";
 import SmartphoneIcon from "@mui/icons-material/Smartphone";
 import WorkOutlineIcon from "@mui/icons-material/WorkOutline";
-import { Alert, Box, Button, Stack, ThemeProvider, Typography } from "@mui/material";
+import { Alert, Badge, Box, Button, Stack, ThemeProvider, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../auth/authStore";
@@ -9,7 +10,9 @@ import { activeNavPath } from "../../components/AppShell";
 import { EmptyState } from "../../components/EmptyState";
 import { SuspenseOutlet } from "../../components/lazyPage";
 import { ModuleTab, ModuleTabs } from "../../components/ModuleTabs";
+import { useUnreadCount } from "../../pwa/notifications";
 import { PwaNotices } from "../../pwa/PwaNotices";
+import { disablePush } from "../../pwa/push";
 import { driverTheme, TOKENS } from "../../theme";
 import { DRIVER_APP_PATH, isDriverOnly, SELF_PATHS } from "./access";
 import { isNotLinked, useSelfProfile } from "./api";
@@ -51,11 +54,13 @@ export function SelfServiceLayout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const profile = useSelfProfile();
+  const unread = useUnreadCount();
   const tab = activeTab(pathname);
   const notLinked = isNotLinked(profile.error);
   const showNotLinked = notLinked && tab !== SELF_PATHS.settings;
 
   const signOut = async () => {
+    await disablePush();
     await logout().catch(() => undefined);
     navigate("/login");
   };
@@ -99,6 +104,18 @@ export function SelfServiceLayout() {
               </Typography>
             </Box>
             <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.5 }}>
+              <Button
+                color="inherit"
+                component={RouterLink}
+                to={`${DRIVER_APP_PATH}/notifications`}
+                startIcon={
+                  <Badge badgeContent={unread} color="error" max={99}>
+                    <NotificationsIcon />
+                  </Badge>
+                }
+              >
+                {t("driver.nav.notifications")}
+              </Button>
               <Button
                 color="inherit"
                 component={RouterLink}

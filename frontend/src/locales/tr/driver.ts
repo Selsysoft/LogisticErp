@@ -7,7 +7,30 @@ export default {
   noTrips: "Atanmış seferiniz yok.",
   noExpenses: "Masraf kaydınız yok.",
   tripGone: "Bu sefer artık listenizde yok.",
-  nav: { trips: "Seferlerim", expenses: "Masraflarım", account: "Hesabım", back: "Seferlere dön" },
+  nav: {
+    trips: "Seferlerim",
+    expenses: "Masraflarım",
+    account: "Hesabım",
+    notifications: "Bildirimler",
+    notificationsCount: "Bildirimler ({{count}})",
+    back: "Seferlere dön",
+  },
+  notifications: {
+    title: "Bildirimler",
+    readAll: "Tümünü okundu say",
+    empty: "Henüz bildiriminiz yok.",
+  },
+  push: {
+    enable: "Bildirimleri aç",
+    disable: "Bildirimleri kapat",
+    status: {
+      unsupported:
+        "Bu tarayıcı anlık bildirimi desteklemiyor. iPhone'da uygulamayı ana ekrana ekleyip oradan açın.",
+      denied: "Bildirim izni kapalı. Telefonun ayarlarından bu uygulamaya bildirim izni verin.",
+      off: "Anlık bildirimler kapalı. Mesaj, onay ve ret bildirimlerini telefonunuza almak için açın.",
+      on: "Anlık bildirimler açık.",
+    },
+  },
   action: {
     deliver: "Teslim et",
     confirmDelivery: "Teslimi kaydet",
