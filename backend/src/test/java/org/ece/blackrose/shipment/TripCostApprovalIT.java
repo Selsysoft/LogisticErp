@@ -13,10 +13,21 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.ece.blackrose.finance.SettlementTestSupport;
 import org.ece.blackrose.finance.domain.FinanceTypes.AccountType;
+import org.ece.blackrose.shipment.service.TripFinanceService;
+import org.ece.blackrose.tenant.TenantContext;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * P5-B6 (DA 1.10): sefer gideri ONAYLANDIĞI ANDA tedarikçi/taşeron carisine yazılır; müşteri
@@ -198,7 +209,95 @@ class TripCostApprovalIT extends SettlementTestSupport {
     assertThat(accountNet(w, fuel)).isEqualByComparingTo("0");
   }
 
+  /**
+   * Hemen yazım ({@code postCostNow}) gideri sefer kilidinden SONRA okur: kilidi tutan başka işlem
+   * gideri yazıp commit edince bekleyen çağrı onu yazılmış görür; ikinci ödeme planı açılmaz (cari
+   * hareketi kaynak anahtarıyla zaten tektir, plan değildir).
+   */
+  @Test
+  void hemenYazimKilittenSonraOkurIkinciPlanAcilmaz() throws Exception {
+    World w = world("tca5");
+    UUID customer = account(w, AccountType.CUSTOMER, null);
+    UUID fuel = account(w, AccountType.SUPPLIER, null);
+    Trip trip = carrierTrip(w, customer, account(w, AccountType.CARRIER, null));
+    UUID cost = UUID.fromString(addCost(w, trip, "FUEL", fuel, "500"));
+
+    CountDownLatch posted = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    try {
+      // Tutucu: gideri yazar, sefer kilidini commit etmeden tutar.
+      Future<UUID> holder =
+          pool.submit(
+              () ->
+                  inTenant(
+                      w,
+                      () -> {
+                        UUID plan = tripFinance.postCostNow(cost, TODAY);
+                        posted.countDown();
+                        release.await(1, TimeUnit.MINUTES);
+                        return plan;
+                      }));
+      assertThat(posted.await(1, TimeUnit.MINUTES)).isTrue();
+
+      // Yarışan: aynı gideri yazmaya çalışır; sefer kilidinde bekler.
+      Future<UUID> racer =
+          pool.submit(() -> inTenant(w, () -> tripFinance.postCostNow(cost, TODAY)));
+      awaitLockWait(racer);
+
+      release.countDown();
+      assertThat(holder.get(1, TimeUnit.MINUTES)).isNotNull();
+      assertThat(racer.get(1, TimeUnit.MINUTES)).as("yazılmış gider yeniden yazılmaz").isNull();
+    } finally {
+      release.countDown();
+      pool.shutdownNow();
+    }
+    assertThat(ledgerRows(w, cost.toString())).isEqualTo(1);
+    assertThat(plans(w, fuel)).isEqualTo(1);
+    assertThat(accountNet(w, fuel)).isEqualByComparingTo("-500");
+  }
+
   // --- yardımcılar
+
+  @Autowired private TripFinanceService tripFinance;
+  @Autowired private PlatformTransactionManager transactionManager;
+
+  /** Çağrıyı kiracı bağlamında tek bir işlemde çalıştırır. */
+  private <T> T inTenant(World w, Callable<T> call) {
+    TenantContext.set(w.t(), w.schema());
+    try {
+      return new TransactionTemplate(transactionManager)
+          .execute(
+              status -> {
+                try {
+                  return call.call();
+                } catch (Exception ex) {
+                  throw new IllegalStateException(ex);
+                }
+              });
+    } finally {
+      TenantContext.clear();
+    }
+  }
+
+  /** Bekleyen satır kilidi görünene kadar yoklar (uyku yok). */
+  private void awaitLockWait(Future<?> waiter) {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+    boolean waiting = false;
+    while (!waiting && System.nanoTime() < deadline) {
+      Integer count =
+          jdbc.queryForObject(
+              "select count(*) from pg_stat_activity where wait_event_type = 'Lock'"
+                  + " and query ilike '%shipment%'",
+              Integer.class);
+      waiting = count != null && count > 0;
+      if (!waiting) {
+        Thread.onSpinWait();
+      }
+    }
+    assertThat(waiting).as("yarışan çağrı sefer kilidini beklemeli").isTrue();
+    assertThat(waiter.isDone()).isFalse();
+  }
 
   private ResultActions approve(World w, String token, String cost) throws Exception {
     return sendJson(

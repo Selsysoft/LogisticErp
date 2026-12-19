@@ -1008,14 +1008,10 @@ public class TripFinanceService {
    */
   @Transactional
   public UUID postCostNow(UUID costId, LocalDate date) {
-    TripCost cost =
-        costs
-            .findById(costId)
-            .orElseThrow(
-                () ->
-                    new BusinessException(
-                        HttpStatus.NOT_FOUND, "COST_NOT_FOUND", "Gider bulunamadı."));
-    Shipment shipment = shipmentService.lock(cost.getShipmentId());
+    // Gider sefer kilidinden sonra okunur: eşzamanlı yazımı bekleyen çağrı onu yazılmış görür,
+    // ikinci ödeme planı açmaz (cari hareketi kaynak anahtarıyla zaten tektir, plan değildir).
+    TripCost cost = lockCost(costId);
+    Shipment shipment = shipments.findById(cost.getShipmentId()).orElseThrow();
     if (!isOpenAccountCost(cost)) {
       return null;
     }
