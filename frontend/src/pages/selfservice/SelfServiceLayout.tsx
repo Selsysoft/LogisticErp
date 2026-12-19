@@ -9,6 +9,7 @@ import { activeNavPath } from "../../components/AppShell";
 import { EmptyState } from "../../components/EmptyState";
 import { SuspenseOutlet } from "../../components/lazyPage";
 import { ModuleTab, ModuleTabs } from "../../components/ModuleTabs";
+import { PwaNotices } from "../../pwa/PwaNotices";
 import { driverTheme, TOKENS } from "../../theme";
 import { DRIVER_APP_PATH, isDriverOnly, SELF_PATHS } from "./access";
 import { isNotLinked, useSelfProfile } from "./api";
@@ -124,6 +125,9 @@ export function SelfServiceLayout() {
         </Box>
         <Box component="main" sx={{ maxWidth: 720, mx: "auto", px: 2, pt: 1 }}>
           <ModuleTabs tabs={TABS} value={tab} label={t("driverSelf.tabsLabel")} />
+          <Stack spacing={1} sx={{ mb: 1 }}>
+            <PwaNotices />
+          </Stack>
           <Alert severity="info" sx={{ mb: 2 }}>
             {t("driverSelf.emergency")}
           </Alert>

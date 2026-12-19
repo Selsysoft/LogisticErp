@@ -28,6 +28,7 @@ export default {
   CUSTOMS_VIEW: "Gümrük görme",
   CUSTOMS_EDIT: "Gümrük düzenleme",
   DRIVER_APP: "Sürücü uygulaması",
+  DRIVER_ACCOUNT_MANAGE: "Şoför hesabı açma/kapatma (yalnız sürücü rolü)",
   FINANCIAL_VIEW: "Fiyat, maliyet ve kâr görme",
   PAYROLL_VIEW: "Maaş görme (yalnız firma sahibi verir)",
   PAYROLL_MANAGE: "Maaş girme (yalnız firma sahibi verir)",

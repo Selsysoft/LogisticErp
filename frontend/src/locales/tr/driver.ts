@@ -7,7 +7,7 @@ export default {
   noTrips: "Atanmış seferiniz yok.",
   noExpenses: "Masraf kaydınız yok.",
   tripGone: "Bu sefer artık listenizde yok.",
-  nav: { trips: "Seferlerim", expenses: "Masraflarım", back: "Seferlere dön" },
+  nav: { trips: "Seferlerim", expenses: "Masraflarım", account: "Hesabım", back: "Seferlere dön" },
   action: {
     deliver: "Teslim et",
     confirmDelivery: "Teslimi kaydet",
@@ -74,5 +74,25 @@ export default {
     none: "Bağlı değil",
     email: "Kullanıcı e-postası",
     help: "Kullanıcının Sürücü rolü olmalıdır. Boş bırakılırsa bağlantı kaldırılır.",
+  },
+  pwa: {
+    updateReady: "Uygulamanın yeni sürümü hazır.",
+    updateApply: "Yenile",
+    unsupported:
+      "Bu cihazın sürümü desteklenmiyor (en az iOS 16.4 veya Android 10). Bildirimler ve bazı özellikler çalışmayabilir.",
+    installTitle: "Bildirim almak için uygulamayı ana ekrana ekleyin",
+    installSteps:
+      'Safari\'de alttaki Paylaş düğmesine dokunun, "Ana Ekrana Ekle"yi seçin, sonra uygulamayı ana ekrandaki simgeden açın.',
+    installDismiss: "Anladım",
+  },
+  account: {
+    open: "Hesap aç",
+    openTitle: "Şoför hesabı aç",
+    openSubmit: "Davet gönder",
+    openHelp: "Yalnız sürücü rolüyle açılır; şoföre şifre belirleme bağlantısı gider.",
+    close: "Hesabı kapat",
+    closeTitle: "Şoför hesabını kapat",
+    closeBody:
+      "{{email}} hesabı kapatılır, açık oturumları sonlanır ve kayıtla bağı kaldırılır. Geçmiş kayıtlar silinmez.",
   },
 };

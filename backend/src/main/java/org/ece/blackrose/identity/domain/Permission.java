@@ -32,6 +32,11 @@ public enum Permission {
   CUSTOMS_VIEW("customs"),
   CUSTOMS_EDIT("customs"),
   DRIVER_APP("driver"),
+  /**
+   * Şoför kartından yalnız {@code DRIVER} rollü hesap açma/kapatma (sofor.md SFR-005, A-10); tam
+   * kullanıcı yönetimi ({@code USER_MANAGE}) vermez.
+   */
+  DRIVER_ACCOUNT_MANAGE("fleet"),
   INTEGRATION_VIEW("integration"),
   REPORT_VIEW("report"),
   SUBSCRIPTION_VIEW("subscription"),

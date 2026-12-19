@@ -13,6 +13,7 @@ import { BrowserRouter } from "react-router-dom";
 import { queryClient } from "./api/queryClient";
 import { App } from "./App";
 import "./i18n";
+import { registerServiceWorker } from "./pwa/serviceWorker";
 import { theme } from "./theme";
 
 // Yeni sürüm yayımlanınca eski sayfa dosyaları sunucudan kalkar; açık sekme bir sayfayı ilk kez
@@ -35,7 +36,7 @@ window.addEventListener("vite:preloadError", (event) => {
 });
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+  void registerServiceWorker().catch(() => undefined);
 }
 
 createRoot(document.getElementById("root")!).render(

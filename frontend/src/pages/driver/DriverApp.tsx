@@ -19,6 +19,7 @@ import { SuspenseOutlet } from "../../components/lazyPage";
 import { apiGet, apiRequest } from "../../api/client";
 import { useAuthStore } from "../../auth/authStore";
 import { ErrorState } from "../../components/ErrorState";
+import { PwaNotices } from "../../pwa/PwaNotices";
 import { BRAND, driverTheme } from "../../theme";
 import { formatAmount, formatDate, QueryState } from "../finance/common";
 import { formatDateTime } from "../operations/common";
@@ -29,6 +30,7 @@ import {
   useDriverQueue,
 } from "./driverQueue";
 import { effectiveStatus, isRetryable } from "./offlineQueue";
+import { SELF_SERVICE_PATH } from "../selfservice/access";
 import { MyExpense, Trip } from "./types";
 
 const REFRESH_MILLIS = 60_000;
@@ -175,7 +177,12 @@ export function DriverLayout() {
             <Button component={RouterLink} to="/driver/expenses" sx={ACTIVE_TOUCH}>
               {t("driver.nav.expenses")}
             </Button>
+            {/* Kişisel ve finans işleri Hesabım'da (sofor.md SFR-001 b). */}
+            <Button component={RouterLink} to={SELF_SERVICE_PATH} sx={ACTIVE_TOUCH}>
+              {t("driver.nav.account")}
+            </Button>
           </Stack>
+          <PwaNotices />
           {trips.data?.stale && <Alert severity="warning">{t("driver.offline")}</Alert>}
           {newTrip && (
             <Alert severity="info" onClose={() => setNewTrip(false)}>

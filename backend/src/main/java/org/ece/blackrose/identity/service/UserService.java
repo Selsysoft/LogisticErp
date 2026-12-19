@@ -37,6 +37,9 @@ public class UserService {
 
   private static final UUID NONE = new UUID(0, 0);
 
+  /** Sürücü rolünün kodu (V57 tohumu). */
+  private static final String DRIVER_ROLE = "DRIVER";
+
   private final UserAccountRepository users;
   private final RoleRepository roles;
   private final RefreshTokenRepository refreshTokens;
@@ -113,6 +116,62 @@ public class UserService {
     accountTokens.sendInvite(user);
     audit.record(AuditEvent.USER_INVITED, email, roleCodes(assigned));
     return user;
+  }
+
+  /**
+   * Şoför hesabı dar yolu (sofor.md SFR-005, A-10): yalnız {@code DRIVER} rolüyle davet. Rol tam
+   * olarak {@code DRIVER_APP} taşımalı; kiracı rolü genişletmişse dar yol kapanır (409), çünkü
+   * çağıranın {@code USER_MANAGE} izni yoktur ve fazlasını veremez.
+   */
+  @Transactional
+  public UserAccount inviteDriver(String rawEmail, String fullName, String mobilePhone) {
+    String email = AuthService.normalize(rawEmail);
+    if (users.findByEmail(email).isPresent()) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT, "USER_EMAIL_TAKEN", "Bu e-posta zaten kayıtlı.");
+    }
+    Role driverRole =
+        roles
+            .findByCode(DRIVER_ROLE)
+            .filter(role -> role.getEffectivePermissions().equals(Set.of(Permission.DRIVER_APP)))
+            .orElseThrow(
+                () ->
+                    new BusinessException(
+                        HttpStatus.CONFLICT,
+                        "DRIVER_ROLE_NOT_PLAIN",
+                        "Sürücü rolü yalnız sürücü uygulaması iznini taşımıyor; hesabı kullanıcı"
+                            + " yönetiminden açın."));
+    planLimits.require(LimitedResource.USERS);
+    planLimits.require(LimitedResource.DRIVER_SEATS);
+    UserAccount user = new UserAccount(email, fullName, List.of(driverRole));
+    user.updateContact(null, blankToNull(mobilePhone));
+    user = users.save(user);
+    inheritActorScope(user);
+    accountTokens.sendInvite(user);
+    audit.record(AuditEvent.USER_INVITED, email, roleCodes(List.of(driverRole)));
+    return user;
+  }
+
+  /**
+   * Şoför hesabını kapatır (dar yol): yalnız sürücü-yalnız hesap; silme ile aynı etki (oturumlar
+   * düşer, kayıt silinmiş işaretlenir).
+   */
+  @Transactional
+  public void removeDriver(UUID id) {
+    UserAccount user = find(id);
+    if (!user.getEffectivePermissions().equals(Set.of(Permission.DRIVER_APP))
+        || user.getRoles().stream().anyMatch(Role::isOwner)) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "USER_NOT_DRIVER_ONLY",
+          "Bu hesap sürücü uygulaması dışında da yetki taşıyor; kullanıcı yönetiminden kapatın.");
+    }
+    guard.requireManageable(user);
+    user.disable();
+    users.incrementTokenVersion(user.getId());
+    user.markDeleted();
+    refreshTokens.revokeAllForUser(user.getId(), Instant.now());
+    audit.record(AuditEvent.USER_DELETED, user.getEmail(), null);
   }
 
   /** Sürücü izni rol izninden gelir; patron rolü zımni izinle koltuk tüketmez. */

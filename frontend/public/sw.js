@@ -1,14 +1,19 @@
 // Uygulama kabuğunu çevrimdışı açılabilir yapar. API yanıtları burada saklanmaz.
-const CACHE = "blackrose-shell-v1";
+// __BUILD_ID__ derlemede doldurulur (vite.config.ts swBuildIdPlugin): her yayında dosya değişir,
+// tarayıcı yeni sürümü kurar ve sayfa "Yeni sürüm hazır" der (sofor.md SFR-F01-002).
+const CACHE = "blackrose-shell-__BUILD_ID__";
 const SHELL = "/";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.add(SHELL))
-      .then(() => self.skipWaiting()),
-  );
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.add(SHELL)));
+});
+
+// Yeni sürüm, kullanıcı "Yenile" deyince devralır; ilk kurulumda bekleyen eski sürüm olmadığından
+// tarayıcı onu kendiliğinden etkinleştirir.
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("activate", (event) => {

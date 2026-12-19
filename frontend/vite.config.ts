@@ -1,7 +1,9 @@
 /// <reference types="vitest/config" />
 import react from "@vitejs/plugin-react";
 import { execSync } from "node:child_process";
-import { defineConfig } from "vite";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { defineConfig, type Plugin } from "vite";
 import { ztoScopePlugin } from "./src/zto/styles/prefixTransform.ts";
 import { ztoLicensePlugin } from "./src/zto/styles/thirdPartyNotice.ts";
 
@@ -25,12 +27,33 @@ function appVersion(): string {
   return `${commit || "bilinmiyor"} · ${date}`;
 }
 
+/**
+ * dist/sw.js içindeki __BUILD_ID__ yerine derleme kimliği yazılır: her yayında servis çalışanı
+ * dosyası değişir ve açık uygulama yeni sürümü fark eder (sofor.md SFR-F01-002).
+ */
+function swBuildIdPlugin(): Plugin {
+  let outDir = "dist";
+  return {
+    name: "sw-build-id",
+    apply: "build",
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      const file = resolve(outDir, "sw.js");
+      if (!existsSync(file)) return;
+      const id = `${Date.now().toString(36)}-${appVersion().replace(/[^A-Za-z0-9]+/g, "-")}`;
+      writeFileSync(file, readFileSync(file, "utf8").replaceAll("__BUILD_ID__", id));
+    },
+  };
+}
+
 export default defineConfig({
   define: {
     "import.meta.env.VITE_APP_VERSION": JSON.stringify(appVersion()),
   },
   // ztoLicensePlugin: küçültücü lisans yorumlarını sildiği için ZTO CSS paketine bildirim derleme sonunda eklenir.
-  plugins: [react(), ztoLicensePlugin()],
+  plugins: [react(), ztoLicensePlugin(), swBuildIdPlugin()],
   server: {
     proxy: { "/api": "http://localhost:8080" },
   },

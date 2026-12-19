@@ -563,12 +563,12 @@ Durum değerleri: `Bekliyor` · `Devam` · `Bitti` · `Engelli` (engel nedeni ya
 
 | ID | Görev | Durum |
 |---|---|---|
-| SFR-F01-001 | Manifest: PNG 192/512, maskable ikon, `id`; `index.html`'e `apple-touch-icon` ve iOS açılış görselleri | Bekliyor |
-| SFR-F01-002 | Servis çalışanı güncelleme bildirimi ("Yeni sürüm var — Yenile"); önbellek adı sürümlü | Bekliyor |
-| SFR-F01-003 | `/driver` ↔ `/hesabim` karşılıklı bağlantı (üst/alt çubuk), Acil Konum düğmesi için ortak yer (düğme F05'te bağlanır) | Bekliyor |
-| SFR-F01-004 | Metinleri tek kaynağa taşıyan dil altyapısı; yalnız Türkçe metin dosyası | Bekliyor |
-| SFR-F01-005 | Cihaz uygunluğu: iOS < 16.4 / Android < 10 için uyarı; iOS'ta "Ana ekrana ekle" rehberi (ilk giriş) | Bekliyor |
-| SFR-F01-006 | Şoför hesabı açma/kapatma: Yönetici + Filo Müdürü. Filo Müdürü için şoför kartından **yalnız `DRIVER` rollü** hesap açma/kapatma yolu (tam `USER_MANAGE` verilmez; A-10 teyidi) | Bekliyor |
+| SFR-F01-001 | Manifest: PNG 192/512, maskable ikon, `id`; `index.html`'e `apple-touch-icon` ve iOS açılış görselleri | Bitti |
+| SFR-F01-002 | Servis çalışanı güncelleme bildirimi ("Yeni sürüm var — Yenile"); önbellek adı sürümlü | Bitti |
+| SFR-F01-003 | `/driver` ↔ `/hesabim` karşılıklı bağlantı (üst/alt çubuk), Acil Konum düğmesi için ortak yer (düğme F05'te bağlanır) | Bitti |
+| SFR-F01-004 | Metinleri tek kaynağa taşıyan dil altyapısı; yalnız Türkçe metin dosyası | Bitti |
+| SFR-F01-005 | Cihaz uygunluğu: iOS < 16.4 / Android < 10 için uyarı; iOS'ta "Ana ekrana ekle" rehberi (ilk giriş) | Bitti |
+| SFR-F01-006 | Şoför hesabı açma/kapatma: Yönetici + Filo Müdürü. Filo Müdürü için şoför kartından **yalnız `DRIVER` rollü** hesap açma/kapatma yolu (tam `USER_MANAGE` verilmez; A-10 teyidi) | Bitti |
 
 **F02 — Bildirim**
 
@@ -738,6 +738,24 @@ Yalnız inceleme yapıldı; kod, veritabanı ve ekran değişmedi. Docker kapal�
 - Yeni testler: yok.
 - Açık kalan konular: A-8, A-9, A-10 — kullanıcı 2026-12-19'da cevapladı (§23.1).
 - Commit: yok (yalnız belge güncellendi).
+
+### 24.6 Faz F01 raporu — 2026-12-19
+
+| Görev | Yapılan |
+|---|---|
+| F01-001 | `scripts/generate-pwa-icons.py` (Pillow) `favicon.svg` tasarımından `public/icons/` altına PNG 192/512, maskable 512 (güvenli alan %70), `apple-touch-icon` 180 ve 6 iOS açılış görseli üretir. Manifest'e `id` ve PNG/maskable ikonlar; `index.html`'e `apple-touch-icon`, `apple-mobile-web-app-*` ve açılış görseli bağlantıları |
+| F01-002 | `sw.js` artık kurulumda hemen devralmıyor; `SKIP_WAITING` iletisiyle devralır. Önbellek adı `blackrose-shell-<derleme kimliği>`: `vite.config.ts` içindeki `swBuildIdPlugin` derlemede `dist/sw.js`'e yazar. `src/pwa/serviceWorker.ts` bekleyen sürümü yakalar, 30 dk'da bir ve sayfa görünür olunca günceller; "Yenile" ile bir kez yenilenir, ilk kurulumda yenilemez |
+| F01-003 | Sürücü ekranına "Hesabım" düğmesi (Hesabım'dan Sürücü'ye bağlantı zaten vardı). Acil Konum düğmesi F05'te iki kabuğun üst bildirim alanına bağlanacak |
+| F01-004 | Dil altyapısı (`i18next`, `src/locales/tr`) zaten vardı ve şoför ekranları kullanıyor; yeni metinler yalnız `locales/tr`'ye eklendi |
+| F01-005 | `src/pwa/device.ts` (iOS ≥ 16.4, Android ≥ 10, iPadOS masaüstü kimliğinde engel yok) + `PwaNotices`: yeni sürüm, desteklenmeyen cihaz ve iOS tarayıcıda "Ana Ekrana Ekle" rehberi (bir kez kapatılır). Sürücü ve Hesabım kabuklarında |
+| F01-006 | Yeni izin `DRIVER_ACCOUNT_MANAGE` (V110 ile yalnız `FLEET_MANAGER`'a; PATRON tüm izinleri alır). `POST/DELETE /api/v1/fleet/drivers/{id}/account`: yalnız `DRIVER` rolüyle davet (rol yalnız `DRIVER_APP` taşımıyorsa 409 `DRIVER_ROLE_NOT_PLAIN`), kapatma yalnız sürücü-yalnız hesapta (409 `USER_NOT_DRIVER_ONLY`), oturumlar düşer, bağ kalkar. Şoför kartında "Hesap aç / Hesabı kapat" |
+
+#### Faz F01 test raporu — 2026-12-19
+- `mvn verify -Dit.test=AuthorizationIT,FinancialPermissionIT,DriverAppIT,DriverAccountIT`: 26/26 geçti (yeni `DriverAccountIT` 4 test).
+- `vitest src/pwa src/pages/driver src/pages/selfservice DriverUserSection.test.tsx`: 8 dosya, 63/63 geçti (yeni: `device.test.ts` 4, `serviceWorker.test.ts` 3, `PwaNotices.test.tsx` 4, `DriverUserSection.test.tsx` 2).
+- `npm run lint`: 0 hata (1 eski uyarı, `ExpenseItemInvoicesPage.tsx`); `format:check` temiz; `build` başarılı, `dist/sw.js` içinde derleme kimliği doğrulandı.
+- Gerçek cihazda ikon/açılış görseli ve güncelleme akışı denenmedi (F12-001).
+- Commit: F01 commit'i.
 
 ## 25. Kabul kriterleri
 

@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -163,4 +164,10 @@ public final class DriverAppDtos {
   public record LinkDriverUserRequest(@Size(max = 254) String email) {}
 
   public record DriverUserResponse(String email) {}
+
+  /** Şoför kartından hesap açma (dar yol): yalnız e-posta; ad ve telefon karttan gelir. */
+  public record OpenDriverAccountRequest(@NotBlank @Email @Size(max = 254) String email) {}
+
+  /** Açılan hesap: davet e-postası gider, durum {@code INVITED}. */
+  public record DriverAccountResponse(String email, String status) {}
 }
