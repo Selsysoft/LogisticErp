@@ -1,0 +1,740 @@
+# Şoför Portalı ve PWA — Analiz, Tespitler ve Karar Soruları
+
+> **Durum:** Aşama 1 (analiz) ✅ · Aşama 2 (sorular) ✅ kullanıcı cevapladı (2026-12-19) · Aşama 3 (fazlı plan) ✅ **§24'te** — uygulamaya hazır.
+> **Tarih:** 2026-12-19 · **Kaynak istem:** `sofor_promt.md` · **Dal:** `zto-finans-eklemeleri`
+> Analiz ve planlama sırasında bu belge dışında hiçbir dosya, tablo, ekran veya API değiştirilmedi.
+>
+> **Fazları çalıştıracak kişi için:** önce §23.0 karar özetini, sonra §24 faz planını oku. Kararlar bağlayıcıdır; §23.1'deki
+> **açık kalan** maddelerde kendin karar verme, kullanıcıya sor. Proje kuralları: `CLAUDE.md` (tek finans motoru, silme yerine
+> ters kayıt, saklı bakiye yok, sıradaki boş migration numarası — şu an son tenant migration `V109`).
+
+**İşaretler:** ✅ kodda/şemada doğrulandı · ⚠️ belirsiz veya kısmen doğrulandı (kesin bilgi değildir) · ❌ yok · ⚔️ önceki planla çelişki
+
+---
+
+## 1. Proje ve mevcut sistem analizi
+
+| Katman | Tespit |
+|---|---|
+| Backend | Spring Boot 3.5 / Java 21, paket `org.ece.blackrose`; şoför uçları `driverapp/web/DriverAppController.java` (sefer, olay, POD, masraf, konum) ve `DriverSelfController.java` (özet, seferler, kazançlar, zimmet, avans) ✅ |
+| Veritabanı | PostgreSQL 15, şema-başına-kiracı, Flyway tenant migration'ları ✅ |
+| Ön yüz | React 18 + MUI + Vite. **İki ayrı şoför arayüzü var** ✅: |
+| | • `/driver` — PWA sürücü ekranı (`frontend/src/pages/driver/DriverApp.tsx`, `DriverTripPage.tsx`, `driverQueue.ts`, `offlineQueue.ts`) |
+| | • `/hesabim` — web self-servis (`frontend/src/pages/selfservice/*`: özet, seferler, avanslar, kazançlarım, zimmetim, izinler, ayarlar) |
+| PWA | `public/manifest.webmanifest` (ad "ZTO Lojistik Sürücü", `start_url /driver`, `display standalone`, **yalnız SVG ikon**), `public/sw.js` (yalnız kabuk önbelleği, ağ-öncelikli gezinme, API önbelleği yok, **push yok**), servis çalışanı yalnız üretim derlemesinde kaydolur ✅ |
+| Çevrimdışı | IndexedDB kuyruğu + istemci işlem kimliği (`driver_client_op`) ile idempotent yeniden gönderim ✅ |
+| Finans motoru | Cari hareketi yalnız `LedgerService`, banka/kasa yalnız `FundLedgerService`; `source_type/source_id` tekilliği; silme yerine ters kayıt; saklı bakiye yok ✅ (bu oturumda ayrıca izlendi, ihlal bulunmadı) |
+
+**Kapsam dışı bırakılanlar:** Arvento/Seyir canlı takip entegrasyonu (DA-5, ayrı plan), bordro hesaplama (dışarıda hesaplanıyor; karar 2026-11-20).
+
+## 2. Mevcut kullanıcı rolleri
+
+✅ Kiracı rolleri: `DRIVER`, `CUSTOMS`, `WAREHOUSE`, `FLEET_MANAGER`, `SALES`, `OPERATIONS`, `ACCOUNTING`, `FINANCE`, `FINANCE_SUPER`, `PATRON`.
+
+- `DRIVER` rolünün tek yetkisi `DRIVER_APP`; açılış sayfası `/hesabim`. ✅
+- Şoför kaydı ↔ kullanıcı bağı: `driver.user_id`; ofiste `/fleet/drivers/{id}/user` ile hesap açılır. ✅
+- Oturum: erişim jetonu 15 dk, yenileme 30 gün (çerez), `token_version` ile toplu iptal, TOTP, `must_change_password`, `branch_scope`. ✅
+- Bellekteki karar: şoför performans puanı şoföre **hiç gösterilmez**; PWA yalnız şoförler içindir. ✅ (devreye alma kararları)
+
+## 3. Mevcut şoför ve sefer yapısı
+
+✅ Tablolar ve durumlar:
+
+- `shipment.status`: `QUOTED → PLANNED → LOADED → IN_TRANSIT → DELIVERED → INVOICED → CLOSED` (+ `CANCELLED`).
+- `shipment_leg`: şoför, araç, dorse, başlangıç/bitiş km, ağırlıklar.
+- `shipment_stop`: tür (`PICKUP` …), durum `PENDING/ARRIVED/COMPLETED/SKIPPED`, iletişim, enlem/boylam, `arrived_at/completed_at`. **Durak durumunu yalnız ofis ucu değiştirir** (`POST /stops/{id}/status`).
+- `driver_event`: `LOADED`, `IN_TRANSIT`, `BREAK`, `UNLOADED`, `DELIVERED`; zaman + konum + not; gelecek tarih reddedilir. `LOADED/IN_TRANSIT/DELIVERED` sevkiyat durumunu değiştirir.
+- `proof_of_delivery`: alıcı, teslim zamanı, konum, not, miktarlar, hasar + hasar notu; imza ve fotoğraf çok parçalı yüklenir.
+- Teslim edilen seferler şoför ekranında 7 gün görünür (FAZ 10).
+
+**İstenen 7 adımın mevcut yapıyla eşlenmesi:**
+
+| İstenen adım | Bugün karşılığı | Boşluk |
+|---|---|---|
+| Teslim aldım (araç/sefer) | yok | yeni olay türü |
+| Yola çıktım | `IN_TRANSIT`? ⚠️ | yükleme öncesi yola çıkış ayrı değil |
+| Yükleme noktasına ulaştım | durak `ARRIVED` (yalnız ofis) | şoför tetikleyemiyor |
+| Yükleme tamamlandı | `LOADED` olayı ✅ | — |
+| Müşteriye ulaştım | durak `ARRIVED` (yalnız ofis) | şoför tetikleyemiyor |
+| Teslimat tamamlandı | `DELIVERED` + POD ✅ | — |
+| Seferi bitirdim | yok (ofis `CLOSED`) | yeni olay; ofis kapanışından ayrı |
+
+## 4. Mevcut finans ve cari hesap yapısı
+
+✅ **Avans:** `driver_advance_request` (tür `TRIP/SALARY/EXPENSE`; `SUBMITTED → SENT_TO_FINANCE → APPROVED → PAID`, `REJECTED`, `CANCELLED`) + olay tablosu (kim, ne zaman, not). **Onaylandı ≠ ödendi** ayrımı kodda var; ödeme mahsup/ödeme akışıyla deftere yazılır, ödeme iptali talebi `APPROVED`'a geri alır.
+
+✅ **Masraf:** `driver_expense` (durum yalnız `PENDING/APPROVED/REJECTED`; şoför türleri `FUEL/TOLL/PER_DIEM/OTHER`); **tek** `review_note`, **tek** fiş dosyası; onayda `trip_cost` ve gerekirse ödeme planı bağlanır.
+
+✅ **Diğer:** `driver_payment`, `driver_cash_collection` (şoförün tahsil ettiği nakit), `trip_fee_accrual` (sefer ücreti tahakkuku), `driver_leave_request`.
+
+✅ **Şoför ekranındaki kazanç satırı alanları:** resmi maaş, elden maaş, harcırah, prim, kesinti, ödenen, ödenen avans, diğer, kalan, açık avans, açık borç, sefer ücreti, masraflar; ayrıca `account-summary`.
+
+**Bellekteki bağlayıcı kararlar (tekrar sorulmayacak):** avans gider değildir, mahsup edilir; avans/ödeme türü zorunlu (maaşa mahsuben / sefere özel / şirket adına harcama); yurt dışı sefer ücretli modelde resmi maaş ödeme günü kuruyla hak edişten düşülür, kıstelyevm; kesintiler yalnız elden kısımdan; elden tutar şoföre görünür; yakıtın tek kaynağı araç gideri; harcırah sefer giderinde.
+
+⚠️ Kazanç kodundaki "ilk seferde resmi maaş mahsubu" yorumu, DA-23 kararıyla (ödeme günü kuru) birebir örtüşüyor mu doğrulanmadı — portal geliştirmesinden önce ayrıca kontrol edilmeli.
+
+## 5. Mevcut zimmet sistemi
+
+✅ `fleet_asset` (kategori, `ACTIVE/PASSIVE`) + `fleet_asset_assignment` (araç ve/veya şoför; `ACTIVE/RETURNED/LOST/SCRAPPED`; kesinti/şoföre yansıtma; kapanış notu); PDF tutanak (`AssetAssignmentPdf`); tutanak dosyaları için ayrı dosya politikası.
+✅ Şoför `/driver/assets` ile zimmetini **yalnız görür**; iade/hasar/kayıp **talebi yok**, "teslim aldım" onayı yok.
+✅ Kural korunur: zimmet ≠ masraf; kayıp/hasar bedeli kesinti olarak yalnız ofis kararıyla ve elden kısımdan.
+
+## 6. Mevcut belge ve görsel sistemi
+
+✅ Dosya altyapısı: `stored_file` (sahip türü/kimliği), sahip türüne göre erişim politikası, ClamAV taraması, izinli türler PDF/PNG/JPEG, en çok 20 MB. Mevcut politikalar: ödeme kanıtı, zimmet, olay (incident), sevkiyat.
+
+✅ **İki ayrı belge sistemi var:**
+1. `compliance_document` — konu `VEHICLE/DRIVER`; şoför türleri `LICENSE, SRC, PSYCHOTECHNIC, DRIVER_ADR, HEALTH`; bitiş tarihi zorunlu; uyarılar `alert` modülünde.
+2. `driver_document` + kiracının tanımladığı `personnel_document_type` (ör. adli sicil, iş sözleşmesi, SGK girişi, takograf kartı; süreli mi, uyarı günü, zorunlu mu, yalnız şoför mü, yurt dışı için zorunlu ülkeler).
+
+❌ İkisinde de **onay durumu yok**, **şoförün yüklediği belge akışı yok**, şoför kendi belgelerini göremiyor.
+❌ `ShipmentFilePolicy` sevkiyat görüntüleme yetkisi + şube kapsamı istediği için **şoför, ofisin yüklediği sevkiyat belgelerini (CMR, irsaliye vb.) açamaz**.
+✅ Güvenli dış paylaşım deseni mevcut: `shipment_tracking_link` (jetonun özeti saklanır, bitiş süresi, iptal, görüntülenme sayısı) — teslimat belgesi paylaşımı için örnek alınabilir.
+✅ Görsel sıkıştırma: uzun kenar 1600 px, JPEG 0.8 (`driverQueue.ts`).
+
+## 7. Mevcut sohbet altyapısı
+
+❌ **Sohbet, mesaj veya yorum tablosu yok.** Şoförle tek yazılı kanal: masraf `review_note`, avans `reject_reason` ve avans olay notları.
+❌ Uygulama içi bildirim tablosu ve push aboneliği yok; bildirimler **yalnız e-posta** (`NotificationTopic`: `EXPENSE_DECISION`, `DRIVER_ADVANCE`, `DRIVER_EXPENSE_APPROVAL` …; tercih tablosu kullanıcı × konu × e-posta).
+✅ Şoför ekranı açıkken 60 sn'de bir yoklama yapıyor (FAZ 10).
+✅ Değişmezlik için hazır parçalar: `audit_log`, `entity_change_log`.
+
+## 8. Web ve PWA gereksinimleri
+
+**Mevcut boşluklar (doğrulandı):** PNG ikon yok (192/512), maskable ikon yok, `apple-touch-icon` yok, iOS açılış görselleri yok, `id` alanı yok, push yok, güncelleme bildirimi ("yeni sürüm var, yenile") yok, servis çalışanı API yanıtlarını saklamıyor.
+
+**Araştırma bulguları (kaynaklar §26):**
+- iOS'ta web push **yalnız iOS/iPadOS 16.4+** ve **yalnız ana ekrana eklenmiş** uygulamada; izin isteği kullanıcı dokunuşuyla tetiklenmeli. iOS 18.4'ten itibaren servis çalışanı gerektirmeyen "Declarative Web Push" da var.
+- Badging API iOS 16.4+ ana ekran uygulamalarında var.
+- **Background Sync iOS Safari'de yok** → kuyruk uygulama açılışında ve `online` olayında boşaltılmalı (mevcut tasarım buna uygun).
+- iOS depolama: ana ekran uygulamaları Safari'nin 7 günlük betik-depolama sınırından ayrı sayılır; `navigator.storage.persist()` kalıcılık isteği sezgisel olarak verilir. Kuyrukta bekleyen veri için yine de "gönderilmeyen kayıt var" uyarısı gerekir.
+- Web Share Level 2 (dosya paylaşımı) her tarayıcıda yok → `navigator.canShare({files})` ile sınanmalı, yoksa indirme/bağlantı kopyalama yedeği.
+- Konum yalnız HTTPS'te; `maximumAge: 0` taze konum zorlar; `timeout` verilmeli; `coords.accuracy` metre cinsinden.
+- Kilitli ekranda PWA konum gönderemez (DA-10 platform notu).
+
+## 9. Şoför menü ağacı (kesin — SFR-001 (b))
+
+İki arayüz **ayrı kalır, aralarına bağlantı konur**. Manifest `scope: "/"` olduğu için (✅ doğrulandı) `/hesabim` sayfaları da ana ekran uygulamasının içinde açılır; şoför iki bölüm arasında uygulamadan çıkmadan geçer.
+
+```
+/driver — "Yoldayım" (sefer işleri, PWA başlangıcı)     /hesabim — "Hesabım" (kişisel ve finans)
+├─ Ana Sayfa (aktif sefer, okunmamış, gönderilmemiş)    ├─ Özet
+├─ Aktif / Gelecek Seferler → Sefer detayı               ├─ Geçmiş Seferler (ay akordeonu) — SFR-014
+│     (adımlar, POD, sefer belgeleri, sefer sohbeti)     ├─ Cari Hareketler + Avans + Masraf durumları
+├─ Sohbet (genel akış + sefer başlıkları akordeon)       ├─ Zimmetlerim (teslim aldım, iade/hasar/kayıp)
+├─ Bildirimler                                           ├─ Evraklarım
+└─ [Hesabım ↗]                                           ├─ İzinlerim (mevcut)
+                                                         ├─ Ayarlar (bildirim, dil) + [Yoldayım ↗]
+Her iki bölümde sabit: [Acil Konum Gönder]
+```
+⚠️ Modüllerin hangi bölüme yerleştirildiği (yukarıdaki dağılım) cevaba dayanan **uygulama yorumudur**: sefer anındaki işler `/driver`'da, kişisel/finans işleri `/hesabim`'da. Sohbet ve bildirim her iki bölümün üst çubuğunda okunmamış sayısıyla görünür.
+
+## 10. Şoför ekran ve işlev açıklamaları
+
+| Ekran | Bölüm | İçerik | Mevcut parça |
+|---|---|---|---|
+| Ana Sayfa | /driver | aktif sefer kartı + sıradaki adım düğmesi, okunmamış mesaj, gönderilmemiş kayıt sayısı, süresi yaklaşan evrak | `/driver` liste |
+| Sefer detayı | /driver | duraklar, adım düğmeleri, POD, CMR/irsaliye/POD belgeleri (paylaş), masraf ekle, sefer sohbeti | `DriverTripPage.tsx` |
+| Sohbet | /driver | genel akış + sefer başlıkları akordeon; ofis duyuruları | yok |
+| Bildirimler | /driver | uygulama içi liste | yok |
+| Geçmiş seferler | /hesabim | tüm geçmiş, ay akordeonu; yalnız kendi ücreti ve masrafı (kâr/müşteri fiyatı yok) | `/hesabim` seferler |
+| Cari | /hesabim | hareketler, TL karşılığı + döviz ayrıntı (SFR-024 ön kontrolüne bağlı), avans/masraf durum zaman çizelgesi | `account-summary`, avans/masraf uçları |
+| Zimmetlerim | /hesabim | liste, teslim aldım (+ zorunlu fotoğraf/belge), iade/hasar/kayıp talebi, ofisin belirttiği kesinti tutarı | `/driver/assets` |
+| Evraklarım | /hesabim | iki belge sisteminin birleşik listesi, yükle, durum, süre; paylaş düğmesi **yok** | yok |
+
+## 11. Sefer yaşam döngüsü (kesin — SFR-010…014)
+
+SFR-010 kararıyla **"Teslim aldım" ve "Yola çıktım" adımları iptal**; mevcut olaylar (yükleme, teslim, kanıt yükleme) yeterli. İstemdeki 7 adım 5 adıma iner:
+
+```
+PLANNED ─[1 Yükleme noktasına ulaştım]= PICKUP durağı ARRIVED (şoför, SFR-011)
+        ─[2 Yükleme tamamlandı]= LOADED olayı (mevcut) ─▶ sevkiyat LOADED / IN_TRANSIT (mevcut kural)
+        ─[3 Müşteriye ulaştım]= teslim durağı ARRIVED (şoför)
+        ─[4 Teslimat tamamlandı]= DELIVERED olayı + POD (mevcut)
+        ─[5 Seferi bitirdim]= yeni olay; sevkiyat durumu değişmez
+Ofis: INVOICED / CLOSED (mevcut) → CLOSED'dan sonra şoför tarafı kilitlenir (SFR-013)
+```
+- **Sıra zorunlu** (SFR-012 a): sunucu, bir önceki adım yoksa sonrakini reddeder; çok duraklı seferde her durak için 1/3 tekrarlanır. `BREAK` ve `UNLOADED` mevcut olayları sıranın dışında kalır.
+- **Geri alma** (SFR-012 c): şoför yalnız **son** adımını, adımdan sonra **10 dk** içinde geri alabilir; bu bir **düzeltme olayı**dır, ilk olay silinmez. Durum değiştiren bir adım geri alınırsa önceki durum yine olayla geri yüklenir. 10 dk sonra yalnız ofis düzeltir (mevcut ofis ucu + düzeltme olayı).
+- **Seferi bitirdim sonrası** (SFR-013 a): masraf ve mesaj eklenebilir; ofis `CLOSED` yapınca kilit.
+- Her adım ekleme-yalnız, istemci işlem kimliğiyle idempotent; cihaz zamanı ve sunucu zamanı ayrı saklanır.
+
+## 12. Avans ve masraf iş akışı (kesin — SFR-020…022)
+
+Mevcut akış korunur (avans: talep → finansa gönder → onay → ödeme; masraf: gönder → onay/ret).
+- Masraf üzerinde karşılıklı yazışma **ortak sohbet kaydıyla** (SFR-020): masraf bağlamlı mesaj, sefer ve genel sohbette de görünür.
+- Masrafa **en çok 6 görsel dosya** (SFR-021). ⚠️ "görsel" ifadesi nedeniyle PDF'nin dahil olup olmadığı açık (§23.1).
+- Reddedilen masraf **yeni kayıt olarak** yeniden gönderilir, eski kayıt ve ret gerekçesi korunur; kapanmış sefere masraf **ofis onayıyla** girer (SFR-022).
+- Şoför, avans ve masrafın durum geçmişini (kim, ne zaman, neden) görür — avans olay tablosu mevcut, masraf için ekleme-yalnız geçmiş gerekir.
+
+## 13. Cari hesap mutabakatı (kesin — SFR-023 (c))
+
+Mutabakat **yalnız şoförün işten ayrılışında** yapılır (aylık zorunlu mutabakat yok). Ayrılış sürecinde şoför cari ekstresini görür, "Mutabıkım / İtirazım var" seçer; kayıt ekleme-yalnız; bakiye o anki defterden hesaplanır, saklanmaz. İtirazın nasıl işleneceği açık (§23.1).
+
+## 14. Zimmet yönetimi (kesin — SFR-025, SFR-026)
+
+- **Teslim aldım:** onay düğmesinden sonra **fotoğraf veya belge yüklemek zorunlu** (SFR-025 b). Fotoğraf/belge yüklenmeden teslim alındı kaydı oluşmaz.
+- **İade / hasar / kayıp talebi:** **Filo Müdürü onaylar**; kesinti tutarı onaydan önce **şoföre gösterilir** (SFR-026 a). Talep zimmeti değiştirmez; onayla mevcut kapanış akışı (`RETURNED/LOST/SCRAPPED`, kesinti yalnız elden kısımdan) çalışır.
+- Zimmet ≠ masraf ilkesi korunur.
+
+## 15. Sohbet ve senkronizasyon yapısı (kesin — SFR-020, 030…034)
+
+**Tek kayıt, çok görünüm:** tek mesaj tablosu; her mesajın bir **konuşması** (şoför başına bir genel konuşma) ve isteğe bağlı **bağlamı** (sefer, masraf, avans, evrak, zimmet talebi, acil konum) vardır. Masraf detayında yazılan mesaj kopyalanmadan sefer sohbetinde ve genel sohbette görünür.
+- **Düzenleme:** 5 dk içinde; eski sürüm saklanır, "düzenlendi" görünür (SFR-030 b).
+- **Geri çekme:** silinmez; "geri çekildi" satırı görünür, içerik ofiste görünmeye devam eder (SFR-030 c).
+- **Ofiste kim:** **tüm ofis rolleri** yazar ve görür (SFR-031 c).
+- **İletim:** yoklama (60 sn, mevcut) + push; WebSocket/SSE yok (SFR-032 a).
+- **Şoförler arası sohbet yok; ofisten toplu duyuru var** (SFR-033 a).
+- **Ek:** fotoğraf + PDF (SFR-034 a); ses yok.
+- Okundu bilgisi kişi başına; istemci kimliğiyle idempotent gönderim; çevrimdışı mesaj kuyruğa girer (SFR-071).
+- Ofis ekranı "Şoför Masası" içinde: şoför listesi (okunmamış sayısı) + seçili şoförün genel akışı + son iki seferin akordeonu.
+
+## 16. Acil konum paylaşımı (kesin — SFR-040…042)
+
+- **Acil konum ayrı** bir düğmedir, tek seferliktir.
+- **Mevcut 5 dakikalık paylaşım:** araç takip cihazı olan araçlarda **kaldırılır**; cihazı olmayan araçlarda mevcut haliyle (şoförün açtığı, isteğe bağlı) **kalır** (SFR-040 c). "Takip cihazı var" ölçütü: `vehicle.tracking_provider_id` + `tracking_device_serial` dolu (✅ V107 açıklaması).
+- **Alım:** `enableHighAccuracy: true`, `maximumAge: 0`, makul zaman aşımı. Mevcut `driverQueue.currentPosition` (`maximumAge: 60000`, `timeout: 4000`) acil düğme için **kullanılmaz**.
+- **Kabul eşiği:** doğruluk ≤ 200 m **ve** yaş ≤ 2 dk; dışındaysa şoföre uyarı gösterilir ve konum **"yaklaşık"** etiketiyle gönderilir — acil durumda hiç göndermemek daha kötü (SFR-042). Çevrimdışı kuyruktan gecikmeli giden kayıt "gecikmeli gönderildi" etiketi alır.
+- **Saklanan alanlar:** enlem, boylam, doğruluk, cihaz zamanı, sunucu zamanı, şoför, sefer (varsa), açıklama, etiket (normal/yaklaşık/gecikmeli).
+- **Kime gider:** sohbette kırmızı satır + push + e-posta; alıcılar Operasyon ve Filo (SFR-041 a). Harita bağlantısı OpenStreetMap.
+- **Saklama süresi:** cevaplanmadı → karar verilene kadar **silinmez** (§23.1).
+
+## 17. Evraklarım modülü (kesin — SFR-050…052)
+
+- İki belge sistemi (`compliance_document` şoför türleri + `driver_document`) **tek listede** gösterilir; sistemler birleştirilmez (SFR-050 a).
+- Kategori uydurulmaz; mevcut belge türleri kullanılır.
+- Şoför yükler → **Filo Müdürü + admin** onaylar/reddeder (gerekçe zorunlu) (SFR-051). ⚠️ "admin" = sahip rolü `PATRON` olarak yorumlandı (kiracıda ayrı ADMIN rolü yok, ✅ `Role.OWNER_CODE = "PATRON"`).
+- Durumlar: `Yüklendi → İncelemede → Onaylandı / Reddedildi(gerekçe)`; süre durumları (`Süresi yaklaşıyor`, `Süresi doldu`) tarihten hesaplanır, saklanmaz. Onaylanan belge yeni sürüm olarak eklenir, eskisi silinmez.
+- Süre hatırlatma: belge türündeki **aynı uyarı günüyle şoföre push** (SFR-052 a). ⚠️ `compliance_document` türlerinde tür başına uyarı günü alanı olup olmadığı F00'da kontrol edilecek; yoksa alert modülünün mevcut eşiği kullanılır.
+
+## 18. Teslimat belgesi ve paylaşım sistemi (kesin — SFR-060, SFR-061)
+
+- Şoför, **yalnız kendi seferinin** şu belgelerini görür: **CMR, irsaliye, POD** (sabit liste, SFR-060 b). Sevkiyat dosya erişimine "sefere atanmış şoför + sabit liste" kuralı eklenir.
+- Paylaşım: **dosyanın kendisi** Web Share ile (`navigator.canShare({files})`), desteklenmezse **indirme** (SFR-061 a). **Süreli dış bağlantı yok.**
+- Kişisel evraklar (Evraklarım) ayrı listede durur ve paylaşım düğmesi taşımaz.
+
+## 19. Admin ve idari birim ekranları (kesin — SFR-070 (b))
+
+Ayrı bir **"Şoför Masası"** ekranı: sohbet, acil konum kutusu (vurgulu, okunana kadar en üstte), onay kuyrukları (evrak, zimmet talepleri, kapanmış sefere masraf), ofis duyurusu gönderme, sefer adımları zaman çizelgesi. Liste ekranı ilkesine uygun: tek ekran, aramalı dinamik süzgeç. Mevcut avans/masraf onay ekranları yerinde kalır, Şoför Masası'ndan bağlantı verilir.
+
+## 20. Veri modeli ve teknik ilişkiler (taslak — tablolar uygulama fazında oluşturulur)
+
+| Tablo (öneri ad) | Ana alanlar | Faz |
+|---|---|---|
+| `driver_message` | id, driver_id (konuşma), sender_user_id, kind (MESSAGE/ANNOUNCEMENT/EMERGENCY/SYSTEM), body, context_type/context_id, client_op_id (tekil), created_at, retracted_at | F04 |
+| `driver_message_version` | message_id, body, edited_at (5 dk kuralı) | F04 |
+| `driver_message_read` | message_id, user_id, read_at | F04 |
+| `driver_announcement` + alıcı/okundu | duyuru metni, gönderen, hedef şoförler | F04 |
+| `driver_emergency_location` | lat, lon, accuracy, device_time, server_time, driver_id, shipment_id?, note, label, message_id | F05 |
+| `in_app_notification` | user_id, topic, ref_type/ref_id, created_at, read_at | F02 |
+| `push_subscription` | user_id, endpoint (tekil), p256dh, auth, user_agent, created_at, revoked_at | F02 |
+| `driver_trip_step` veya `driver_event` genişletmesi | step, stop_id, corrects_event_id, device_time, server_time | F03 |
+| `driver_expense_file` | expense_id, file_id, sıra (≤ 6) | F06 |
+| `driver_expense_event` | expense_id, action, from/to, note, user, at | F06 |
+| `asset_request` | assignment_id, kind (RECEIVED/RETURN/DAMAGE/LOST), note, status, deduction_shown | F07 |
+| `asset_request_file` | request_id, file_id (teslim aldımda ≥ 1 zorunlu) | F07 |
+| `driver_document_submission` | driver_id, kaynak (compliance/driver_document), type, file_id, status, review_note, reviewer, sürüm | F08 |
+| `driver_exit_reconciliation` | driver_id, decision, note, at, ekstre özeti (salt görüntü) | F11 |
+
+Tümü ekleme-yalnız; para tutarı ve bakiye bu tablolarda **saklanmaz**, defterden okunur. Migration'lar sıradaki boş `V` numarasıyla (şu an V110'dan başlar) yazılır.
+
+## 21. Yetkilendirme ve güvenlik
+
+- Her şoför ucu kimliği oturumdan alır (istemciden şoför kimliği alınmaz) ✅ mevcut desen; yeni uçlar da aynı kuralla, **arka uçta** zorlanır.
+- Şoför hesabını açma/kapatma: **Yönetici (PATRON) + Filo Müdürü** (SFR-005). ✅ Bağlama ucu `FLEET_EDIT` istiyor; Filo Müdürü'nde bu izin var — F01'de kullanıcı oluşturma tarafı da kontrol edilecek.
+- Dosya erişimi: her yeni sahip türü (mesaj eki, masraf dosyası, zimmet talep dosyası, evrak başvurusu) için ayrı dosya politikası; şoför yalnız kendi kayıtlarına bağlı dosyaları açar.
+- Sohbeti tüm ofis rolleri görür (SFR-031 c). ⚠️ Mevcut `branch_scope` (şube kapsamı) kuralının sohbete uygulanıp uygulanmayacağı açık (§23.1).
+- Acil konum ve kişisel evrak kişisel veridir (KVKK); saklama süresi açık (§23.1).
+- Kaybolan telefon: `token_version` ile oturum iptali mevcut ✅; F10'daki okuma önbelleği çıkışta temizlenir.
+
+## 22. Araştırma sonucunda önerilen ek özellikler
+
+| Özellik | Gerekçe / örnek | Durum |
+|---|---|---|
+| Ofisten toplu duyuru | Motive broadcast | **Kabul** (SFR-033) → F04 |
+| Gönderilmemiş kayıt göstergesi | iOS Background Sync yok | **Plana alındı** (teknik zorunluluk) → F10 |
+| Hazır hızlı yanıtlar ("Yoldayım", "Gümrükteyim") | Webfleet/Samsara | Öneri — kullanıcı onayı yok, plana alınmadı |
+| Belge tarama (kenar kırpma, perspektif) | Motive/Scanbot | Öneri — plana alınmadı |
+| Sesli okuma | Samsara TTS | Öneri — plana alınmadı |
+| Sürüş sırasında sade mod | Motive | Öneri — plana alınmadı |
+| Belgeden bitiş tarihi okuma | Motive AI capture | Öneri — plana alınmadı |
+| Geofence ile otomatik "ulaştım" | Motive | Plana alınmadı — sürekli konum ister, ⚔️ ilkeyle çelişir |
+| Müşteriye tahmini varış bildirimi | Webfleet | Öneri — plana alınmadı |
+
+## 23. Belirsizlikler ve benden karar bekleyen sorular
+
+### 23.0 Karar özeti (kullanıcı cevapları, 2026-12-19 — bağlayıcı)
+
+| ID | Karar |
+|---|---|
+| SFR-001 | (b) `/driver` ve `/hesabim` ayrı kalır, aralarına bağlantı |
+| SFR-002 | iOS 16.4 / Android 10 en eski sürüm |
+| SFR-003 | Push P0: mesaj, onay/ret, acil konum yanıtı |
+| SFR-004 | Türkçe; altyapı çok dile hazır |
+| SFR-005 | Hesap açma/kapatma: Yönetici + Filo Müdürü |
+| SFR-010 | "Teslim aldım" ve "Yola çıktım" iptal; mevcut olaylar yeterli |
+| SFR-011 | Şoför durağa doğrudan "ulaştım/tamamlandı" der; ofis düzeltebilir |
+| SFR-012 | Sıra zorunlu; şoför son adımı 10 dk içinde geri alabilir (düzeltme olayı); sonrasını ofis düzeltir |
+| SFR-013 | "Seferi bitirdim" sonrası masraf/mesaj devam; ofis kapatınca kilit |
+| SFR-014 | Tüm geçmiş; yalnız kendi ücreti/masrafı |
+| SFR-020 | Masraf yazışması ortak sohbet kaydıyla |
+| SFR-021 | Masrafa çoklu dosya, en çok 6 görsel |
+| SFR-022 | Ret → yeni kayıtla yeniden gönderim (eski korunur); kapanmış sefere masraf ofis onayıyla |
+| SFR-023 | Mutabakat yalnız ayrılışta (c) — kullanıcı "Seçenekler" satırını (c) olarak değiştirdi |
+| SFR-024 | TL karşılığı + döviz ayrıntı — **finans/cari ekranında sorun çıkarmıyorsa** (F00 kontrolü) |
+| SFR-025 | Zimmet teslim aldım: onaydan sonra fotoğraf/belge zorunlu |
+| SFR-026 | İade/hasar/kayıp: Filo Müdürü onaylar, kesinti şoföre gösterilir |
+| SFR-030 | 5 dk düzenleme (eski sürüm saklı, "düzenlendi") + geri çekme satırı (içerik ofiste görünür) |
+| SFR-031 | Tüm ofis rolleri yazar/görür |
+| SFR-032 | Yoklama + push |
+| SFR-033 | Şoför–şoför sohbet yok; ofisten duyuru var |
+| SFR-034 | Ek: fotoğraf + PDF |
+| SFR-040 | Acil konum ayrı; 5 dk paylaşım takip cihazlı araçlarda kaldırılır |
+| SFR-041 | Acil konum: sohbet + push + e-posta (Operasyon, Filo) |
+| SFR-042 | ≤ 200 m ve ≤ 2 dk; dışındaysa uyarıyla "yaklaşık" etiketiyle gönder |
+| SFR-050 | Evraklarım iki sistemi tek listede gösterir |
+| SFR-051 | Evrak onayı: Filo Müdürü + admin |
+| SFR-052 | Süre hatırlatma: belge türünün uyarı günüyle şoföre push |
+| SFR-060 | Şoföre açık sefer belgeleri: CMR, irsaliye, POD (sabit liste) |
+| SFR-061 | Web Share ile dosya, yoksa indirme (dış bağlantı yok) |
+| SFR-070 | Ayrı "Şoför Masası" ekranı |
+| SFR-071 | Mesaj ve acil konum kuyruğa + sefer/cari verisi okuma önbelleği |
+| SFR-072 | Tüm şoförler aynı anda geçer |
+
+### 23.1 Açık kalanlar — uygulayan kişi karar vermez, kullanıcıya sorar
+
+| No | Konu | Neden açık | Karar gelene kadar davranış |
+|---|---|---|---|
+| A-1 | Acil konum saklama süresi (SFR-041) | Cevapta saklama seçeneği yok | Kayıt **silinmez**; F05 bu kararı beklemeden yapılabilir |
+| A-2 | Masraf dosyalarında PDF (SFR-021) | Cevap "6 görsel dosya" | Yalnız JPEG/PNG; F06 başında sor |
+| A-3 | Ayrılış mutabakatında itiraz akışı (SFR-023) | Cevapta yok | İtiraz kaydı + sohbet mesajı; F11 başında sor |
+| A-4 | "admin" rolünün karşılığı (SFR-051) | Kiracıda ADMIN rolü yok | `PATRON`; F08 başında teyit et |
+| A-5 | Sohbette şube kapsamı (SFR-031) | "Tüm ofis rolleri" şube sınırını söylemiyor | Mevcut `branch_scope` uygulanır; F04 başında teyit et |
+| A-6 | SFR-024 ön kontrolü sorun çıkarırsa | Cevap koşullu | F00 raporu kullanıcıya sunulur; seçenek (a)'ya kendiliğinden geçilmez |
+| A-7 | Kazanç kodundaki "ilk seferde resmi maaş mahsubu" yorumu ↔ DA-23 | §4 ⚠️ | F00'da incelenir, uyumsuzsa kullanıcıya sorulur; bu planda kod değiştirilmez |
+
+### 23.2 Önceki planlarla çelişkiler (durum)
+- ⚔️ **Ç1:** FAZ 10 "kilitli ekranda konum/push gerekirse native değerlendirilir" der; bellek kararı "yalnız PWA, native/mağaza yok". → PWA-only esas; FAZ 10 notu güncel değil.
+- ⚔️ **Ç2:** Mevcut 5 dakikalık konum paylaşımı ↔ "sürekli takip yok" → **çözüldü** (SFR-040: takip cihazlı araçlarda kaldırılır).
+- ⚔️ **Ç3:** İki şoför arayüzü ↔ istemdeki tek menü → **çözüldü** (SFR-001 b: ayrı kalır, bağlantılı).
+- ⚔️ **Ç4:** `docs/devreye-alma/07` DA-10 soruları → **çözüldü** (SFR-002, 004, 005, 025). 07'deki "pilot ofis girişiyle" notu ↔ SFR-072 (tüm şoförler aynı anda) — yeni karar geçerli.
+- ⚔️ **Ç5:** İstemdeki 7 sefer adımı ↔ SFR-010 → 5 adım (§11).
+
+### 23.3 Sorular ve cevaplar (kullanıcının yazdığı haliyle)
+
+### Grup A — Kapsam ve platform (öncelikli)
+
+**Soru ID:** SFR-001
+**Konu:** Tek portal
+**Mevcut durum:** `/driver` (PWA, sefer odaklı) ve `/hesabim` (web, finans/zimmet/izin) ayrı.
+**Karar verilmesi gereken konu:** İki arayüz birleşsin mi?
+**Cevap: (b) İkisi kalır, aralarına bağlantı; 
+
+
+**Soru ID:** SFR-002
+**Konu:** Asgari cihaz sürümü
+**Mevcut durum:** Belirlenmemiş (07 DA-10 sorusu cevapsız).
+**Karar verilmesi gereken konu:** Desteklenecek en eski iOS/Android.
+**Cevap:** (a) iOS 16.4 / Android 10; 
+
+
+**Soru ID:** SFR-003
+**Konu:** Push bildirimi ilk sürümde mi?
+**Mevcut durum:** Yalnız e-posta + ekran açıkken 60 sn yoklama.
+**Karar verilmesi gereken konu:** Push P0 mı?
+**Cevap:** (a) P0 — mesaj, onay/ret, acil konum yanıtı; 
+
+**Soru ID:** SFR-004
+**Konu:** Dil
+**Mevcut durum:** Yalnız Türkçe; yabancı uyruklu şoför alanı (`nationality`) var.
+**Karar verilmesi gereken konu:** İlk sürümde yalnız Türkçe mi?
+**Cevap:**  (c) Türkçe, altyapı çok dilli hazır.
+
+
+**Soru ID:** SFR-005
+**Konu:** Şoför hesaplarını kim açar
+**Mevcut durum:** Ofiste `/fleet/drivers/{id}/user`; yetki sahibi rol kararı açık (07).
+**Karar verilmesi gereken konu:** Hesap açma/kapatma yetkisi.
+**Cevap:** (b) Yönetici + Filo Müdürü; 
+### Grup B — Sefer adımları
+
+**Soru ID:** SFR-010
+**Konu:** "Teslim aldım" ve "Yola çıktım"
+**Mevcut durum:** İkisi de yok; `IN_TRANSIT` yalnız yükleme sonrası anlamında kullanılıyor.
+**Karar verilmesi gereken konu:** Bu iki adım ne anlama geliyor ve sevkiyat durumunu değiştirmeli mi?
+**Cevap:** "Teslim aldım" ve "Yola çıktım" iptal et. özellikle teslim ettim ve kanıt yükleme gibi mevccut olaylar yeterli. 
+
+**Soru ID:** SFR-011
+**Konu:** Şoför durağa "ulaştım" işaretleyebilir mi?
+**Mevcut durum:** Durak durumunu yalnız ofis değiştirir.
+**Karar verilmesi gereken konu:** Şoför `ARRIVED`/`COMPLETED` yapabilsin mi?
+**Cevap:** (a) Evet, doğrudan . (ofis düzeltebilir);  
+
+**Soru ID:** SFR-012
+**Konu:** Adım atlama ve geri alma
+**Mevcut durum:** Olaylar sırayla zorlanmıyor ⚠️ (yalnız gelecek tarih kontrolü doğrulandı).
+**Karar verilmesi gereken konu:** Sıra zorunlu mu, şoför yanlış adımı geri alabilir mi?
+**Cevap:** a + (c) 10 dk.(a) Sıra zorunlu, geri alma yok (ofis düzeltir); (c) Şoför son adımı X dk içinde geri alabilir (düzeltme olayı).
+
+
+**Soru ID:** SFR-013
+**Konu:** "Seferi bitirdim" ile ofis kapanışı
+**Mevcut durum:** Kapanış (`CLOSED`) ofiste.
+**Karar verilmesi gereken konu:** Şoför bitirdikten sonra seferde ne yapabilir?
+**Cevap:** (a) Bitirince masraf/mesaj eklemeye devam eder, ofis kapatınca kilitlenir; 
+
+
+**Soru ID:** SFR-014
+**Konu:** Geçmiş seferlerin görünürlüğü
+**Mevcut durum:** `/driver` teslim edilen seferi 7 gün gösteriyor; `/hesabim` seferler listesi var.
+**Karar verilmesi gereken konu:** Geçmiş ne kadar geriye gitsin, şoför sefer kârını görsün mü?
+**Cevap:** (a) Tüm geçmiş, yalnız kendi ücreti/masrafı; 
+
+### Grup C — Finans
+
+**Soru ID:** SFR-020
+**Konu:** Masraf üzerinde yazışma
+**Mevcut durum:** Tek `review_note`.
+**Karar verilmesi gereken konu:** Masrafta karşılıklı mesajlaşma olsun mu?
+**Cevap:** (a) Evet, ortak sohbet kaydıyla (§15); 
+
+**Soru ID:** SFR-021
+**Konu:** Masrafa birden fazla fiş/fotoğraf
+**Mevcut durum:** Tek dosya.
+**Cevap:** (a) Çoklu dosya; 6 görsel dosya 
+
+**Soru ID:** SFR-022
+**Konu:** Reddedilen ve geç gönderilen masraf
+**Mevcut durum:** Reddedilen masraf için yeniden gönderim tanımlı değil.
+**Karar verilmesi gereken konu:** Düzeltip yeniden gönderme ve sefer kapandıktan sonra masraf.
+**Cevap:** (a) Ret → yeni kayıt olarak yeniden gönder (eski korunur), kapanmış sefere masraf ofis onayıyla; 
+
+**Soru ID:** SFR-023
+**Konu:** Cari mutabakat
+**Mevcut durum:** Yok.
+**Karar verilmesi gereken konu:** Şoför mutabakat onayı verecek mi, sıklığı ne?
+**Seçenekler:** (c) Yalnız ayrılışta.
+**Önerin:** (a), itiraz sohbet konusu açar.
+**Etkisi:** Hukuki kanıt değeri; ekran ve kayıt modeli.
+
+**Soru ID:** SFR-024
+**Konu:** Döviz gösterimi
+**Mevcut durum:** Yurt dışı sefer ücreti dövizli tahakkuk; bakiye para birimi gösterimi şoför ekranında ⚠️ doğrulanmadı.
+**Cevap:** eğer finans - cari ekranında sayfasında sorun olmaz ise (b) TL karşılığı + döviz ayrıntı.
+
+**Soru ID:** SFR-025
+**Konu:** Zimmet "teslim aldım"
+**Mevcut durum:** Yok (07 sorusu cevapsız).
+**Cevap:** (b) onay butonu sonrası  Fotoğraf - döküman zorunlu; 
+
+**Soru ID:** SFR-026
+**Konu:** Zimmet iade/hasar/kayıp talebi
+**Mevcut durum:** Yalnız ofis kapatır.
+**Karar verilmesi gereken konu:** Talebi kim onaylar, kesinti şoföre önceden bildirilsin mi?
+**Cevap:** (a) Filo Müdürü onaylar, kesinti tutarı şoföre gösterilir;
+
+### Grup D — Sohbet ve bildirim
+
+**Soru ID:** SFR-030
+**Konu:** Mesaj düzenleme/silme
+**Mevcut durum:** Sohbet yok.
+**Cevap:** (b) 5 dk içinde düzenleme, eski sürüm saklanır ve "düzenlendi" görünür +(c) Geri çekme = "geri çekildi" satırı, içerik ofiste görünür.
+
+
+**Soru ID:** SFR-031
+**Konu:** Ofiste kim yazar/görür
+**Cevap:**  (c) Tüm ofis rolleri.
+ 
+
+**Soru ID:** SFR-032
+**Konu:** Anlık iletim
+**Cevap:** (a) Yoklama + push;  
+
+**Soru ID:** SFR-033
+**Konu:** Şoförler arası sohbet ve toplu duyuru
+**Cevap:** (a) Şoför–şoför yok, ofisten duyuru var;  
+
+**Soru ID:** SFR-034
+**Konu:** Mesajda dosya/fotoğraf/ses
+**Cevap:** (a) Fotoğraf + PDF; 
+
+### Grup E — Acil konum
+
+**Soru ID:** SFR-040
+**Konu:** Mevcut 5 dakikalık konum paylaşımı
+**Mevcut durum:** Şoför açarsa yüklü/yoldaki seferde 5 dk'da bir konum gönderiliyor.
+**Karar verilmesi gereken konu:** Bu özellik kalsın mı?
+**Cevap:**    acil konum ayrı; (c) Araç takip cihazı olan araçlarda kaldırılır.
+ 
+
+**Soru ID:** SFR-041
+**Konu:** Acil konum kime gider, ne kadar saklanır
+**Cevap:** (a) Sohbet + push + e-posta (operasyon, filo);  
+
+**Soru ID:** SFR-042
+**Konu:** Kabul eşiği
+**Cevap:** doğruluk ≤ 200 m ve ≤ 2 dk; dışındaysa uyarıyla "yaklaşık" etiketiyle gönder  acil durumda hiç göndermemek daha kötü 
+
+### Grup F — Evraklar ve paylaşım
+
+**Soru ID:** SFR-050
+**Konu:** Hangi belge sistemi
+**Mevcut durum:** `compliance_document` ve `driver_document` ayrı.
+**Cevap:** (a) Evraklarım ikisini tek listede gösterir;
+
+**Soru ID:** SFR-051
+**Konu:** Evrak onayı
+**Cevap:** (a) Filo Müdürü + admin ;  
+
+**Soru ID:** SFR-052
+**Konu:** Süre hatırlatma
+**Mevcut durum:** Belge türünde uyarı günü var; uyarılar ofise.
+**Cevap:** (a) Aynı uyarı günüyle şoföre push;  
+
+**Soru ID:** SFR-060
+**Konu:** Şoförün görebileceği sefer belgeleri
+**Mevcut durum:** Şoför sevkiyat dosyalarını açamıyor.
+**Karar verilmesi gereken konu:** Hangi türler şoföre açılır?
+**Cevap:**  (b) Sabit liste (CMR, irsaliye, POD);  
+
+**Soru ID:** SFR-061
+**Konu:** Dış paylaşım
+**Cevap:** (a) Dosyanın kendisi (Web Share) + yoksa indirme;  
+
+### Grup G — Ofis ve çevrimdışı
+
+**Soru ID:** SFR-070
+**Konu:** Ofis ekranlarının yeri
+**Cevap:**  (b) Ayrı "Şoför Masası" ekranı (sohbet + acil + onay kuyrukları).
+ 
+
+**Soru ID:** SFR-071
+**Konu:** İlk sürümde çevrimdışı kapsam
+**Mevcut durum:** Olay, POD, masraf, tahsilat kuyrukta.
+**Cevap:** (a) + mesaj ve acil konum kuyruğa;   (c) + sefer/cari verisi okuma önbelleği.
+ 
+
+**Soru ID:** SFR-072
+**Konu:** Pilot geçişi
+**Mevcut durum:** Pilot ofis girişiyle çalışıyor (07).
+**Cevap:**  (b) Tüm şoförler aynı anda.
+ 
+
+## 24. Önceliklendirme ve fazlı geliştirme planı (kesin)
+
+### 24.1 Faz özeti
+
+| Faz | Kapsam | Öncelik | Karmaşıklık | Bağımlılık | Kararlar |
+|---|---|---|---|---|---|
+| F00 | Ön kontroller (kod değişikliği yok, rapor) | P0 | Düşük | — | SFR-024, 052, A-7 |
+| F01 | PWA temeli + iki bölüm arası bağlantı + dil altyapısı + hesap yetkisi | P0 | Orta | F00 | SFR-001…005 |
+| F02 | Uygulama içi bildirim + Web Push | P0 | Yüksek | F01 | SFR-003, 032 |
+| F03 | Sefer adımları (5 adım, sıra, 10 dk geri alma, seferi bitirdim) | P0 | Orta | F01 | SFR-010…014 |
+| F04 | Ortak sohbet + duyuru + Şoför Masası (sohbet bölümü) | P0 | Yüksek | F02 | SFR-020, 030…034, 070 |
+| F05 | Acil konum + 5 dk paylaşımın takip cihazlı araçta kapanması | P0 | Orta | F02, F04 | SFR-040…042 |
+| F06 | Masraf: çoklu görsel, yeniden gönderim, durum geçmişi, döviz gösterimi | P1 | Orta | F04 | SFR-020…022, 024 |
+| F07 | Zimmet: teslim aldım + iade/hasar/kayıp talepleri | P1 | Orta | F04 | SFR-025, 026 |
+| F08 | Evraklarım + onay kuyruğu + süre hatırlatma | P1 | Orta | F02 | SFR-050…052 |
+| F09 | Sefer belgeleri (CMR/irsaliye/POD) görüntüleme + paylaşım | P1 | Düşük | F01 | SFR-060, 061 |
+| F10 | Çevrimdışı genişletme (mesaj/acil kuyruğu, okuma önbelleği) | P1 | Orta | F04, F05 | SFR-071 |
+| F11 | Ayrılışta cari mutabakat | P2 | Düşük | F04 | SFR-023 |
+| F12 | Devreye alma (gerçek cihaz testi, eğitim, tüm şoförlere geçiş) | P0 (son) | Orta | F01–F10 | SFR-002, 072 |
+
+Sıra: F00 → F01 → F02 → F03 → F04 → F05 → F06 → F07 → F08 → F09 → F10 → F11 → F12. F03 ile F09, F01'den sonra paralel yürüyebilir; makine kaynak kuralı nedeniyle **ağır doğrulamalar paralel çalıştırılmaz**.
+
+### 24.2 Görev listesi
+
+Durum değerleri: `Bekliyor` · `Devam` · `Bitti` · `Engelli` (engel nedeni yazılır). Her görev bitince bu tablo güncellenir.
+
+**F00 — Ön kontroller (yalnız inceleme, sonuç bu belgeye yazılır)**
+
+| ID | Görev | Durum |
+|---|---|---|
+| SFR-F00-001 | Şoför cari/kazanç ekranı ve finans cari ekranı dövizli hareketi nasıl gösteriyor; "TL karşılığı + döviz ayrıntı" hangi kurla, ekranlarda çelişki yaratır mı? Sonuç → A-6 | Bekliyor |
+| SFR-F00-002 | Kazanç kodundaki "ilk seferde resmi maaş mahsubu" yorumu DA-23 ile uyumlu mu? Sonuç → A-7 | Bekliyor |
+| SFR-F00-003 | Sevkiyat belge türlerinde CMR, irsaliye, POD'un kodlarını/kaynaklarını belirle (`shipment_document`, `shipment_document_type`, `proof_of_delivery`, e-irsaliye) | Bekliyor |
+| SFR-F00-004 | `compliance_document` şoför türlerinde uyarı günü kaynağını belirle (SFR-052) | Bekliyor |
+| SFR-F00-005 | Şoför kullanıcısını **oluşturma** (yalnız bağlama değil) hangi izni istiyor; Filo Müdürü yapabiliyor mu (SFR-005) | Bekliyor |
+
+**F01 — PWA temeli ve bağlantı**
+
+| ID | Görev | Durum |
+|---|---|---|
+| SFR-F01-001 | Manifest: PNG 192/512, maskable ikon, `id`; `index.html`'e `apple-touch-icon` ve iOS açılış görselleri | Bekliyor |
+| SFR-F01-002 | Servis çalışanı güncelleme bildirimi ("Yeni sürüm var — Yenile"); önbellek adı sürümlü | Bekliyor |
+| SFR-F01-003 | `/driver` ↔ `/hesabim` karşılıklı bağlantı (üst/alt çubuk), Acil Konum düğmesi için ortak yer (düğme F05'te bağlanır) | Bekliyor |
+| SFR-F01-004 | Metinleri tek kaynağa taşıyan dil altyapısı; yalnız Türkçe metin dosyası | Bekliyor |
+| SFR-F01-005 | Cihaz uygunluğu: iOS < 16.4 / Android < 10 için uyarı; iOS'ta "Ana ekrana ekle" rehberi (ilk giriş) | Bekliyor |
+| SFR-F01-006 | Şoför hesabı açma/kapatma: Yönetici + Filo Müdürü (F00-005 sonucuna göre izin düzeltmesi) | Bekliyor |
+
+**F02 — Bildirim**
+
+| ID | Görev | Durum |
+|---|---|---|
+| SFR-F02-001 | `in_app_notification` + `push_subscription` tabloları (sıradaki V) | Bekliyor |
+| SFR-F02-002 | VAPID anahtarları (gizli paket/ortam değişkeni; repoya girmez), Web Push gönderici servis; geçersiz abonelik (404/410) iptal edilir | Bekliyor |
+| SFR-F02-003 | Abone ol/çık uçları (oturumdaki kullanıcıya bağlı); izin isteği yalnız kullanıcı dokunuşuyla | Bekliyor |
+| SFR-F02-004 | Servis çalışanında `push` ve `notificationclick` (ilgili ekrana gider); rozet sayısı | Bekliyor |
+| SFR-F02-005 | Bildirim konuları: mesaj, avans/masraf onay-ret, acil konum yanıtı, evrak süresi; mevcut e-posta tercih tablosuyla birlikte çalışır | Bekliyor |
+| SFR-F02-006 | Bildirimler ekranı (liste, okundu); 60 sn yoklama korunur | Bekliyor |
+
+**F03 — Sefer adımları**
+
+| ID | Görev | Durum |
+|---|---|---|
+| SFR-F03-001 | Şoförün durak `ARRIVED`/`COMPLETED` yapabilmesi (yalnız kendi seferi), olay kaydıyla | Bekliyor |
+| SFR-F03-002 | Sunucuda sıra zorunluluğu (çok duraklı sefer dahil); `BREAK`/`UNLOADED` sıra dışı | Bekliyor |
+| SFR-F03-003 | Son adımı 10 dk içinde geri alma = düzeltme olayı; durum değiştiren adımda önceki durum olayla geri gelir | Bekliyor |
+| SFR-F03-004 | "Seferi bitirdim" olayı; `CLOSED` sonrası şoför yazımları reddedilir | Bekliyor |
+| SFR-F03-005 | Ofiste adım düzeltme (mevcut uç + düzeltme olayı) ve sefer zaman çizelgesi | Bekliyor |
+| SFR-F03-006 | `/hesabim` geçmiş seferler: tüm geçmiş, ay akordeonu, yalnız kendi ücreti/masrafı | Bekliyor |
+| SFR-F03-007 | `/driver` sefer detayında 5 adım düğmeleri (yalnız sıradaki etkin), geri al düğmesi (10 dk sayacı) | Bekliyor |
+
+**F04 — Sohbet**
+
+| ID | Görev | Durum |
+|---|---|---|
+| SFR-F04-001 | Mesaj, sürüm, okundu, duyuru tabloları; `client_op_id` tekilliği | Bekliyor |
+| SFR-F04-002 | Şoför uçları: genel akış, sefer bağlamı, bağlamlı gönderim, 5 dk düzenleme, geri çekme, okundu | Bekliyor |
+| SFR-F04-003 | Ek: fotoğraf + PDF; mesaj eki için dosya politikası (ClamAV, 20 MB mevcut kurallar) | Bekliyor |
+| SFR-F04-004 | Ofis uçları: tüm ofis rolleri (A-5 teyidiyle), duyuru gönderme | Bekliyor |
+| SFR-F04-005 | Masraf ve avans detayında bağlamlı mesaj alanı (aynı kayıt) | Bekliyor |
+| SFR-F04-006 | Şoför arayüzü: genel sohbet + sefer başlıkları akordeonu; "düzenlendi"/"geri çekildi" görünümü | Bekliyor |
+| SFR-F04-007 | Şoför Masası (ofis): şoför listesi + okunmamış, genel akış, son iki sefer akordeonu, duyuru | Bekliyor |
+| SFR-F04-008 | Yeni mesajda push + uygulama içi bildirim (F02) | Bekliyor |
+
+**F05 — Acil konum**
+
+| ID | Görev | Durum |
+|---|---|---|
+| SFR-F05-001 | Acil konum tablosu + uç (idempotent; sunucu zamanı ve yaş hesabı sunucuda) | Bekliyor |
+| SFR-F05-002 | İstemci: `maximumAge: 0`, yüksek doğruluk; ≤ 200 m ve ≤ 2 dk değilse uyarı + "yaklaşık" etiketi; açıklama alanı | Bekliyor |
+| SFR-F05-003 | Sohbette kırmızı satır + OSM harita bağlantısı; Şoför Masası'nda vurgulu acil kutusu | Bekliyor |
+| SFR-F05-004 | Push + e-posta: Operasyon ve Filo rolleri | Bekliyor |
+| SFR-F05-005 | 5 dk konum paylaşımı: takip cihazlı araçta (`tracking_provider_id` + `tracking_device_serial`) kapalı ve gizli; diğerlerinde mevcut hali | Bekliyor |
+
+**F06 — Masraf ve cari**
+
+| ID | Görev | Durum |
+|---|---|---|
+| SFR-F06-001 | Masrafa en çok 6 görsel (A-2 teyidi); mevcut tek dosya alanıyla geriye uyum | Bekliyor |
+| SFR-F06-002 | Reddedileni yeni kayıtla yeniden gönder (eskisine bağ, eski korunur) | Bekliyor |
+| SFR-F06-003 | Kapanmış sefere masraf: ofis onayı zorunlu; onay mevcut sefer kârı düzeltme akışıyla | Bekliyor |
+| SFR-F06-004 | Masraf durum geçmişi (ekleme-yalnız) + avans olaylarının şoföre gösterimi | Bekliyor |
+| SFR-F06-005 | Cari ekranı TL karşılığı + döviz ayrıntı (yalnız F00-001 sorunsuzsa; değilse `Engelli` + kullanıcıya sor) | Bekliyor |
+
+**F07 — Zimmet**
+
+| ID | Görev | Durum |
+|---|---|---|
+| SFR-F07-001 | Teslim aldım: onay → fotoğraf/belge zorunlu yükleme; dosya olmadan kayıt oluşmaz | Bekliyor |
+| SFR-F07-002 | İade/hasar/kayıp talebi (fotoğraf isteğe bağlı), talep zimmeti değiştirmez | Bekliyor |
+| SFR-F07-003 | Filo Müdürü onayı (Şoför Masası kuyruğu); kesinti tutarı onaydan önce şoföre gösterilir; onayla mevcut kapanış akışı | Bekliyor |
+| SFR-F07-004 | Talep olaylarının sohbete bağlamlı sistem mesajı olarak düşmesi | Bekliyor |
+
+**F08 — Evraklarım**
+
+| ID | Görev | Durum |
+|---|---|---|
+| SFR-F08-001 | İki belge sisteminden şoföre ait kayıtların tek listede okunması (salt okuma birleşimi) | Bekliyor |
+| SFR-F08-002 | Şoför yükleme → başvuru kaydı; onay/ret (gerekçe) Filo Müdürü + PATRON (A-4 teyidi) | Bekliyor |
+| SFR-F08-003 | Onayda ilgili belge tablosuna yeni sürüm; eskisi silinmez | Bekliyor |
+| SFR-F08-004 | Süre hatırlatma push'u (uyarı günü, F00-004 sonucuna göre); günde bir kez, tekrar göndermez | Bekliyor |
+| SFR-F08-005 | Şoför Masası evrak onay kuyruğu | Bekliyor |
+
+**F09 — Sefer belgeleri**
+
+| ID | Görev | Durum |
+|---|---|---|
+| SFR-F09-001 | Dosya erişimi: sefere atanmış şoför yalnız CMR/irsaliye/POD'u açar (F00-003 listesi) | Bekliyor |
+| SFR-F09-002 | Sefer detayında belge listesi; `canShare({files})` ile paylaş, yoksa indir | Bekliyor |
+| SFR-F09-003 | Evraklarım'da paylaş düğmesi olmadığının testi | Bekliyor |
+
+**F10 — Çevrimdışı**
+
+| ID | Görev | Durum |
+|---|---|---|
+| SFR-F10-001 | Mesaj ve acil konum mevcut idempotent kuyruğa; acil kayıt gecikmeli gönderimde etiket alır | Bekliyor |
+| SFR-F10-002 | Sefer ve cari verisi okuma önbelleği (IndexedDB), "son güncelleme" zamanı görünür | Bekliyor |
+| SFR-F10-003 | Gönderilmemiş kayıt göstergesi; `online` olayında ve açılışta boşaltma (iOS'ta Background Sync yok) | Bekliyor |
+| SFR-F10-004 | Çıkışta önbellek ve kuyruk temizliği (gönderilmemiş kayıt varsa uyarı) | Bekliyor |
+
+**F11 — Ayrılış mutabakatı**
+
+| ID | Görev | Durum |
+|---|---|---|
+| SFR-F11-001 | Ayrılış sürecinde şoföre ekstre + "Mutabıkım / İtirazım var" (A-3 teyidi) | Bekliyor |
+| SFR-F11-002 | Ekleme-yalnız kayıt; bakiye defterden, saklanmaz | Bekliyor |
+
+**F12 — Devreye alma**
+
+| ID | Görev | Durum |
+|---|---|---|
+| SFR-F12-001 | Gerçek cihaz test listesi: iOS 16.4+ ana ekran, iOS Safari, Android 10+ Chrome; push, paylaşım, konum, çevrimdışı | Bekliyor |
+| SFR-F12-002 | Şoför kısa kullanım kılavuzu (ana ekrana ekleme, bildirim izni, acil konum) | Bekliyor |
+| SFR-F12-003 | Tüm şoförlere aynı anda geçiş (SFR-072): hesapların toplu açılması, ilk gün destek planı, geri dönüş yolu (yeni özellikleri kapatan kiracı ayarı) | Bekliyor |
+
+### 24.3 Test stratejisi (makine kaynak kuralı: paralel ağır komut yok)
+
+- **Görev sırasında:** yalnız ilgili IT sınıfı (`mvn -B -f backend/pom.xml -Dit.test=<Sınıf> verify` benzeri tek sınıf) ve ilgili vitest dosyası (`--maxWorkers=2`).
+- **Faz sonunda (orta kapı):** fazın bütün yeni/etkilenen IT'leri + `npm run lint && npm run format:check` + ilgili vitest klasörü + `npm run build`.
+- **Tam doğrulama** (`mvn verify` ~9–15 dk, tam vitest): yalnız F05 sonunda ve F12 öncesinde.
+- Her fazda zorunlu test türleri: başka şoförün kaydına erişim reddi; aynı `client_op_id` ile ikinci istekte yeni kayıt oluşmaması; silme yerine ekleme; para tutarı yazan her yolun yalnız `LedgerService`/`FundLedgerService` üzerinden geçmesi.
+- CI eşikleri: JaCoCo satır %93, dal %76.
+
+### 24.4 Faz test raporu şablonu (her faz sonunda bu bölümün altına eklenir)
+
+```
+#### Faz Fxx test raporu — YYYY-AA-GG
+- Çalıştırılan komutlar ve sonuçları (geçen/kalan sayısı):
+- Yeni testler:
+- Bilinen kararsız (flaky) testler ve gerekçe:
+- Açık kalan konular / kullanıcıya sorulanlar:
+- Commit:
+```
+
+## 25. Kabul kriterleri
+
+1. Şoför yalnız kendi seferini, carisini, zimmetini, evrakını ve mesajını görür; başka şoförün kaydına istek 403/404 döner (arka uç testiyle).
+2. Aynı istemci işlem kimliğiyle gelen ikinci istek yeni kayıt üretmez (adım, mesaj, masraf, acil konum, zimmet talebi).
+3. Masraf detayında yazılan mesaj sefer sohbetinde ve genel sohbette **aynı kimlikle** görünür; veritabanında tek satırdır.
+4. Mesaj silinmez: 5 dk sonra düzenleme reddedilir; düzenlenen mesajın eski sürümü ve geri çekilen mesajın içeriği ofiste görünür.
+5. Sefer adımları sırasız gönderilemez; son adım 10 dk içinde geri alınabilir, 11. dakikada reddedilir; geri alma bir düzeltme olayıdır.
+6. Acil konum `maximumAge: 0` ile alınır; ≤ 200 m ve ≤ 2 dk dışındaki konum "yaklaşık" etiketiyle kaydedilir; ofiste kırmızı satır, OSM bağlantısı, push ve e-posta oluşur.
+7. Takip cihazlı araçta 5 dk konum paylaşımı seçeneği görünmez ve uç reddeder; cihazsız araçta mevcut davranış sürer.
+8. Avans `APPROVED` ve `PAID` ayrı gösterilir; hiçbir yeni tablo bakiye saklamaz.
+9. Zimmet "teslim aldım" fotoğraf/belge olmadan kaydedilemez; kesinti tutarı onaydan önce şoföre görünür.
+10. Şoför yalnız kendi seferinin CMR/irsaliye/POD belgelerini açar; Web Share desteklenmezse indirme çalışır; dış bağlantı üretilmez; Evraklarım'da paylaş düğmesi yoktur.
+11. Çevrimdışı girilen kayıt bağlantı gelince bir kez gönderilir; gönderilmeyen kayıt sayısı görünür.
+12. iOS 16.4+ ana ekran uygulamasında ve Android 10+ Chrome'da push alınır (gerçek cihaz testi).
+13. Arayüz `anti-ui-slop` bitiş kapısından ve erişilebilirlik denetiminden (48 px dokunma hedefi, kontrast) geçer.
+
+## 26. Araştırma kaynakları
+
+PWA / platform:
+- WebKit — Web Push for Web Apps on iOS and iPadOS (iOS 16.4): https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/
+- WebKit — Meet Declarative Web Push (iOS 18.4): https://webkit.org/blog/16535/meet-declarative-web-push/
+- WebKit — Updates to Storage Policy: https://webkit.org/?p=14403
+- WebKit Bugzilla 237350 — ana ekran uygulaması 7 gün tartışması: https://bugs.webkit.org/show_bug.cgi?id=237350
+- Can I use — Background Sync API: https://caniuse.com/background-sync
+- MDN — Navigator.canShare(): https://developer.mozilla.org/en-US/docs/Web/API/Navigator/canShare
+- MDN — Web Share API: https://developer.mozilla.org/docs/Web/API/Web_Share_API
+- W3C — Web Share API: https://www.w3.org/TR/web-share/
+- MDN — Geolocation.getCurrentPosition() / PositionOptions: https://developer.mozilla.org/en-US/docs/Web/API/PositionOptions/maximumAge
+- W3C — Geolocation API: https://www.w3.org/TR/geolocation-api/
+- web.dev — Add a web app manifest: https://web.dev/articles/add-manifest
+- web.dev — Maskable icons: https://web.dev/articles/maskable-icon
+- web.dev — Learn PWA, Web app manifest: https://web.dev/learn/pwa/web-app-manifest
+
+Sektör örnekleri (üretici tanıtımları — bağımsız değerlendirme değildir):
+- Samsara — Documents & Messaging: https://www.samsara.com/fleet/document-management
+- Samsara — Driver workflows: https://www.samsara.com/uk/products/samsara-apps/driver
+- Samsara — Aralık 2026 ürün özeti: https://www.samsara.com/blog/december-2026-product-roundup
+- Motive — Driver App Overview: https://helpcenter.gomotive.com/hc/en-us/articles/31054123805853-Driver-App-Overview
+- Motive — Driver Workflow: https://helpcenter.gomotive.com/hc/en-us/articles/30914499707549-Driver-Workflow
+- Motive — AI workforce management (belge yakalama): https://gomotive.com/blog/ai-powered-workforce-management/
+- Scanbot — Motive vaka çalışması: https://scanbot.io/success-stories/motive/
+- Webfleet — Work App: https://www.webfleet.com/en_ie/webfleet/products/mobile-apps/work-app/
+- Webfleet — ePOD: https://www.webfleet.com/en_us/webfleet/fleet-management/workflow-management/electronic-proof-of-delivery/
+
+Proje içi: `docs/fazlar/FAZ_10_Mobil_Surucu_POD.md`, `docs/devreye-alma/02_DEVREYE_ALMA_FAZLARI.md` (DA-10), `docs/devreye-alma/07_KALAN_ISLER_ONERI_SORU.md`, `docs/devreye-alma/ek/04_frontend_tasarim.md` §6.12, `docs/devreye-alma/ek/10_filojistik_ozellikleri.md`.
