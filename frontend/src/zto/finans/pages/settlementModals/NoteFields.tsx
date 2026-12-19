@@ -1,7 +1,7 @@
 import type { NoteType } from "../../../../pages/finance/types";
 import { DescriptionInput, DueDateInput, IssueDateInput } from "./CheckFields";
 import { FundSelect } from "./FundSelect";
-import type { NoteFieldsProps, NoteFieldsValue } from "./index";
+import type { NoteFieldsProps, NoteFieldsValue } from "./types";
 import { Help, useBranchName, useModalText } from "./parts";
 
 /*

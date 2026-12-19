@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useAccountBalances } from "../../../../pages/finance/accountApi";
 import { invoiceGapText, isMissing } from "../../../../pages/finance/settlementWarnings";
 import { currencySymbol, formatMoney, formatN2 } from "../../../components";
-import type { RemainingCreditPanelProps } from "./index";
+import type { RemainingCreditPanelProps } from "./types";
 import { creditSummary, currenciesOf } from "./panelLogic";
 import { useModalText } from "./parts";
 

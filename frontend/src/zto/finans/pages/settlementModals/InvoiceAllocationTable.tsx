@@ -15,7 +15,7 @@ import {
   totalOf,
   type AllocationWarning,
 } from "./allocationLogic";
-import type { InvoiceAllocationTableProps } from "./index";
+import type { InvoiceAllocationTableProps } from "./types";
 import { useModalText } from "./parts";
 import { dottedDate, formatDecimalInput } from "./settlementFormLogic";
 

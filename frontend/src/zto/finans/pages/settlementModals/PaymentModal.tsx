@@ -16,7 +16,7 @@ import {
   errorItems,
   fieldErrorOf,
 } from "./formParts";
-import type { PaymentModalProps } from "./index";
+import type { PaymentModalProps } from "./types";
 import { InvoiceAllocationTable } from "./InvoiceAllocationTable";
 import { NoteFields } from "./NoteFields";
 import { AccountSelect, ErrorBox, FixedNotice, Help, WarningLines, useModalText } from "./parts";

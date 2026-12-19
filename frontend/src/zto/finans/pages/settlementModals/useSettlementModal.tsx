@@ -27,7 +27,7 @@ import type {
   SettlementType,
 } from "../../../../pages/finance/types";
 import { formatMoney, useZtoConfirm } from "../../../components";
-import type { CheckFieldsProps, CheckLeafGuardResult, PaymentModalProps } from "./index";
+import type { CheckFieldsProps, CheckLeafGuardResult, PaymentModalProps } from "./types";
 import { useBranchCompany, useModalText, type Notice } from "./parts";
 import { OFFER_DELAY_MS, shouldOffer } from "./postPlanningLogic";
 import {

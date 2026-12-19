@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFundList } from "../../../../pages/finance/fundApi";
 import { ZtoSearchableSelect } from "../../../components";
-import type { FundSelectProps } from "./index";
+import type { FundSelectProps } from "./types";
 import { useModalText } from "./parts";
 import { fundLabel } from "./settlementFormLogic";
 

@@ -1,5 +1,5 @@
 import { useBankAccounts } from "../../../../pages/finance/accountApi";
-import type { CounterpartyBankSelectProps } from "./index";
+import type { CounterpartyBankSelectProps } from "./types";
 import { useModalText } from "./parts";
 import { bankAccountLabel, slashDate, todayIso } from "./settlementFormLogic";
 

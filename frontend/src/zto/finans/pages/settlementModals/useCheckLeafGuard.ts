@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { leafLookupReady, useCheckLeafLookup } from "../../../../pages/finance/instrumentApi";
 import type { CheckLeaf } from "../../../../pages/finance/types";
-import type { CheckLeafGuardResult } from "./index";
+import type { CheckLeafGuardResult } from "./types";
 import { useModalText } from "./parts";
 
 /*

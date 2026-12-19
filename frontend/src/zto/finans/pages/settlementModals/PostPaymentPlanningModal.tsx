@@ -6,7 +6,7 @@ import { useCurrencies } from "../../../../pages/finance/common";
 import { useAccountPlans } from "../../../../pages/finance/settlementApi";
 import { useBranchTree } from "../../../branch/branchTree";
 import { ZtoModal, currencySymbol, formatMoney, formatN2 } from "../../../components";
-import type { PostPaymentPlanningModalProps } from "./index";
+import type { PostPaymentPlanningModalProps } from "./types";
 import { FixedNotice, useModalText, type Notice } from "./parts";
 import {
   OPEN_STATUSES,

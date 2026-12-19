@@ -12,7 +12,7 @@ import type {
 } from "../../../../pages/finance/types";
 import { tryScaled, fromScaled } from "../../../decimal";
 import { currencySymbol } from "../../../format";
-import type { CheckFieldsValue, CheckLeafGuardResult, NoteFieldsValue } from "./index";
+import type { CheckFieldsValue, CheckLeafGuardResult, NoteFieldsValue } from "./types";
 
 /*
  * Ödeme / tahsilat modallarının saf mantığı (12.2a_TASARIM §5.7, §5.8): ZTO tutar girişi

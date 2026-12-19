@@ -11,7 +11,7 @@ import type {
   CheckLeafGuardResult,
   IssuedCheckMode,
   ReceivedCheckStatus,
-} from "./index";
+} from "./types";
 import { Help, useModalText } from "./parts";
 import { dottedDate, endorsableLabel } from "./settlementFormLogic";
 import { useCheckLeafGuard, type LeafGuardEditing } from "./useCheckLeafGuard";

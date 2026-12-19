@@ -3,7 +3,7 @@ import { useAccount, useAccountBalances } from "../../../../pages/finance/accoun
 import { useAccountPlans } from "../../../../pages/finance/settlementApi";
 import { invoiceGapText, isMissing } from "../../../../pages/finance/settlementWarnings";
 import { currencySymbol, formatMoney, formatN2 } from "../../../components";
-import type { RemainingDebtPanelProps } from "./index";
+import type { RemainingDebtPanelProps } from "./types";
 import {
   INFO_NOTE_STYLE,
   WORKPLACE_GRADIENT,

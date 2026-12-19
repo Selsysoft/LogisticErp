@@ -16,7 +16,7 @@ import {
   fieldErrorOf,
 } from "./formParts";
 import { FundSelect } from "./FundSelect";
-import type { CollectionModalProps } from "./index";
+import type { CollectionModalProps } from "./types";
 import { InvoiceAllocationTable } from "./InvoiceAllocationTable";
 import { NoteFields } from "./NoteFields";
 import {
