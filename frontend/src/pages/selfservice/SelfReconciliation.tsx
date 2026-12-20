@@ -88,22 +88,30 @@ export function ReconciliationSection({ enabled }: { enabled: boolean }) {
             <Table size="small" aria-label={t("driverSelf.reconciliation.statement")}>
               <TableHead>
                 <TableRow>
-                  <TableCell>{t("driverSelf.reconciliation.date")}</TableCell>
-                  <TableCell>{t("driverSelf.reconciliation.description")}</TableCell>
-                  <TableCell align="right">{t("driverSelf.reconciliation.amount")}</TableCell>
-                  <TableCell align="right">{t("driverSelf.reconciliation.balance")}</TableCell>
+                  <TableCell sx={{ whiteSpace: "nowrap" }}>
+                    {t("driverSelf.reconciliation.date")}
+                  </TableCell>
+                  <TableCell sx={{ minWidth: 160 }}>
+                    {t("driverSelf.reconciliation.description")}
+                  </TableCell>
+                  <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                    {t("driverSelf.reconciliation.amount")}
+                  </TableCell>
+                  <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                    {t("driverSelf.reconciliation.balance")}
+                  </TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {data.lines.map((line, index) => (
                   <TableRow key={`${line.date}-${index}`}>
-                    <TableCell>{formatDate(line.date)}</TableCell>
-                    <TableCell>{line.description}</TableCell>
-                    <TableCell align="right">
+                    <TableCell sx={{ whiteSpace: "nowrap" }}>{formatDate(line.date)}</TableCell>
+                    <TableCell sx={{ minWidth: 160 }}>{line.description}</TableCell>
+                    <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                       {line.direction === "CREDIT" ? "−" : ""}
                       {formatSelfAmount(line.amount, line.currency)}
                     </TableCell>
-                    <TableCell align="right">
+                    <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                       {formatSelfAmount(line.balance, line.currency)}
                     </TableCell>
                   </TableRow>

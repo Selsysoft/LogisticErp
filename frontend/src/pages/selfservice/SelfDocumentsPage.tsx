@@ -14,6 +14,7 @@ import {
 } from "@mui/material";
 import { FormEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DateField } from "../../components/DateField";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { ContextChatButton } from "../chat/ContextChatButton";
@@ -73,9 +74,17 @@ export function SubmitDocumentDialog({
     ...COMPLIANCE_TYPES.map((code) => ({
       value: `C:${code}`,
       label: label({ source: "COMPLIANCE", code, name: null }),
+      hasExpiry: true,
     })),
-    ...(personnelTypes.data ?? []).map((row) => ({ value: targetOf(row), label: label(row) })),
+    ...(personnelTypes.data ?? []).map((row) => ({
+      value: targetOf(row),
+      label: label(row),
+      hasExpiry: row.hasExpiry,
+    })),
   ];
+  const hasExpiry = target
+    ? target.hasExpiry
+    : (options.find((option) => option.value === choice)?.hasExpiry ?? true);
 
   const send = (event: FormEvent) => {
     event.preventDefault();
@@ -88,7 +97,7 @@ export function SubmitDocumentDialog({
         personnelTypeId: kind === "P" ? value : null,
         number,
         issuedOn,
-        expiresOn,
+        expiresOn: hasExpiry ? expiresOn : "",
         note,
         files,
       },
@@ -127,23 +136,21 @@ export function SubmitDocumentDialog({
               onChange={(event) => setNumber(event.target.value)}
               slotProps={{ htmlInput: { maxLength: 100 } }}
             />
-            <Stack direction="row" spacing={2}>
-              <TextField
-                type="date"
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+              <DateField
                 label={t("driverSelf.documents.issuedOn")}
                 value={issuedOn}
-                onChange={(event) => setIssuedOn(event.target.value)}
-                slotProps={{ inputLabel: { shrink: true } }}
+                onChange={setIssuedOn}
                 fullWidth
               />
-              <TextField
-                type="date"
-                label={t("driverSelf.documents.expiresOn")}
-                value={expiresOn}
-                onChange={(event) => setExpiresOn(event.target.value)}
-                slotProps={{ inputLabel: { shrink: true } }}
-                fullWidth
-              />
+              {hasExpiry && (
+                <DateField
+                  label={t("driverSelf.documents.expiresOn")}
+                  value={expiresOn}
+                  onChange={setExpiresOn}
+                  fullWidth
+                />
+              )}
             </Stack>
             <TextField
               label={t("driverSelf.documents.note")}

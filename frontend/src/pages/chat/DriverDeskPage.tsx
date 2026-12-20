@@ -96,11 +96,11 @@ export function DriverDeskPage() {
         sx={{
           display: "grid",
           gap: 2,
-          gridTemplateColumns: { xs: "1fr", md: "320px 1fr" },
+          gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "320px minmax(0, 1fr)" },
           alignItems: "start",
         }}
       >
-        <Paper variant="outlined" sx={{ p: 1.5 }}>
+        <Paper variant="outlined" sx={{ p: 1.5, minWidth: 0, overflow: "hidden" }}>
           <TextField
             size="small"
             fullWidth
@@ -139,7 +139,7 @@ export function DriverDeskPage() {
             ))}
           </List>
         </Paper>
-        <Paper variant="outlined" sx={{ p: 2, minHeight: 320 }}>
+        <Paper variant="outlined" sx={{ p: 2, minHeight: 320, minWidth: 0 }}>
           {!selected ? (
             <Typography color="text.secondary">{t("chat.desk.pick")}</Typography>
           ) : (

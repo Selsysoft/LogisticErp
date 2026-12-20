@@ -137,25 +137,45 @@ export function DriverLayout() {
           </Button>
         </Stack>
         <Stack spacing={2} sx={{ p: 2, maxWidth: 640, mx: "auto" }}>
-          <Stack direction="row" spacing={1}>
-            <Button component={RouterLink} to="/driver" sx={ACTIVE_TOUCH}>
+          <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap" }}>
+            <Button
+              component={RouterLink}
+              to="/driver"
+              sx={{ ...ACTIVE_TOUCH, whiteSpace: "nowrap" }}
+            >
               {t("driver.nav.trips")}
             </Button>
-            <Button component={RouterLink} to="/driver/expenses" sx={ACTIVE_TOUCH}>
+            <Button
+              component={RouterLink}
+              to="/driver/expenses"
+              sx={{ ...ACTIVE_TOUCH, whiteSpace: "nowrap" }}
+            >
               {t("driver.nav.expenses")}
             </Button>
-            <Button component={RouterLink} to="/driver/messages" sx={ACTIVE_TOUCH}>
+            <Button
+              component={RouterLink}
+              to="/driver/messages"
+              sx={{ ...ACTIVE_TOUCH, whiteSpace: "nowrap" }}
+            >
               {chatUnread > 0
                 ? t("driver.nav.messagesCount", { count: chatUnread })
                 : t("driver.nav.messages")}
             </Button>
-            <Button component={RouterLink} to="/driver/notifications" sx={ACTIVE_TOUCH}>
+            <Button
+              component={RouterLink}
+              to="/driver/notifications"
+              sx={{ ...ACTIVE_TOUCH, whiteSpace: "nowrap" }}
+            >
               {unread > 0
                 ? t("driver.nav.notificationsCount", { count: unread })
                 : t("driver.nav.notifications")}
             </Button>
             {/* Kişisel ve finans işleri Hesabım'da (sofor.md SFR-001 b). */}
-            <Button component={RouterLink} to={SELF_SERVICE_PATH} sx={ACTIVE_TOUCH}>
+            <Button
+              component={RouterLink}
+              to={SELF_SERVICE_PATH}
+              sx={{ ...ACTIVE_TOUCH, whiteSpace: "nowrap" }}
+            >
               {t("driver.nav.account")}
             </Button>
           </Stack>

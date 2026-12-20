@@ -43,10 +43,12 @@ test("sürücü atanan seferi yükler, yola çıkar, imzayla teslim eder; masraf
   await expect(page).toHaveURL(new RegExp(`/driver/trips/${shipment.id}$`));
   await expect(page.getByText("Alıcı Mağazacılık", { exact: false })).toBeVisible();
 
-  await page.getByRole("button", { name: "Yüklendi" }).click();
-  await expect(page.getByRole("button", { name: "Yola çıktım" })).toBeVisible();
+  await page.getByRole("button", { name: "Yükleme noktasına ulaştım" }).click();
+  await expect(page.getByRole("button", { name: "Yükleme tamamlandı" })).toBeVisible();
+  await page.getByRole("button", { name: "Yükleme tamamlandı" }).click();
+  await expect(page.getByRole("button", { name: "Müşteriye ulaştım" })).toBeVisible();
   await expect.poll(() => owner.shipmentStatus(shipment.id)).toBe("LOADED");
-  await page.getByRole("button", { name: "Yola çıktım" }).click();
+  await page.getByRole("button", { name: "Müşteriye ulaştım" }).click();
   await expect.poll(() => owner.shipmentStatus(shipment.id)).toBe("IN_TRANSIT");
 
   // Masraf yolda girilir; teslimden sonra masraf düğmesi kalkar.
