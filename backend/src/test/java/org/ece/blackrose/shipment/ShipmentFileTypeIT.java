@@ -53,8 +53,9 @@ class ShipmentFileTypeIT extends AbstractIntegrationTest {
             "BREAKDOWN",
             "INVOICE_RECEIPT",
             "OTHER",
-            // P3 K6 (V92): hasar fotoğrafı.
-            "DAMAGE_PHOTO");
+            // P3 K6 (V92): hasar fotoğrafı; F09 (V120): irsaliye (WAYBILL).
+            "DAMAGE_PHOTO",
+            "WAYBILL");
     types.forEach(type -> assertThat(type.get("builtin").asBoolean()).isTrue());
 
     JsonNode added =
@@ -70,7 +71,7 @@ class ShipmentFileTypeIT extends AbstractIntegrationTest {
         .andExpect(status().isConflict());
     sendJson(t, null, post(API + "/file-types"), Map.of("code", "kücük", "name", "Ad"))
         .andExpect(status().isBadRequest());
-    assertThat(body(send(t, null, get(API + "/file-types"))).size()).isEqualTo(7);
+    assertThat(body(send(t, null, get(API + "/file-types"))).size()).isEqualTo(8);
   }
 
   @Test

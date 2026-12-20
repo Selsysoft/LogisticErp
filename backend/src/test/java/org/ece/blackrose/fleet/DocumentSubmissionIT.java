@@ -28,7 +28,7 @@ class DocumentSubmissionIT extends DriverAdvanceSupport {
   @Test
   void driverSubmitsLicenseOfficeRejectsThenApprovesNewVersionKeepsOld() throws Exception {
     World w = world("evrak1");
-    Drv a = linkedDriver(w, "A1");
+    Drv a = driverWithoutComplianceDocs(w, "A1");
     Drv b = linkedDriver(w, "B1");
 
     JsonNode before = body(as(w.t(), a.token(), get("/api/v1/driver/documents"), null));
@@ -92,6 +92,37 @@ class DocumentSubmissionIT extends DriverAdvanceSupport {
                     .param("contextId", second),
                 null));
     assertThat(chat).hasSize(2);
+  }
+
+  private Drv driverWithoutComplianceDocs(World w, String code) throws Exception {
+    String driverId =
+        id(
+            owner(
+                w.t(),
+                post("/api/v1/fleet/drivers"),
+                Map.of(
+                    "code",
+                    code,
+                    "fullName",
+                    "Sürücü " + code,
+                    "status",
+                    "ACTIVE",
+                    "branchId",
+                    w.branch())));
+    String accountId =
+        body(mvc.perform(get("/api/v1/fleet/drivers/" + driverId).with(asOwner(w.t()))))
+            .get("accountId")
+            .asText();
+    String email = code.toLowerCase(java.util.Locale.ROOT) + "@" + w.t() + ".test";
+    invite(w.t(), email, "Sürücü " + code, roleId(w.t(), "DRIVER"));
+    String token = acceptInviteAndLogin(w.t(), email);
+    owner(
+            w.t(),
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                "/api/v1/fleet/drivers/" + driverId + "/user"),
+            Map.of("email", email))
+        .andExpect(status().isOk());
+    return new Drv(driverId, accountId, token);
   }
 
   private MockMultipartHttpServletRequestBuilder submit(UUID clientId, String complianceType) {

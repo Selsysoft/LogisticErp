@@ -412,9 +412,8 @@ class TripManagementReportIT extends ManagementReportTestSupport {
         uuid(s4));
     try {
       JsonNode grid = report(s.w(), null, "/price-compliance", Map.of());
-      assertThat(cell(grid, "shipment", numberOf(s, s4), "status").asText())
-          .isEqualTo("Tarife yok");
-      assertThat(cell(grid, "shipment", numberOf(s, s.s1()), "status").asText())
+      assertThat(cell(grid, "shipment", numberOf(s, s4), "state").asText()).isEqualTo("Tarife yok");
+      assertThat(cell(grid, "shipment", numberOf(s, s.s1()), "state").asText())
           .contains("Tarife üstü");
     } finally {
       update(s.w(), "update %s.freight_invoice set deleted = true where shipment_id = ?", uuid(s4));

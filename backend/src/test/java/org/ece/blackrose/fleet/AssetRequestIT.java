@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
@@ -82,7 +83,7 @@ class AssetRequestIT extends DriverAdvanceSupport {
     JsonNode driverView =
         body(as(w.t(), a.token(), get("/api/v1/driver/asset-requests"), null)).get(0);
     assertThat(driverView.get("status").asText()).isEqualTo("QUOTED");
-    assertThat(driverView.get("deduction").get("amount").decimalValue())
+    assertThat(new BigDecimal(driverView.get("deduction").get("amount").asText()))
         .isEqualByComparingTo("750");
     JsonNode chat =
         body(
@@ -106,7 +107,8 @@ class AssetRequestIT extends DriverAdvanceSupport {
     assertThat(closed.get("status").asText()).isEqualTo("LOST");
     JsonNode office =
         body(owner(w.t(), get("/api/v1/fleet/asset-assignments/" + assignment), null));
-    assertThat(office.get("deduction").get("amount").decimalValue()).isEqualByComparingTo("750");
+    assertThat(new BigDecimal(office.get("deduction").get("amount").asText()))
+        .isEqualByComparingTo("750");
     owner(w.t(), post(decide(request, "reject")), Map.of("note", "geç"))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("ASSET_REQUEST_DECIDED"));
