@@ -557,6 +557,16 @@ describe("ZtoSelect — no-select2", () => {
     expect(spy).toHaveBeenCalledWith("4");
   });
 
+  it("açılışta ve kapanışta focus({ preventScroll: true }) kullanır; kaydırma sıçraması olmaz", () => {
+    renderInRoot();
+    const focusSpy = vi.spyOn(HTMLElement.prototype, "focus");
+    openByMouse();
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
+    focusSpy.mockClear();
+    fireEvent.keyDown(search(), { key: "Escape" });
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
   it("boş değerli seçenek varsa yer tutucu eklenmez", () => {
     render(
       <ZtoSelect

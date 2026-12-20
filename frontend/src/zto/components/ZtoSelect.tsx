@@ -226,8 +226,8 @@ function Select2({
     setTerm("");
     setHighlighted(null);
     setPosition(null);
-    // select2: kapanınca odak seçim kutusuna döner.
-    selectionRef.current?.focus();
+    // select2: kapanınca odak seçim kutusuna döner (sayfa kaydırması olmadan).
+    selectionRef.current?.focus({ preventScroll: true });
   }, []);
 
   const toggle = (currentValue: string) => {
@@ -303,8 +303,8 @@ function Select2({
     if (!open) {
       return;
     }
-    searchRef.current?.focus();
-    const timer = window.setTimeout(() => searchRef.current?.focus(), 0);
+    searchRef.current?.focus({ preventScroll: true });
+    const timer = window.setTimeout(() => searchRef.current?.focus({ preventScroll: true }), 0);
     return () => window.clearTimeout(timer);
   }, [open]);
 
