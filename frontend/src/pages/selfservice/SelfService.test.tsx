@@ -11,6 +11,7 @@ import { theme } from "../../theme";
 import { isDriverOnly } from "./access";
 import { SelfAdvancesPage, validAmount } from "./SelfAdvancesPage";
 import { SelfAssetsPage } from "./SelfAssetsPage";
+import { SelfDocumentsPage } from "./SelfDocumentsPage";
 import { SelfEarningsPage } from "./SelfEarningsPage";
 import { canCancelLeave, SelfLeavesPage } from "./SelfLeavesPage";
 import { SelfServiceLayout } from "./SelfServiceLayout";
@@ -190,6 +191,7 @@ const selfRoutes = (
       <Route path="avanslar" element={<SelfAdvancesPage />} />
       <Route path="kazanclarim" element={<SelfEarningsPage />} />
       <Route path="zimmetim" element={<SelfAssetsPage />} />
+      <Route path="evraklarim" element={<SelfDocumentsPage />} />
       <Route path="izinler" element={<SelfLeavesPage />} />
       <Route path="ayarlar" element={<div>ayarlar sayfası</div>} />
     </Route>
@@ -258,6 +260,7 @@ describe("Hesabım kabuğu", () => {
       "Seferlerim",
       "Kazançlarım",
       "Zimmetim",
+      "Evraklarım",
       "Avanslarım",
       "İzinlerim",
       "Ayarlar",
@@ -678,6 +681,72 @@ describe("Kazançlarım ve Zimmetim", () => {
     expect(screen.getByText(/Teslim aldığınızı onayladınız/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Teslim aldım" })).toBeNull();
     expect(screen.queryByRole("button", { name: "İade / hasar / kayıp bildir" })).toBeNull();
+  });
+
+  const licenseRow = {
+    source: "COMPLIANCE",
+    code: "LICENSE",
+    name: null,
+    personnelTypeId: null,
+    hasExpiry: true,
+    required: false,
+    warningDays: 30,
+    documentId: "doc1",
+    number: "E-1",
+    issuedOn: "2020-01-01",
+    expiresOn: "2027-01-10",
+    state: "EXPIRING",
+    latest: {
+      id: "s1",
+      driverId: "d1",
+      driverName: "Veli",
+      source: "COMPLIANCE",
+      code: "LICENSE",
+      name: null,
+      number: "E-0",
+      issuedOn: null,
+      expiresOn: null,
+      note: null,
+      status: "REJECTED",
+      decisionNote: "Arka yüz yok",
+      createdAt: "2026-12-01T08:00:00Z",
+      decidedAt: "2026-12-02T08:00:00Z",
+      fileIds: ["f1"],
+    },
+  };
+
+  it("evraklarım: süre durumu, red gerekçesi; yenileme dosyasız gönderilmez", async () => {
+    responses["/driver/documents"] = [licenseRow];
+    vi.mocked(apiUpload).mockResolvedValue({});
+    renderAt("/hesabim/evraklarim", selfRoutes);
+    expect(await screen.findByText("Ehliyet")).toBeTruthy();
+    expect(screen.getByText("Süresi yaklaşıyor")).toBeTruthy();
+    expect(screen.getByText("Arka yüz yok")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Yenisini yükle" }));
+    const send = screen.getByRole("button", { name: "Gönder" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    fireEvent.change(screen.getByTestId("document-files"), {
+      target: { files: [new File(["%PDF"], "e.pdf", { type: "application/pdf" })] },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Belge no" }), {
+      target: { value: "E-2" },
+    });
+    fireEvent.click(send);
+    await waitFor(() => expect(vi.mocked(apiUpload)).toHaveBeenCalledTimes(1));
+    const [path, form] = vi.mocked(apiUpload).mock.calls[0];
+    expect(path).toBe("/driver/documents/submissions");
+    expect((form as FormData).get("complianceType")).toBe("LICENSE");
+    expect((form as FormData).get("number")).toBe("E-2");
+    expect((form as FormData).getAll("file")).toHaveLength(1);
+  });
+
+  it("evraklarım: incelemedeki başvuruda yeniden yükleme düğmesi yok", async () => {
+    responses["/driver/documents"] = [
+      { ...licenseRow, latest: { ...licenseRow.latest, status: "SUBMITTED", decisionNote: null } },
+    ];
+    renderAt("/hesabim/evraklarim", selfRoutes);
+    expect(await screen.findByText(/Yüklendi, incelemede/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Yenisini yükle" })).toBeNull();
   });
 
   it("zimmet talebi gönderimi tür ve açıklamayla gider", async () => {

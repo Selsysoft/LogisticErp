@@ -259,3 +259,45 @@ export interface MyAdvanceEvent {
   note: string | null;
   at: string;
 }
+
+export type DocumentSource = "COMPLIANCE" | "PERSONNEL";
+export type DocumentExpiryState = "VALID" | "EXPIRING" | "EXPIRED" | "NO_EXPIRY" | "MISSING";
+export type DocumentSubmissionStatus = "SUBMITTED" | "APPROVED" | "REJECTED";
+
+/** Şema `DocumentSubmissionResponse` (şoför başvurusu; Şoför Masası kuyruğu). */
+export interface DocumentSubmissionResponse {
+  id: string;
+  driverId: string;
+  driverName: string | null;
+  source: DocumentSource;
+  /** Uygunluk belgesinde tür kodu (LICENSE…), personel evrakında tür kodu. */
+  code: string | null;
+  /** Personel evrakında tür adı; uygunluk belgesinde null. */
+  name: string | null;
+  number: string | null;
+  issuedOn: string | null;
+  expiresOn: string | null;
+  note: string | null;
+  status: DocumentSubmissionStatus;
+  decisionNote: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  fileIds: string[];
+}
+
+/** Şema `MyDocumentRow` (`GET /driver/documents`): tür başına geçerli belge ve son başvuru. */
+export interface MyDocumentRow {
+  source: DocumentSource;
+  code: string;
+  name: string | null;
+  personnelTypeId: string | null;
+  hasExpiry: boolean;
+  required: boolean;
+  warningDays: number;
+  documentId: string | null;
+  number: string | null;
+  issuedOn: string | null;
+  expiresOn: string | null;
+  state: DocumentExpiryState;
+  latest: DocumentSubmissionResponse | null;
+}

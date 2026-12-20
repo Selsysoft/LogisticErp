@@ -7502,6 +7502,27 @@
         },
         "type" : "object"
       },
+      "DocumentDecisionBody" : {
+        "properties" : {
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "DocumentRejectBody" : {
+        "properties" : {
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "note" ],
+        "type" : "object"
+      },
       "DocumentSeriesResponse" : {
         "properties" : {
           "companyId" : {
@@ -7533,6 +7554,68 @@
           "year" : {
             "format" : "int32",
             "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "DocumentSubmissionResponse" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decisionNote" : {
+            "type" : "string"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverName" : {
+            "type" : "string"
+          },
+          "expiresOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "fileIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "issuedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "source" : {
+            "enum" : [ "COMPLIANCE", "PERSONNEL" ],
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "SUBMITTED", "APPROVED", "REJECTED" ],
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -15419,6 +15502,57 @@
           "status" : {
             "enum" : [ "SUBMITTED", "SENT_TO_FINANCE", "APPROVED", "PAID", "REJECTED", "CANCELLED" ],
             "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "MyDocumentRow" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "documentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "expiresOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "hasExpiry" : {
+            "type" : "boolean"
+          },
+          "issuedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "latest" : {
+            "$ref" : "#/components/schemas/DocumentSubmissionResponse"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "personnelTypeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "required" : {
+            "type" : "boolean"
+          },
+          "source" : {
+            "enum" : [ "COMPLIANCE", "PERSONNEL" ],
+            "type" : "string"
+          },
+          "state" : {
+            "enum" : [ "VALID", "EXPIRING", "EXPIRED", "NO_EXPIRY", "MISSING" ],
+            "type" : "string"
+          },
+          "warningDays" : {
+            "format" : "int32",
+            "type" : "integer"
           }
         },
         "type" : "object"
@@ -35344,6 +35478,175 @@
         "tags" : [ "asset-request-controller" ]
       }
     },
+    "/api/v1/driver/documents" : {
+      "get" : {
+        "operationId" : "mine_documents",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MyDocumentRow"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "document-submission-controller" ]
+      }
+    },
+    "/api/v1/driver/documents/submissions" : {
+      "post" : {
+        "operationId" : "submit_document",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "clientId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "complianceType",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "INSPECTION", "TRAFFIC_INSURANCE", "KASKO", "K_CERTIFICATE", "U_ETT", "EXHAUST", "VEHICLE_ADR", "LICENSE", "SRC", "PSYCHOTECHNIC", "DRIVER_ADR", "HEALTH", "REGISTRATION", "CMR_INSURANCE" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "personnelTypeId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "number",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "issuedOn",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "expiresOn",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "note",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "items" : {
+                      "format" : "binary",
+                      "type" : "string"
+                    },
+                    "type" : "array"
+                  }
+                },
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DocumentSubmissionResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "document-submission-controller" ]
+      }
+    },
+    "/api/v1/driver/documents/submissions/{id}/files/{fileId}" : {
+      "get" : {
+        "operationId" : "myFile_document",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "fileId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "document-submission-controller" ]
+      }
+    },
+    "/api/v1/driver/documents/types" : {
+      "get" : {
+        "operationId" : "types_documents",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MyDocumentRow"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "document-submission-controller" ]
+      }
+    },
     "/api/v1/driver/earnings" : {
       "get" : {
         "operationId" : "earnings",
@@ -46548,6 +46851,109 @@
           }
         },
         "tags" : [ "fleet-controller" ]
+      }
+    },
+    "/api/v1/fleet/document-submissions" : {
+      "get" : {
+        "operationId" : "list_documentSubmissions",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "open",
+          "required" : false,
+          "schema" : {
+            "default" : true,
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/DocumentSubmissionResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "document-submission-controller" ]
+      }
+    },
+    "/api/v1/fleet/document-submissions/{id}/approve" : {
+      "post" : {
+        "operationId" : "approve_documentSubmission",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DocumentDecisionBody"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DocumentSubmissionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "document-submission-controller" ]
+      }
+    },
+    "/api/v1/fleet/document-submissions/{id}/reject" : {
+      "post" : {
+        "operationId" : "reject_documentSubmission",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DocumentRejectBody"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DocumentSubmissionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "document-submission-controller" ]
       }
     },
     "/api/v1/fleet/documents/{id}" : {

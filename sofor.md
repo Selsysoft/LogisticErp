@@ -308,7 +308,7 @@ Tümü ekleme-yalnız; para tutarı ve bakiye bu tablolarda **saklanmaz**, defte
 | ~~A-1~~ | Acil konum saklama süresi (SFR-041) | **Kapandı (2026-12-20):** "Silinmesin, sorun yok." → kayıt silinmez (F05'te böyle uygulandı) | — |
 | ~~A-2~~ | Masraf dosyalarında PDF (SFR-021) | **Kapandı (2026-12-20):** "Masrafa PDF de eklensin." → 6 dosyalık sınır içinde JPEG/PNG/PDF | F06 eki SFR-F06-007 |
 | A-3 | Ayrılış mutabakatında itiraz akışı (SFR-023) | Cevapta yok | İtiraz kaydı + sohbet mesajı; F11 başında sor |
-| A-4 | "admin" rolünün karşılığı (SFR-051) | Kiracıda ADMIN rolü yok | `PATRON`; F08 başında teyit et |
+| A-4 | "admin" rolünün karşılığı (SFR-051) | Kiracıda ADMIN rolü yok | ⚠️ Teyit bekliyor (kullanıcı uzakta). Uygulama: onay FLEET_EDIT iznine bağlı; Filo Müdürü ve PATRON (tüm izinler) onaylar. Başka bir rol istenirse yalnız izin denetimi değişir |
 | ~~A-5~~ | Sohbette şube kapsamı (SFR-031) | **Kapandı (2026-12-20):** "Tümünü görsün." → tüm ofis kullanıcıları iş yeri kapsamından bağımsız tüm şoför konuşmalarını görür ve yazar | F04 eki SFR-F04-009 |
 | ~~A-6~~ | SFR-024 ön kontrolü | **Kapandı (F00-001):** sorun yok, (b) uygulanır | — |
 | ~~A-7~~ | Kazanç kodundaki "ilk seferde resmi maaş mahsubu" yorumu ↔ DA-23 | **Kapandı (F00-002):** hesap DA-23'e uygun, yalnız iki yorum eskimiş | Yorum düzeltmesi SFR-F06-006 |
@@ -536,7 +536,7 @@ Tümü ekleme-yalnız; para tutarı ve bakiye bu tablolarda **saklanmaz**, defte
 | F05 | Acil konum + 5 dk paylaşımın takip cihazlı araçta kapanması | P0 | Orta | F02, F04 | SFR-040…042 | Bitti |
 | F06 | Masraf: çoklu görsel, yeniden gönderim, durum geçmişi, döviz gösterimi | P1 | Orta | F04 | SFR-020…022, 024 | Bitti |
 | F07 | Zimmet: teslim aldım + iade/hasar/kayıp talepleri | P1 | Orta | F04 | SFR-025, 026 | Bitti |
-| F08 | Evraklarım + onay kuyruğu + süre hatırlatma | P1 | Orta | F02 | SFR-050…052 | Bekliyor |
+| F08 | Evraklarım + onay kuyruğu + süre hatırlatma | P1 | Orta | F02 | SFR-050…052 | Bitti |
 | F09 | Sefer belgeleri (CMR/irsaliye/POD) görüntüleme + paylaşım | P1 | Düşük | F01 | SFR-060, 061 | Bekliyor |
 | F10 | Çevrimdışı genişletme (mesaj/acil kuyruğu, okuma önbelleği) | P1 | Orta | F04, F05 | SFR-071 | Bekliyor |
 | F11 | Ayrılışta cari mutabakat | P2 | Düşük | F04 | SFR-023 | Bekliyor |
@@ -641,11 +641,11 @@ Durum değerleri: `Bekliyor` · `Devam` · `Bitti` · `Engelli` (engel nedeni ya
 
 | ID | Görev | Durum |
 |---|---|---|
-| SFR-F08-001 | İki belge sisteminden şoföre ait kayıtların tek listede okunması (salt okuma birleşimi) | Bekliyor |
-| SFR-F08-002 | Şoför yükleme → başvuru kaydı; onay/ret (gerekçe) Filo Müdürü + PATRON (A-4 teyidi) | Bekliyor |
-| SFR-F08-003 | Onayda ilgili belge tablosuna yeni sürüm; eskisi silinmez | Bekliyor |
-| SFR-F08-004 | Süre hatırlatma push'u: personel evrakında türün `warning_days` değeri, uyum belgesinde firma ayarı `reminderDays` (F00-004); günde bir kez, tekrar göndermez | Bekliyor |
-| SFR-F08-005 | Şoför Masası evrak onay kuyruğu | Bekliyor |
+| SFR-F08-001 | İki belge sisteminden şoföre ait kayıtların tek listede okunması (salt okuma birleşimi) | Bitti |
+| SFR-F08-002 | Şoför yükleme → başvuru kaydı; onay/ret (gerekçe) Filo Müdürü + PATRON (A-4 teyidi) | Bitti |
+| SFR-F08-003 | Onayda ilgili belge tablosuna yeni sürüm; eskisi silinmez | Bitti |
+| SFR-F08-004 | Süre hatırlatma push'u: personel evrakında türün `warning_days` değeri, uyum belgesinde firma ayarı `reminderDays` (F00-004); günde bir kez, tekrar göndermez | Bitti |
+| SFR-F08-005 | Şoför Masası evrak onay kuyruğu | Bitti |
 
 **F09 — Sefer belgeleri**
 
@@ -871,6 +871,22 @@ Açık: A-1 (acil konum saklama süresi) cevapsız; varsayılan uygulandı — k
 - Ön yüz: tsc, lint (1 eski uyarı), biçim, build; `SelfService.test` 30/30 (3 yeni), `AssetRequestQueue.test` 3/3, `contract.test` 12/12 geçti. Tam ön yüz test takımı bu fazda koşulmadı.
 - Sunucu: derleniyor; yeni `AssetRequestIT` (2 senaryo) yazıldı ama **çalıştırılmadı** (Docker kilitli; kullanıcı "testleri atla" dedi).
 - ⚠️ `docs/api/openapi.json` F07 şemaları ve uçları elle eklendi (Docker olmadan `OpenApiContractIT -Dopenapi.update=true` koşulamadı). Docker'lı ilk oturumda üretilip farkı kontrol edilmeli.
+
+### 24.13 Faz F08 raporu — 2026-12-20
+
+| # | Ne yapıldı |
+|---|---|
+| F08-001 | `GET /driver/documents`: iki belge sistemi birleştirilmeden tek listede. Uygunluk belgesinin şoför türlerinin hepsi (Ehliyet, SRC, Psikoteknik, Sürücü ADR, Sağlık; yoksa "Yok") ve personel evrakında zorunlu türler ile belgesi ya da başvurusu olanlar. Tür başına en geç bitişli belge; süre durumu (Geçerli / Süresi yaklaşıyor / Süresi doldu / Yok) tarihten hesaplanır, saklanmaz. Uyarı günü: personel evrakında türün `warning_days`, uygunluk belgesinde firma ayarı `reminderDays` |
+| F08-002 | V117 `driver_document_submission` + `driver_document_submission_file` (1–3 dosya, JPEG/PNG/PDF). `POST /driver/documents/submissions`; dosyasız 400 `FILE_REQUIRED`, aynı türde incelemede başvuru varken 409 `DOCUMENT_SUBMISSION_OPEN`, aynı clientId aynı kaydı döner. Durumlar: Yüklendi/incelemede (SUBMITTED) → Onaylandı / Reddedildi (gerekçe zorunlu). Onay ve ret FLEET_EDIT (A-4 notu) |
+| F08-003 | Onay mevcut belge servislerinden geçer (`FleetRegistryService.addDocument`, `PersonnelDocumentTypeService.addDocument`: aynı tarih kuralları ve iş yeri kapsamı) ve **yeni kayıt** ekler; eski belge silinmez. Başvuru yeni belgenin kimliğini tutar |
+| F08-004 | `DocumentReminderJob` her sabah 08:30 (İstanbul), tek örnek, her etkin kiracı: hesabı olan şoförün geçerli belgesi uyarı penceresine girince (ya da süresi dolunca) bir kez `DOCUMENT_EXPIRY` push'u. Belge + bitiş tarihi başına tek kayıt (`driver_document_reminder`); yenilenen belge yeni bitişle yeniden hatırlatılır |
+| F08-005 | Şoför Masası'nda "Evrak başvuruları" kuyruğu (dosya düğmeleri, onay, gerekçeli ret). Dosyalar yeni `DRIVER_DOCUMENT` sahip türünde (ofis FLEET_VIEW + şoförün iş yeri kapsamı; genel yükleme/silme kapalı); şoför kendi dosyasını `GET /driver/documents/submissions/{id}/files/{fileId}` ile açar. Başvuru ve kararlar `DRIVER_DOCUMENT` bağlamlı sohbet satırı ve `DOCUMENT_DECISION` bildirimi üretir |
+| UI | Hesabım'a "Evraklarım" sekmesi (Zimmetim'den sonra): tür satırları, durum rozeti, red gerekçesi, "Yükle / Yenisini yükle" (incelemedeyken gizli), "Belge yükle" (tür seçerek), bağlamlı sohbet |
+
+**Doğrulama:**
+- Sunucu: derleniyor; `DocumentExpiryStateTest` 3/3 geçti (Docker'sız birim testi). `DocumentSubmissionIT` yazıldı ama **çalıştırılmadı** (Docker kilitli; kullanıcı "testleri atla" dedi). Hatırlatma işinin IT'si yok.
+- Ön yüz: tsc, lint (1 eski uyarı), biçim, build; `selfservice` 34/34, `chat` + `contract` + `locales` 34/34 geçti.
+- ⚠️ `openapi.json` F08 şemaları elle eklendi; Docker'lı ilk oturumda `OpenApiContractIT -Dopenapi.update=true` ile yeniden üretilmeli.
 
 ## 25. Kabul kriterleri
 

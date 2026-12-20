@@ -5,7 +5,9 @@ import type {
   AdvanceKind,
   AssetRequestKind,
   AssetRequestResponse,
+  DocumentSubmissionResponse,
   DriverAccountSummary,
+  MyDocumentRow,
   DriverEarnings,
   DriverOwnAsset,
   MyAdvanceEvent,
@@ -35,6 +37,7 @@ export const selfKeys = {
   earnings: (from: string, to: string) => [...ROOT, "earnings", from, to] as const,
   assets: [...ROOT, "assets"] as const,
   assetRequests: [...ROOT, "asset-requests"] as const,
+  documents: [...ROOT, "documents"] as const,
 };
 
 /** Bağsız `DRIVER_APP` kullanıcısının 403'ü: hata değil "bağlı değil" durumu. */
@@ -229,5 +232,50 @@ export function useCreateAssetRequest() {
     if (input.note.trim()) form.append("note", input.note.trim());
     if (input.file) form.append("file", input.file);
     return apiUpload<AssetRequestResponse>(`/driver/assets/${input.id}/requests`, form);
+  });
+}
+
+export function useMyDocuments() {
+  return useQuery({
+    queryKey: selfKeys.documents,
+    queryFn: () => apiGet<MyDocumentRow[]>("/driver/documents"),
+    retry,
+  });
+}
+
+/** Başvuruda seçilebilen personel evrakı türleri. */
+export function useSubmittableDocumentTypes(enabled: boolean) {
+  return useQuery({
+    queryKey: [...selfKeys.documents, "types"],
+    queryFn: () => apiGet<MyDocumentRow[]>("/driver/documents/types"),
+    enabled,
+    retry,
+  });
+}
+
+interface DocumentSubmissionInput {
+  clientId: string;
+  complianceType: string | null;
+  personnelTypeId: string | null;
+  number: string;
+  issuedOn: string;
+  expiresOn: string;
+  note: string;
+  files: File[];
+}
+
+/** Belge başvurusu (SFR-F08-002): en az bir, en çok üç dosya. */
+export function useSubmitDocument() {
+  return useSelfMutation((input: DocumentSubmissionInput) => {
+    const form = new FormData();
+    form.append("clientId", input.clientId);
+    if (input.complianceType) form.append("complianceType", input.complianceType);
+    if (input.personnelTypeId) form.append("personnelTypeId", input.personnelTypeId);
+    if (input.number.trim()) form.append("number", input.number.trim());
+    if (input.issuedOn) form.append("issuedOn", input.issuedOn);
+    if (input.expiresOn) form.append("expiresOn", input.expiresOn);
+    if (input.note.trim()) form.append("note", input.note.trim());
+    input.files.forEach((file) => form.append("file", file));
+    return apiUpload<DocumentSubmissionResponse>("/driver/documents/submissions", form);
   });
 }

@@ -215,6 +215,10 @@ const SelfAssetsPage = lazyPage(
   () => import("./pages/selfservice/SelfAssetsPage"),
   "SelfAssetsPage",
 );
+const SelfDocumentsPage = lazyPage(
+  () => import("./pages/selfservice/SelfDocumentsPage"),
+  "SelfDocumentsPage",
+);
 const SelfLeavesPage = lazyPage(
   () => import("./pages/selfservice/SelfLeavesPage"),
   "SelfLeavesPage",
@@ -592,6 +596,7 @@ export function App() {
             <Route path="avanslar" element={<SelfAdvancesPage />} />
             <Route path="kazanclarim" element={<SelfEarningsPage />} />
             <Route path="zimmetim" element={<SelfAssetsPage />} />
+            <Route path="evraklarim" element={<SelfDocumentsPage />} />
             <Route path="izinler" element={<SelfLeavesPage />} />
             <Route path="ayarlar" element={<AccountPage />} />
           </Route>

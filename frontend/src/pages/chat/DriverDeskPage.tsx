@@ -25,6 +25,7 @@ import { FormDialog } from "../finance/common";
 import { formatDateTime } from "../operations/common";
 import { AssetRequestQueue } from "./AssetRequestQueue";
 import { ChatThread } from "./ChatThread";
+import { DocumentSubmissionQueue } from "./DocumentSubmissionQueue";
 
 interface Conversation {
   driverId: string;
@@ -47,7 +48,7 @@ interface RecentTrip {
 /**
  * Şoför Masası (sofor.md SFR-070): solda aramalı konuşma listesi (okunmamış, acil vurgulu), sağda
  * seçili şoförün genel akışı ve son iki seferinin sohbet akordeonu; duyuru gönderme; zimmet talepleri
- * kuyruğu (SFR-F07-003).
+ * (SFR-F07-003) ve evrak onay (SFR-F08-005) kuyrukları.
  */
 export function DriverDeskPage() {
   const { t } = useTranslation();
@@ -86,6 +87,7 @@ export function DriverDeskPage() {
         </Alert>
       )}
       <AssetRequestQueue />
+      <DocumentSubmissionQueue />
       <Box
         sx={{
           display: "grid",

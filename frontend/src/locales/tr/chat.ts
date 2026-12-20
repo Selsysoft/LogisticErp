@@ -48,6 +48,12 @@ export default {
     currency: "Para birimi",
     chargeDriver: "Şoför carisine yaz",
     note: "Açıklama",
+    documents: "Evrak başvuruları ({{count}})",
+    fileN: "Dosya {{n}}",
+    documentApproveTitle: "Belgeyi onayla",
+    documentRejectTitle: "Belgeyi reddet",
+    documentApproveHint:
+      "Onay şoförün kaydına yeni belge ekler; eski belge silinmez. Tarih kuralları onayda denetlenir.",
     outcome: "Kapanış",
     date: "Kapanış tarihi",
   },
