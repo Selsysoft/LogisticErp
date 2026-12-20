@@ -10300,6 +10300,31 @@
         },
         "type" : "object"
       },
+      "FleetExpenseItemResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "assetCategory" : {
+            "type" : "string"
+          },
+          "assetTracked" : {
+            "type" : "boolean"
+          },
+          "expenseKind" : {
+            "enum" : [ "MAINTENANCE", "REPAIR", "SPARE_PART", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "INSPECTION", "CONSUMABLE", "ADBLUE", "EQUIPMENT", "OTHER" ],
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "FleetExportSelectionRequest" : {
         "properties" : {
           "ids" : {
@@ -10484,7 +10509,7 @@
             "type" : "string"
           },
           "expenseKind" : {
-            "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "ADBLUE", "OTHER" ],
+            "enum" : [ "MAINTENANCE", "REPAIR", "SPARE_PART", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "INSPECTION", "CONSUMABLE", "ADBLUE", "EQUIPMENT", "OTHER" ],
             "type" : "string"
           },
           "id" : {
@@ -14466,7 +14491,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "TRIP", "FUEL", "MAINTENANCE", "REPAIR", "TIRE", "TOLL", "FINE", "WASH", "PARKING", "ADBLUE", "OTHER", "TRIP_COST", "DRIVER_EXPENSE", "COST_SHARE", "DRIVER_ADVANCE", "PER_DIEM", "BONUS", "INCIDENT", "SERVICE_RECORD", "TYRE_MOUNT", "BREAKDOWN", "ASSET_ASSIGNMENT", "ASSET_LOSS", "GARNISHMENT", "DRIVER_DEDUCTION" ],
+            "enum" : [ "TRIP", "FUEL", "MAINTENANCE", "REPAIR", "SPARE_PART", "TIRE", "TOLL", "FINE", "WASH", "PARKING", "INSPECTION", "CONSUMABLE", "ADBLUE", "EQUIPMENT", "OTHER", "TRIP_COST", "DRIVER_EXPENSE", "COST_SHARE", "DRIVER_ADVANCE", "PER_DIEM", "BONUS", "INCIDENT", "SERVICE_RECORD", "TYRE_MOUNT", "BREAKDOWN", "ASSET_ASSIGNMENT", "ASSET_LOSS", "GARNISHMENT", "DRIVER_DEDUCTION" ],
             "type" : "string"
           },
           "vehicleId" : {
@@ -14970,7 +14995,7 @@
         "properties" : {
           "email" : {
             "maxLength" : 254,
-            "minLength" : 1,
+            "minLength" : 0,
             "type" : "string"
           },
           "password" : {
@@ -23272,6 +23297,32 @@
         "required" : [ "branchId", "category", "name", "quantity" ],
         "type" : "object"
       },
+      "SaveFleetExpenseItemRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "assetCategory" : {
+            "maxLength" : 80,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "assetTracked" : {
+            "type" : "boolean"
+          },
+          "expenseKind" : {
+            "enum" : [ "MAINTENANCE", "REPAIR", "SPARE_PART", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "INSPECTION", "CONSUMABLE", "ADBLUE", "EQUIPMENT", "OTHER" ],
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "name" ],
+        "type" : "object"
+      },
       "SaveFleetSettingsRequest" : {
         "properties" : {
           "blockOnExpired" : {
@@ -24262,6 +24313,32 @@
           "allowDuplicate" : {
             "type" : "boolean"
           },
+          "assetCategory" : {
+            "maxLength" : 80,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "assetEndDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "assetName" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "assetQuantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "assetSerialNo" : {
+            "maxLength" : 80,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "assignAsAsset" : {
+            "type" : "boolean"
+          },
           "branchId" : {
             "format" : "uuid",
             "type" : "string"
@@ -24295,7 +24372,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "ADBLUE", "OTHER" ],
+            "enum" : [ "MAINTENANCE", "REPAIR", "SPARE_PART", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "INSPECTION", "CONSUMABLE", "ADBLUE", "EQUIPMENT", "OTHER" ],
             "type" : "string"
           },
           "legId" : {
@@ -24793,7 +24870,7 @@
             "type" : "string"
           },
           "expenseKind" : {
-            "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "ADBLUE", "OTHER" ],
+            "enum" : [ "MAINTENANCE", "REPAIR", "SPARE_PART", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "INSPECTION", "CONSUMABLE", "ADBLUE", "EQUIPMENT", "OTHER" ],
             "type" : "string"
           },
           "id" : {
@@ -30401,6 +30478,14 @@
             "format" : "date",
             "type" : "string"
           },
+          "fleetAssetAssignmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "fleetAssetId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "fuelStatementId" : {
             "format" : "uuid",
             "type" : "string"
@@ -30418,7 +30503,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "ADBLUE", "OTHER" ],
+            "enum" : [ "MAINTENANCE", "REPAIR", "SPARE_PART", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "INSPECTION", "CONSUMABLE", "ADBLUE", "EQUIPMENT", "OTHER" ],
             "type" : "string"
           },
           "liters" : {
@@ -32269,7 +32354,7 @@
     },
     "/api/v1/admin/saas-admins" : {
       "get" : {
-        "operationId" : "list_23",
+        "operationId" : "list_24",
         "responses" : {
           "200" : {
             "content" : {
@@ -32288,7 +32373,7 @@
         "tags" : [ "admin-saas-admins-controller" ]
       },
       "post" : {
-        "operationId" : "create_25",
+        "operationId" : "create_27",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -32385,7 +32470,7 @@
         "tags" : [ "admin-saas-controller" ]
       },
       "post" : {
-        "operationId" : "create_24",
+        "operationId" : "create_26",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -32812,7 +32897,7 @@
     },
     "/api/v1/alerts" : {
       "get" : {
-        "operationId" : "list_32",
+        "operationId" : "list_36",
         "parameters" : [ {
           "in" : "query",
           "name" : "severity",
@@ -35462,7 +35547,7 @@
         "tags" : [ "driver-advance-controller" ]
       },
       "post" : {
-        "operationId" : "submit_1",
+        "operationId" : "submit_2",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -35547,7 +35632,7 @@
     },
     "/api/v1/driver/asset-requests" : {
       "get" : {
-        "operationId" : "mine_assetRequests",
+        "operationId" : "mine_4",
         "responses" : {
           "200" : {
             "content" : {
@@ -35589,7 +35674,7 @@
     },
     "/api/v1/driver/assets/{id}/receive" : {
       "post" : {
-        "operationId" : "receive",
+        "operationId" : "receive_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -35631,7 +35716,7 @@
     },
     "/api/v1/driver/assets/{id}/requests" : {
       "post" : {
-        "operationId" : "create_assetRequest",
+        "operationId" : "create_25",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -35696,7 +35781,7 @@
     },
     "/api/v1/driver/documents" : {
       "get" : {
-        "operationId" : "mine_documents",
+        "operationId" : "mine_3",
         "responses" : {
           "200" : {
             "content" : {
@@ -35717,7 +35802,7 @@
     },
     "/api/v1/driver/documents/submissions" : {
       "post" : {
-        "operationId" : "submit_document",
+        "operationId" : "submit_1",
         "parameters" : [ {
           "in" : "query",
           "name" : "clientId",
@@ -35808,7 +35893,7 @@
     },
     "/api/v1/driver/documents/submissions/{id}/files/{fileId}" : {
       "get" : {
-        "operationId" : "myFile_document",
+        "operationId" : "myFile",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -35844,7 +35929,7 @@
     },
     "/api/v1/driver/documents/types" : {
       "get" : {
-        "operationId" : "types_documents",
+        "operationId" : "types",
         "responses" : {
           "200" : {
             "content" : {
@@ -36077,7 +36162,7 @@
     },
     "/api/v1/driver/messages" : {
       "get" : {
-        "operationId" : "mine",
+        "operationId" : "mine_1",
         "parameters" : [ {
           "in" : "query",
           "name" : "shipmentId",
@@ -36244,7 +36329,7 @@
     },
     "/api/v1/driver/reconciliation" : {
       "get" : {
-        "operationId" : "mine_reconciliation",
+        "operationId" : "mine",
         "responses" : {
           "200" : {
             "content" : {
@@ -36260,7 +36345,7 @@
         "tags" : [ "reconciliation-controller" ]
       },
       "post" : {
-        "operationId" : "answer_reconciliation",
+        "operationId" : "answer_1",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -36449,7 +36534,7 @@
     },
     "/api/v1/driver/trips/{id}/documents" : {
       "get" : {
-        "operationId" : "list_tripDocuments",
+        "operationId" : "list_35",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -36479,7 +36564,7 @@
     },
     "/api/v1/driver/trips/{id}/documents/cmr" : {
       "get" : {
-        "operationId" : "cmr_tripDocument",
+        "operationId" : "cmr",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -36507,7 +36592,7 @@
     },
     "/api/v1/driver/trips/{id}/documents/files/{fileId}" : {
       "get" : {
-        "operationId" : "file_tripDocument",
+        "operationId" : "file_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -36812,7 +36897,7 @@
     },
     "/api/v1/files" : {
       "get" : {
-        "operationId" : "list_22",
+        "operationId" : "list_23",
         "parameters" : [ {
           "in" : "query",
           "name" : "ownerType",
@@ -36897,7 +36982,7 @@
     },
     "/api/v1/files/{id}" : {
       "delete" : {
-        "operationId" : "delete_7",
+        "operationId" : "delete_8",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -37429,7 +37514,7 @@
         "tags" : [ "account-transfer-controller" ]
       },
       "post" : {
-        "operationId" : "create_23",
+        "operationId" : "create_24",
         "parameters" : [ {
           "in" : "header",
           "name" : "Idempotency-Key",
@@ -37633,7 +37718,7 @@
     },
     "/api/v1/finance/accounting/mappings" : {
       "get" : {
-        "operationId" : "list_21",
+        "operationId" : "list_22",
         "parameters" : [ {
           "in" : "query",
           "name" : "companyId",
@@ -37661,7 +37746,7 @@
         "tags" : [ "accounting-controller" ]
       },
       "post" : {
-        "operationId" : "create_22",
+        "operationId" : "create_23",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -37689,7 +37774,7 @@
     },
     "/api/v1/finance/accounting/mappings/{id}" : {
       "delete" : {
-        "operationId" : "delete_6",
+        "operationId" : "delete_7",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -37707,7 +37792,7 @@
         "tags" : [ "accounting-controller" ]
       },
       "put" : {
-        "operationId" : "update_13",
+        "operationId" : "update_14",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -38551,7 +38636,7 @@
     },
     "/api/v1/finance/accounts/{id}/fx-conversions" : {
       "post" : {
-        "operationId" : "create_21",
+        "operationId" : "create_22",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -38781,7 +38866,7 @@
     },
     "/api/v1/finance/accounts/{id}/reconciliations" : {
       "get" : {
-        "operationId" : "list_20",
+        "operationId" : "list_21",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -38809,7 +38894,7 @@
         "tags" : [ "account-reconciliation-controller" ]
       },
       "post" : {
-        "operationId" : "create_20",
+        "operationId" : "create_21",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -38900,7 +38985,7 @@
     },
     "/api/v1/finance/accounts/{id}/rollovers" : {
       "get" : {
-        "operationId" : "list_19",
+        "operationId" : "list_20",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -38936,7 +39021,7 @@
         "tags" : [ "account-rollover-controller" ]
       },
       "post" : {
-        "operationId" : "create_19",
+        "operationId" : "create_20",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -39201,7 +39286,7 @@
     },
     "/api/v1/finance/approvals" : {
       "get" : {
-        "operationId" : "list_31",
+        "operationId" : "list_34",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -39432,7 +39517,7 @@
     },
     "/api/v1/finance/approvals/{sourceType}/{id}/approve" : {
       "post" : {
-        "operationId" : "approve_4",
+        "operationId" : "approve_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "sourceType",
@@ -39566,7 +39651,7 @@
     },
     "/api/v1/finance/approvals/{sourceType}/{id}/reject" : {
       "post" : {
-        "operationId" : "reject_3",
+        "operationId" : "reject_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "sourceType",
@@ -39812,7 +39897,7 @@
         "tags" : [ "check-book-controller" ]
       },
       "post" : {
-        "operationId" : "create_18",
+        "operationId" : "create_19",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -41607,7 +41692,7 @@
     },
     "/api/v1/finance/funds/transfers" : {
       "get" : {
-        "operationId" : "list_18",
+        "operationId" : "list_19",
         "parameters" : [ {
           "in" : "query",
           "name" : "companyId",
@@ -41699,7 +41784,7 @@
         "tags" : [ "fund-transfer-controller" ]
       },
       "post" : {
-        "operationId" : "create_17",
+        "operationId" : "create_18",
         "parameters" : [ {
           "in" : "header",
           "name" : "Idempotency-Key",
@@ -45585,7 +45670,7 @@
     },
     "/api/v1/finance/rollovers/{id}" : {
       "delete" : {
-        "operationId" : "delete_5",
+        "operationId" : "delete_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -45611,7 +45696,7 @@
         "tags" : [ "account-rollover-controller" ]
       },
       "put" : {
-        "operationId" : "update_12",
+        "operationId" : "update_13",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -45960,7 +46045,7 @@
     },
     "/api/v1/fleet/advance-requests" : {
       "get" : {
-        "operationId" : "list_30",
+        "operationId" : "list_33",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -46161,7 +46246,7 @@
     },
     "/api/v1/fleet/advance-requests/{id}/approve" : {
       "post" : {
-        "operationId" : "approve_3",
+        "operationId" : "approve_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -46381,7 +46466,7 @@
     },
     "/api/v1/fleet/advance-requests/{id}/reject" : {
       "post" : {
-        "operationId" : "reject_2",
+        "operationId" : "reject_4",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -46701,7 +46786,7 @@
     },
     "/api/v1/fleet/asset-requests" : {
       "get" : {
-        "operationId" : "list_assetRequests",
+        "operationId" : "list_32",
         "parameters" : [ {
           "in" : "query",
           "name" : "open",
@@ -46731,7 +46816,7 @@
     },
     "/api/v1/fleet/asset-requests/{id}/approve" : {
       "post" : {
-        "operationId" : "approve_assetRequest",
+        "operationId" : "approve_4",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -46768,7 +46853,7 @@
     },
     "/api/v1/fleet/asset-requests/{id}/quote" : {
       "post" : {
-        "operationId" : "quote_assetRequest",
+        "operationId" : "quote",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -46805,7 +46890,7 @@
     },
     "/api/v1/fleet/asset-requests/{id}/reject" : {
       "post" : {
-        "operationId" : "reject_assetRequest",
+        "operationId" : "reject_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -46842,7 +46927,7 @@
     },
     "/api/v1/fleet/assets" : {
       "get" : {
-        "operationId" : "list_17",
+        "operationId" : "list_18",
         "parameters" : [ {
           "in" : "query",
           "name" : "category",
@@ -46920,7 +47005,7 @@
         "tags" : [ "fleet-asset-controller" ]
       },
       "post" : {
-        "operationId" : "create_16",
+        "operationId" : "create_17",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -46967,6 +47052,43 @@
         "tags" : [ "fleet-asset-controller" ]
       }
     },
+    "/api/v1/fleet/assets/vehicle-history" : {
+      "get" : {
+        "operationId" : "vehicleHistory",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "vehicleId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/FleetAssetAssignmentResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-asset-controller" ]
+      }
+    },
     "/api/v1/fleet/assets/{id}" : {
       "get" : {
         "operationId" : "get_6",
@@ -46994,7 +47116,7 @@
         "tags" : [ "fleet-asset-controller" ]
       },
       "put" : {
-        "operationId" : "update_11",
+        "operationId" : "update_12",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -47209,7 +47331,7 @@
     },
     "/api/v1/fleet/document-submissions" : {
       "get" : {
-        "operationId" : "list_documentSubmissions",
+        "operationId" : "list_31",
         "parameters" : [ {
           "in" : "query",
           "name" : "open",
@@ -47239,7 +47361,7 @@
     },
     "/api/v1/fleet/document-submissions/{id}/approve" : {
       "post" : {
-        "operationId" : "approve_documentSubmission",
+        "operationId" : "approve_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -47275,7 +47397,7 @@
     },
     "/api/v1/fleet/document-submissions/{id}/reject" : {
       "post" : {
-        "operationId" : "reject_documentSubmission",
+        "operationId" : "reject_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -47652,7 +47774,7 @@
     },
     "/api/v1/fleet/drivers/{driverId}/asset-assignments" : {
       "get" : {
-        "operationId" : "forDriver",
+        "operationId" : "forDriver_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "driverId",
@@ -47710,7 +47832,7 @@
         "tags" : [ "driver-cash-collection-controller" ]
       },
       "post" : {
-        "operationId" : "create_15",
+        "operationId" : "create_16",
         "parameters" : [ {
           "in" : "path",
           "name" : "driverId",
@@ -48523,7 +48645,7 @@
     },
     "/api/v1/fleet/drivers/{id}/reconciliation" : {
       "get" : {
-        "operationId" : "forDriver_reconciliation",
+        "operationId" : "forDriver",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -48548,7 +48670,7 @@
         "tags" : [ "reconciliation-controller" ]
       },
       "post" : {
-        "operationId" : "request_reconciliation",
+        "operationId" : "request",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -48745,6 +48867,117 @@
         "tags" : [ "fleet-controller" ]
       }
     },
+    "/api/v1/fleet/expense-items" : {
+      "get" : {
+        "operationId" : "list_17",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "activeOnly",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/FleetExpenseItemResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-expense-item-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_15",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaveFleetExpenseItemRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FleetExpenseItemResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "fleet-expense-item-controller" ]
+      }
+    },
+    "/api/v1/fleet/expense-items/{id}" : {
+      "delete" : {
+        "operationId" : "delete_5",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "fleet-expense-item-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_11",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaveFleetExpenseItemRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FleetExpenseItemResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "fleet-expense-item-controller" ]
+      }
+    },
     "/api/v1/fleet/expenses" : {
       "get" : {
         "operationId" : "listExpenses_1",
@@ -48765,7 +48998,7 @@
           "required" : false,
           "schema" : {
             "items" : {
-              "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "ADBLUE", "OTHER" ],
+              "enum" : [ "MAINTENANCE", "REPAIR", "SPARE_PART", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "INSPECTION", "CONSUMABLE", "ADBLUE", "EQUIPMENT", "OTHER" ],
               "type" : "string"
             },
             "type" : "array"
@@ -48854,7 +49087,7 @@
           "required" : false,
           "schema" : {
             "items" : {
-              "enum" : [ "MAINTENANCE", "REPAIR", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "ADBLUE", "OTHER" ],
+              "enum" : [ "MAINTENANCE", "REPAIR", "SPARE_PART", "TIRE", "FUEL", "TOLL", "FINE", "WASH", "PARKING", "INSPECTION", "CONSUMABLE", "ADBLUE", "EQUIPMENT", "OTHER" ],
               "type" : "string"
             },
             "type" : "array"
@@ -49807,7 +50040,7 @@
     },
     "/api/v1/fleet/leave-requests" : {
       "get" : {
-        "operationId" : "list_29",
+        "operationId" : "list_30",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -51127,7 +51360,7 @@
     },
     "/api/v1/fleet/reconciliations" : {
       "get" : {
-        "operationId" : "open_reconciliations",
+        "operationId" : "open_1",
         "responses" : {
           "200" : {
             "content" : {
@@ -56543,7 +56776,7 @@
     },
     "/api/v1/personnel/payroll" : {
       "get" : {
-        "operationId" : "list_28",
+        "operationId" : "list_29",
         "parameters" : [ {
           "in" : "query",
           "name" : "period",
@@ -56878,7 +57111,7 @@
     },
     "/api/v1/personnel/per-diems" : {
       "get" : {
-        "operationId" : "list_27",
+        "operationId" : "list_28",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -57096,7 +57329,7 @@
     },
     "/api/v1/personnel/salary-definitions" : {
       "get" : {
-        "operationId" : "list_26",
+        "operationId" : "list_27",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -61345,7 +61578,7 @@
     },
     "/api/v1/shipment/freight-invoices" : {
       "get" : {
-        "operationId" : "list_25",
+        "operationId" : "list_26",
         "parameters" : [ {
           "in" : "query",
           "name" : "kind",
@@ -62122,7 +62355,7 @@
     },
     "/api/v1/shipment/rebill-costs" : {
       "get" : {
-        "operationId" : "list_24",
+        "operationId" : "list_25",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -63094,7 +63327,7 @@
         "tags" : [ "shipment-controller" ]
       },
       "patch" : {
-        "operationId" : "update_14",
+        "operationId" : "update_15",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -64745,7 +64978,7 @@
     },
     "/api/v1/subscription" : {
       "get" : {
-        "operationId" : "mine_1",
+        "operationId" : "mine_2",
         "responses" : {
           "200" : {
             "content" : {

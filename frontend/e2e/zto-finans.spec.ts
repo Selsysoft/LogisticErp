@@ -39,9 +39,11 @@ test("/zto-finans Günlük Tüm Cari İşlemleri'ne yönlenir; ZTO kökü ve yan
   await expect(sidebar).not.toHaveClass(/open/);
   await root.locator(".zt-sidebar-arrow").hover();
   await expect(sidebar).toHaveClass(/open/);
+  const plans = sidebar.locator("a", { hasText: "Tüm Planlamalar" });
+  await expect(plans).toHaveClass("disabled");
+  await expect(plans).toHaveAttribute("title", "Bu ekran Faz 12.4 ile gelecek.");
   const approval = sidebar.locator("a", { hasText: "Ödeme Onay Yönetimi" });
-  await expect(approval).toHaveClass("disabled");
-  await expect(approval).toHaveAttribute("title", "Bu ekran Faz 12.4 ile gelecek.");
+  await expect(approval).toHaveAttribute("href", "/zto-finans/odeme-onay");
   // 12.3: Çekler bağlantı.
   await expect(sidebar.locator("a", { hasText: "Çekler" })).toHaveAttribute(
     "href",
@@ -160,7 +162,7 @@ test("CSS sırası ZTO ile aynı: Bootstrap layout.css'in modal kurallarını ez
   // Layout satır içi stili (kompakt nav-tabs).
   expect(styles.tabBorderBottom).toBe("3px");
   expect(styles.tabFontSize).toBe("12px");
-  expect(styles.openSansWeights).toEqual(["400", "600"]);
+  expect(styles.openSansWeights).toEqual(["400", "600", "700"]);
 });
 
 for (const viewport of [

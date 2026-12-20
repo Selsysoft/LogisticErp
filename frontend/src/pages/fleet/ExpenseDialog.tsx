@@ -48,10 +48,7 @@ export const OPERATIONAL_EXPENSE_KINDS = [
 export const ASSET_EXPENSE_KINDS = ["EQUIPMENT"] as const;
 
 /** Araç masrafı türleri (`ExpenseKind`). */
-export const ALL_EXPENSE_KINDS = [
-  ...OPERATIONAL_EXPENSE_KINDS,
-  ...ASSET_EXPENSE_KINDS,
-] as const;
+export const ALL_EXPENSE_KINDS = [...OPERATIONAL_EXPENSE_KINDS, ...ASSET_EXPENSE_KINDS] as const;
 
 const ASSET_ELIGIBLE_KINDS = new Set<string>(["EQUIPMENT", "SPARE_PART", "TIRE", "OTHER"]);
 
@@ -395,7 +392,11 @@ export function ExpenseDialog({
     );
   }
   fields.push(
-    { name: "description", label: t("finance.field.description"), defaultValue: initial.description ?? "" },
+    {
+      name: "description",
+      label: t("finance.field.description"),
+      defaultValue: initial.description ?? "",
+    },
     {
       name: "exchangeRate",
       label: t("finance.field.rate"),

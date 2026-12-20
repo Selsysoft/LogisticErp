@@ -400,8 +400,11 @@ class TripManagementReportIT extends ManagementReportTestSupport {
   @Test
   void priceComplianceMarksMissingTariffInsteadOfFailing() throws Exception {
     Seed s = seed();
+    String v4 = docVehicle(s.w(), "34TM04", s.w().a1(), "TRUCK");
+    String d4 = driver(s.w(), "TM4");
     JsonNode noTariff = shipment(s.w(), s.w().a1(), s.customer(), "7500", START);
     String s4 = noTariff.get("id").asText();
+    assign(s.w(), noTariff, Map.of("vehicleId", v4, "driverId", d4));
     deliverAndInvoice(s.w(), s4, START.plus(1, ChronoUnit.DAYS));
     update(
         s.w(),

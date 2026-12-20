@@ -41,7 +41,9 @@ export function useFleetExpenseItems(activeOnly = false) {
   return useQuery({
     queryKey: ["fleet", "expense-items", activeOnly ? "active" : "all"],
     queryFn: () =>
-      apiGet<FleetExpenseItem[]>(`/fleet/expense-items?activeOnly=${activeOnly ? "true" : "false"}`),
+      apiGet<FleetExpenseItem[]>(
+        `/fleet/expense-items?activeOnly=${activeOnly ? "true" : "false"}`,
+      ),
   });
 }
 
