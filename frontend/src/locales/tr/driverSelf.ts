@@ -28,6 +28,28 @@ export default {
     equivalent: "TL karşılığı",
     note: "TL karşılığı işlem günü kurlarıyla hesaplanır; bugünkü kurla değerleme değildir.",
   },
+  reconciliation: {
+    title: "Ayrılış mutabakatı",
+    requested:
+      "Ofis {{date}} tarihinde cari mutabakat istedi. Aşağıdaki bakiye ve hareketleri kontrol edin.",
+    answered: {
+      AGREED: "{{date}} tarihinde mutabık olduğunuzu bildirdiniz.",
+      DISPUTED: "{{date}} tarihinde itiraz ettiniz. Ofis inceleyip size dönecek.",
+    },
+    noBalance: "Carinizde açık bakiye yok.",
+    sign: "Artı tutar size verilmiş ve henüz kapanmamış avanstır (borcunuz).",
+    truncated: "Yalnız son 2000 hareket gösteriliyor.",
+    statement: "Cari ekstre",
+    date: "Tarih",
+    description: "Açıklama",
+    amount: "Tutar",
+    balance: "Bakiye",
+    agree: "Mutabıkım",
+    dispute: "İtirazım var",
+    disputeTitle: "Mutabakata itiraz",
+    disputeReason: "İtiraz gerekçesi",
+    disputeSubmit: "İtirazı gönder",
+  },
   summary: {
     personal: "Kişisel bilgiler",
     code: "Sürücü kodu",

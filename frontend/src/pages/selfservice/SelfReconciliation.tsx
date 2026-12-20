@@ -1,0 +1,191 @@
+import {
+  Alert,
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ApiError } from "../../api/client";
+import { formatDate } from "../finance/common";
+import { formatDateTime } from "../operations/common";
+import { newClientId, useAnswerReconciliation, useMyReconciliation } from "./api";
+import { BalanceAmount, formatSelfAmount, Section, SelfError } from "./parts";
+
+/**
+ * Şoför ekranında "İtirazım var" düğmesi (A-3, 2026-12-20): itiraz akışı sunucuda ve ofiste tamdır,
+ * ama müşteri kullanmayacağı için şoföre gösterilmez. Talep gelirse yalnız bu değer açılır.
+ */
+export const DISPUTE_ENABLED = false;
+
+/**
+ * Hesabım › Özet: ayrılış mutabakatı (sofor.md §13, SFR-F11-001). Ofis isteyince şoför carisinin
+ * defterden üretilen ekstresini görür ve "Mutabıkım" der. Bakiye saklanmaz; yanıt anı kaydedilir.
+ */
+export function ReconciliationSection({ enabled }: { enabled: boolean }) {
+  const { t } = useTranslation();
+  const reconciliation = useMyReconciliation(enabled);
+  const answer = useAnswerReconciliation();
+  const [clientId, setClientId] = useState(newClientId);
+  const [disputing, setDisputing] = useState(false);
+  const data = reconciliation.data;
+  if (reconciliation.error) return <SelfError error={reconciliation.error} />;
+  if (!data?.state) return null;
+
+  const decide = (decision: "AGREED" | "DISPUTED", note?: string) =>
+    answer.mutate(
+      { clientId, decision, note },
+      {
+        onSuccess: () => {
+          setClientId(newClientId());
+          setDisputing(false);
+        },
+      },
+    );
+
+  return (
+    <Section title={t("driverSelf.reconciliation.title")}>
+      <Stack spacing={1.5}>
+        {data.state === "REQUESTED" ? (
+          <Alert severity="info">
+            {t("driverSelf.reconciliation.requested", {
+              date: data.requestedAt ? formatDateTime(data.requestedAt) : "",
+            })}
+          </Alert>
+        ) : (
+          <Alert severity={data.state === "AGREED" ? "success" : "warning"}>
+            {t(`driverSelf.reconciliation.answered.${data.state}`, {
+              date: data.answeredAt ? formatDateTime(data.answeredAt) : "",
+            })}
+          </Alert>
+        )}
+        {data.balances.length === 0 ? (
+          <Typography color="text.secondary">{t("driverSelf.reconciliation.noBalance")}</Typography>
+        ) : (
+          data.balances.map((line) => <BalanceAmount key={line.currency} line={line} />)
+        )}
+        <Typography variant="body2" color="text.secondary">
+          {t("driverSelf.reconciliation.sign")}
+        </Typography>
+        {data.truncated && (
+          <Typography variant="body2" color="text.secondary">
+            {t("driverSelf.reconciliation.truncated")}
+          </Typography>
+        )}
+        {data.lines.length > 0 && (
+          <Box sx={{ overflowX: "auto" }}>
+            <Table size="small" aria-label={t("driverSelf.reconciliation.statement")}>
+              <TableHead>
+                <TableRow>
+                  <TableCell>{t("driverSelf.reconciliation.date")}</TableCell>
+                  <TableCell>{t("driverSelf.reconciliation.description")}</TableCell>
+                  <TableCell align="right">{t("driverSelf.reconciliation.amount")}</TableCell>
+                  <TableCell align="right">{t("driverSelf.reconciliation.balance")}</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {data.lines.map((line, index) => (
+                  <TableRow key={`${line.date}-${index}`}>
+                    <TableCell>{formatDate(line.date)}</TableCell>
+                    <TableCell>{line.description}</TableCell>
+                    <TableCell align="right">
+                      {line.direction === "CREDIT" ? "−" : ""}
+                      {formatSelfAmount(line.amount, line.currency)}
+                    </TableCell>
+                    <TableCell align="right">
+                      {formatSelfAmount(line.balance, line.currency)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Box>
+        )}
+        {answer.error && (
+          <Alert severity="error">
+            {answer.error instanceof ApiError ? answer.error.message : String(answer.error)}
+          </Alert>
+        )}
+        {data.state === "REQUESTED" && (
+          <Stack direction="row" spacing={1}>
+            <Button
+              variant="contained"
+              disabled={answer.isPending}
+              onClick={() => decide("AGREED")}
+            >
+              {t("driverSelf.reconciliation.agree")}
+            </Button>
+            {DISPUTE_ENABLED && (
+              <Button
+                color="warning"
+                disabled={answer.isPending}
+                onClick={() => setDisputing(true)}
+              >
+                {t("driverSelf.reconciliation.dispute")}
+              </Button>
+            )}
+          </Stack>
+        )}
+      </Stack>
+      {disputing && (
+        <DisputeDialog
+          busy={answer.isPending}
+          onClose={() => setDisputing(false)}
+          onSubmit={(note) => decide("DISPUTED", note)}
+        />
+      )}
+    </Section>
+  );
+}
+
+function DisputeDialog({
+  busy,
+  onClose,
+  onSubmit,
+}: {
+  busy: boolean;
+  onClose: () => void;
+  onSubmit: (note: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [note, setNote] = useState("");
+  return (
+    <Dialog open fullWidth maxWidth="xs" onClose={onClose}>
+      <DialogTitle>{t("driverSelf.reconciliation.disputeTitle")}</DialogTitle>
+      <DialogContent>
+        <TextField
+          sx={{ mt: 1 }}
+          fullWidth
+          multiline
+          minRows={3}
+          label={t("driverSelf.reconciliation.disputeReason")}
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          slotProps={{ htmlInput: { maxLength: 1000 } }}
+        />
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>{t("common.cancel")}</Button>
+        <Button
+          variant="contained"
+          color="warning"
+          disabled={busy || !note.trim()}
+          onClick={() => onSubmit(note.trim())}
+        >
+          {t("driverSelf.reconciliation.disputeSubmit")}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}

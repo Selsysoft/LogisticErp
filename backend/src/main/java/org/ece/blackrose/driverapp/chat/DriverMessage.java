@@ -29,7 +29,8 @@ public class DriverMessage {
     DRIVER_ADVANCE,
     DRIVER_DOCUMENT,
     ASSET_REQUEST,
-    EMERGENCY_LOCATION
+    EMERGENCY_LOCATION,
+    DRIVER_RECONCILIATION
   }
 
   @Id private UUID id;

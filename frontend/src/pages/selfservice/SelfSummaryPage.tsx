@@ -7,6 +7,7 @@ import { DRIVER_APP_PATH, SELF_PATHS } from "./access";
 import { StaleNotice } from "../driver/QueueNotices";
 import { useAccountSummary, useSelfProfile, useSelfTrips } from "./api";
 import { BalanceAmount, Section, SelfError, TripStatusChip } from "./parts";
+import { ReconciliationSection } from "./SelfReconciliation";
 import type { DriverSelfDocument, DriverTripListItem, SelfTripStatus } from "./types";
 
 const SOON_DAYS = 30;
@@ -125,6 +126,7 @@ export function SelfSummaryPage() {
   return (
     <Stack spacing={2}>
       <SelfError error={profile.error} />
+      <ReconciliationSection enabled={!profile.error} />
       <Section
         title={t("driverSelf.summary.advance")}
         action={

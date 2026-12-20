@@ -4,7 +4,12 @@ import { apiGet, apiRequest, apiUpload } from "../../api/client";
 /** Şoför sohbeti (sofor.md §15): şoför ve ofis aynı mesaj satırlarını görür. */
 export type MessageKind = "MESSAGE" | "ANNOUNCEMENT" | "SYSTEM" | "EMERGENCY";
 export type ContextType =
-  "DRIVER_EXPENSE" | "DRIVER_ADVANCE" | "DRIVER_DOCUMENT" | "ASSET_REQUEST" | "EMERGENCY_LOCATION";
+  | "DRIVER_EXPENSE"
+  | "DRIVER_ADVANCE"
+  | "DRIVER_DOCUMENT"
+  | "ASSET_REQUEST"
+  | "EMERGENCY_LOCATION"
+  | "DRIVER_RECONCILIATION";
 
 export interface ChatMessage {
   id: string;

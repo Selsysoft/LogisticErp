@@ -23,7 +23,8 @@ public class AppNotification {
     EMERGENCY_REPLY,
     DOCUMENT_DECISION,
     DOCUMENT_EXPIRY,
-    ASSET_DECISION
+    ASSET_DECISION,
+    RECONCILIATION_REQUEST
   }
 
   @Id private UUID id;

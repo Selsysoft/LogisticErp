@@ -301,3 +301,46 @@ export interface MyDocumentRow {
   state: DocumentExpiryState;
   latest: DocumentSubmissionResponse | null;
 }
+
+/** Ayrılış mutabakatı durumu (sofor.md SFR-F11). */
+export type ReconciliationState = "REQUESTED" | "AGREED" | "DISPUTED";
+
+/** Şema `DriverReconciliationLine`: cari ekstre satırı, bakiye yürüyen ve para birimi başına. */
+export interface DriverReconciliationLine {
+  date: string;
+  description: string | null;
+  direction: string;
+  amount: number;
+  currency: string;
+  balance: number;
+}
+
+/** Şema `MyReconciliation`: hiç istenmediyse `state` boş. */
+export interface MyReconciliation {
+  state: ReconciliationState | null;
+  requestId: string | null;
+  requestedAt: string | null;
+  answeredAt: string | null;
+  balances: DriverBalanceLine[];
+  lines: DriverReconciliationLine[];
+  truncated: boolean;
+}
+
+/** Şema `DriverReconciliationEvent`. */
+export interface DriverReconciliationEvent {
+  kind: ReconciliationState;
+  note: string | null;
+  userName: string | null;
+  at: string;
+}
+
+/** Şema `DriverReconciliation` (ofis görünümü). */
+export interface DriverReconciliation {
+  driverId: string;
+  driverName: string;
+  state: ReconciliationState | null;
+  at: string | null;
+  note: string | null;
+  balances: DriverBalanceLine[];
+  events: DriverReconciliationEvent[];
+}

@@ -21,11 +21,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet, apiRequest } from "../../api/client";
 import { PageHeader } from "../../components/PageHeader";
-import { FormDialog } from "../finance/common";
+import { FormDialog, useCan } from "../finance/common";
 import { formatDateTime } from "../operations/common";
 import { AssetRequestQueue } from "./AssetRequestQueue";
 import { ChatThread } from "./ChatThread";
 import { DocumentSubmissionQueue } from "./DocumentSubmissionQueue";
+import { ReconciliationQueue, RequestReconciliationDialog } from "./ReconciliationQueue";
 
 interface Conversation {
   driverId: string;
@@ -48,7 +49,7 @@ interface RecentTrip {
 /**
  * Şoför Masası (sofor.md SFR-070): solda aramalı konuşma listesi (okunmamış, acil vurgulu), sağda
  * seçili şoförün genel akışı ve son iki seferinin sohbet akordeonu; duyuru gönderme; zimmet talepleri
- * (SFR-F07-003) ve evrak onay (SFR-F08-005) kuyrukları.
+ * (SFR-F07-003), evrak onay (SFR-F08-005) ve ayrılış mutabakatı (SFR-F11) kuyrukları.
  */
 export function DriverDeskPage() {
   const { t } = useTranslation();
@@ -56,6 +57,8 @@ export function DriverDeskPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [announcing, setAnnouncing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [reconciling, setReconciling] = useState(false);
+  const canEdit = useCan("FLEET_EDIT");
   const conversations = useQuery({
     queryKey: ["chat-desk", search],
     queryFn: () =>
@@ -88,6 +91,7 @@ export function DriverDeskPage() {
       )}
       <AssetRequestQueue />
       <DocumentSubmissionQueue />
+      <ReconciliationQueue />
       <Box
         sx={{
           display: "grid",
@@ -140,9 +144,16 @@ export function DriverDeskPage() {
             <Typography color="text.secondary">{t("chat.desk.pick")}</Typography>
           ) : (
             <Stack spacing={2}>
-              <Typography variant="h6" component="h2">
-                {current?.driverName ?? ""}
-              </Typography>
+              <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
+                <Typography variant="h6" component="h2">
+                  {current?.driverName ?? ""}
+                </Typography>
+                {canEdit && (
+                  <Button size="small" onClick={() => setReconciling(true)}>
+                    {t("chat.desk.reconciliationRequest")}
+                  </Button>
+                )}
+              </Stack>
               <ChatThread scope={{ side: "office", driverId: selected }} />
               {(trips.data ?? []).map((trip) => (
                 <Accordion
@@ -167,6 +178,16 @@ export function DriverDeskPage() {
           )}
         </Paper>
       </Box>
+      {reconciling && selected && (
+        <RequestReconciliationDialog
+          driverId={selected}
+          onClose={() => setReconciling(false)}
+          onSent={() => {
+            setReconciling(false);
+            setNotice(t("chat.desk.reconciliationSent"));
+          }}
+        />
+      )}
       {announcing && (
         <FormDialog
           title={t("chat.desk.announceTitle")}

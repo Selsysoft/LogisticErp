@@ -8288,6 +8288,84 @@
         "required" : [ "latitude", "longitude", "recordedAt" ],
         "type" : "object"
       },
+      "DriverReconciliation" : {
+        "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "balances" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DriverBalanceLine"
+            },
+            "type" : "array"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverName" : {
+            "type" : "string"
+          },
+          "events" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DriverReconciliationEvent"
+            },
+            "type" : "array"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "state" : {
+            "enum" : [ "REQUESTED", "AGREED", "DISPUTED" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "DriverReconciliationEvent" : {
+        "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "REQUESTED", "AGREED", "DISPUTED" ],
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "userName" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "DriverReconciliationLine" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "balance" : {
+            "type" : "number"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "direction" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "DriverResponse" : {
         "properties" : {
           "accountId" : {
@@ -15253,7 +15331,7 @@
             "type" : "string"
           },
           "contextType" : {
-            "enum" : [ "DRIVER_EXPENSE", "DRIVER_ADVANCE", "DRIVER_DOCUMENT", "ASSET_REQUEST", "EMERGENCY_LOCATION" ],
+            "enum" : [ "DRIVER_EXPENSE", "DRIVER_ADVANCE", "DRIVER_DOCUMENT", "ASSET_REQUEST", "EMERGENCY_LOCATION", "DRIVER_RECONCILIATION" ],
             "type" : "string"
           },
           "createdAt" : {
@@ -15712,6 +15790,42 @@
         },
         "type" : "object"
       },
+      "MyReconciliation" : {
+        "properties" : {
+          "answeredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "balances" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DriverBalanceLine"
+            },
+            "type" : "array"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DriverReconciliationLine"
+            },
+            "type" : "array"
+          },
+          "requestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "requestedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "state" : {
+            "enum" : [ "REQUESTED", "AGREED", "DISPUTED" ],
+            "type" : "string"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
       "MySubscriptionResponse" : {
         "properties" : {
           "currency" : {
@@ -15852,7 +15966,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "EXPENSE_DECISION", "ADVANCE_DECISION", "MESSAGE", "ANNOUNCEMENT", "EMERGENCY", "EMERGENCY_REPLY", "DOCUMENT_DECISION", "DOCUMENT_EXPIRY", "ASSET_DECISION" ],
+            "enum" : [ "EXPENSE_DECISION", "ADVANCE_DECISION", "MESSAGE", "ANNOUNCEMENT", "EMERGENCY", "EMERGENCY_REPLY", "DOCUMENT_DECISION", "DOCUMENT_EXPIRY", "ASSET_DECISION", "RECONCILIATION_REQUEST" ],
             "type" : "string"
           },
           "link" : {
@@ -20577,6 +20691,35 @@
             "type" : "string"
           },
           "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ReconciliationAnswer" : {
+        "properties" : {
+          "clientId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "decision" : {
+            "enum" : [ "REQUESTED", "AGREED", "DISPUTED" ],
+            "type" : "string"
+          },
+          "note" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "clientId", "decision" ],
+        "type" : "object"
+      },
+      "ReconciliationRequestBody" : {
+        "properties" : {
+          "note" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
             "type" : "string"
           }
         },
@@ -35898,7 +36041,7 @@
           "name" : "contextType",
           "required" : false,
           "schema" : {
-            "enum" : [ "DRIVER_EXPENSE", "DRIVER_ADVANCE", "DRIVER_DOCUMENT", "ASSET_REQUEST", "EMERGENCY_LOCATION" ],
+            "enum" : [ "DRIVER_EXPENSE", "DRIVER_ADVANCE", "DRIVER_DOCUMENT", "ASSET_REQUEST", "EMERGENCY_LOCATION", "DRIVER_RECONCILIATION" ],
             "type" : "string"
           }
         }, {
@@ -35957,7 +36100,7 @@
           "name" : "contextType",
           "required" : false,
           "schema" : {
-            "enum" : [ "DRIVER_EXPENSE", "DRIVER_ADVANCE", "DRIVER_DOCUMENT", "ASSET_REQUEST", "EMERGENCY_LOCATION" ],
+            "enum" : [ "DRIVER_EXPENSE", "DRIVER_ADVANCE", "DRIVER_DOCUMENT", "ASSET_REQUEST", "EMERGENCY_LOCATION", "DRIVER_RECONCILIATION" ],
             "type" : "string"
           }
         }, {
@@ -36047,6 +36190,50 @@
           }
         },
         "tags" : [ "driver-app-controller" ]
+      }
+    },
+    "/api/v1/driver/reconciliation" : {
+      "get" : {
+        "operationId" : "mine_reconciliation",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyReconciliation"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "reconciliation-controller" ]
+      },
+      "post" : {
+        "operationId" : "answer_reconciliation",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReconciliationAnswer"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyReconciliation"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "reconciliation-controller" ]
       }
     },
     "/api/v1/driver/trips" : {
@@ -47521,7 +47708,7 @@
           "name" : "contextType",
           "required" : false,
           "schema" : {
-            "enum" : [ "DRIVER_EXPENSE", "DRIVER_ADVANCE", "DRIVER_DOCUMENT", "ASSET_REQUEST", "EMERGENCY_LOCATION" ],
+            "enum" : [ "DRIVER_EXPENSE", "DRIVER_ADVANCE", "DRIVER_DOCUMENT", "ASSET_REQUEST", "EMERGENCY_LOCATION", "DRIVER_RECONCILIATION" ],
             "type" : "string"
           }
         }, {
@@ -47588,7 +47775,7 @@
           "name" : "contextType",
           "required" : false,
           "schema" : {
-            "enum" : [ "DRIVER_EXPENSE", "DRIVER_ADVANCE", "DRIVER_DOCUMENT", "ASSET_REQUEST", "EMERGENCY_LOCATION" ],
+            "enum" : [ "DRIVER_EXPENSE", "DRIVER_ADVANCE", "DRIVER_DOCUMENT", "ASSET_REQUEST", "EMERGENCY_LOCATION", "DRIVER_RECONCILIATION" ],
             "type" : "string"
           }
         }, {
@@ -48264,6 +48451,68 @@
           }
         },
         "tags" : [ "fleet-controller" ]
+      }
+    },
+    "/api/v1/fleet/drivers/{id}/reconciliation" : {
+      "get" : {
+        "operationId" : "forDriver_reconciliation",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DriverReconciliation"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "reconciliation-controller" ]
+      },
+      "post" : {
+        "operationId" : "request_reconciliation",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReconciliationRequestBody"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DriverReconciliation"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "reconciliation-controller" ]
       }
     },
     "/api/v1/fleet/drivers/{id}/score" : {
@@ -50806,6 +51055,27 @@
           }
         },
         "tags" : [ "vehicle-policy-controller" ]
+      }
+    },
+    "/api/v1/fleet/reconciliations" : {
+      "get" : {
+        "operationId" : "open_reconciliations",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/DriverReconciliation"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "reconciliation-controller" ]
       }
     },
     "/api/v1/fleet/reminders" : {

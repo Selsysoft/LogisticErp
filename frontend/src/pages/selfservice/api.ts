@@ -20,6 +20,8 @@ import type {
   LeaveType,
   MyAdvanceRequest,
   MyLeaveRequest,
+  MyReconciliation,
+  ReconciliationState,
   TripScope,
 } from "./types";
 
@@ -42,6 +44,7 @@ export const selfKeys = {
   assets: [...ROOT, "assets"] as const,
   assetRequests: [...ROOT, "asset-requests"] as const,
   documents: [...ROOT, "documents"] as const,
+  reconciliation: [...ROOT, "reconciliation"] as const,
 };
 
 /** Bağsız `DRIVER_APP` kullanıcısının 403'ü: hata değil "bağlı değil" durumu. */
@@ -289,5 +292,27 @@ export function useSubmitDocument() {
     if (input.note.trim()) form.append("note", input.note.trim());
     input.files.forEach((file) => form.append("file", file));
     return apiUpload<DocumentSubmissionResponse>("/driver/documents/submissions", form);
+  });
+}
+
+/** Ayrılış mutabakatı (SFR-F11): istenmediyse durum boş gelir. */
+export function useMyReconciliation(enabled = true) {
+  return useQuery({
+    queryKey: selfKeys.reconciliation,
+    queryFn: () => apiGet<MyReconciliation>("/driver/reconciliation"),
+    enabled,
+    retry,
+  });
+}
+
+export function useAnswerReconciliation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      clientId: string;
+      decision: Exclude<ReconciliationState, "REQUESTED">;
+      note?: string;
+    }) => apiRequest<MyReconciliation>("POST", "/driver/reconciliation", body),
+    onSuccess: (data) => client.setQueryData(selfKeys.reconciliation, data),
   });
 }

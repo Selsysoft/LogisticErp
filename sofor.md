@@ -169,7 +169,7 @@ Mevcut akış korunur (avans: talep → finansa gönder → onay → ödeme; mas
 
 ## 13. Cari hesap mutabakatı (kesin — SFR-023 (c))
 
-Mutabakat **yalnız şoförün işten ayrılışında** yapılır (aylık zorunlu mutabakat yok). Ayrılış sürecinde şoför cari ekstresini görür, "Mutabıkım / İtirazım var" seçer; kayıt ekleme-yalnız; bakiye o anki defterden hesaplanır, saklanmaz. İtirazın nasıl işleneceği açık (§23.1).
+Mutabakat **yalnız şoförün işten ayrılışında** yapılır (aylık zorunlu mutabakat yok). Ayrılış sürecinde şoför cari ekstresini görür, "Mutabıkım / İtirazım var" seçer; kayıt ekleme-yalnız; bakiye o anki defterden hesaplanır, saklanmaz. İtiraz akışı A-3 kararıyla yazıldı; şoför ekranında itiraz düğmesi gizli.
 
 ## 14. Zimmet yönetimi (kesin — SFR-025, SFR-026)
 
@@ -307,7 +307,7 @@ Tümü ekleme-yalnız; para tutarı ve bakiye bu tablolarda **saklanmaz**, defte
 |---|---|---|---|
 | ~~A-1~~ | Acil konum saklama süresi (SFR-041) | **Kapandı (2026-12-20):** "Silinmesin, sorun yok." → kayıt silinmez (F05'te böyle uygulandı) | — |
 | ~~A-2~~ | Masraf dosyalarında PDF (SFR-021) | **Kapandı (2026-12-20):** "Masrafa PDF de eklensin." → 6 dosyalık sınır içinde JPEG/PNG/PDF | F06 eki SFR-F06-007 |
-| A-3 | Ayrılış mutabakatında itiraz akışı (SFR-023) | Cevapta yok | İtiraz kaydı + sohbet mesajı; F11 başında sor |
+| A-3 | Ayrılış mutabakatında itiraz akışı (SFR-023) | **Karar 2026-12-20** | Senaryo eksiksiz yazılır (gerekçeli itiraz kaydı + ofis sohbetine bağlamlı mesaj + Şoför Masası kuyruğu + düzeltme sonrası yeniden isteme), ama şoför ekranında "İtirazım var" düğmesi **gizli** (`DISPUTE_ENABLED = false`). Müşteri muhtemelen kullanmayacak; tam devreye almadan sonra talep ederse açılır |
 | A-4 | "admin" rolünün karşılığı (SFR-051) | Kiracıda ADMIN rolü yok | ⚠️ Teyit bekliyor (kullanıcı uzakta). Uygulama: onay FLEET_EDIT iznine bağlı; Filo Müdürü ve PATRON (tüm izinler) onaylar. Başka bir rol istenirse yalnız izin denetimi değişir |
 | ~~A-5~~ | Sohbette şube kapsamı (SFR-031) | **Kapandı (2026-12-20):** "Tümünü görsün." → tüm ofis kullanıcıları iş yeri kapsamından bağımsız tüm şoför konuşmalarını görür ve yazar | F04 eki SFR-F04-009 |
 | ~~A-6~~ | SFR-024 ön kontrolü | **Kapandı (F00-001):** sorun yok, (b) uygulanır | — |
@@ -539,7 +539,7 @@ Tümü ekleme-yalnız; para tutarı ve bakiye bu tablolarda **saklanmaz**, defte
 | F08 | Evraklarım + onay kuyruğu + süre hatırlatma | P1 | Orta | F02 | SFR-050…052 | Bitti |
 | F09 | Sefer belgeleri (CMR/irsaliye/POD) görüntüleme + paylaşım | P1 | Düşük | F01 | SFR-060, 061 | Bitti |
 | F10 | Çevrimdışı genişletme (mesaj/acil kuyruğu, okuma önbelleği) | P1 | Orta | F04, F05 | SFR-071 | Bitti |
-| F11 | Ayrılışta cari mutabakat | P2 | Düşük | F04 | SFR-023 | Bekliyor |
+| F11 | Ayrılışta cari mutabakat | P2 | Düşük | F04 | SFR-023 | Bitti |
 | F12 | Devreye alma (gerçek cihaz testi, eğitim, tüm şoförlere geçiş) | P0 (son) | Orta | F01–F10 | SFR-002, 072 | Bekliyor |
 
 Sıra: F00 → F01 → F02 → F03 → F04 → F05 → F06 → F07 → F08 → F09 → F10 → F11 → F12. F03 ile F09, F01'den sonra paralel yürüyebilir; makine kaynak kuralı nedeniyle **ağır doğrulamalar paralel çalıştırılmaz**.
@@ -668,8 +668,8 @@ Durum değerleri: `Bekliyor` · `Devam` · `Bitti` · `Engelli` (engel nedeni ya
 
 | ID | Görev | Durum |
 |---|---|---|
-| SFR-F11-001 | Ayrılış sürecinde şoföre ekstre + "Mutabıkım / İtirazım var" (A-3 teyidi) | Bekliyor |
-| SFR-F11-002 | Ekleme-yalnız kayıt; bakiye defterden, saklanmaz | Bekliyor |
+| SFR-F11-001 | Ayrılış sürecinde şoföre ekstre + "Mutabıkım / İtirazım var" (A-3 teyidi) | Bitti |
+| SFR-F11-002 | Ekleme-yalnız kayıt; bakiye defterden, saklanmaz | Bitti |
 
 **F12 — Devreye alma**
 
@@ -911,6 +911,15 @@ Açık: A-1 (acil konum saklama süresi) cevapsız; varsayılan uygulandı — k
 | F10-004 | Ortak çıkış: gönderilmemiş kayıt varsa onay sorulur; çıkışta o sürücünün kuyruğu ve tüm önbellek anahtarları silinir (`clearOwner`), push kapatılır |
 
 **Doğrulama (yalnız basit test):** tsc, eslint, prettier, build; vitest `pages/driver`, `selfservice`, `chat`, `pwa`, `api`, `locales` 144/144 (yeni: `readThrough` 2, `clearOwner` 1, `sendOp` acil/mesaj 2). Arka uç değişmedi. Gerçek cihazda uçak modu denemesi F12 listesinde.
+
+### 24.16 Faz F11 raporu — 2026-12-20
+
+| # | Ne yapıldı |
+|---|---|
+| F11-001 | V119 `driver_reconciliation_event` (REQUESTED / AGREED / DISPUTED; itiraz gerekçe ister; şoför yanıtı istemci anahtarıyla tekil). Ofis (FLEET_EDIT) Şoför Masası'nda seçili şoför için "Ayrılış mutabakatı iste" der; şoföre push + bağlamlı sohbet mesajı. Hesabım › Özet'te şoför carisinin bakiyesi ve ekstresi (defterden, en çok 2000 satır) ve "Mutabıkım". İtiraz: sunucu ve ofis tarafı tam (gerekçe sohbete ve "Ayrılış mutabakatları" kuyruğuna düşer, "Düzeltildi, yeniden iste"); şoför ekranında düğme gizli (A-3) |
+| F11-002 | Kayıt ekleme-yalnız; bakiye saklanmaz, yanıt anı (`created_at`) saklanır, ekstre o ana kadarki defterden yeniden üretilir. Açık istek varken ikinci istek 409 |
+
+**Doğrulama (yalnız basit test):** arka uç derleniyor; `DriverReconciliationIT` yazıldı, **çalıştırılmadı** (Docker yükü). Ön yüz: tsc, eslint, prettier, build; vitest `selfservice`, `chat`, `api`, `locales` 88/88 (yeni: `SelfReconciliation.test` 2, `ReconciliationQueue.test` 2). ⚠️ `openapi.json` F11 uçları elle eklendi; `ContextType` ve bildirim türü enum'larına yeni değerler eklendi.
 
 ## 25. Kabul kriterleri
 
