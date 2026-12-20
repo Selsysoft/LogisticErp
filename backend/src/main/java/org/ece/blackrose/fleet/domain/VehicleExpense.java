@@ -85,6 +85,11 @@ public class VehicleExpense extends AuditableEntity {
   /** Yakıt ekstresi satırıysa ekstre; cari hareketi ekstrenin tek toplamıdır. */
   private UUID fuelStatementId;
 
+  /** Masrafla birlikte oluşturulan demirbaş ve zimmet kaydı (varsa). */
+  private UUID fleetAssetId;
+
+  private UUID fleetAssetAssignmentId;
+
   /** Engellemeyen uyarılar (depo kapasitesi, geriye giden km); saklanmaz. */
   @Transient private List<String> warnings = new ArrayList<>();
 
@@ -232,6 +237,19 @@ public class VehicleExpense extends AuditableEntity {
 
   public UUID getFuelStatementId() {
     return fuelStatementId;
+  }
+
+  public void linkAsset(UUID assetId, UUID assignmentId) {
+    this.fleetAssetId = assetId;
+    this.fleetAssetAssignmentId = assignmentId;
+  }
+
+  public UUID getFleetAssetId() {
+    return fleetAssetId;
+  }
+
+  public UUID getFleetAssetAssignmentId() {
+    return fleetAssetAssignmentId;
   }
 
   public RebillOwner getRebill() {

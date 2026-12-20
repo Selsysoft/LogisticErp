@@ -423,7 +423,78 @@ public final class FleetDtos {
        */
       UUID fuelStationId,
       /** DA-20b P5b: yakıtın alındığı ülke (ISO iki harf); boşsa istasyon kartının ülkesi. */
-      @Pattern(regexp = "[A-Za-z]{2}") String country) {
+      @Pattern(regexp = "[A-Za-z]{2}") String country,
+      /** İşaretliyse (veya tür EQUIPMENT ve false değilse) aynı işlemde demirbaş + zimmet açar. */
+      Boolean assignAsAsset,
+      @Size(max = 120) String assetName,
+      @Size(max = 80) String assetCategory,
+      @Size(max = 80) String assetSerialNo,
+      @Positive Integer assetQuantity,
+      LocalDate assetEndDate) {
+
+    /** Zimmet alanları olmadan (eski istemci / testler) alan takımı. */
+    @SuppressWarnings("java:S107")
+    public SaveVehicleExpenseRequest(
+        ExpenseKind kind,
+        LocalDate date,
+        BigDecimal odometerKm,
+        String description,
+        Money money,
+        UUID branchId,
+        UUID supplierAccountId,
+        UUID fundAccountId,
+        BigDecimal exchangeRate,
+        BigDecimal liters,
+        String station,
+        String tirePosition,
+        LocalDate nextDueDate,
+        BigDecimal nextDueKm,
+        RebillOwner rebill,
+        UUID rebillAccountId,
+        ExpensePayer paidBy,
+        UUID driverId,
+        UUID shipmentId,
+        UUID legId,
+        String receiptNo,
+        BigDecimal vatRate,
+        Boolean allowDuplicate,
+        Boolean partialFill,
+        UUID fuelStationId,
+        String country) {
+      this(
+          kind,
+          date,
+          odometerKm,
+          description,
+          money,
+          branchId,
+          supplierAccountId,
+          fundAccountId,
+          exchangeRate,
+          liters,
+          station,
+          tirePosition,
+          nextDueDate,
+          nextDueKm,
+          rebill,
+          rebillAccountId,
+          paidBy,
+          driverId,
+          shipmentId,
+          legId,
+          receiptNo,
+          vatRate,
+          allowDuplicate,
+          partialFill,
+          fuelStationId,
+          country,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null);
+    }
 
     /** DA-20b P5b öncesi alan takımı; ülke boş. */
     @SuppressWarnings("java:S107")
@@ -566,7 +637,10 @@ public final class FleetDtos {
       /** Engellemeyen uyarılar (depo kapasitesi, geriye giden km); yalnız oluşturma yanıtında. */
       List<String> warnings,
       /** DA-20b P5b: yakıtın alındığı ülke; boş = yurt içi. */
-      String country) {}
+      String country,
+      /** Masrafla birlikte oluşturulan demirbaş ve zimmet kimlikleri (varsa). */
+      UUID fleetAssetId,
+      UUID fleetAssetAssignmentId) {}
 
   public record ReverseExpenseRequest(@NotNull LocalDate date) {}
 

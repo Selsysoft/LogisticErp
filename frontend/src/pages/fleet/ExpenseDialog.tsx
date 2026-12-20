@@ -22,28 +22,44 @@ import {
 import type { ShipmentListResponse } from "../operations/types";
 import { stationLabel, useStationOptions } from "./fuel/fuelApi";
 import { TankWarning } from "./fuel/TankWarning";
+import type { AssetAssignment } from "./assets/assetApi";
+import { VehicleAssetHistoryWarning } from "./assets/VehicleAssetHistoryWarning";
 import { FUEL_COUNTRIES } from "./personnelTypes";
 import { FleetOptions, Vehicle } from "./types";
 
-/** Araç masrafı türleri (P4b-B3 `ExpenseKind`; eski dört tür başta). */
-export const ALL_EXPENSE_KINDS = [
+/** Operasyon & bakım masrafı türleri (tüketim ve hizmet giderleri). */
+export const OPERATIONAL_EXPENSE_KINDS = [
   "FUEL",
+  "ADBLUE",
   "MAINTENANCE",
   "REPAIR",
+  "SPARE_PART",
   "TIRE",
   "TOLL",
   "FINE",
   "WASH",
   "PARKING",
-  "ADBLUE",
+  "INSPECTION",
+  "CONSUMABLE",
   "OTHER",
 ] as const;
+
+/** Demirbaş / ekipman alımı (aynı işlemde araca zimmetlenebilir). */
+export const ASSET_EXPENSE_KINDS = ["EQUIPMENT"] as const;
+
+/** Araç masrafı türleri (`ExpenseKind`). */
+export const ALL_EXPENSE_KINDS = [
+  ...OPERATIONAL_EXPENSE_KINDS,
+  ...ASSET_EXPENSE_KINDS,
+] as const;
+
+const ASSET_ELIGIBLE_KINDS = new Set<string>(["EQUIPMENT", "SPARE_PART", "TIRE", "OTHER"]);
 
 /**
  * Eski (P4b-B3 öncesi) dört tür: araç kartındaki tür düğmeleri (`VehicleSections`, `fleet.expenseKind`
  * etiketleri) bunu kullanır; yeni türler `/fleet/expenses` "Gider ekle" menüsündedir.
  */
-export const EXPENSE_KINDS = ["FUEL", "MAINTENANCE", "REPAIR", "TIRE"];
+export const EXPENSE_KINDS = ["FUEL", "MAINTENANCE", "REPAIR", "TIRE", "EQUIPMENT"];
 
 export const EXPENSE_PAYERS = ["SUPPLIER", "FUND", "DRIVER"] as const;
 /** Yakıt girişinde ödeme şekli: UTTS yalnız tüketim kaydıdır (cari/kasa yok). */
@@ -113,6 +129,10 @@ export function ExpenseDialog({
     paidBy?: "SUPPLIER" | "FUND" | "DRIVER" | "UTTS";
     currency?: string;
     branchId?: string;
+    assignAsAsset?: boolean;
+    assetName?: string;
+    assetCategory?: string;
+    description?: string;
   };
   onClose: () => void;
   /** `split` işaretliyse oluşan masrafla çağrılır (pay penceresi açılır). */
@@ -125,6 +145,11 @@ export function ExpenseDialog({
   const confirm = useConfirm({
     title: t(`${C}.duplicateTitle`),
     confirm: t(`${C}.duplicateConfirm`),
+    cancel: t("common.cancel"),
+  });
+  const confirmAsset = useConfirm({
+    title: t(`${C}.duplicateAssetConfirmTitle`),
+    confirm: t(`${C}.duplicateAssetConfirmAction`),
     cancel: t("common.cancel"),
   });
   const created = useRef<CreatedExpense | null>(null);
@@ -324,8 +349,53 @@ export function ExpenseDialog({
       { name: "nextDueKm", label: t("fleet.field.nextDueKm"), type: "amount" },
     );
   }
+  const assetEligible = ASSET_ELIGIBLE_KINDS.has(kind) || initial.assignAsAsset === true;
+  if (assetEligible) {
+    fields.push(
+      {
+        name: "assignAsAsset",
+        label: t(`${C}.assignAsAsset`),
+        type: "checkbox",
+        defaultValue: initial.assignAsAsset ?? kind === "EQUIPMENT",
+        helperText: t(`${C}.assignAsAssetHint`),
+      },
+      {
+        name: "assetName",
+        label: t(`${C}.assetName`),
+        defaultValue: initial.assetName ?? "",
+        helperText: t(`${C}.assetNameHint`),
+        visibleWhen: (values) => values.assignAsAsset === true,
+      },
+      {
+        name: "assetCategory",
+        label: t(`${C}.assetCategory`),
+        defaultValue: initial.assetCategory ?? "Araç ekipmanı",
+        helperText: t(`${C}.assetCategoryHint`),
+        visibleWhen: (values) => values.assignAsAsset === true,
+      },
+      {
+        name: "assetQuantity",
+        label: t(`${C}.assetQuantity`),
+        type: "amount",
+        defaultValue: "1",
+        visibleWhen: (values) => values.assignAsAsset === true,
+      },
+      {
+        name: "assetSerialNo",
+        label: t(`${C}.assetSerialNo`),
+        visibleWhen: (values) => values.assignAsAsset === true,
+      },
+      {
+        name: "assetEndDate",
+        label: t(`${C}.assetEndDate`),
+        type: "date",
+        helperText: t(`${C}.assetEndDateHint`),
+        visibleWhen: (values) => values.assignAsAsset === true,
+      },
+    );
+  }
   fields.push(
-    { name: "description", label: t("finance.field.description") },
+    { name: "description", label: t("finance.field.description"), defaultValue: initial.description ?? "" },
     {
       name: "exchangeRate",
       label: t("finance.field.rate"),
@@ -369,6 +439,15 @@ export function ExpenseDialog({
       description: orNull(values.description),
       exchangeRate: orNull(values.exchangeRate),
       allowDuplicate: allowDuplicate || undefined,
+      assignAsAsset: assetEligible ? flags.assignAsAsset === true : undefined,
+      assetName: flags.assignAsAsset ? orNull(values.assetName) : null,
+      assetCategory: flags.assignAsAsset ? orNull(values.assetCategory) : null,
+      assetSerialNo: flags.assignAsAsset ? orNull(values.assetSerialNo) : null,
+      assetQuantity:
+        flags.assignAsAsset && values.assetQuantity
+          ? Number.parseInt(values.assetQuantity, 10) || 1
+          : null,
+      assetEndDate: flags.assignAsAsset ? orNull(values.assetEndDate) : null,
     });
 
   return (
@@ -395,6 +474,12 @@ export function ExpenseDialog({
                 {t("fuel.uttsHint")}
               </Typography>
             )}
+            {assetEligible && values.assignAsAsset === true && (
+              <VehicleAssetHistoryWarning
+                vehicleId={String(values.vehicleId ?? "")}
+                assetName={String(values.assetName || values.description || "")}
+              />
+            )}
             <DailyRateNotice
               date={String(values.date ?? "")}
               currency={String(values.currency ?? "")}
@@ -415,6 +500,33 @@ export function ExpenseDialog({
           }
           if (values.paidBy === "FUND" && !values.fundAccountId) {
             throw new Error(t(`${C}.fundRequired`));
+          }
+          if (
+            assetEligible &&
+            flags.assignAsAsset === true &&
+            !values.assetName?.trim() &&
+            !values.description?.trim()
+          ) {
+            throw new Error(t(`${C}.assetNameRequired`));
+          }
+          if (assetEligible && flags.assignAsAsset === true && values.vehicleId) {
+            const checkName = (values.assetName || values.description || "").trim();
+            if (checkName.length >= 2) {
+              const previous = await apiGet<AssetAssignment[]>(
+                `/fleet/assets/vehicle-history?vehicleId=${encodeURIComponent(values.vehicleId)}&name=${encodeURIComponent(checkName)}`,
+              ).catch(() => [] as AssetAssignment[]);
+              if (previous.length > 0) {
+                const latest = previous[0];
+                const ok = await confirmAsset.ask(
+                  t(`${C}.duplicateAssetConfirmBody`, {
+                    name: checkName,
+                    date: formatDate(latest.assignedOn),
+                    assignee: latest.driverName ?? t(`${C}.duplicateAssetNoDriver`),
+                  }),
+                );
+                if (!ok) throw new SubmitCancelled();
+              }
+            }
           }
           let result: { id: string };
           try {
@@ -438,6 +550,7 @@ export function ExpenseDialog({
         onSaved={() => onSaved(created.current)}
       />
       {confirm.dialog}
+      {confirmAsset.dialog}
     </>
   );
 }

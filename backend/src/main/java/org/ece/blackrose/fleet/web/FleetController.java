@@ -810,6 +810,8 @@ public class FleetController {
         e.fuelStationId(),
         e.fuelStatementId(),
         e.warnings(),
-        e.country());
+        e.country(),
+        e.fleetAssetId(),
+        e.fleetAssetAssignmentId());
   }
 }

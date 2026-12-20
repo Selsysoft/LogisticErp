@@ -25,6 +25,7 @@ import { today } from "../../finance/common";
 import { blankToNull, focusFirstError } from "../maintenance/formUtils";
 import { useVehicleOptions } from "../maintenance/maintenanceApi";
 import { type FleetAsset, isSerial, useAssignableAssets } from "./assetApi";
+import { VehicleAssetHistoryWarning } from "./VehicleAssetHistoryWarning";
 import { FieldGrid } from "../../../components/FieldGrid";
 
 const S = "assets.assign";
@@ -224,6 +225,9 @@ export function AssignAssetDialog({
               slotProps={{ htmlInput: { maxLength: 500 } }}
             />
           </FieldGrid>
+          {kind === "VEHICLE" && targetId !== "" && chosen?.name && (
+            <VehicleAssetHistoryWarning vehicleId={targetId} assetName={chosen.name} />
+          )}
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>

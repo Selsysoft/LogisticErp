@@ -123,14 +123,19 @@ public final class FleetTypes {
   public enum ExpenseKind {
     MAINTENANCE,
     REPAIR,
+    SPARE_PART,
     TIRE,
     FUEL,
     TOLL,
     FINE,
     WASH,
     PARKING,
+    INSPECTION,
+    CONSUMABLE,
     /** AdBlue (Paket 16b): litreli; depo, km ve L/100 km hesabına girmez. */
     ADBLUE,
+    /** Demirbaş / ekipman alımı (yangın söndürücü, zincir, kriko vb.); araca zimmetlenebilir. */
+    EQUIPMENT,
     OTHER
   }
 

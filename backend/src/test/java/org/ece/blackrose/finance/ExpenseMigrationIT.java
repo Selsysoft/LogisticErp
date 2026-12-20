@@ -97,7 +97,8 @@ class ExpenseMigrationIT extends AccountTestSupport {
           "expense_source_uq",
           "expense_idempotency_uq");
 
-  // V58 (P4b-B3) WASH, PARKING, VEHICLE_OTHER; V95 (P16b) ADBLUE sistem kalemlerini ekler.
+  // V58 (P4b-B3) WASH, PARKING, VEHICLE_OTHER; V95 (P16b) ADBLUE; V110 SPARE_PART, INSPECTION,
+  // CONSUMABLE, EQUIPMENT sistem kalemlerini ekler.
   private static final List<String> SYSTEM_CODES =
       List.of(
           "FUEL",
@@ -110,7 +111,11 @@ class ExpenseMigrationIT extends AccountTestSupport {
           "WASH",
           "PARKING",
           "VEHICLE_OTHER",
-          "ADBLUE");
+          "ADBLUE",
+          "SPARE_PART",
+          "INSPECTION",
+          "CONSUMABLE",
+          "EQUIPMENT");
 
   @Autowired DataSource dataSource;
   @Autowired TenantMigrator migrator;

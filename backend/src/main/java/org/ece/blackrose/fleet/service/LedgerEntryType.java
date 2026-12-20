@@ -18,13 +18,18 @@ public enum LedgerEntryType {
   FUEL(true),
   MAINTENANCE(true),
   REPAIR(true),
+  SPARE_PART(true),
   TIRE(true),
   TOLL(true),
   FINE(true),
   WASH(true),
   PARKING(true),
+  INSPECTION(true),
+  CONSUMABLE(true),
   /** AdBlue araç masrafı (Paket 16b). */
   ADBLUE(true),
+  /** Demirbaş / ekipman alımı (araca zimmetlenebilir). */
+  EQUIPMENT(true),
   OTHER(true),
   TRIP_COST(true),
   DRIVER_EXPENSE(true),

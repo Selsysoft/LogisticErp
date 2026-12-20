@@ -126,6 +126,21 @@ public final class AssetRepositories {
 
     boolean existsByAssetIdAndStatus(UUID assetId, AssignmentStatus status);
 
+    /**
+     * Bir araca aynı adlı demirbaşın daha önce verilip verilmediğini (tüm durumlar, en yeni başta)
+     * sorgular; mükerrer ekipman/zimmet uyarısı içindir.
+     */
+    @Query(
+        """
+        select x from FleetAssetAssignment x
+        where x.vehicleId = :vehicleId
+          and exists (select 1 from FleetAsset a
+                      where a.id = x.assetId and lower(a.name) = lower(:name))
+        order by x.assignedOn desc, x.createdAt desc
+        """)
+    List<FleetAssetAssignment> findVehicleHistoryByAssetName(
+        @Param("vehicleId") UUID vehicleId, @Param("name") String name);
+
     /** Kartların etkin zimmet adetleri: {@code [assetId, toplam]}. */
     @Query(
         """
