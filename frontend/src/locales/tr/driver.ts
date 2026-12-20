@@ -165,6 +165,21 @@ export default {
       'Safari\'de alttaki Paylaş düğmesine dokunun, "Ana Ekrana Ekle"yi seçin, sonra uygulamayı ana ekrandaki simgeden açın.',
     installDismiss: "Anladım",
   },
+  bulkAccounts: {
+    button: "Toplu hesap aç",
+    title: "Şoförlere toplu hesap aç",
+    explain:
+      'Hesabı olmayan ve ayrılmamış her şoföre hesap açılır. Kullanıcı adı "sofor" ve cep telefonudur (ör. sofor5321234567); ilk şifre kullanıcı adıyla aynıdır. Şoför ilk girişte şifresini değiştirmek zorundadır.',
+    warning:
+      "Cep telefonu olmayan şoförlere hesap açılmaz. Kullanıcı adını bilen herkes ilk şifreyi de bilir: listeyi yalnız şoförlere verin ve ilk girişlerini aynı gün yaptırın.",
+    submit: "Hesapları aç",
+    created: "{{count}} hesap açıldı.",
+    createdList: "Açılan hesaplar",
+    credentials: "Kullanıcı adı ve ilk şifre: {{username}}",
+    skipped: "Açılamayanlar ({{count}})",
+    skippedList: "Açılamayan şoförler",
+    print: "Yazdır",
+  },
   account: {
     open: "Hesap aç",
     openTitle: "Şoför hesabı aç",

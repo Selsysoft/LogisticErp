@@ -2,7 +2,7 @@
 export default {
   title: "Giriş yap",
   tenantCode: "Firma kodu",
-  email: "E-posta",
+  email: "E-posta ya da kullanıcı adı",
   password: "Şifre",
   totpCode: "Doğrulama kodu",
   totpHint: "Doğrulayıcı uygulamanızdaki 6 haneli kodu girin.",

@@ -94,7 +94,11 @@ public class AuthService {
   @Transactional(noRollbackFor = BusinessException.class)
   public TokenResponse login(LoginRequest request) {
     String email = normalize(request.email());
-    Optional<UserAccount> found = users.findByEmail(email);
+    // "@" yoksa kullanıcı adı: toplu açılan şoför hesabı (sofor.md SFR-F12-003).
+    Optional<UserAccount> found =
+        email.contains("@")
+            ? users.findByEmail(email)
+            : users.findByUserCode(email.toUpperCase(java.util.Locale.ROOT));
     Instant now = Instant.now();
 
     if (found.isEmpty()) {

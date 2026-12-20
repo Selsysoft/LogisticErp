@@ -4,8 +4,9 @@ Bu sayfa yazdırılıp şoförlere verilebilir ya da WhatsApp'tan gönderilebili
 
 ## 1. İlk giriş
 
-1. Telefonunuza gelen e-postadaki bağlantıya dokunun ve şifrenizi belirleyin.
-2. Uygulama adresini açın ve e-postanız ile şifrenizle giriş yapın.
+1. Uygulama adresini açın.
+2. **Kullanıcı adı:** ofisin verdiği ad, `sofor` ve cep telefonunuz (ör. `sofor5321234567`). **İlk şifre** kullanıcı adınızla aynıdır.
+3. Uygulama hemen yeni şifre ister. En az 10 karakterli, harf ve rakam içeren bir şifre belirleyin, sonra yeni şifrenizle yeniden giriş yapın.
 
 ## 2. Ana ekrana ekleyin
 

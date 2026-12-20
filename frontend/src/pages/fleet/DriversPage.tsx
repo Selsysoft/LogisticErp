@@ -54,6 +54,7 @@ import { SortIssueToggle, useIssueSort } from "./alerts/SortIssueToggle";
 import { DRIVER_TABS, useUrlTab, withoutDrawerKeys } from "./fleetDrawerParams";
 import { useDocumentIssues } from "./vehicleApi";
 import { ScoreButton } from "./score/ScoreBreakdownDialog";
+import { BulkDriverAccounts } from "./BulkDriverAccounts";
 import { FleetBox } from "./vehicleForm";
 
 const P = "fleet.personnel";
@@ -217,6 +218,7 @@ export function DriversPage() {
           rowIds={clientNarrowed ? filter.rows.map((row) => row.id) : undefined}
           fileBase="surucu-listesi"
         />
+        <BulkDriverAccounts />
         {canEdit && (
           <Button variant="contained" onClick={() => setAdding(true)}>
             {t("fleet.action.newDriver")}

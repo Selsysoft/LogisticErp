@@ -37,7 +37,8 @@ export function LoginPage() {
 
   const schema = z.object({
     tenantCode: hostTenant ? z.string().optional() : z.string().min(1, t("common.required")),
-    email: z.string().email(t("common.invalidEmail")),
+    // E-posta ya da toplu açılan şoför hesabının kullanıcı adı (sofor.md SFR-F12-003).
+    email: z.string().trim().min(1, t("common.required")),
     password: z.string().min(1, t("common.required")),
     totpCode: z.string().optional(),
   });
@@ -88,7 +89,7 @@ export function LoginPage() {
         )}
         <TextField
           label={t("login.email")}
-          type="email"
+          type="text"
           autoComplete="username"
           slotProps={startIcon(<MailIcon color="action" fontSize="small" />)}
           error={!!errors.email}

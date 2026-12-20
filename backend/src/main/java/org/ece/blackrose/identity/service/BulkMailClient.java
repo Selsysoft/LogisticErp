@@ -110,6 +110,9 @@ public class BulkMailClient {
    * @return sağlayıcının e-posta kimliği; gönderilemediyse {@code null}
    */
   public String send(String to, String subject, String text, String html, String kind) {
+    if (!AccountMailer.deliverable(to)) {
+      return null;
+    }
     EmailRequest request =
         new EmailRequest(from, to, subject, text, html, tags(kind), false, false);
     String idempotencyKey = UUID.randomUUID().toString();

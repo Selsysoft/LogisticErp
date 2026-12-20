@@ -36,6 +36,13 @@ public class DriverAccountController {
     return accounts.open(id, request.email());
   }
 
+  /** Toplu hesap (sofor.md SFR-F12-003): hesabı olmayan şoförlere kullanıcı adıyla. */
+  @PostMapping("/api/v1/fleet/driver-accounts/bulk")
+  @PreAuthorize(MANAGE)
+  DriverAccountService.BulkResult openAll() {
+    return accounts.openAll();
+  }
+
   @DeleteMapping("/api/v1/fleet/drivers/{id}/account")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   @PreAuthorize(MANAGE)

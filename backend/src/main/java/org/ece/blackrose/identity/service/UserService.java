@@ -29,6 +29,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,6 +50,7 @@ public class UserService {
   private final UserBranchRepository userBranches;
   private final UserScopeGuard guard;
   private final ProtectedPermissionGuard protectedGrants;
+  private final PasswordEncoder passwordEncoder;
 
   @SuppressWarnings("java:S107")
   public UserService(
@@ -60,7 +62,9 @@ public class UserService {
       PlanLimitService planLimits,
       UserBranchRepository userBranches,
       UserScopeGuard guard,
-      ProtectedPermissionGuard protectedGrants) {
+      ProtectedPermissionGuard protectedGrants,
+      PasswordEncoder passwordEncoder) {
+    this.passwordEncoder = passwordEncoder;
     this.protectedGrants = protectedGrants;
     this.userBranches = userBranches;
     this.guard = guard;
@@ -130,17 +134,7 @@ public class UserService {
       throw new BusinessException(
           HttpStatus.CONFLICT, "USER_EMAIL_TAKEN", "Bu e-posta zaten kayıtlı.");
     }
-    Role driverRole =
-        roles
-            .findByCode(DRIVER_ROLE)
-            .filter(role -> role.getEffectivePermissions().equals(Set.of(Permission.DRIVER_APP)))
-            .orElseThrow(
-                () ->
-                    new BusinessException(
-                        HttpStatus.CONFLICT,
-                        "DRIVER_ROLE_NOT_PLAIN",
-                        "Sürücü rolü yalnız sürücü uygulaması iznini taşımıyor; hesabı kullanıcı"
-                            + " yönetiminden açın."));
+    Role driverRole = plainDriverRole();
     planLimits.require(LimitedResource.USERS);
     planLimits.require(LimitedResource.DRIVER_SEATS);
     UserAccount user = new UserAccount(email, fullName, List.of(driverRole));
@@ -150,6 +144,46 @@ public class UserService {
     accountTokens.sendInvite(user);
     audit.record(AuditEvent.USER_INVITED, email, roleCodes(List.of(driverRole)));
     return user;
+  }
+
+  /**
+   * Toplu şoför hesabı (sofor.md SFR-F12-003, karar 2026-12-20): e-posta yerine kullanıcı adı
+   * (kullanıcı kodu); başlangıç şifresi kullanıcı adıyla aynıdır ve ilk girişte değiştirilmesi
+   * zorunludur. Davet ve e-posta doğrulaması yoktur; e-posta sütununa teslim edilmeyen yer tutucu
+   * yazılır ({@link AccountMailer#PLACEHOLDER_DOMAIN}).
+   */
+  @Transactional
+  public UserAccount createDriverWithUsername(String username, String fullName, String phone) {
+    Role driverRole = plainDriverRole();
+    String code = normalizeCode(username);
+    requireCodeFree(code, null);
+    String email = AuthService.normalize(username + AccountMailer.PLACEHOLDER_DOMAIN);
+    if (users.findByEmail(email).isPresent()) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT, "USER_EMAIL_TAKEN", "Bu kullanıcı adı zaten kayıtlı.");
+    }
+    planLimits.require(LimitedResource.USERS);
+    planLimits.require(LimitedResource.DRIVER_SEATS);
+    UserAccount user = new UserAccount(email, fullName, List.of(driverRole));
+    user.updateContact(code, blankToNull(phone));
+    user.assignPassword(passwordEncoder.encode(username), true);
+    user = users.save(user);
+    inheritActorScope(user);
+    audit.record(AuditEvent.USER_INVITED, email, roleCodes(List.of(driverRole)));
+    return user;
+  }
+
+  private Role plainDriverRole() {
+    return roles
+        .findByCode(DRIVER_ROLE)
+        .filter(role -> role.getEffectivePermissions().equals(Set.of(Permission.DRIVER_APP)))
+        .orElseThrow(
+            () ->
+                new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "DRIVER_ROLE_NOT_PLAIN",
+                    "Sürücü rolü yalnız sürücü uygulaması iznini taşımıyor; hesabı kullanıcı"
+                        + " yönetiminden açın."));
   }
 
   /**

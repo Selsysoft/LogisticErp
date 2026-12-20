@@ -540,7 +540,7 @@ Tümü ekleme-yalnız; para tutarı ve bakiye bu tablolarda **saklanmaz**, defte
 | F09 | Sefer belgeleri (CMR/irsaliye/POD) görüntüleme + paylaşım | P1 | Düşük | F01 | SFR-060, 061 | Bitti |
 | F10 | Çevrimdışı genişletme (mesaj/acil kuyruğu, okuma önbelleği) | P1 | Orta | F04, F05 | SFR-071 | Bitti |
 | F11 | Ayrılışta cari mutabakat | P2 | Düşük | F04 | SFR-023 | Bitti |
-| F12 | Devreye alma (gerçek cihaz testi, eğitim, tüm şoförlere geçiş) | P0 (son) | Orta | F01–F10 | SFR-002, 072 | Bekliyor |
+| F12 | Devreye alma (gerçek cihaz testi, eğitim, tüm şoförlere geçiş) | P0 (son) | Orta | F01–F10 | SFR-002, 072 | Bitti (gerçek cihaz testi ve yüklü testler geçiş öncesi, başka bilgisayarda) |
 
 Sıra: F00 → F01 → F02 → F03 → F04 → F05 → F06 → F07 → F08 → F09 → F10 → F11 → F12. F03 ile F09, F01'den sonra paralel yürüyebilir; makine kaynak kuralı nedeniyle **ağır doğrulamalar paralel çalıştırılmaz**.
 
@@ -677,7 +677,7 @@ Durum değerleri: `Bekliyor` · `Devam` · `Bitti` · `Engelli` (engel nedeni ya
 |---|---|---|
 | SFR-F12-001 | Gerçek cihaz test listesi: iOS 16.4+ ana ekran, iOS Safari, Android 10+ Chrome; push, paylaşım, konum, çevrimdışı | Bitti (liste: `docs/devreye-alma/15_SOFOR_CIHAZ_TEST_LISTESI.md`; yürütme geçiş öncesi) |
 | SFR-F12-002 | Şoför kısa kullanım kılavuzu (ana ekrana ekleme, bildirim izni, acil konum) | Bitti (`docs/devreye-alma/16_SOFOR_KULLANIM_KILAVUZU.md`) |
-| SFR-F12-003 | Tüm şoförlere aynı anda geçiş (SFR-072): hesapların toplu açılması, ilk gün destek planı, geri dönüş yolu (yeni özellikleri kapatan kiracı ayarı) | Bekliyor |
+| SFR-F12-003 | Tüm şoförlere aynı anda geçiş (SFR-072): hesapların toplu açılması, ilk gün destek planı, geri dönüş yolu (yeni özellikleri kapatan kiracı ayarı) | Bitti (kararlar 2026-12-20: toplu hesap kullanıcı adıyla; geri dönüş ayarı yazılmadı; plan `docs/devreye-alma/17_SOFOR_GECIS_GUNU.md`) |
 
 ### 24.3 Test stratejisi (makine kaynak kuralı: paralel ağır komut yok)
 
@@ -920,6 +920,18 @@ Açık: A-1 (acil konum saklama süresi) cevapsız; varsayılan uygulandı — k
 | F11-002 | Kayıt ekleme-yalnız; bakiye saklanmaz, yanıt anı (`created_at`) saklanır, ekstre o ana kadarki defterden yeniden üretilir. Açık istek varken ikinci istek 409 |
 
 **Doğrulama (yalnız basit test):** arka uç derleniyor; `DriverReconciliationIT` yazıldı, **çalıştırılmadı** (Docker yükü). Ön yüz: tsc, eslint, prettier, build; vitest `selfservice`, `chat`, `api`, `locales` 88/88 (yeni: `SelfReconciliation.test` 2, `ReconciliationQueue.test` 2). ⚠️ `openapi.json` F11 uçları elle eklendi; `ContextType` ve bildirim türü enum'larına yeni değerler eklendi.
+
+### 24.17 Faz F12 raporu — 2026-12-20
+
+| # | Ne yapıldı |
+|---|---|
+| F12-001 | `docs/devreye-alma/15_SOFOR_CIHAZ_TEST_LISTESI.md`: C1 iOS ana ekran, C2 iOS Safari, C3 Android Chrome; kurulum, push, konum/acil, belge, çevrimdışı, sohbet/zimmet maddeleri. **Yürütülmedi** (gerçek cihaz gerekli) |
+| F12-002 | `docs/devreye-alma/16_SOFOR_KULLANIM_KILAVUZU.md` |
+| F12-003 | Kullanıcı kararları (2026-12-20): kullanıcı adı `sofor` + cep telefonu, ilk şifre = kullanıcı adı, ilk girişte değişim zorunlu, doğrulama yok, geri dönüş ayarı **yok**. `POST /fleet/driver-accounts/bulk` (DRIVER_ACCOUNT_MANAGE): hesabı olmayan, ayrılmamış, kapsamdaki şoförler; her şoför ayrı işlemde (biri reddedilse diğerleri açılır), telefon geçersizse gerekçeyle atlanır. Kullanıcı adı `user_code`'a yazılır; e-posta sütununa teslim edilmeyen `…@sofor.invalid` yer tutucu ve posta katmanı bu adreslere göndermez. Giriş: "@" içermeyen değer kullanıcı koduyla aranır (`LoginRequest.email` artık e-posta biçimi şartı taşımaz; ön yüz "E-posta ya da kullanıcı adı"). Filo › Sürücüler'de "Toplu hesap aç" + yazdırılabilir sonuç. Geçiş günü planı `17_SOFOR_GECIS_GUNU.md` |
+
+**Doğrulama (yalnız basit test):** `DriverAccountMobileTest` 3/3 (telefon kuralı, yer tutucu adres). `DriverAccountIT.bulkOpensUsernameAccountsWithForcedPasswordChange` yazıldı, **çalıştırılmadı**. Ön yüz: tsc, eslint, prettier, build; vitest ilgili 73/73 (yeni `BulkDriverAccounts.test` 2). ⚠️ `openapi.json` elle güncellendi (toplu uç, 3 şema, `LoginRequest.email` biçimi).
+
+**Başka bilgisayarda yapılacaklar (tüm fazlar):** tam `mvn -B -f backend/pom.xml verify`; özellikle `DriverAppIT`, `DriverChatIT`, `EmergencyIT`, `AssetRequestIT`, `DocumentSubmissionIT`, `DriverReconciliationIT`, `DriverAccountIT`, kimlik/giriş IT'leri; `OpenApiContractIT -Dopenapi.update=true` ile elle düzenlenen `openapi.json`'ın yeniden üretilmesi; tam vitest. Ardından `15_SOFOR_CIHAZ_TEST_LISTESI.md` gerçek cihazlarda.
 
 ## 25. Kabul kriterleri
 

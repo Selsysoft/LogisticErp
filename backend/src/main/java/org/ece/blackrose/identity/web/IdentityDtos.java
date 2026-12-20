@@ -20,8 +20,12 @@ public final class IdentityDtos {
 
   private IdentityDtos() {}
 
+  /**
+   * {@code email}: e-posta ya da (toplu açılan şoför hesabında) kullanıcı adı; "@" içermeyen değer
+   * kullanıcı koduyla aranır (sofor.md SFR-F12-003).
+   */
   public record LoginRequest(
-      @NotBlank @Email String email, @NotBlank String password, String totpCode) {}
+      @NotBlank @Size(max = 254) String email, @NotBlank String password, String totpCode) {}
 
   public record RefreshRequest(String refreshToken) {}
 

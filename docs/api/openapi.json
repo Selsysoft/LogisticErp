@@ -7782,6 +7782,56 @@
         },
         "type" : "object"
       },
+      "DriverBulkAccountCreated" : {
+        "properties" : {
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverName" : {
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "DriverBulkAccountResult" : {
+        "properties" : {
+          "created" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DriverBulkAccountCreated"
+            },
+            "type" : "array"
+          },
+          "skipped" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DriverBulkAccountSkipped"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "DriverBulkAccountSkipped" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverName" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "DriverDeductionRequest" : {
         "properties" : {
           "date" : {
@@ -14919,7 +14969,7 @@
       "LoginRequest" : {
         "properties" : {
           "email" : {
-            "format" : "email",
+            "maxLength" : 254,
             "minLength" : 1,
             "type" : "string"
           },
@@ -47278,6 +47328,24 @@
           }
         },
         "tags" : [ "fleet-controller" ]
+      }
+    },
+    "/api/v1/fleet/driver-accounts/bulk" : {
+      "post" : {
+        "operationId" : "openAll",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DriverBulkAccountResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-account-controller" ]
       }
     },
     "/api/v1/fleet/driver-collections/{id}/reverse" : {

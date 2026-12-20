@@ -92,6 +92,9 @@ public class MailConfig {
 
       @Override
       public void sendNotice(String email, String subject, String text, String html) {
+        if (!AccountMailer.deliverable(email)) {
+          return;
+        }
         try {
           MimeMessage message = sender.createMimeMessage();
           MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
@@ -108,6 +111,9 @@ public class MailConfig {
       @Override
       public boolean sendNoticeWithAttachment(
           String email, String subject, String text, Attachment attachment) {
+        if (!AccountMailer.deliverable(email)) {
+          return false;
+        }
         try {
           MimeMessage message = sender.createMimeMessage();
           MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
@@ -128,6 +134,9 @@ public class MailConfig {
       }
 
       private void send(String email, String subject, String text) {
+        if (!AccountMailer.deliverable(email)) {
+          return;
+        }
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(properties.mailFrom());
         message.setTo(email);

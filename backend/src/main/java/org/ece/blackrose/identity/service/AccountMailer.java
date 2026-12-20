@@ -2,6 +2,16 @@ package org.ece.blackrose.identity.service;
 
 public interface AccountMailer {
 
+  /**
+   * Toplu açılan şoför hesaplarının e-posta sütunundaki yer tutucu alan adı (RFC 2606 ".invalid",
+   * hiçbir yere teslim edilmez). Bu adreslere posta gönderilmez (sofor.md SFR-F12-003).
+   */
+  String PLACEHOLDER_DOMAIN = "@sofor.invalid";
+
+  static boolean deliverable(String email) {
+    return email != null && !email.toLowerCase(java.util.Locale.ROOT).endsWith(PLACEHOLDER_DOMAIN);
+  }
+
   void sendInvite(String email, String link);
 
   void sendPasswordReset(String email, String link);

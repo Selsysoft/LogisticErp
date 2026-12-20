@@ -173,6 +173,51 @@ class DriverAccountIT extends AbstractIntegrationTest {
     throw new AssertionError("kullanıcı yok: " + email);
   }
 
+  @Test
+  void bulkOpensUsernameAccountsWithForcedPasswordChange() throws Exception {
+    String t = "dacc-bulk";
+    createTenant(t);
+    String fleet = staff(t, "filo@" + t + ".test", "FLEET_MANAGER");
+    mvc.perform(
+            json(
+                    post("/api/v1/fleet/drivers"),
+                    Map.of(
+                        "code",
+                        "T1",
+                        "fullName",
+                        "Sürücü T1",
+                        "phone",
+                        "0532 123 45 67",
+                        "status",
+                        "ACTIVE",
+                        "branchId",
+                        anyBranch(t)))
+                .with(asOwner(t)))
+        .andExpect(status().isCreated());
+    driverRecord(t, "T2"); // telefonsuz
+
+    JsonNode result =
+        body(
+            mvc.perform(post("/api/v1/fleet/driver-accounts/bulk").with(as(t, fleet)))
+                .andExpect(status().isOk()));
+    assertThat(result.get("created").findValuesAsText("username"))
+        .containsExactly("sofor5321234567");
+    assertThat(result.get("skipped").findValuesAsText("code")).containsExactly("PHONE_INVALID");
+
+    // Kullanıcı adı ve aynı şifreyle giriş; ilk girişte şifre değişimi zorunlu.
+    String token = login(t, "sofor5321234567", "sofor5321234567", null).get("accessToken").asText();
+    mvc.perform(get("/api/v1/auth/me").with(tenant(t)).with(bearer(token)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.mustChangePassword").value(true));
+
+    // İkinci çalıştırma açılmış hesaba dokunmaz.
+    JsonNode again =
+        body(
+            mvc.perform(post("/api/v1/fleet/driver-accounts/bulk").with(as(t, fleet)))
+                .andExpect(status().isOk()));
+    assertThat(again.get("created")).isEmpty();
+  }
+
   private String driverRecord(String t, String code) throws Exception {
     String id =
         body(mvc.perform(
