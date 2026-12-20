@@ -586,7 +586,7 @@ export function NewTransferForm({ link, onSaved }: Props) {
           </div>
           <div id="sharedFlowRows">
             <div className="row mb-3" id="standardWorkPlaceSection">
-              {dateInput("newTransferDate", "col-md-2", false)}
+              {dateInput("newTransferDate", "col-md-3", false)}
               <div className="col-md-4" id="sourceWorkPlaceWrapper">
                 <div className="flow-step-card flow-step-source">
                   <label className="form-label mb-1" htmlFor="newSourceWorkPlace">
@@ -615,7 +615,7 @@ export function NewTransferForm({ link, onSaved }: Props) {
                   />
                 </div>
               </div>
-              <div className="col-md-5" id="targetWorkPlaceWrapper">
+              <div className="col-md-4" id="targetWorkPlaceWrapper">
                 <div className="flow-step-card flow-step-target">
                   <label className="form-label mb-1" htmlFor="newTargetWorkPlace">
                     <i className="fas fa-building text-success" aria-hidden="true" />{" "}

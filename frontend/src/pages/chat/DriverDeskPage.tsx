@@ -61,6 +61,7 @@ export function DriverDeskPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [reconciling, setReconciling] = useState(false);
   const canEdit = useCan("FLEET_EDIT");
+  const canViewFleet = useCan("FLEET_VIEW");
   const conversations = useQuery({
     queryKey: ["chat-desk", search],
     queryFn: () =>
@@ -201,11 +202,23 @@ export function DriverDeskPage() {
                     </Typography>
                   )}
                 </Box>
-                {canEdit && (
-                  <Button size="small" variant="outlined" onClick={() => setReconciling(true)}>
-                    {t("chat.desk.reconciliationRequest")}
-                  </Button>
-                )}
+                <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+                  {canViewFleet && (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      component={RouterLink}
+                      to={`/fleet/drivers/${selected}`}
+                    >
+                      {t("fleet.tabs.drivers")}
+                    </Button>
+                  )}
+                  {canEdit && (
+                    <Button size="small" variant="outlined" onClick={() => setReconciling(true)}>
+                      {t("chat.desk.reconciliationRequest")}
+                    </Button>
+                  )}
+                </Stack>
               </Stack>
               <Stack spacing={2} sx={{ p: 2 }}>
                 <ChatThread scope={{ side: "office", driverId: selected }} />

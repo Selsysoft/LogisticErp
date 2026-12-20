@@ -219,6 +219,9 @@ export function DriversPage() {
           rowIds={clientNarrowed ? filter.rows.map((row) => row.id) : undefined}
           fileBase="surucu-listesi"
         />
+        <Button variant="outlined" component={RouterLink} to="/driver-desk">
+          {t("nav.driverDesk")}
+        </Button>
         <BulkDriverAccounts />
         {canEdit && (
           <Button variant="contained" onClick={() => setAdding(true)}>

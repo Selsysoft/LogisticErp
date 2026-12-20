@@ -6,13 +6,14 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Stack,
   Tab,
   Tabs,
   TextField,
 } from "@mui/material";
 import { ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { apiGet } from "../../api/client";
 import { useDriverOptions } from "../../components/costs/costsApi";
 import { EmptyState } from "../../components/EmptyState";
@@ -363,27 +364,53 @@ export function DriverRequestsPage() {
   }
   return (
     <Box>
-      <Tabs
-        value={current}
-        onChange={(_, next: RequestList) =>
-          // Alt liste değişince süzgeçler sıfırlanır (iki listenin anahtarları farklı anlam taşır).
-          setSearch(new URLSearchParams({ [LIST_PARAM]: next }))
-        }
-        variant="scrollable"
-        allowScrollButtonsMobile
-        aria-label={t(`${R}.tab`)}
-        sx={{ mb: 2, borderBottom: 1, borderColor: "divider" }}
+      <Stack
+        direction="row"
+        useFlexGap
+        sx={{
+          mb: 2,
+          borderBottom: 1,
+          borderColor: "divider",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: 1,
+        }}
       >
-        {allowed.map((key) => (
-          <Tab
-            key={key}
-            value={key}
-            id={`surucu-talep-tab-${key}`}
-            aria-controls={`surucu-talep-panel-${key}`}
-            label={t(`${R}.list.${key}`)}
-          />
-        ))}
-      </Tabs>
+        <Tabs
+          value={current}
+          onChange={(_, next: RequestList) =>
+            // Alt liste değişince süzgeçler sıfırlanır (iki listenin anahtarları farklı anlam taşır).
+            setSearch(new URLSearchParams({ [LIST_PARAM]: next }))
+          }
+          variant="scrollable"
+          allowScrollButtonsMobile
+          aria-label={t(`${R}.tab`)}
+        >
+          {allowed.map((key) => (
+            <Tab
+              key={key}
+              value={key}
+              id={`surucu-talep-tab-${key}`}
+              aria-controls={`surucu-talep-panel-${key}`}
+              label={t(`${R}.list.${key}`)}
+            />
+          ))}
+        </Tabs>
+        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", pb: 0.75 }}>
+          <Button
+            size="small"
+            variant="outlined"
+            component={RouterLink}
+            to="/operations/driver-expenses"
+          >
+            {t("operations.tabs.driverExpenses")}
+          </Button>
+          <Button size="small" variant="outlined" component={RouterLink} to="/driver-desk">
+            {t("nav.driverDesk")}
+          </Button>
+        </Stack>
+      </Stack>
       <Box
         role="tabpanel"
         id={`surucu-talep-panel-${current}`}

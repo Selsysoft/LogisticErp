@@ -138,7 +138,7 @@ export function TransferCenterPage() {
           { icon: "fas fa-exchange-alt", label: tc("breadcrumbCurrent") },
         ]}
         actions={
-          <div className="d-flex align-items-center gap-2">
+          <div className="d-flex flex-wrap align-items-center gap-2">
             <Link
               to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.banks}`}
               className="erp-btn erp-btn-success mr-2"

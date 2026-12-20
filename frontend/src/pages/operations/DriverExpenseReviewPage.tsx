@@ -237,6 +237,9 @@ export function DriverExpenseReviewPage() {
           label={t(`${E}.search`)}
           helperText={t(`${E}.searchHint`)}
         />
+        <Button variant="outlined" component={RouterLink} to="/driver-desk">
+          {t("nav.driverDesk")}
+        </Button>
         {canReview && (
           <Button variant="contained" onClick={() => setAdding(true)}>
             {t(`${E}.addOffice`)}

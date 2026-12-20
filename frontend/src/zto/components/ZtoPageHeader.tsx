@@ -38,7 +38,6 @@ const PAGE_TITLE_STYLE: CSSProperties = { fontSize: 14, fontWeight: 600 };
 const PANEL_TITLE_STYLE: CSSProperties = { fontSize: 14, color: "#1e293b" };
 const GAP_12: CSSProperties = { gap: 12 };
 const GAP_14: CSSProperties = { gap: 14 };
-const SHRINK_0: CSSProperties = { flexShrink: 0 };
 const BACK_STYLE: CSSProperties = { marginRight: 8 };
 
 /**
@@ -117,17 +116,14 @@ export function ZtoPageHeader({
   if (panel) {
     return (
       <div className="card-header bg-white py-2 px-3" style={PANEL_HEADER_STYLE}>
-        <div
-          className="d-flex justify-content-between align-items-center flex-nowrap"
-          style={GAP_14}
-        >
-          <div className="d-flex align-items-center gap-2" style={SHRINK_0}>
+        <div className="d-flex justify-content-between align-items-center flex-wrap" style={GAP_14}>
+          <div className="d-flex align-items-center gap-2" style={{ minWidth: 0 }}>
             {iconBox}
             {heading}
           </div>
           {children}
           {(actions || back) && (
-            <div className="d-flex align-items-center gap-2" style={SHRINK_0}>
+            <div className="d-flex align-items-center flex-wrap gap-2" style={{ minWidth: 0 }}>
               {actions}
               {back && (
                 <Link to={back.to} className="erp-btn erp-btn-secondary" title={back.title}>

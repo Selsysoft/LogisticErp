@@ -36,6 +36,19 @@ const QUICK_ACTIONS = [
   { to: "/crm/customers?yeni=1", label: "crm.action.newCustomer", permission: "CRM_EDIT" },
   { to: "/fleet/vehicles", label: "nav.vehicles", permission: "FLEET_VIEW" },
   { to: "/fleet/drivers", label: "nav.drivers", permission: "FLEET_VIEW" },
+  { to: "/driver-desk", label: "nav.driverDesk", permission: "FLEET_VIEW" },
+  {
+    to: "/operations/driver-expenses",
+    label: "operations.tabs.driverExpenses",
+    permission: "SHIPMENT_DISPATCH",
+  },
+  { to: "/operations/driver-requests", label: "fleet.requests.tab", permission: "FLEET_VIEW" },
+  { to: "/finance/approvals", label: "approvals.tab", permission: "FINANCE_VIEW" },
+  {
+    to: "/zto-finans/odeme-onay",
+    label: "permissions.FINANCE_APPROVE",
+    permission: "FINANCE_VIEW",
+  },
 ] as const;
 
 export function HomePage() {

@@ -2,7 +2,7 @@ import { Alert, Box, Button, Chip, Stack, Tab, Tabs, Typography } from "@mui/mat
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useParams, useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 import { apiDownload, apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
 import { PageHeader } from "../../components/PageHeader";
@@ -448,6 +448,20 @@ export function ShipmentDetailPage() {
               <Button variant="outlined" onClick={() => setTracking(true)}>
                 {t("tracking.link.open")}
               </Button>
+              {driverLeg?.driverId && (
+                <>
+                  <Button
+                    variant="outlined"
+                    component={RouterLink}
+                    to={`/fleet/drivers/${driverLeg.driverId}`}
+                  >
+                    {t("fleet.tabs.drivers")}
+                  </Button>
+                  <Button variant="outlined" component={RouterLink} to="/driver-desk">
+                    {t("nav.driverDesk")}
+                  </Button>
+                </>
+              )}
               {canCollect && driverLeg?.driverId && (
                 <Button variant="outlined" onClick={() => setCollecting(true)}>
                   {t("fleet.action.collectFromCustomer")}
