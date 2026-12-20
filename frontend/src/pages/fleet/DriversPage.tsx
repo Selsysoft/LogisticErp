@@ -1,6 +1,6 @@
-import { Button, Link, MenuItem, Stack, TextField } from "@mui/material";
+import { Alert, Button, Link, MenuItem, Stack, TextField } from "@mui/material";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
@@ -145,6 +145,7 @@ export function DriversPage() {
   const canFinancial = useCan("FINANCIAL_VIEW");
   const [params] = useSearchParams();
   const [adding, setAdding] = useState(false);
+  const createdIdRef = useRef<string | null>(null);
   const fields = useDriverFields();
   const drawer = useDriverDrawer();
   const branches = useBranches();
@@ -357,17 +358,29 @@ export function DriversPage() {
       {adding && (
         <FormDialog
           title={t("fleet.action.newDriver")}
+          notice={() => (
+            <Alert severity="info">
+              Sürücü eklendikten sonra kartı otomatik açılır; oradan veya &quot;Toplu hesap aç&quot;
+              düğmesinden şoför uygulaması hesabı açabilirsiniz.
+            </Alert>
+          )}
           fields={fields}
           onClose={() => setAdding(false)}
-          onSubmit={(values, flags) =>
-            apiRequest("POST", "/fleet/drivers", {
+          onSubmit={async (values, flags) => {
+            const created = await apiRequest<{ id?: string }>("POST", "/fleet/drivers", {
               code: values.code,
               ...driverPayload(values, flags),
-            })
-          }
+            });
+            createdIdRef.current = created?.id ?? null;
+            return created;
+          }}
           onSaved={() => {
             setAdding(false);
             void client.invalidateQueries({ queryKey: ["fleet"] });
+            if (createdIdRef.current) {
+              drawer.open(createdIdRef.current);
+              createdIdRef.current = null;
+            }
           }}
         />
       )}

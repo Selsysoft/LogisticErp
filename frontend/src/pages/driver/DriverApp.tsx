@@ -6,6 +6,7 @@ import {
   CardActionArea,
   Chip,
   FormControlLabel,
+  Paper,
   Stack,
   Switch,
   ThemeProvider,
@@ -14,7 +15,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink } from "react-router-dom";
+import { Link as RouterLink, useLocation } from "react-router-dom";
 import { SuspenseOutlet } from "../../components/lazyPage";
 import { apiBlobUrl, apiGet, apiRequest } from "../../api/client";
 import { useAuthStore } from "../../auth/authStore";
@@ -24,7 +25,7 @@ import { EmergencyButton } from "../../pwa/EmergencyButton";
 import { PwaNotices } from "../../pwa/PwaNotices";
 import { useDriverChatUnread } from "../chat/chatApi";
 import { ContextChatButton } from "../chat/ContextChatButton";
-import { BRAND, driverTheme } from "../../theme";
+import { BRAND, driverTheme, TOKENS } from "../../theme";
 import { formatAmount, formatDate, QueryState } from "../finance/common";
 import { formatDateTime } from "../operations/common";
 import {
@@ -61,6 +62,7 @@ export function useTrips() {
 
 export function DriverLayout() {
   const { t } = useTranslation();
+  const { pathname } = useLocation();
   const me = useAuthStore((state) => state.me);
   useQueueLifecycle();
   const signOut = useDriverSignOut();
@@ -108,77 +110,98 @@ export function DriverLayout() {
     return () => window.clearInterval(timer);
   }, [sharing, onRoad]);
 
+  const navButton = (path: string, label: string, active: boolean) => (
+    <Button
+      component={RouterLink}
+      to={path}
+      variant={active ? "contained" : "outlined"}
+      sx={{
+        ...ACTIVE_TOUCH,
+        whiteSpace: "nowrap",
+        ...(active ? {} : { bgcolor: "#ffffff" }),
+      }}
+    >
+      {label}
+    </Button>
+  );
+
   // Sürücü kökü: ana temanın sıkı ölçüleri yerine telefon ölçüleri (medium alan, ≥ 48 px düğme).
   return (
     <ThemeProvider theme={driverTheme}>
-      <Box sx={{ minHeight: "100vh", pb: 4 }}>
-        <Stack
-          direction="row"
+      <Box sx={{ minHeight: "100vh", bgcolor: "background.default", pb: 4 }}>
+        <Box
+          component="header"
           sx={{
             px: 2,
             py: 1.5,
             color: "#fff",
             background: BRAND.gradient,
-            justifyContent: "space-between",
-            alignItems: "center",
+            boxShadow: TOKENS.depth.header,
           }}
         >
-          {/* Ad, Hesabım'a gider: şifre, 2FA ve e-posta tercihleri orada. */}
-          <Button
-            color="inherit"
-            component={RouterLink}
-            to="/account"
-            sx={{ typography: "h6", textTransform: "none", px: 0 }}
+          <Stack
+            direction="row"
+            sx={{
+              maxWidth: 640,
+              mx: "auto",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
           >
-            {me?.fullName}
-          </Button>
-          <Button color="inherit" onClick={() => void signOut()}>
-            {t("nav.logout")}
-          </Button>
-        </Stack>
-        <Stack spacing={2} sx={{ p: 2, maxWidth: 640, mx: "auto" }}>
-          <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap" }}>
+            {/* Ad, Hesabım'a gider: şifre, 2FA ve e-posta tercihleri orada. */}
             <Button
+              color="inherit"
               component={RouterLink}
-              to="/driver"
-              sx={{ ...ACTIVE_TOUCH, whiteSpace: "nowrap" }}
+              to="/account"
+              sx={{ typography: "h6", fontWeight: 700, textTransform: "none", px: 0 }}
             >
-              {t("driver.nav.trips")}
+              {me?.fullName}
             </Button>
-            <Button
-              component={RouterLink}
-              to="/driver/expenses"
-              sx={{ ...ACTIVE_TOUCH, whiteSpace: "nowrap" }}
-            >
-              {t("driver.nav.expenses")}
-            </Button>
-            <Button
-              component={RouterLink}
-              to="/driver/messages"
-              sx={{ ...ACTIVE_TOUCH, whiteSpace: "nowrap" }}
-            >
-              {chatUnread > 0
-                ? t("driver.nav.messagesCount", { count: chatUnread })
-                : t("driver.nav.messages")}
-            </Button>
-            <Button
-              component={RouterLink}
-              to="/driver/notifications"
-              sx={{ ...ACTIVE_TOUCH, whiteSpace: "nowrap" }}
-            >
-              {unread > 0
-                ? t("driver.nav.notificationsCount", { count: unread })
-                : t("driver.nav.notifications")}
-            </Button>
-            {/* Kişisel ve finans işleri Hesabım'da (sofor.md SFR-001 b). */}
-            <Button
-              component={RouterLink}
-              to={SELF_SERVICE_PATH}
-              sx={{ ...ACTIVE_TOUCH, whiteSpace: "nowrap" }}
-            >
-              {t("driver.nav.account")}
+            <Button color="inherit" onClick={() => void signOut()}>
+              {t("nav.logout")}
             </Button>
           </Stack>
+        </Box>
+        <Stack spacing={2} sx={{ p: 2, maxWidth: 640, mx: "auto" }}>
+          <Paper
+            variant="outlined"
+            sx={{
+              p: 1,
+              borderRadius: 2,
+              borderColor: TOKENS.divider,
+              boxShadow: TOKENS.box.shadow,
+              bgcolor: "#ffffff",
+            }}
+          >
+            <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap" }}>
+              {navButton(
+                "/driver",
+                t("driver.nav.trips"),
+                pathname === "/driver" || pathname.startsWith("/driver/trips/"),
+              )}
+              {navButton(
+                "/driver/expenses",
+                t("driver.nav.expenses"),
+                pathname.startsWith("/driver/expenses"),
+              )}
+              {navButton(
+                "/driver/messages",
+                chatUnread > 0
+                  ? t("driver.nav.messagesCount", { count: chatUnread })
+                  : t("driver.nav.messages"),
+                pathname.startsWith("/driver/messages"),
+              )}
+              {navButton(
+                "/driver/notifications",
+                unread > 0
+                  ? t("driver.nav.notificationsCount", { count: unread })
+                  : t("driver.nav.notifications"),
+                pathname.startsWith("/driver/notifications"),
+              )}
+              {/* Kişisel ve finans işleri Hesabım'da (sofor.md SFR-001 b). */}
+              {navButton(SELF_SERVICE_PATH, t("driver.nav.account"), false)}
+            </Stack>
+          </Paper>
           <EmergencyButton shipmentId={roadTrips[0]?.id ?? null} />
           <PwaNotices />
           {trips.data?.stale && <StaleNotice savedAt={trips.data.savedAt} />}
@@ -190,7 +213,16 @@ export function DriverLayout() {
           <QueueNotices />
           <SuspenseOutlet />
           {sharingOffered && (
-            <Card variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+            <Card
+              variant="outlined"
+              sx={{
+                p: 2,
+                borderRadius: 2,
+                borderColor: TOKENS.divider,
+                boxShadow: TOKENS.box.shadow,
+                bgcolor: "#ffffff",
+              }}
+            >
               <FormControlLabel
                 label={t("driver.location.toggle")}
                 control={
@@ -226,7 +258,17 @@ export function DriverTripsPage() {
       <QueryState isPending={trips.isPending} error={trips.error} />
       {trips.data?.trips.length === 0 && <Typography>{t("driver.noTrips")}</Typography>}
       {trips.data?.trips.map((trip) => (
-        <Card key={trip.id} variant="outlined" sx={{ borderRadius: 3 }}>
+        <Card
+          key={trip.id}
+          variant="outlined"
+          sx={{
+            borderRadius: 2,
+            borderColor: TOKENS.divider,
+            borderTop: `${TOKENS.box.topLineWidth}px solid ${TOKENS.box.topLine.primary}`,
+            boxShadow: TOKENS.box.shadow,
+            bgcolor: "#ffffff",
+          }}
+        >
           <CardActionArea component={RouterLink} to={`/driver/trips/${trip.id}`} sx={{ p: 2 }}>
             <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
               <Typography sx={{ fontWeight: 700 }}>{trip.number}</Typography>
@@ -270,7 +312,18 @@ export function DriverExpensesPage() {
       {expenses.isError && <ErrorState error={expenses.error} />}
       {expenses.data?.length === 0 && <Typography>{t("driver.noExpenses")}</Typography>}
       {expenses.data?.map((row) => (
-        <Card key={row.id} variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+        <Card
+          key={row.id}
+          variant="outlined"
+          sx={{
+            p: 2,
+            borderRadius: 2,
+            borderColor: TOKENS.divider,
+            borderTop: `${TOKENS.box.topLineWidth}px solid ${TOKENS.box.topLine.primary}`,
+            boxShadow: TOKENS.box.shadow,
+            bgcolor: "#ffffff",
+          }}
+        >
           <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
             <Typography sx={{ fontWeight: 700 }}>
               {formatAmount(row.money.amount)} {row.money.currency}

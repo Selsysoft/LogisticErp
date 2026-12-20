@@ -274,8 +274,8 @@ function DriverGeneralTab({ driver }: { driver: Driver }) {
         </Stack>
       )}
       <DriverSummary driver={driver} />
-      <PersonalSection driver={driver} />
       <DriverUserSection driverId={driver.id} />
+      <PersonalSection driver={driver} />
       {assigningAsset && (
         <AssignAssetDialog
           target={{ kind: "DRIVER", id: driver.id, label: driver.fullName }}

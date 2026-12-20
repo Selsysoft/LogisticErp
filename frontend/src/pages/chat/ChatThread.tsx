@@ -7,6 +7,7 @@ import {
   Chip,
   IconButton,
   Link,
+  Paper,
   Stack,
   TextField,
   Typography,
@@ -14,6 +15,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, apiBlobUrl } from "../../api/client";
+import { TOKENS } from "../../theme";
 import { useDriverQueue } from "../driver/driverQueue";
 import { isRetryable, type QueuedOp } from "../driver/offlineQueue";
 import { formatDateTime } from "../operations/common";
@@ -53,14 +55,31 @@ function Bubble({ message, side }: { message: ChatMessage; side: ChatScope["side
     >
       <Box
         sx={{
-          maxWidth: "85%",
+          maxWidth: { xs: "90%", sm: "78%" },
           px: 1.5,
           py: 1,
-          borderRadius: 2,
+          borderRadius: alignRight ? "12px 12px 2px 12px" : "12px 12px 12px 2px",
           border: 1,
-          borderColor: emergency ? "error.main" : announcement ? "warning.main" : "divider",
-          borderLeftWidth: emergency ? 4 : 1,
-          bgcolor: alignRight ? "primary.50" : "background.paper",
+          borderColor: emergency
+            ? TOKENS.error
+            : announcement
+              ? TOKENS.warningDark
+              : alignRight
+                ? "#bfdbfe"
+                : TOKENS.divider,
+          borderLeft: emergency
+            ? `4px solid ${TOKENS.error}`
+            : announcement
+              ? `4px solid ${TOKENS.warning}`
+              : undefined,
+          bgcolor: emergency
+            ? "#fff5f5"
+            : announcement
+              ? "#fffbeb"
+              : alignRight
+                ? "#e3f0ff"
+                : "#ffffff",
+          boxShadow: "0 1px 2px rgba(15, 23, 42, 0.08)",
         }}
       >
         <Typography variant="caption" color="text.secondary" component="div">
@@ -221,7 +240,10 @@ export function ChatComposer({ scope }: { scope: ChatScope }) {
   };
 
   return (
-    <Stack spacing={1}>
+    <Stack
+      spacing={1}
+      sx={{ p: 1.5, bgcolor: TOKENS.dialog.band, borderTop: `1px solid ${TOKENS.divider}` }}
+    >
       {waiting.map((op) => (
         <Typography key={op.clientId} variant="body2" color="text.secondary">
           {t("chat.waiting", { body: op.fields.body || t("chat.attachment") })}
@@ -239,7 +261,11 @@ export function ChatComposer({ scope }: { scope: ChatScope }) {
           hidden
           onChange={(event) => setFile(event.target.files?.[0] ?? null)}
         />
-        <IconButton aria-label={t("chat.attach")} onClick={() => input.current?.click()}>
+        <IconButton
+          aria-label={t("chat.attach")}
+          onClick={() => input.current?.click()}
+          sx={{ bgcolor: "#ffffff", border: `1px solid ${TOKENS.divider}` }}
+        >
           <AttachFileIcon />
         </IconButton>
         <TextField
@@ -250,6 +276,7 @@ export function ChatComposer({ scope }: { scope: ChatScope }) {
           placeholder={t("chat.placeholder")}
           value={text}
           onChange={(event) => setText(event.target.value)}
+          sx={{ bgcolor: "#ffffff" }}
           slotProps={{ htmlInput: { maxLength: 2000, "aria-label": t("chat.placeholder") } }}
         />
         <IconButton
@@ -257,6 +284,15 @@ export function ChatComposer({ scope }: { scope: ChatScope }) {
           aria-label={t("chat.send")}
           disabled={send.isPending || (!text.trim() && !file)}
           onClick={submit}
+          sx={{
+            bgcolor: text.trim() || file ? TOKENS.primary.main : "#ffffff",
+            color: text.trim() || file ? "#ffffff" : "text.disabled",
+            border: `1px solid ${text.trim() || file ? TOKENS.primary.dark : TOKENS.divider}`,
+            boxShadow: text.trim() || file ? TOKENS.depth.raised : undefined,
+            "&:hover": {
+              bgcolor: text.trim() || file ? TOKENS.primary.hover : "#ffffff",
+            },
+          }}
         >
           <SendIcon />
         </IconButton>
@@ -265,7 +301,7 @@ export function ChatComposer({ scope }: { scope: ChatScope }) {
   );
 }
 
-/** Mesaj akışı + yazma kutusu; açılınca karşı tarafın mesajları okundu sayılır. */
+/** Mesaj akışı + yazma kutusu; WhatsApp benzeri çerçeveli görünüm ve otomatik okundu. */
 export function ChatThread({ scope, compose = true }: { scope: ChatScope; compose?: boolean }) {
   const { t } = useTranslation();
   const messages = useMessages(scope);
@@ -278,21 +314,41 @@ export function ChatThread({ scope, compose = true }: { scope: ChatScope; compos
   }, [count, mutate]);
 
   return (
-    <Stack spacing={1.5}>
-      {messages.isError && (
-        <Alert severity="error">
-          {messages.error instanceof Error ? messages.error.message : String(messages.error)}
-        </Alert>
-      )}
-      {messages.isSuccess && count === 0 && (
-        <Typography color="text.secondary">{t("chat.empty")}</Typography>
-      )}
-      <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, display: "grid", gap: 1 }}>
-        {(messages.data ?? []).map((message) => (
-          <Bubble key={message.id} message={message} side={scope.side} />
-        ))}
+    <Paper
+      variant="outlined"
+      sx={{
+        borderRadius: 2,
+        borderColor: TOKENS.divider,
+        boxShadow: TOKENS.box.shadow,
+        overflow: "hidden",
+        bgcolor: "#eef2f7",
+      }}
+    >
+      <Box
+        sx={{
+          p: 1.5,
+          minHeight: 160,
+          maxHeight: { xs: 420, md: 500 },
+          overflowY: "auto",
+        }}
+      >
+        {messages.isError && (
+          <Alert severity="error" sx={{ mb: 1.5 }}>
+            {messages.error instanceof Error ? messages.error.message : String(messages.error)}
+          </Alert>
+        )}
+        {messages.isSuccess && count === 0 && (
+          <Typography color="text.secondary" sx={{ textAlign: "center", py: 3 }}>
+            {t("chat.empty")}
+          </Typography>
+        )}
+        <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, display: "grid", gap: 1 }}>
+          {(messages.data ?? []).map((message) => (
+            <Bubble key={message.id} message={message} side={scope.side} />
+          ))}
+        </Box>
       </Box>
       {compose && <ChatComposer scope={scope} />}
-    </Stack>
+    </Paper>
   );
 }

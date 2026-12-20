@@ -2,7 +2,7 @@ import LogoutIcon from "@mui/icons-material/Logout";
 import NotificationsIcon from "@mui/icons-material/Notifications";
 import SmartphoneIcon from "@mui/icons-material/Smartphone";
 import WorkOutlineIcon from "@mui/icons-material/WorkOutline";
-import { Alert, Badge, Box, Button, Stack, ThemeProvider, Typography } from "@mui/material";
+import { Alert, Badge, Box, Button, Paper, Stack, ThemeProvider, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useLocation } from "react-router-dom";
 import { useAuthStore } from "../../auth/authStore";
@@ -73,6 +73,7 @@ export function SelfServiceLayout() {
             py: 1.5,
             bgcolor: TOKENS.topBar.background,
             color: TOKENS.topBar.text,
+            boxShadow: TOKENS.depth.header,
           }}
         >
           <Stack
@@ -138,8 +139,20 @@ export function SelfServiceLayout() {
             </Stack>
           </Stack>
         </Box>
-        <Box component="main" sx={{ maxWidth: 720, mx: "auto", px: 2, pt: 1 }}>
-          <ModuleTabs tabs={TABS} value={tab} label={t("driverSelf.tabsLabel")} />
+        <Box component="main" sx={{ maxWidth: 720, mx: "auto", px: 2, pt: 1.5 }}>
+          <Paper
+            variant="outlined"
+            sx={{
+              mb: 1.5,
+              px: 1,
+              borderRadius: 2,
+              borderColor: TOKENS.divider,
+              boxShadow: TOKENS.box.shadow,
+              bgcolor: "#ffffff",
+            }}
+          >
+            <ModuleTabs tabs={TABS} value={tab} label={t("driverSelf.tabsLabel")} />
+          </Paper>
           <Stack spacing={1} sx={{ mb: 1 }}>
             <EmergencyButton />
             <PwaNotices />

@@ -3,6 +3,7 @@ import type { ChipProps } from "@mui/material";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState } from "../../components/ErrorState";
+import { TOKENS } from "../../theme";
 import { formatAmount } from "../finance/common";
 import type { AdvanceStatus, DriverBalanceLine, LeaveStatus, SelfTripStatus } from "./types";
 
@@ -71,25 +72,38 @@ export function Section({
   children: ReactNode;
 }) {
   return (
-    <Card variant="outlined" component="section" aria-label={title}>
-      <CardContent>
-        <Stack
-          direction="row"
-          sx={{
-            mb: 1.5,
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: 1,
-          }}
-        >
-          <Typography variant="h6" component="h2">
-            {title}
-          </Typography>
-          {action}
-        </Stack>
-        {children}
-      </CardContent>
+    <Card
+      variant="outlined"
+      component="section"
+      aria-label={title}
+      sx={{
+        borderRadius: 2,
+        borderColor: TOKENS.divider,
+        borderTop: `${TOKENS.box.topLineWidth}px solid ${TOKENS.box.topLine.primary}`,
+        boxShadow: TOKENS.box.shadow,
+        bgcolor: "#ffffff",
+        overflow: "hidden",
+      }}
+    >
+      <Stack
+        direction="row"
+        sx={{
+          px: 2,
+          py: 1.25,
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: 1,
+          bgcolor: TOKENS.dialog.band,
+          borderBottom: `1px solid ${TOKENS.divider}`,
+        }}
+      >
+        <Typography variant="h6" component="h2" sx={{ fontWeight: 700, fontSize: 15 }}>
+          {title}
+        </Typography>
+        {action}
+      </Stack>
+      <CardContent>{children}</CardContent>
     </Card>
   );
 }
