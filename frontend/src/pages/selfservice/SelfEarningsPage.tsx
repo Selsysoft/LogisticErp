@@ -69,7 +69,22 @@ export function SelfEarningsPage() {
                 </Typography>
               </Box>
             ))}
+            {line.currency !== "TRY" && line.tlRemaining != null && (
+              <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1, py: 0.5 }}>
+                <Typography component="dt" color="text.secondary" title={t("driverSelf.tl.note")}>
+                  {t("driverSelf.tl.equivalent")}
+                </Typography>
+                <Typography component="dd" sx={{ m: 0, fontVariantNumeric: "tabular-nums" }}>
+                  {formatSelfAmount(line.tlRemaining, "TRY")}
+                </Typography>
+              </Box>
+            )}
           </Box>
+          {line.currency !== "TRY" && line.tlRemaining != null && (
+            <Typography variant="caption" color="text.secondary">
+              {t("driverSelf.tl.note")}
+            </Typography>
+          )}
         </Section>
       ))}
     </Stack>

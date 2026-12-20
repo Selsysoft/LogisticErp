@@ -5,7 +5,7 @@ import { formatDate, today } from "../finance/common";
 import { formatDateTime } from "../operations/common";
 import { DRIVER_APP_PATH, SELF_PATHS } from "./access";
 import { useAccountSummary, useSelfProfile, useSelfTrips } from "./api";
-import { formatSelfAmount, Section, SelfError, TripStatusChip } from "./parts";
+import { BalanceAmount, Section, SelfError, TripStatusChip } from "./parts";
 import type { DriverSelfDocument, DriverTripListItem, SelfTripStatus } from "./types";
 
 const SOON_DAYS = 30;
@@ -134,11 +134,7 @@ export function SelfSummaryPage() {
         <SelfError error={summary.error} />
         {summary.data &&
           (open.length ? (
-            open.map((line) => (
-              <Typography key={line.currency} variant="h5" component="p">
-                {formatSelfAmount(line.amount, line.currency)}
-              </Typography>
-            ))
+            open.map((line) => <BalanceAmount key={line.currency} line={line} />)
           ) : (
             <Typography color="text.secondary">{t("driverSelf.summary.advanceNone")}</Typography>
           ))}

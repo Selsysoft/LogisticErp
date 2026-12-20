@@ -26,8 +26,12 @@ export function sendOp(op: QueuedOp) {
       form.set(key, value);
     }
   });
+  // Aynı alana birden çok dosya: anahtar "receipt#2" gibi; sunucuya aynı adla eklenir.
   Object.entries(op.files).forEach(([key, blob]) => {
-    form.set(key, blob, FILE_NAMES[key] ?? key);
+    const field = key.split("#")[0];
+    const name =
+      blob.type === "application/pdf" ? `${field === "receipt" ? "fis" : field}.pdf` : undefined;
+    form.append(field, blob, name ?? FILE_NAMES[field] ?? field);
   });
   const path = op.kind === "POD" ? "pod" : op.kind === "COLLECTION" ? "collections" : "expenses";
   return apiUpload(`/driver/trips/${op.tripId}/${path}`, form);

@@ -33,10 +33,11 @@ import {
   useAccountSummary,
   useCancelAdvance,
   useCreateAdvance,
+  useMyAdvanceEvents,
   useMyAdvances,
   useSelfTrips,
 } from "./api";
-import { AdvanceStatusChip, formatSelfAmount, Section, SelfError } from "./parts";
+import { AdvanceStatusChip, BalanceAmount, formatSelfAmount, Section, SelfError } from "./parts";
 import type { AdvanceKind, AdvanceStatus, MyAdvanceRequest } from "./types";
 import { FieldGrid } from "../../components/FieldGrid";
 
@@ -180,6 +181,32 @@ function AdvanceDialog({ open, onClose }: { open: boolean; onClose: (sent: boole
   );
 }
 
+function AdvanceHistory({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const events = useMyAdvanceEvents(id, open);
+  return (
+    <>
+      <Button size="small" onClick={() => setOpen(!open)} sx={{ mt: 1, px: 0 }}>
+        {open ? t("driverSelf.advances.historyHide") : t("driverSelf.advances.history")}
+      </Button>
+      {open && <SelfError error={events.error} />}
+      {open && events.data && (
+        <Box component="ol" sx={{ pl: 2.5, my: 0.5 }}>
+          {events.data.map((event, index) => (
+            <li key={`${event.action}-${index}`}>
+              <Typography variant="caption">
+                {t(`driverSelf.advances.action.${event.action}`)} · {formatDateTime(event.at)}
+                {event.note ? ` · ${event.note}` : ""}
+              </Typography>
+            </li>
+          ))}
+        </Box>
+      )}
+    </>
+  );
+}
+
 function AdvanceCard({
   request,
   onCancel,
@@ -221,6 +248,7 @@ function AdvanceCard({
             {t("driverSelf.advances.rejectReason", { reason: request.rejectReason })}
           </Alert>
         )}
+        <AdvanceHistory id={request.id} />
         <ContextChatButton
           title={`${t("chat.context")} · ${request.requestNo}`}
           scope={{ side: "driver", contextType: "DRIVER_ADVANCE", contextId: request.id }}
@@ -277,11 +305,7 @@ export function SelfAdvancesPage() {
         <SelfError error={summary.error} />
         {summary.data &&
           (open.length ? (
-            open.map((line) => (
-              <Typography key={line.currency} variant="h5" component="p">
-                {formatSelfAmount(line.amount, line.currency)}
-              </Typography>
-            ))
+            open.map((line) => <BalanceAmount key={line.currency} line={line} />)
           ) : (
             <Typography color="text.secondary">{t("driverSelf.summary.advanceNone")}</Typography>
           ))}

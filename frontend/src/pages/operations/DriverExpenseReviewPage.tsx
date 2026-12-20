@@ -216,9 +216,15 @@ export function DriverExpenseReviewPage() {
     void client.invalidateQueries({ queryKey: ["fleet"] });
   };
   const receipt = useMutation({
-    mutationFn: (row: ReviewRow) =>
-      apiDownload(`/files/${row.receiptFileId}/content`, "masraf-fisi.jpg"),
+    mutationFn: ({ fileId, n }: { fileId: string; n: number }) =>
+      apiDownload(`/files/${fileId}/content`, `masraf-fisi-${n}.jpg`),
   });
+  const filesOf = (row: ReviewRow) =>
+    row.fileIds && row.fileIds.length > 0
+      ? row.fileIds
+      : row.receiptFileId
+        ? [row.receiptFileId]
+        : [];
   const nameOf = (row: ReviewRow) =>
     `${row.driverName ?? ""} ${formatDate(row.date)} ${formatMoney(row.money)}`.trim();
 
@@ -335,11 +341,21 @@ export function DriverExpenseReviewPage() {
                   useFlexGap
                   sx={{ justifyContent: "flex-end", flexWrap: "wrap" }}
                 >
-                  {row.receiptFileId && (
-                    <Button size="small" onClick={() => receipt.mutate(row)}>
-                      {t("driver.review.receipt")}
-                    </Button>
+                  {row.afterClose && (
+                    <Chip size="small" color="warning" label={t("driver.expense.afterClose")} />
                   )}
+                  {row.resubmitsId && <Chip size="small" label={t("driver.expense.isResubmit")} />}
+                  {filesOf(row).map((fileId, index, all) => (
+                    <Button
+                      key={fileId}
+                      size="small"
+                      onClick={() => receipt.mutate({ fileId, n: index + 1 })}
+                    >
+                      {all.length > 1
+                        ? `${t("driver.review.receipt")} ${index + 1}`
+                        : t("driver.review.receipt")}
+                    </Button>
+                  ))}
                   {canReview && row.status === "PENDING" && (
                     <>
                       <Button size="small" onClick={() => setApproving(row)}>

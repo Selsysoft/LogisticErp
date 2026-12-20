@@ -13,8 +13,10 @@ import org.hibernate.annotations.SQLRestriction;
 /**
  * Sefer ücreti tahakkuku (DA-20b P3, V104): sefer ücretli şoförün teslim edilen seferi başına
  * personel carisine ALACAK, defter kaynağı {@code TRIP_FEE}/id. {@code fee} sefer kârına giren
- * ücret, {@code officialOffset} ayın ilk seferinde düşülen resmi maaş, {@code amount} = fark.
- * Değişimde satır REVERSED olur (ters kayıt), yenisi yazılır.
+ * ücret, {@code amount} = {@code fee} - {@code officialOffset}. Yeni kayıtlarda {@code
+ * officialOffset} sıfırdır: resmi maaş DA-23 gereği ödeme gününün kuruyla hak edişten düşülür
+ * ({@code PayrollService.feeObligation}); sütun eski kayıtlar için kalır. Değişimde satır REVERSED
+ * olur (ters kayıt), yenisi yazılır.
  */
 @Entity
 @Table(name = "trip_fee_accrual")

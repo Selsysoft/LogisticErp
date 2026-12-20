@@ -1,12 +1,14 @@
 package org.ece.blackrose.driverapp.web;
 
 import jakarta.validation.Valid;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.common.web.PageResponse;
 import org.ece.blackrose.driverapp.domain.DriverExpense;
 import org.ece.blackrose.driverapp.service.DriverAppService;
@@ -26,12 +28,16 @@ import org.ece.blackrose.driverapp.web.DriverAppDtos.ReviewExpenseResponse;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.TripEventRequest;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.TripResponse;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.UndoStepRequest;
+import org.ece.blackrose.files.FileService;
 import org.ece.blackrose.finance.service.SecondApprovalGuard;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -115,9 +121,10 @@ public class DriverAppController {
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
       @RequestParam(required = false) String description,
       @RequestParam(required = false) String receiptNo,
-      @RequestParam(required = false) MultipartFile receipt) {
+      @RequestParam(name = "receipt", required = false) List<MultipartFile> receipt,
+      @RequestParam(required = false) UUID resubmitOf) {
     return app.addExpense(
-        id, clientId, kind, amount, currency, date, description, receiptNo, receipt);
+        id, clientId, kind, amount, currency, date, description, receiptNo, receipt, resubmitOf);
   }
 
   @PostMapping(
@@ -138,19 +145,27 @@ public class DriverAppController {
   @GetMapping("/api/v1/driver/expenses")
   @PreAuthorize(DRIVER)
   List<MyExpenseResponse> myExpenses() {
-    return app.myExpenses().stream()
-        .map(
-            row ->
-                new MyExpenseResponse(
-                    row.getId(),
-                    row.getShipmentId(),
-                    row.getKind(),
-                    new Money(row.getAmount(), row.getCurrency()),
-                    row.getExpenseDate(),
-                    row.getDescription(),
-                    row.getStatus(),
-                    row.getReviewNote()))
-        .toList();
+    return app.myExpenseViews();
+  }
+
+  @GetMapping("/api/v1/driver/expenses/{id}/files/{fileId}")
+  @PreAuthorize(DRIVER)
+  ResponseEntity<byte[]> expenseFile(@PathVariable UUID id, @PathVariable UUID fileId) {
+    FileService.Download download = app.expenseFile(id, fileId);
+    try (var content = download.content()) {
+      return ResponseEntity.ok()
+          .contentType(MediaType.parseMediaType(download.file().getContentType()))
+          .header(
+              HttpHeaders.CONTENT_DISPOSITION,
+              ContentDisposition.inline()
+                  .filename(download.file().getFileName(), StandardCharsets.UTF_8)
+                  .build()
+                  .toString())
+          .header("X-Content-Type-Options", "nosniff")
+          .body(content.readAllBytes());
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
   }
 
   @PostMapping("/api/v1/driver/positions")

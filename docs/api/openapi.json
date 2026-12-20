@@ -7566,6 +7566,9 @@
           },
           "currency" : {
             "type" : "string"
+          },
+          "tlAmount" : {
+            "type" : "number"
           }
         },
         "type" : "object"
@@ -7760,6 +7763,9 @@
             "type" : "number"
           },
           "remaining" : {
+            "type" : "number"
+          },
+          "tlRemaining" : {
             "type" : "number"
           },
           "tripFee" : {
@@ -8618,6 +8624,66 @@
         "required" : [ "recipients" ],
         "type" : "object"
       },
+      "EmergencyBody" : {
+        "properties" : {
+          "accuracy" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "capturedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "clientId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "latitude" : {
+            "maximum" : 90,
+            "minimum" : -90,
+            "type" : "number"
+          },
+          "longitude" : {
+            "maximum" : 180,
+            "minimum" : -180,
+            "type" : "number"
+          },
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "queued" : {
+            "type" : "boolean"
+          },
+          "shipmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "capturedAt", "clientId", "latitude", "longitude" ],
+        "type" : "object"
+      },
+      "EmergencyResponse" : {
+        "properties" : {
+          "duplicate" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "label" : {
+            "enum" : [ "NORMAL", "APPROXIMATE", "DELAYED" ],
+            "type" : "string"
+          },
+          "messageId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "EnterCountRequest" : {
         "properties" : {
           "countedQuantity" : {
@@ -9093,6 +9159,25 @@
           },
           "vatTl" : {
             "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "ExpenseHistoryEntry" : {
+        "properties" : {
+          "action" : {
+            "enum" : [ "SUBMITTED", "RESUBMITTED", "APPROVED", "REJECTED" ],
+            "type" : "string"
+          },
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "byDriver" : {
+            "type" : "boolean"
+          },
+          "note" : {
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -15133,6 +15218,26 @@
         "required" : [ "kind", "money" ],
         "type" : "object"
       },
+      "MyAdvanceEventResponse" : {
+        "properties" : {
+          "action" : {
+            "enum" : [ "SUBMITTED", "FORWARDED", "APPROVED", "REJECTED", "CANCELLED", "PAID", "PAYMENT_REVERSED" ],
+            "type" : "string"
+          },
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "toStatus" : {
+            "enum" : [ "SUBMITTED", "SENT_TO_FINANCE", "APPROVED", "PAID", "REJECTED", "CANCELLED" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "MyAdvanceRequestResponse" : {
         "properties" : {
           "amount" : {
@@ -15190,12 +15295,28 @@
       },
       "MyExpenseResponse" : {
         "properties" : {
+          "afterClose" : {
+            "type" : "boolean"
+          },
           "date" : {
             "format" : "date",
             "type" : "string"
           },
           "description" : {
             "type" : "string"
+          },
+          "fileIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "history" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ExpenseHistoryEntry"
+            },
+            "type" : "array"
           },
           "id" : {
             "format" : "uuid",
@@ -15207,6 +15328,13 @@
           },
           "money" : {
             "$ref" : "#/components/schemas/Money"
+          },
+          "resubmitsId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "resubmitted" : {
+            "type" : "boolean"
           },
           "reviewNote" : {
             "type" : "string"
@@ -18935,7 +19063,7 @@
             "type" : "boolean"
           },
           "topic" : {
-            "enum" : [ "FLEET_REMINDERS", "DRIVER_EXPENSE_APPROVAL", "PAYMENT_APPROVAL", "PAYMENT_DUE", "PLAN_DECISION", "EXPENSE_DECISION", "DRIVER_ADVANCE", "INSTRUMENT_DUE", "TRANSIT_DEADLINE" ],
+            "enum" : [ "FLEET_REMINDERS", "DRIVER_EXPENSE_APPROVAL", "PAYMENT_APPROVAL", "PAYMENT_DUE", "PLAN_DECISION", "EXPENSE_DECISION", "DRIVER_ADVANCE", "INSTRUMENT_DUE", "TRANSIT_DEADLINE", "DRIVER_EMERGENCY" ],
             "type" : "string"
           }
         },
@@ -20637,6 +20765,9 @@
       },
       "ReviewExpenseResponse" : {
         "properties" : {
+          "afterClose" : {
+            "type" : "boolean"
+          },
           "branchId" : {
             "format" : "uuid",
             "type" : "string"
@@ -20659,6 +20790,13 @@
           "driverName" : {
             "type" : "string"
           },
+          "fileIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -20675,6 +20813,10 @@
             "type" : "string"
           },
           "receiptNo" : {
+            "type" : "string"
+          },
+          "resubmitsId" : {
+            "format" : "uuid",
             "type" : "string"
           },
           "reviewNote" : {
@@ -28865,6 +29007,9 @@
           },
           "steps" : {
             "$ref" : "#/components/schemas/TripStepsView"
+          },
+          "trackedByDevice" : {
+            "type" : "boolean"
           }
         },
         "type" : "object"
@@ -34890,6 +35035,36 @@
         "tags" : [ "driver-advance-controller" ]
       }
     },
+    "/api/v1/driver/advance-requests/{id}/events" : {
+      "get" : {
+        "operationId" : "myEvents",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MyAdvanceEventResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-advance-controller" ]
+      }
+    },
     "/api/v1/driver/assets" : {
       "get" : {
         "operationId" : "assets",
@@ -34946,6 +35121,34 @@
         "tags" : [ "driver-self-controller" ]
       }
     },
+    "/api/v1/driver/emergency" : {
+      "post" : {
+        "operationId" : "send_2",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EmergencyBody"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EmergencyResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "emergency-controller" ]
+      }
+    },
     "/api/v1/driver/expenses" : {
       "get" : {
         "operationId" : "myExpenses",
@@ -34958,6 +35161,42 @@
                     "$ref" : "#/components/schemas/MyExpenseResponse"
                   },
                   "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-app-controller" ]
+      }
+    },
+    "/api/v1/driver/expenses/{id}/files/{fileId}" : {
+      "get" : {
+        "operationId" : "expenseFile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "fileId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
                 }
               }
             },
@@ -35487,6 +35726,14 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "in" : "query",
+          "name" : "resubmitOf",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
         } ],
         "requestBody" : {
           "content" : {
@@ -35494,8 +35741,11 @@
               "schema" : {
                 "properties" : {
                   "receipt" : {
-                    "format" : "binary",
-                    "type" : "string"
+                    "items" : {
+                      "format" : "binary",
+                      "type" : "string"
+                    },
+                    "type" : "array"
                   }
                 },
                 "type" : "object"

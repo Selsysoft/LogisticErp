@@ -104,6 +104,33 @@ describe("sendOp", () => {
     expect((upload.mock.calls[0][1].get("receipt") as File).name).toBe("fis.jpg");
   });
 
+  it("masrafın birden çok görselini aynı alan adıyla ekler", async () => {
+    await sendOp(
+      op({
+        kind: "EXPENSE",
+        fields: { amount: "250", resubmitOf: "r1" },
+        files: { receipt: new Blob(["a"]), "receipt#2": new Blob(["b"]) },
+      }),
+    );
+
+    const form = upload.mock.calls[0][1] as FormData;
+    expect(form.getAll("receipt")).toHaveLength(2);
+    expect(form.has("receipt#2")).toBe(false);
+    expect(form.get("resubmitOf")).toBe("r1");
+  });
+
+  it("PDF fişi .pdf adıyla gönderir", async () => {
+    await sendOp(
+      op({
+        kind: "EXPENSE",
+        fields: { amount: "250" },
+        files: { receipt: new Blob(["%PDF"], { type: "application/pdf" }) },
+      }),
+    );
+
+    expect((upload.mock.calls[0][1].get("receipt") as File).name).toBe("fis.pdf");
+  });
+
   it("tahsilatı tahsilat ucuna gönderir", async () => {
     await sendOp(op({ kind: "COLLECTION", fields: { amount: "1000", currency: "USD" } }));
 

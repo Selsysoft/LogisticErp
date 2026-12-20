@@ -142,6 +142,8 @@ export interface MyAdvanceRequest {
 export interface DriverBalanceLine {
   currency: string;
   amount: number;
+  /** Finans carisiyle aynı "TL karşılığı" (işlem günü kurlarıyla). */
+  tlAmount?: number | null;
 }
 
 /** Şema `DriverAccountSummaryResponse` (`GET /driver/account-summary`). */
@@ -190,6 +192,8 @@ export interface DriverEarningsLine {
   openDebt: number;
   paid: number;
   remaining: number;
+  /** `remaining`'in TL karşılığı (işlem günü kurlarıyla). */
+  tlRemaining?: number | null;
   /** DA-20b P4: sefer ücreti, şirket adına masraf, şahsi kesinti, aylık hak ediş. */
   tripFee?: number | null;
   expenses?: number | null;
@@ -217,4 +221,15 @@ export interface DriverOwnAsset {
   closedOn: string | null;
   status: "ACTIVE" | "RETURNED" | "LOST" | "SCRAPPED";
   notes: string | null;
+}
+
+export type AdvanceAction =
+  "SUBMITTED" | "FORWARDED" | "APPROVED" | "REJECTED" | "CANCELLED" | "PAID" | "PAYMENT_REVERSED";
+
+/** Şema `MyAdvanceEventResponse`: işlemi yapanın adı yok. */
+export interface MyAdvanceEvent {
+  action: AdvanceAction;
+  toStatus: AdvanceStatus | null;
+  note: string | null;
+  at: string;
 }

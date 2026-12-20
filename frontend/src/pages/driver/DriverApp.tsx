@@ -16,10 +16,11 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { SuspenseOutlet } from "../../components/lazyPage";
-import { apiGet, apiRequest } from "../../api/client";
+import { apiBlobUrl, apiGet, apiRequest } from "../../api/client";
 import { useAuthStore } from "../../auth/authStore";
 import { ErrorState } from "../../components/ErrorState";
 import { useUnreadCount } from "../../pwa/notifications";
+import { EmergencyButton } from "../../pwa/EmergencyButton";
 import { PwaNotices } from "../../pwa/PwaNotices";
 import { useDriverChatUnread } from "../chat/chatApi";
 import { ContextChatButton } from "../chat/ContextChatButton";
@@ -35,6 +36,7 @@ import {
 } from "./driverQueue";
 import { effectiveStatus, isRetryable } from "./offlineQueue";
 import { SELF_SERVICE_PATH } from "../selfservice/access";
+import { ExpenseDialog } from "./ExpenseDialog";
 import { MyExpense, Trip } from "./types";
 
 const REFRESH_MILLIS = 60_000;
@@ -114,9 +116,12 @@ export function DriverLayout() {
     known.current = ids;
   }, [list]);
 
-  const onRoad = (list ?? []).some(
+  const roadTrips = (list ?? []).filter(
     (trip) => trip.status === "LOADED" || trip.status === "IN_TRANSIT",
   );
+  // Takip cihazlı araçta telefondan paylaşım yok (sofor.md SFR-040 c); cihazsız araçta isteğe bağlı.
+  const onRoad = roadTrips.some((trip) => !trip.trackedByDevice);
+  const sharingOffered = roadTrips.length === 0 || onRoad;
   useEffect(() => {
     if (!sharing || !onRoad) {
       return;
@@ -200,6 +205,7 @@ export function DriverLayout() {
               {t("driver.nav.account")}
             </Button>
           </Stack>
+          <EmergencyButton shipmentId={roadTrips[0]?.id ?? null} />
           <PwaNotices />
           {trips.data?.stale && <Alert severity="warning">{t("driver.offline")}</Alert>}
           {newTrip && (
@@ -238,23 +244,25 @@ export function DriverLayout() {
             </Alert>
           ))}
           <SuspenseOutlet />
-          <Card variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
-            <FormControlLabel
-              label={t("driver.location.toggle")}
-              control={
-                <Switch
-                  checked={sharing}
-                  onChange={(event) => {
-                    setLocationEnabled(event.target.checked);
-                    setSharing(event.target.checked);
-                  }}
-                />
-              }
-            />
-            <Typography variant="body2" color="text.secondary">
-              {t("driver.location.note")}
-            </Typography>
-          </Card>
+          {sharingOffered && (
+            <Card variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+              <FormControlLabel
+                label={t("driver.location.toggle")}
+                control={
+                  <Switch
+                    checked={sharing}
+                    onChange={(event) => {
+                      setLocationEnabled(event.target.checked);
+                      setSharing(event.target.checked);
+                    }}
+                  />
+                }
+              />
+              <Typography variant="body2" color="text.secondary">
+                {t("driver.location.note")}
+              </Typography>
+            </Card>
+          )}
         </Stack>
       </Box>
     </ThemeProvider>
@@ -295,8 +303,14 @@ export function DriverTripsPage() {
   );
 }
 
+async function openExpenseImage(expenseId: string, fileId: string) {
+  const url = await apiBlobUrl(`/driver/expenses/${expenseId}/files/${fileId}`);
+  window.open(url, "_blank", "noopener");
+}
+
 export function DriverExpensesPage() {
   const { t } = useTranslation();
+  const [resubmit, setResubmit] = useState<MyExpense | null>(null);
   const expenses = useQuery({
     queryKey: ["driver", "expenses"],
     queryFn: () => apiGet<MyExpense[]>("/driver/expenses"),
@@ -327,12 +341,62 @@ export function DriverExpensesPage() {
               {row.reviewNote}
             </Typography>
           )}
+          <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap", mt: 0.5 }}>
+            {row.afterClose && (
+              <Chip size="small" color="warning" label={t("driver.expense.afterClose")} />
+            )}
+            {row.resubmitsId && <Chip size="small" label={t("driver.expense.isResubmit")} />}
+            {row.resubmitted && <Chip size="small" label={t("driver.expense.resubmitted")} />}
+          </Stack>
+          {(row.fileIds?.length ?? 0) > 0 && (
+            <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap", mt: 0.5 }}>
+              {row.fileIds?.map((fileId, index) => (
+                <Button
+                  key={fileId}
+                  size="small"
+                  variant="outlined"
+                  onClick={() => void openExpenseImage(row.id, fileId)}
+                >
+                  {t("driver.expense.image", { n: index + 1 })}
+                </Button>
+              ))}
+            </Stack>
+          )}
+          {(row.history?.length ?? 0) > 0 && (
+            <Box component="ol" aria-label={t("driver.expense.history")} sx={{ pl: 2.5, my: 1 }}>
+              {row.history?.map((entry, index) => (
+                <li key={`${entry.action}-${index}`}>
+                  <Typography variant="caption">
+                    {t(`driver.expenseAction.${entry.action}`)} · {formatDateTime(entry.at)}
+                    {entry.note ? ` · ${entry.note}` : ""}
+                  </Typography>
+                </li>
+              ))}
+            </Box>
+          )}
+          {row.status === "REJECTED" && row.resubmitted === false && (
+            <Button
+              size="small"
+              variant="contained"
+              onClick={() => setResubmit(row)}
+              sx={{ mt: 1 }}
+            >
+              {t("driver.expense.resubmit")}
+            </Button>
+          )}
           <ContextChatButton
             title={`${t("chat.context")} · ${t(`driver.expenseKind.${row.kind}`)}`}
             scope={{ side: "driver", contextType: "DRIVER_EXPENSE", contextId: row.id }}
           />
         </Card>
       ))}
+      {resubmit && (
+        <ExpenseDialog
+          tripId={resubmit.shipmentId}
+          resubmit={resubmit}
+          onClose={() => setResubmit(null)}
+        />
+      )}
     </Stack>
   );
 }

@@ -11,6 +11,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { SuspenseOutlet } from "../../components/lazyPage";
 import { ModuleTab, ModuleTabs } from "../../components/ModuleTabs";
 import { useUnreadCount } from "../../pwa/notifications";
+import { EmergencyButton } from "../../pwa/EmergencyButton";
 import { PwaNotices } from "../../pwa/PwaNotices";
 import { disablePush } from "../../pwa/push";
 import { driverTheme, TOKENS } from "../../theme";
@@ -143,6 +144,7 @@ export function SelfServiceLayout() {
         <Box component="main" sx={{ maxWidth: 720, mx: "auto", px: 2, pt: 1 }}>
           <ModuleTabs tabs={TABS} value={tab} label={t("driverSelf.tabsLabel")} />
           <Stack spacing={1} sx={{ mb: 1 }}>
+            <EmergencyButton />
             <PwaNotices />
           </Stack>
           <Alert severity="info" sx={{ mb: 2 }}>

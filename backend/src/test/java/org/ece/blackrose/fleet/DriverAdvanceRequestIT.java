@@ -153,6 +153,18 @@ class DriverAdvanceRequestIT extends DriverAdvanceSupport {
     JsonNode summary = body(as(w.t(), d.token(), get(DRIVER + "/account-summary"), null));
     assertThat(summary.get("balances").get(0).get("amount").decimalValue())
         .isEqualByComparingTo("500");
+    assertThat(summary.get("balances").get(0).get("tlAmount").decimalValue())
+        .isEqualByComparingTo("500");
+    // Şoför kendi talebinin geçmişini görür; işlemi yapanın adı verilmez (SFR-F06-004).
+    JsonNode history =
+        body(
+            as(
+                w.t(),
+                d.token(),
+                get(DRIVER + "/advance-requests/" + created.get("id").asText() + "/events"),
+                null));
+    assertThat(history.findValuesAsText("action")).startsWith("SUBMITTED").endsWith("PAID");
+    assertThat(history.toString()).doesNotContain("userName");
 
     // Ters kayıt: talep APPROVED'a döner, bakiye eski; yeniden ödeme yeni settlement.
     owner(

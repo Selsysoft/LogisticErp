@@ -138,6 +138,7 @@ public class DriverExpenseReviewService {
   private final SettlementService settlements;
   private final FundService funds;
   private final FundAccountRepository fundAccounts;
+  private final DriverExpenseHistory history;
 
   @SuppressWarnings("java:S107")
   public DriverExpenseReviewService(
@@ -159,7 +160,9 @@ public class DriverExpenseReviewService {
       TenantClock clock,
       SettlementService settlements,
       FundService funds,
-      FundAccountRepository fundAccounts) {
+      FundAccountRepository fundAccounts,
+      DriverExpenseHistory history) {
+    this.history = history;
     this.settlements = settlements;
     this.funds = funds;
     this.fundAccounts = fundAccounts;
@@ -302,6 +305,7 @@ public class DriverExpenseReviewService {
                 blankToNull(request.description()),
                 request.receiptNo(),
                 null));
+    history.record(expense.getId(), DriverExpenseHistory.Action.SUBMITTED, null, false);
     publish(expense);
     return response(expense);
   }
@@ -377,6 +381,7 @@ public class DriverExpenseReviewService {
         expense.linkPlan(plan.getId());
       }
     }
+    history.record(expense.getId(), DriverExpenseHistory.Action.APPROVED, null, false);
     publish(expense);
     return response(expense);
   }
@@ -443,6 +448,7 @@ public class DriverExpenseReviewService {
   public ReviewExpenseResponse reject(UUID id, String note) {
     DriverExpense expense = pending(id);
     expense.reject(note.trim());
+    history.record(expense.getId(), DriverExpenseHistory.Action.REJECTED, note.trim(), false);
     publish(expense);
     return response(expense);
   }
@@ -528,6 +534,7 @@ public class DriverExpenseReviewService {
         byId(shipments.findAllById(ids(rows, DriverExpense::getShipmentId)), Shipment::getId);
     Map<UUID, Vehicle> vehicleById =
         byId(vehicles.findAllById(ids(rows, DriverExpense::getVehicleId)), Vehicle::getId);
+    Map<UUID, List<UUID>> filesById = history.files(ids(rows, DriverExpense::getId));
     return rows.stream()
         .map(
             row ->
@@ -535,7 +542,8 @@ public class DriverExpenseReviewService {
                     row,
                     driverById.get(row.getDriverId()),
                     row.getShipmentId() == null ? null : shipmentById.get(row.getShipmentId()),
-                    row.getVehicleId() == null ? null : vehicleById.get(row.getVehicleId())))
+                    row.getVehicleId() == null ? null : vehicleById.get(row.getVehicleId()),
+                    filesById.getOrDefault(row.getId(), List.of())))
         .toList();
   }
 
@@ -544,7 +552,7 @@ public class DriverExpenseReviewService {
   }
 
   private static ReviewExpenseResponse toResponse(
-      DriverExpense row, Driver driver, Shipment shipment, Vehicle vehicle) {
+      DriverExpense row, Driver driver, Shipment shipment, Vehicle vehicle, List<UUID> fileIds) {
     return new ReviewExpenseResponse(
         row.getId(),
         driver == null ? null : driver.getFullName(),
@@ -563,7 +571,10 @@ public class DriverExpenseReviewService {
         row.getBranchId(),
         row.getChannel(),
         row.getReceiptNo(),
-        row.getTripCostId());
+        row.getTripCostId(),
+        fileIds,
+        row.getResubmitsId(),
+        row.isAfterClose());
   }
 
   private static Set<UUID> ids(List<DriverExpense> rows, Function<DriverExpense, UUID> getter) {

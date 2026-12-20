@@ -33,7 +33,6 @@ import org.ece.blackrose.identity.repository.IdentityRepositories.UserAccountRep
 import org.ece.blackrose.identity.security.AuthenticatedUser;
 import org.ece.blackrose.notification.push.AppNotification;
 import org.ece.blackrose.notification.push.AppNotifier;
-import org.ece.blackrose.organization.BranchScopeService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -63,7 +62,6 @@ public class DriverMessageService {
   private final DriverMessageVersionRepository versions;
   private final DriverRepository drivers;
   private final CurrentDriver currentDriver;
-  private final BranchScopeService scope;
   private final FileService files;
   private final UserAccountRepository users;
   private final AppNotifier notifier;
@@ -75,7 +73,6 @@ public class DriverMessageService {
       DriverMessageVersionRepository versions,
       DriverRepository drivers,
       CurrentDriver currentDriver,
-      BranchScopeService scope,
       FileService files,
       UserAccountRepository users,
       AppNotifier notifier,
@@ -85,7 +82,6 @@ public class DriverMessageService {
     this.versions = versions;
     this.drivers = drivers;
     this.currentDriver = currentDriver;
-    this.scope = scope;
     this.files = files;
     this.users = users;
     this.notifier = notifier;
@@ -166,12 +162,14 @@ public class DriverMessageService {
         .toList();
   }
 
-  /** Şoför Masası: kapsamdaki konuşmalar, son mesaja göre; arama ad ya da koda göre. */
+  /**
+   * Şoför Masası: tüm şoförlerin konuşmaları, son mesaja göre; arama ad ya da koda göre. İş yeri
+   * kapsamı uygulanmaz (sofor.md A-5): her ofis kullanıcısı tüm şoförleri görür.
+   */
   @Transactional(readOnly = true)
   @SuppressWarnings("unchecked")
   public List<ConversationResponse> conversations(String query) {
     requireOffice();
-    Set<UUID> allowed = scope.allowedOrNull();
     String q = query == null || query.isBlank() ? null : "%" + query.strip().toLowerCase() + "%";
     List<Object[]> rows =
         entityManager
@@ -200,10 +198,6 @@ public class DriverMessageService {
             .getResultList();
     List<ConversationResponse> out = new ArrayList<>();
     for (Object[] r : rows) {
-      UUID branch = (UUID) r[3];
-      if (allowed != null && (branch == null || !allowed.contains(branch))) {
-        continue;
-      }
       out.add(
           new ConversationResponse(
               (UUID) r[0],
@@ -250,9 +244,7 @@ public class DriverMessageService {
             : drivers.findAllById(driverIds);
     int count = 0;
     for (Driver driver : targets) {
-      Set<UUID> allowed = scope.allowedOrNull();
-      if (driver.getUserId() == null
-          || (allowed != null && !allowed.contains(driver.getBranchId()))) {
+      if (driver.getUserId() == null) {
         continue;
       }
       DriverMessage message =
@@ -650,7 +642,6 @@ public class DriverMessageService {
                 () ->
                     new BusinessException(
                         HttpStatus.NOT_FOUND, "DRIVER_NOT_FOUND", "Sürücü bulunamadı."));
-    scope.requireVisible(driver.getBranchId());
     return driver;
   }
 

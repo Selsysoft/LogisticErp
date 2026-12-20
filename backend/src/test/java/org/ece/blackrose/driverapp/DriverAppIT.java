@@ -1,10 +1,12 @@
 package org.ece.blackrose.driverapp;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -360,6 +362,121 @@ class DriverAppIT extends AbstractIntegrationTest {
             Map.of("date", TODAY.toString(), "dueDate", tenantToday().plusDays(20).toString()))
         .andExpect(status().isOk());
     assertThat(balance(f, f.accountId())).isEqualByComparingTo("-250");
+  }
+
+  @Test
+  void expenseTakesUpToSixFilesWithPdfKeepsHistoryAndRejectedOneIsResubmittedOnce()
+      throws Exception {
+    Fixture f = fixture("drv-exp6");
+    String trip = plannedTrip(f, f.driverId(), "34XP06");
+
+    MockMultipartHttpServletRequestBuilder seven = expense(trip, UUID.randomUUID(), "10", "TOLL");
+    for (int i = 0; i < 7; i++) {
+      seven.file(new MockMultipartFile("receipt", "f" + i + ".jpg", "image/jpeg", JPEG));
+    }
+    driver(f, seven)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("TOO_MANY_FILES"));
+
+    MockMultipartHttpServletRequestBuilder two = expense(trip, UUID.randomUUID(), "99", "TOLL");
+    two.file(new MockMultipartFile("receipt", "a.jpg", "image/jpeg", JPEG));
+    two.file(new MockMultipartFile("receipt", "b.png", "image/png", PNG));
+    // A-2: fatura PDF'i de fiş olarak eklenir; tür içerikten tanınır.
+    two.file(
+        new MockMultipartFile(
+            "receipt", "c.pdf", "application/pdf", "%PDF-1.4\n%%EOF".getBytes(UTF_8)));
+    String first = body(driver(f, two).andExpect(status().isOk())).get("id").asText();
+
+    JsonNode review =
+        body(mvc.perform(get("/api/v1/shipment/driver-expenses").with(asOwner(f.tenant()))))
+            .get("content")
+            .get(0);
+    assertThat(review.get("fileIds")).hasSize(3);
+    assertThat(review.get("receiptFileId").asText())
+        .isEqualTo(review.get("fileIds").get(0).asText());
+
+    // Yeniden gönderim yalnız reddedilmiş masrafa.
+    driver(f, expense(trip, UUID.randomUUID(), "99", "TOLL").param("resubmitOf", first))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("EXPENSE_NOT_REJECTED"));
+    owner(
+            f,
+            post("/api/v1/shipment/driver-expenses/" + first + "/reject"),
+            Map.of("note", "Okunmuyor"))
+        .andExpect(status().isOk());
+    String second =
+        body(driver(f, expense(trip, UUID.randomUUID(), "99", "TOLL").param("resubmitOf", first))
+                .andExpect(status().isOk()))
+            .get("id")
+            .asText();
+    driver(f, expense(trip, UUID.randomUUID(), "99", "TOLL").param("resubmitOf", first))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("EXPENSE_ALREADY_RESUBMITTED"));
+
+    JsonNode mine = body(driver(f, get(BASE + "/expenses")));
+    JsonNode old = find(mine, first);
+    JsonNode renewed = find(mine, second);
+    assertThat(old.get("status").asText()).isEqualTo("REJECTED");
+    assertThat(old.get("reviewNote").asText()).isEqualTo("Okunmuyor");
+    assertThat(old.get("resubmitted").asBoolean()).isTrue();
+    assertThat(old.get("history").findValuesAsText("action"))
+        .containsExactly("SUBMITTED", "REJECTED");
+    assertThat(old.get("history").get(0).get("byDriver").asBoolean()).isTrue();
+    assertThat(old.get("history").get(1).get("note").asText()).isEqualTo("Okunmuyor");
+    assertThat(renewed.get("resubmitsId").asText()).isEqualTo(first);
+    assertThat(renewed.get("history").findValuesAsText("action")).containsExactly("RESUBMITTED");
+
+    // Şoför kendi görselini açar; başkasının dosya kimliği 404.
+    String fileId = old.get("fileIds").get(1).asText();
+    driver(f, get(BASE + "/expenses/" + first + "/files/" + fileId))
+        .andExpect(status().isOk())
+        .andExpect(content().contentType("image/png"));
+    driver(f, get(BASE + "/expenses/" + second + "/files/" + fileId))
+        .andExpect(status().isNotFound());
+    driver(f, get(BASE + "/expenses/" + first + "/files/" + old.get("fileIds").get(2).asText()))
+        .andExpect(status().isOk())
+        .andExpect(content().contentType("application/pdf"));
+
+    // Kapanmış sefere masraf: onaya düşer, işaretlidir; onay mevcut gider akışından geçer.
+    driver(f, event(trip, "ARRIVED_PICKUP")).andExpect(status().isOk());
+    driver(f, event(trip, "LOADED")).andExpect(status().isOk());
+    driver(f, event(trip, "ARRIVED_DELIVERY")).andExpect(status().isOk());
+    driver(f, pod(trip, UUID.randomUUID(), PNG, null)).andExpect(status().isOk());
+    owner(
+            f,
+            post("/api/v1/shipment/shipments/" + trip + "/invoice"),
+            Map.of(
+                "invoiceDate", TODAY.toString(), "dueDate", tenantToday().plusDays(20).toString()))
+        .andExpect(status().isCreated());
+    owner(
+            f,
+            post("/api/v1/shipment/shipments/" + trip + "/close"),
+            Map.of("date", TODAY.toString(), "dueDate", tenantToday().plusDays(20).toString()))
+        .andExpect(status().isOk());
+    String late =
+        body(driver(f, expense(trip, UUID.randomUUID(), "40", "FUEL")).andExpect(status().isOk()))
+            .get("id")
+            .asText();
+    assertThat(find(body(driver(f, get(BASE + "/expenses"))), late).get("afterClose").asBoolean())
+        .isTrue();
+    owner(f, post("/api/v1/shipment/driver-expenses/" + late + "/approve"), null)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.afterClose").value(true))
+        .andExpect(jsonPath("$.status").value("APPROVED"));
+    assertThat(
+            find(body(driver(f, get(BASE + "/expenses"))), late)
+                .get("history")
+                .findValuesAsText("action"))
+        .containsExactly("SUBMITTED", "APPROVED");
+  }
+
+  private static JsonNode find(JsonNode list, String id) {
+    for (JsonNode row : list) {
+      if (id.equals(row.get("id").asText())) {
+        return row;
+      }
+    }
+    throw new AssertionError("yok: " + id);
   }
 
   @Test

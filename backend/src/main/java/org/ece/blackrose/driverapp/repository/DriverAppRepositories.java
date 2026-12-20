@@ -34,6 +34,8 @@ public final class DriverAppRepositories {
 
     List<DriverExpense> findTop30ByDriverIdOrderByCreatedAtDesc(UUID driverId);
 
+    boolean existsByResubmitsId(UUID resubmitsId);
+
     Page<DriverExpense> findByStatusOrderByCreatedAtDesc(
         DriverExpense.Status status, Pageable pageable);
 

@@ -1,10 +1,10 @@
-import { Card, CardContent, Chip, Stack, Typography } from "@mui/material";
+import { Box, Card, CardContent, Chip, Stack, Typography } from "@mui/material";
 import type { ChipProps } from "@mui/material";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState } from "../../components/ErrorState";
 import { formatAmount } from "../finance/common";
-import type { AdvanceStatus, LeaveStatus, SelfTripStatus } from "./types";
+import type { AdvanceStatus, DriverBalanceLine, LeaveStatus, SelfTripStatus } from "./types";
 
 type Tone = ChipProps["color"];
 
@@ -101,4 +101,24 @@ export function formatSelfAmount(amount: number | string, currency: string) {
 /** Sorgu hatası (bağsız kullanıcı hatası kabukta karşılanır). */
 export function SelfError({ error }: { error: unknown }) {
   return error ? <ErrorState error={error} /> : null;
+}
+
+/**
+ * Cari bakiyesi satırı: tutar ve döviz ise finans carisiyle aynı "TL karşılığı" (SFR-024; işlem
+ * günü kurlarıyla).
+ */
+export function BalanceAmount({ line }: { line: DriverBalanceLine }) {
+  const { t } = useTranslation();
+  return (
+    <Box>
+      <Typography variant="h5" component="p">
+        {formatSelfAmount(line.amount, line.currency)}
+      </Typography>
+      {line.currency !== "TRY" && line.tlAmount != null && (
+        <Typography variant="body2" color="text.secondary" title={t("driverSelf.tl.note")}>
+          {t("driverSelf.tl.equivalent")}: {formatSelfAmount(line.tlAmount, "TRY")}
+        </Typography>
+      )}
+    </Box>
+  );
 }

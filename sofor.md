@@ -305,11 +305,11 @@ Tümü ekleme-yalnız; para tutarı ve bakiye bu tablolarda **saklanmaz**, defte
 
 | No | Konu | Neden açık | Karar gelene kadar davranış |
 |---|---|---|---|
-| A-1 | Acil konum saklama süresi (SFR-041) | Cevapta saklama seçeneği yok | Kayıt **silinmez**; F05 bu kararı beklemeden yapılabilir |
-| A-2 | Masraf dosyalarında PDF (SFR-021) | Cevap "6 görsel dosya" | Yalnız JPEG/PNG; F06 başında sor |
+| ~~A-1~~ | Acil konum saklama süresi (SFR-041) | **Kapandı (2026-12-20):** "Silinmesin, sorun yok." → kayıt silinmez (F05'te böyle uygulandı) | — |
+| ~~A-2~~ | Masraf dosyalarında PDF (SFR-021) | **Kapandı (2026-12-20):** "Masrafa PDF de eklensin." → 6 dosyalık sınır içinde JPEG/PNG/PDF | F06 eki SFR-F06-007 |
 | A-3 | Ayrılış mutabakatında itiraz akışı (SFR-023) | Cevapta yok | İtiraz kaydı + sohbet mesajı; F11 başında sor |
 | A-4 | "admin" rolünün karşılığı (SFR-051) | Kiracıda ADMIN rolü yok | `PATRON`; F08 başında teyit et |
-| A-5 | Sohbette şube kapsamı (SFR-031) | "Tüm ofis rolleri" şube sınırını söylemiyor | Mevcut `branch_scope` uygulanır; F04 başında teyit et |
+| ~~A-5~~ | Sohbette şube kapsamı (SFR-031) | **Kapandı (2026-12-20):** "Tümünü görsün." → tüm ofis kullanıcıları iş yeri kapsamından bağımsız tüm şoför konuşmalarını görür ve yazar | F04 eki SFR-F04-009 |
 | ~~A-6~~ | SFR-024 ön kontrolü | **Kapandı (F00-001):** sorun yok, (b) uygulanır | — |
 | ~~A-7~~ | Kazanç kodundaki "ilk seferde resmi maaş mahsubu" yorumu ↔ DA-23 | **Kapandı (F00-002):** hesap DA-23'e uygun, yalnız iki yorum eskimiş | Yorum düzeltmesi SFR-F06-006 |
 | ~~A-8~~ | İrsaliye kapsamı (SFR-060) | **Kapandı (2026-12-19):** "Şoföre gösterilecek irsaliye yalnız yüklenen sevkiyat irsaliyesi." → Sevkiyata **dosya olarak yüklenen** irsaliye gösterilir; sistemin ürettiği `WAYBILL` belgesi ve Uyumsoft e-irsaliyesi gösterilmez. Hazır yükleme türlerinde irsaliye olmadığı için F09'da `shipment_document_type`'a hazır `WAYBILL` "İrsaliye" türü eklenir | — |
@@ -385,7 +385,6 @@ Tümü ekleme-yalnız; para tutarı ve bakiye bu tablolarda **saklanmaz**, defte
 **Mevcut durum:** Kapanış (`CLOSED`) ofiste.
 **Karar verilmesi gereken konu:** Şoför bitirdikten sonra seferde ne yapabilir?
 **Cevap:** (a) Bitirince masraf/mesaj eklemeye devam eder, ofis kapatınca kilitlenir; 
-
 
 **Soru ID:** SFR-014
 **Konu:** Geçmiş seferlerin görünürlüğü
@@ -527,21 +526,21 @@ Tümü ekleme-yalnız; para tutarı ve bakiye bu tablolarda **saklanmaz**, defte
 
 ### 24.1 Faz özeti
 
-| Faz | Kapsam | Öncelik | Karmaşıklık | Bağımlılık | Kararlar |
-|---|---|---|---|---|---|
-| F00 | Ön kontroller (kod değişikliği yok, rapor) | P0 | Düşük | — | SFR-024, 052, A-7 |
-| F01 | PWA temeli + iki bölüm arası bağlantı + dil altyapısı + hesap yetkisi | P0 | Orta | F00 | SFR-001…005 |
-| F02 | Uygulama içi bildirim + Web Push | P0 | Yüksek | F01 | SFR-003, 032 |
-| F03 | Sefer adımları (5 adım, sıra, 10 dk geri alma, seferi bitirdim) | P0 | Orta | F01 | SFR-010…014 |
-| F04 | Ortak sohbet + duyuru + Şoför Masası (sohbet bölümü) | P0 | Yüksek | F02 | SFR-020, 030…034, 070 |
-| F05 | Acil konum + 5 dk paylaşımın takip cihazlı araçta kapanması | P0 | Orta | F02, F04 | SFR-040…042 |
-| F06 | Masraf: çoklu görsel, yeniden gönderim, durum geçmişi, döviz gösterimi | P1 | Orta | F04 | SFR-020…022, 024 |
-| F07 | Zimmet: teslim aldım + iade/hasar/kayıp talepleri | P1 | Orta | F04 | SFR-025, 026 |
-| F08 | Evraklarım + onay kuyruğu + süre hatırlatma | P1 | Orta | F02 | SFR-050…052 |
-| F09 | Sefer belgeleri (CMR/irsaliye/POD) görüntüleme + paylaşım | P1 | Düşük | F01 | SFR-060, 061 |
-| F10 | Çevrimdışı genişletme (mesaj/acil kuyruğu, okuma önbelleği) | P1 | Orta | F04, F05 | SFR-071 |
-| F11 | Ayrılışta cari mutabakat | P2 | Düşük | F04 | SFR-023 |
-| F12 | Devreye alma (gerçek cihaz testi, eğitim, tüm şoförlere geçiş) | P0 (son) | Orta | F01–F10 | SFR-002, 072 |
+| Faz | Kapsam | Öncelik | Karmaşıklık | Bağımlılık | Kararlar | Durum |
+|---|---|---|---|---|---|---|
+| F00 | Ön kontroller (kod değişikliği yok, rapor) | P0 | Düşük | — | SFR-024, 052, A-7 | Bitti (3f95bd0) |
+| F01 | PWA temeli + iki bölüm arası bağlantı + dil altyapısı + hesap yetkisi | P0 | Orta | F00 | SFR-001…005 | Bitti (d3e8cc9) |
+| F02 | Uygulama içi bildirim + Web Push | P0 | Yüksek | F01 | SFR-003, 032 | Bitti (69734a0) |
+| F03 | Sefer adımları (5 adım, sıra, 10 dk geri alma, seferi bitirdim) | P0 | Orta | F01 | SFR-010…014 | Bitti (8415715) |
+| F04 | Ortak sohbet + duyuru + Şoför Masası (sohbet bölümü) | P0 | Yüksek | F02 | SFR-020, 030…034, 070 | Bitti (fc7531a) |
+| F05 | Acil konum + 5 dk paylaşımın takip cihazlı araçta kapanması | P0 | Orta | F02, F04 | SFR-040…042 | Bitti |
+| F06 | Masraf: çoklu görsel, yeniden gönderim, durum geçmişi, döviz gösterimi | P1 | Orta | F04 | SFR-020…022, 024 | Bitti |
+| F07 | Zimmet: teslim aldım + iade/hasar/kayıp talepleri | P1 | Orta | F04 | SFR-025, 026 | Bekliyor |
+| F08 | Evraklarım + onay kuyruğu + süre hatırlatma | P1 | Orta | F02 | SFR-050…052 | Bekliyor |
+| F09 | Sefer belgeleri (CMR/irsaliye/POD) görüntüleme + paylaşım | P1 | Düşük | F01 | SFR-060, 061 | Bekliyor |
+| F10 | Çevrimdışı genişletme (mesaj/acil kuyruğu, okuma önbelleği) | P1 | Orta | F04, F05 | SFR-071 | Bekliyor |
+| F11 | Ayrılışta cari mutabakat | P2 | Düşük | F04 | SFR-023 | Bekliyor |
+| F12 | Devreye alma (gerçek cihaz testi, eğitim, tüm şoförlere geçiş) | P0 (son) | Orta | F01–F10 | SFR-002, 072 | Bekliyor |
 
 Sıra: F00 → F01 → F02 → F03 → F04 → F05 → F06 → F07 → F08 → F09 → F10 → F11 → F12. F03 ile F09, F01'den sonra paralel yürüyebilir; makine kaynak kuralı nedeniyle **ağır doğrulamalar paralel çalıştırılmaz**.
 
@@ -605,27 +604,29 @@ Durum değerleri: `Bekliyor` · `Devam` · `Bitti` · `Engelli` (engel nedeni ya
 | SFR-F04-006 | Şoför arayüzü: genel sohbet + sefer başlıkları akordeonu; "düzenlendi"/"geri çekildi" görünümü | Bitti |
 | SFR-F04-007 | Şoför Masası (ofis): şoför listesi + okunmamış, genel akış, son iki sefer akordeonu, duyuru | Bitti |
 | SFR-F04-008 | Yeni mesajda push + uygulama içi bildirim (F02) | Bitti |
+| SFR-F04-009 | A-5 kararı: Şoför Masası ve ofis sohbet uçlarında iş yeri kapsamı kaldırılır; tüm ofis kullanıcıları tüm şoförleri görür | Bitti |
 
 **F05 — Acil konum**
 
 | ID | Görev | Durum |
 |---|---|---|
-| SFR-F05-001 | Acil konum tablosu + uç (idempotent; sunucu zamanı ve yaş hesabı sunucuda) | Bekliyor |
-| SFR-F05-002 | İstemci: `maximumAge: 0`, yüksek doğruluk; ≤ 200 m ve ≤ 2 dk değilse uyarı + "yaklaşık" etiketi; açıklama alanı | Bekliyor |
-| SFR-F05-003 | Sohbette kırmızı satır + OSM harita bağlantısı; Şoför Masası'nda vurgulu acil kutusu | Bekliyor |
-| SFR-F05-004 | Push + e-posta: Operasyon ve Filo rolleri | Bekliyor |
-| SFR-F05-005 | 5 dk konum paylaşımı: takip cihazlı araçta (`tracking_provider_id` + `tracking_device_serial`) kapalı ve gizli; diğerlerinde mevcut hali | Bekliyor |
+| SFR-F05-001 | Acil konum tablosu + uç (idempotent; sunucu zamanı ve yaş hesabı sunucuda) | Bitti |
+| SFR-F05-002 | İstemci: `maximumAge: 0`, yüksek doğruluk; ≤ 200 m ve ≤ 2 dk değilse uyarı + "yaklaşık" etiketi; açıklama alanı | Bitti |
+| SFR-F05-003 | Sohbette kırmızı satır + OSM harita bağlantısı; Şoför Masası'nda vurgulu acil kutusu | Bitti |
+| SFR-F05-004 | Push + e-posta: Operasyon ve Filo rolleri | Bitti |
+| SFR-F05-005 | 5 dk konum paylaşımı: takip cihazlı araçta (`tracking_provider_id` + `tracking_device_serial`) kapalı ve gizli; diğerlerinde mevcut hali | Bitti |
 
 **F06 — Masraf ve cari**
 
 | ID | Görev | Durum |
 |---|---|---|
-| SFR-F06-001 | Masrafa en çok 6 görsel (A-2 teyidi); mevcut tek dosya alanıyla geriye uyum | Bekliyor |
-| SFR-F06-002 | Reddedileni yeni kayıtla yeniden gönder (eskisine bağ, eski korunur) | Bekliyor |
-| SFR-F06-003 | Kapanmış sefere masraf: ofis onayı zorunlu; onay mevcut sefer kârı düzeltme akışıyla | Bekliyor |
-| SFR-F06-004 | Masraf durum geçmişi (ekleme-yalnız) + avans olaylarının şoföre gösterimi | Bekliyor |
-| SFR-F06-005 | Cari ve kazanç ekranı TL karşılığı + döviz ayrıntı: finans carisiyle aynı kaynak (`tlBalance`, işlem günü kurları), aynı etiket "TL karşılığı"; kazanç sorgusuna `tl_amount` toplamı eklenir (F00-001) | Bekliyor |
-| SFR-F06-006 | Eskimiş yorumları düzelt: `DriverEarningsDtos` sefer ücreti alanı ve `TripFeeAccrual.officialOffset` açıklaması (F00-002) | Bekliyor |
+| SFR-F06-001 | Masrafa en çok 6 görsel (A-2 teyidi); mevcut tek dosya alanıyla geriye uyum | Bitti |
+| SFR-F06-002 | Reddedileni yeni kayıtla yeniden gönder (eskisine bağ, eski korunur) | Bitti |
+| SFR-F06-003 | Kapanmış sefere masraf: ofis onayı zorunlu; onay mevcut sefer kârı düzeltme akışıyla | Bitti |
+| SFR-F06-004 | Masraf durum geçmişi (ekleme-yalnız) + avans olaylarının şoföre gösterimi | Bitti |
+| SFR-F06-005 | Cari ve kazanç ekranı TL karşılığı + döviz ayrıntı: finans carisiyle aynı kaynak (`tlBalance`, işlem günü kurları), aynı etiket "TL karşılığı"; kazanç sorgusuna `tl_amount` toplamı eklenir (F00-001) | Bitti |
+| SFR-F06-007 | A-2 kararı: masraf dosyalarına PDF (JPEG/PNG/PDF, en çok 6) | Bitti |
+| SFR-F06-006 | Eskimiş yorumları düzelt: `DriverEarningsDtos` sefer ücreti alanı ve `TripFeeAccrual.officialOffset` açıklaması (F00-002) | Bitti |
 
 **F07 — Zimmet**
 
@@ -814,6 +815,47 @@ Yalnız inceleme yapıldı; kod, veritabanı ve ekran değişmedi. Docker kapal�
 - `mvn verify -Dit.test=OpenApiContractIT`: 2/2 (şema yenilendi).
 - `vitest src/pages/chat src/pages/driver src/pages/selfservice src/components src/pwa src/api`: geçti (yeni `ChatThread.test.tsx` 3; menü sırası testine Şoför Masası eklendi; sözleşme testi 28/28).
 - `lint` 0 hata, `format:check` temiz, `build` başarılı.
+
+### 24.10 Faz F05 raporu — 2026-12-20
+
+| Görev | Yapılan |
+|---|---|
+| F05-001 | V114 `driver_emergency_location` (etiket `NORMAL/APPROXIMATE/DELAYED` CHECK; `client_id` tekil, tekrar gönderim ikinci kayıt açmaz). `POST /api/v1/driver/emergency`; sunucu zamanı ve konum yaşı sunucuda hesaplanır |
+| F05-002 | `src/pwa/emergency.ts`: `maximumAge: 0`, yüksek doğruluk; doğruluk > 200 m ya da konum > 2 dk ise uyarı ve "yaklaşık" etiketi; açıklama alanı. Acil düğmesi şoför uygulamasında ve Hesabım'da |
+| F05-003 | Acil kayıt sohbete kırmızı `EMERGENCY` satırı (bağlam `EMERGENCY_LOCATION`) ve OSM harita bağlantısıyla düşer; Şoför Masası'nda okunmamış acil vurgulu |
+| F05-004 | İş yeri kapsamındaki `SHIPMENT_DISPATCH` ya da `FLEET_EDIT` sahiplerine acil uygulama içi bildirim + push; anlık e-posta yeni `NotificationTopic.DRIVER_EMERGENCY` (`FLEET_VIEW`) ile |
+| F05-005 | Takip cihazlı araçta (`tracking_provider_id` + seri no) `POST /driver/positions` 409 `TRACKING_DEVICE`; sefer yanıtında `trackedByDevice`; tüm yoldaki seferler cihazlıysa "Konumumu paylaş" anahtarı gizli |
+
+Açık: A-1 (acil konum saklama süresi) cevapsız; varsayılan uygulandı — kayıt silinmez.
+
+#### Faz F05 test raporu — 2026-12-20
+- `EmergencyRulesTest` 2/2, `EmergencyIT` 1/1 (sütun adı hatası `accuracy_m` düzeltildi), `DriverSelfServiceIT` 3/3, `NotificationIT` 1/1, `OpenApiContractIT` 2/2.
+- `vitest src/pwa src/pages/driver src/pages/selfservice src/pages/account`: 74/74; lint 0 hata; build başarılı.
+- Tam `mvn verify` ilk denemesi geçersiz sayıldı: koşu sürerken F06 Java dosyaları düzenlendi, editörün otomatik derlemesi `target/classes`'ı temizledi ve sonraki testlerde kiracı şeması boş kaldı ("No migration necessary"). Düşen testler (ör. `PersonnelPanelPerformanceIT`) ayrı koşuda geçti. Tam doğrulama F05 + F06 birlikte yeniden koşuldu (aşağıda, F06 raporu).
+
+### 24.11 Faz F06 raporu — 2026-12-20
+
+| Görev | Yapılan |
+|---|---|
+| F06-001 | V115 `driver_expense_file` (masraf başına sıra 1–6); eski `receipt_file_id` ilk dosya olarak kalır ve geri doldurulur. Şoför ucu aynı `receipt` alanında en çok 6 dosya alır (fazlası 400 `TOO_MANY_FILES`); PNG/JPEG/PDF (A-2 kararı, 2026-12-20; tür içerik imzasından tanınır, PDF küçültülmeden gider; imza, teslim fotoğrafı ve tahsilat fişi yine yalnız görsel). Şoför kendi dosyasını `GET /driver/expenses/{id}/files/{fileId}` ile açar; ofis inceleme ekranında her dosya ayrı "Fiş n" düğmesi |
+| F06-002 | `resubmitOf` ile yeniden gönderim: yalnız şoförün kendi **reddedilmiş** masrafı (409 `EXPENSE_NOT_REJECTED`), bir kez (409 `EXPENSE_ALREADY_RESUBMITTED`, ayrıca kısmi tekil indeks). Yeni kayıt eskisine `resubmits_id` ile bağlı; eski kayıt ve ret gerekçesi değişmez. Şoför listesinde "Düzelt ve yeniden gönder" formu eski alanlarla açılır |
+| F06-003 | Ofisin kapattığı (`CLOSED`) sefere girilen masraf `after_close` ile işaretlenir ve her masraf gibi onaya düşer; onay mevcut `TripFinanceService.addCost` akışıyla sefer giderine yazılır (kapanmış sefere gider P9-B5 ile zaten açık). Şoförde ve ofis inceleme ekranında "Kapanmış sefer" etiketi |
+| F06-004 | V115 `driver_expense_event` (ekleme-yalnız: `SUBMITTED/RESUBMITTED/APPROVED/REJECTED`, not, şoför/ofis ayrımı); eski kayıtlar için gönderim ve karar satırı geri dolduruldu. Avans geçmişi: `GET /driver/advance-requests/{id}/events` (yalnız kendi talebi; işlemi yapanın adı verilmez). Şoför masraf kartında geçmiş listesi, avans kartında "Geçmiş" |
+| F06-005 | `account-summary` bakiyesine `tlAmount` (finans carisindeki `tlBalance`, aynı sorgu), kazanç satırına `tlRemaining` (hareketlerin `tl_amount` toplamı). Ekranda yalnız dövizli satırda "TL karşılığı" ve "işlem günü kurlarıyla; bugünkü kurla değerleme değildir" notu |
+| F06-006 | `DriverEarningsDtos.tripFee` ve `TripFeeAccrual` yorumları DA-23'e göre düzeltildi |
+
+#### Faz F06 test raporu — 2026-12-20
+- `DriverAppIT` 9/9 (yeni: 7 görsel 400, 2 görsel ve ofiste `fileIds`, yeniden gönderim kuralları, geçmiş, şoförün kendi görseli / başka masrafın dosyası 404, kapanmış sefere masraf ve onayı), `DriverExpenseOfficeIT` 5/5, `ApprovalInboxIT` 6/6, `DriverSelfServiceIT` 3/3, `DriverExpenseReviewServiceTest` 1/1.
+- `DriverEarningsIT` 2/2 (`tlRemaining` = defterin `tl_amount` toplamı; izinsiz kullanıcıda null), `DriverAdvanceRequestIT` 4/4 (`tlAmount`, şoför avans geçmişi), `PerformanceScoreIT` 7/7, `PersonnelPanelPerformanceIT` 4/4, `OpenApiContractIT` 2/2 (şema yenilendi).
+- vitest `src/pages/driver src/pages/selfservice src/pages/operations src/pages/chat src/pwa src/api`: 46 dosya / 310 test (yeni `ExpenseDialog.test.tsx` 2, `BalanceAmount.test.tsx` 2, kuyrukta çoklu dosya testi). Tip denetimi, lint ve biçim temiz.
+**A-2 / A-5 ekleri (2026-12-20):**
+
+| # | Ne yapıldı |
+|---|---|
+| SFR-F06-007 | Masraf yüklemesi `%PDF` imzalı dosyayı `application/pdf` olarak saklar; diğer şoför yüklemeleri yalnız PNG/JPEG. Ön yüzde dosya seçici PDF de alır, PDF `shrinkImage`'dan geçmez ve `fis.pdf` adıyla gider. `DriverAppIT` 3 dosyalı (biri PDF) masrafı ve PDF'in `application/pdf` olarak açılmasını; `ExpenseDialog.test` ve `driverQueue.test` PDF yolunu dener |
+| SFR-F04-009 | `DriverMessageService` konuşma listesi, duyuru ve ofis sohbet uçlarında iş yeri süzgeci kaldırıldı (ofis izni şartı kalır). Acil konum uyarısı da artık iş yerinden bağımsız: sefer yönetme ya da filo düzenleme izni olan herkese gider (Şoför Masası'nda herkes acil satırını gördüğü için). `DriverChatIT.officeUserLimitedToAnotherBranchStillSeesEveryDriver` |
+
+- Tam doğrulama (F05 + F06): yarıda kaldı. Sunucu `verify` yaklaşık 289 test sınıfını hatasız geçtikten sonra Docker Desktop kilitlendi (bellek). A-2/A-5 sonrası sunucu testleri (DriverAppIT, DriverChatIT, EmergencyIT) **çalıştırılmadı**; kullanıcı 2026-12-20'de "testleri atla" dedi. Ön yüz: lint, biçim, 2954 test ve build geçti. ⚠️ Sonraki ilk Docker'lı oturumda tam `verify` koşulmalı.
 
 ## 25. Kabul kriterleri
 

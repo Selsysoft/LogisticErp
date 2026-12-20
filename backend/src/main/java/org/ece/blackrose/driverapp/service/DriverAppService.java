@@ -22,6 +22,8 @@ import org.ece.blackrose.driverapp.repository.DriverAppRepositories.DriverEventR
 import org.ece.blackrose.driverapp.repository.DriverAppRepositories.DriverExpenseRepository;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.ClientOpResponse;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.DriverPositionRequest;
+import org.ece.blackrose.driverapp.web.DriverAppDtos.ExpenseHistoryEntry;
+import org.ece.blackrose.driverapp.web.DriverAppDtos.MyExpenseResponse;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.TripCargo;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.TripEventRequest;
 import org.ece.blackrose.driverapp.web.DriverAppDtos.TripLeg;
@@ -87,6 +89,7 @@ public class DriverAppService {
           DriverEvent.Kind.FINISHED, "Seferi bitirdi");
   private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G'};
   private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
+  private static final byte[] PDF = {'%', 'P', 'D', 'F'};
   private static final int MAX_NOTE = 500;
 
   @PersistenceContext private EntityManager entityManager;
@@ -105,7 +108,8 @@ public class DriverAppService {
   private final ApplicationEventPublisher publisher;
   private final CurrentDriver currentDriver;
   private final CompanyResolver companies;
-  private final ExpenseReceiptGuard receipts;
+  private final ExpenseReceiptGuard receiptGuard;
+  private final DriverExpenseHistory expenseHistory;
   private final DriverCashCollectionService cashCollections;
   private final TripStepService steps;
 
@@ -126,14 +130,16 @@ public class DriverAppService {
       ApplicationEventPublisher publisher,
       CurrentDriver currentDriver,
       CompanyResolver companies,
-      ExpenseReceiptGuard receipts,
+      ExpenseReceiptGuard receiptGuard,
       DriverCashCollectionService cashCollections,
-      TripStepService steps) {
+      TripStepService steps,
+      DriverExpenseHistory expenseHistory) {
+    this.expenseHistory = expenseHistory;
     this.steps = steps;
     this.cashCollections = cashCollections;
     this.currentDriver = currentDriver;
     this.companies = companies;
-    this.receipts = receipts;
+    this.receiptGuard = receiptGuard;
     this.publisher = publisher;
     this.vehicles = vehicles;
     this.shipments = shipments;
@@ -307,7 +313,8 @@ public class DriverAppService {
       LocalDate date,
       String description,
       String receiptNo,
-      MultipartFile receipt) {
+      List<MultipartFile> receipts,
+      UUID resubmitOf) {
     Driver driver = currentDriver();
     requireOwnTrip(driver, shipmentId);
     UUID previous = claim(clientId, driver, "EXPENSE");
@@ -326,12 +333,23 @@ public class DriverAppService {
       throw new BusinessException(
           HttpStatus.BAD_REQUEST, "CURRENCY_INVALID", "Para birimi geçersiz.");
     }
-    UUID branchId = shipments.findById(shipmentId).orElseThrow().getBranchId();
+    List<MultipartFile> uploads =
+        receipts == null ? List.of() : receipts.stream().filter(f -> !f.isEmpty()).toList();
+    if (uploads.size() > DriverExpenseHistory.MAX_FILES) {
+      throw new BusinessException(
+          HttpStatus.BAD_REQUEST, "TOO_MANY_FILES", "Masrafa en çok 6 görsel eklenebilir.");
+    }
+    if (resubmitOf != null) {
+      requireResubmittable(driver, resubmitOf);
+    }
+    Shipment trip = shipments.findById(shipmentId).orElseThrow();
+    UUID branchId = trip.getBranchId();
     UUID companyId = companies.companyOf(branchId);
     // Fiş no girildiyse aynı fişin ofisten/araç masrafından girilmiş olması 409 (P4b-B3).
-    receipts.requireUniqueFromDriver(companyId, receiptNo, date);
-    UUID fileId =
-        receipt == null || receipt.isEmpty() ? null : storeImage(shipmentId, "masraf", receipt);
+    receiptGuard.requireUniqueFromDriver(companyId, receiptNo, date);
+    List<UUID> fileIds =
+        uploads.stream().map(upload -> storeFile(shipmentId, "masraf", upload, true)).toList();
+    UUID fileId = fileIds.isEmpty() ? null : fileIds.get(0);
     DriverExpense expense =
         expenses.save(
             new DriverExpense(
@@ -348,6 +366,21 @@ public class DriverAppService {
                 trim(description),
                 trim(receiptNo),
                 fileId));
+    if (resubmitOf != null) {
+      expense.markResubmitOf(resubmitOf);
+    }
+    // Ofisin kapattığı sefere masraf (SFR-022): yine onaya düşer, ofis görsün diye işaretlenir.
+    if (trip.getStatus() == ShipmentStatus.CLOSED) {
+      expense.markAfterClose();
+    }
+    expenseHistory.attach(expense.getId(), fileIds);
+    expenseHistory.record(
+        expense.getId(),
+        resubmitOf == null
+            ? DriverExpenseHistory.Action.SUBMITTED
+            : DriverExpenseHistory.Action.RESUBMITTED,
+        null,
+        true);
     finish(clientId, expense.getId());
     publisher.publishEvent(
         new DriverExpenseEvent(
@@ -406,6 +439,63 @@ public class DriverAppService {
     return expenses.findTop30ByDriverIdOrderByCreatedAtDesc(currentDriver().getId());
   }
 
+  /** Son 30 masraf; dosyalar, geçmiş ve yeniden gönderim durumu toplu okunur. */
+  @Transactional(readOnly = true)
+  public List<MyExpenseResponse> myExpenseViews() {
+    List<DriverExpense> rows = myExpenses();
+    List<UUID> ids = rows.stream().map(DriverExpense::getId).toList();
+    Map<UUID, List<UUID>> filesById = expenseHistory.files(ids);
+    Map<UUID, List<DriverExpenseHistory.Entry>> historyById = expenseHistory.history(ids);
+    Set<UUID> resubmitted =
+        rows.stream()
+            .filter(row -> row.getStatus() == DriverExpense.Status.REJECTED)
+            .map(DriverExpense::getId)
+            .filter(expenses::existsByResubmitsId)
+            .collect(Collectors.toSet());
+    return rows.stream()
+        .map(
+            row ->
+                new MyExpenseResponse(
+                    row.getId(),
+                    row.getShipmentId(),
+                    row.getKind(),
+                    new Money(row.getAmount(), row.getCurrency()),
+                    row.getExpenseDate(),
+                    row.getDescription(),
+                    row.getStatus(),
+                    row.getReviewNote(),
+                    filesById.getOrDefault(row.getId(), List.of()),
+                    historyById.getOrDefault(row.getId(), List.of()).stream()
+                        .map(
+                            entry ->
+                                new ExpenseHistoryEntry(
+                                    entry.action(), entry.note(), entry.byDriver(), entry.at()))
+                        .toList(),
+                    row.getResubmitsId(),
+                    resubmitted.contains(row.getId()),
+                    row.isAfterClose()))
+        .toList();
+  }
+
+  /** Şoförün kendi masraf görseli. */
+  @Transactional(readOnly = true)
+  public FileService.Download expenseFile(UUID expenseId, UUID fileId) {
+    Driver driver = currentDriver();
+    boolean own =
+        expenses
+            .findById(expenseId)
+            .filter(row -> driver.getId().equals(row.getDriverId()))
+            .isPresent();
+    if (!own
+        || !expenseHistory
+            .files(List.of(expenseId))
+            .getOrDefault(expenseId, List.of())
+            .contains(fileId)) {
+      throw new BusinessException(HttpStatus.NOT_FOUND, "FILE_NOT_FOUND", "Dosya bulunamadı.");
+    }
+    return files.openGenerated(fileId);
+  }
+
   /** Konum yalnız yükte veya yoldayken, sürücünün kendi aracı için alınır. */
   @Transactional
   public void recordPosition(DriverPositionRequest request) {
@@ -423,6 +513,13 @@ public class DriverAppService {
                     new BusinessException(
                         HttpStatus.CONFLICT, "NO_ACTIVE_TRIP", "Yolda olan seferiniz yok."));
     Vehicle vehicle = vehicles.findById(vehicleId).orElseThrow();
+    // Takip cihazlı araçta konum cihazdan gelir; şoför telefonundan paylaşım kapalıdır (SFR-040 c).
+    if (tracked(vehicle)) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "TRACKING_DEVICE",
+          "Araçta takip cihazı var; konum cihazdan alınıyor.");
+    }
     gps.ingest(
         List.of(
             new PositionRequest(
@@ -431,6 +528,13 @@ public class DriverAppService {
                 request.latitude(),
                 request.longitude(),
                 request.speedKmh())));
+  }
+
+  /** Araçta takip sağlayıcısı ve cihaz seri numarası tanımlı mı (V107). */
+  static boolean tracked(Vehicle vehicle) {
+    return vehicle.getTrackingProviderId() != null
+        && vehicle.getTrackingDeviceSerial() != null
+        && !vehicle.getTrackingDeviceSerial().isBlank();
   }
 
   private TripStepsView stepsView(Shipment shipment) {
@@ -471,7 +575,11 @@ public class DriverAppService {
         shipment.getConsigneeName(),
         own,
         goods,
-        stepsView(shipment));
+        stepsView(shipment),
+        legs.findByShipmentIdOrderBySequenceNo(shipment.getId()).stream()
+            .filter(leg -> driver.getId().equals(leg.getDriverId()) && leg.getVehicleId() != null)
+            .map(leg -> vehiclesById.get(leg.getVehicleId()))
+            .anyMatch(vehicle -> vehicle != null && tracked(vehicle)));
   }
 
   private Driver currentDriver() {
@@ -480,6 +588,30 @@ public class DriverAppService {
 
   private void requireOwnTrip(Driver driver, UUID shipmentId) {
     currentDriver.requireOwnTrip(driver, shipmentId);
+  }
+
+  /** Yalnız kendi reddedilmiş masrafı, bir kez yeniden gönderilir (SFR-022). */
+  private void requireResubmittable(Driver driver, UUID rejectedId) {
+    DriverExpense rejected =
+        expenses
+            .findById(rejectedId)
+            .filter(row -> driver.getId().equals(row.getDriverId()))
+            .orElseThrow(
+                () ->
+                    new BusinessException(
+                        HttpStatus.NOT_FOUND, "EXPENSE_NOT_FOUND", "Masraf bulunamadı."));
+    if (rejected.getStatus() != DriverExpense.Status.REJECTED) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "EXPENSE_NOT_REJECTED",
+          "Yalnız reddedilen masraf yeniden gönderilir.");
+    }
+    if (expenses.existsByResubmitsId(rejectedId)) {
+      throw new BusinessException(
+          HttpStatus.CONFLICT,
+          "EXPENSE_ALREADY_RESUBMITTED",
+          "Bu masraf zaten yeniden gönderildi.");
+    }
   }
 
   /**
@@ -538,8 +670,15 @@ public class DriverAppService {
         : text + " · " + request.latitude() + ", " + request.longitude();
   }
 
-  /** İstemcinin bildirdiği tür yerine içerik imzası denetlenir. */
   private UUID storeImage(UUID shipmentId, String prefix, MultipartFile upload) {
+    return storeFile(shipmentId, prefix, upload, false);
+  }
+
+  /**
+   * İstemcinin bildirdiği tür yerine içerik imzası denetlenir. PDF yalnız masraf fişinde kabul
+   * edilir (sofor.md A-2).
+   */
+  private UUID storeFile(UUID shipmentId, String prefix, MultipartFile upload, boolean allowPdf) {
     try {
       byte[] content = upload.getBytes();
       String extension;
@@ -550,9 +689,16 @@ public class DriverAppService {
       } else if (startsWith(content, JPEG)) {
         extension = "jpg";
         type = "image/jpeg";
+      } else if (allowPdf && startsWith(content, PDF)) {
+        extension = "pdf";
+        type = "application/pdf";
       } else {
         throw new BusinessException(
-            HttpStatus.BAD_REQUEST, "IMAGE_TYPE_INVALID", "Yalnız PNG veya JPEG yüklenebilir.");
+            HttpStatus.BAD_REQUEST,
+            "IMAGE_TYPE_INVALID",
+            allowPdf
+                ? "Yalnız PNG, JPEG veya PDF yüklenebilir."
+                : "Yalnız PNG veya JPEG yüklenebilir.");
       }
       String name =
           "%s-%s.%s".formatted(prefix, UUID.randomUUID().toString().substring(0, 8), extension);

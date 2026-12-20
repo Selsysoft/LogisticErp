@@ -79,6 +79,16 @@ class DriverEarningsIT extends DriverAdvanceSupport {
             BigDecimal.class,
             d.accountId());
     assertThat(ledgerNet).isEqualByComparingTo(line.get("remaining").decimalValue());
+    // TL karşılığı finans carisiyle aynı kaynak: satırların işlem günü kuruyla tl_amount'u.
+    BigDecimal ledgerTl =
+        jdbc.queryForObject(
+            ("select coalesce(sum(case when direction = 'CREDIT' then tl_amount else -tl_amount"
+                    + " end), 0) from \"%s\".account_transaction where account_id = ?::uuid"
+                    + " and deleted = false")
+                .formatted(schema(w)),
+            BigDecimal.class,
+            d.accountId());
+    assertThat(line.get("tlRemaining").decimalValue()).isEqualByComparingTo(ledgerTl);
     BigDecimal credits =
         line.get("officialSalary")
             .decimalValue()
@@ -128,6 +138,7 @@ class DriverEarningsIT extends DriverAdvanceSupport {
     assertThat(masked.get("cashSalary").isNull()).isTrue();
     assertThat(masked.get("paid").isNull()).isTrue();
     assertThat(masked.get("remaining").isNull()).isTrue();
+    assertThat(masked.get("tlRemaining").isNull()).isTrue();
     // Filo/finans izni maaşı türetecek alanları (izin kesintisi, devreden borç) görmez.
     String fleetEditor = userWith(w.t(), "filoyaz", Set.of("FLEET_VIEW", "FLEET_EDIT"));
     JsonNode editor =

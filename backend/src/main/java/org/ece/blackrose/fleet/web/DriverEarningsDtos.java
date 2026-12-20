@@ -35,9 +35,18 @@ public final class DriverEarningsDtos {
       BigDecimal advancesPaid,
       BigDecimal other,
       BigDecimal remaining,
+      /**
+       * {@code remaining}'in "TL karşılığı": dönem hareketlerinin işlem günü kuruyla TL tutarı
+       * (finans carisindeki {@code tlBalance} ile aynı kaynak; bugünkü kurla değerleme değildir).
+       */
+      BigDecimal tlRemaining,
       BigDecimal openAdvance,
       BigDecimal openDebt,
-      /** DA-20b P4: sefer ücreti (sefer ücretli şoför; ilk seferde resmi maaş mahsubu sonrası). */
+      /**
+       * DA-20b P4: sefer ücreti, tam tutar (sefer ücretli şoför). Resmi maaş burada düşülmez; DA-23
+       * gereği ödeme gününün kuruyla sefer hak edişinden mahsup edilir
+       * (PayrollService.feeObligation).
+       */
       BigDecimal tripFee,
       /** Şirket adına yapılan, onaylı sürücü masrafları (sürücüye borcumuz). */
       BigDecimal expenses,

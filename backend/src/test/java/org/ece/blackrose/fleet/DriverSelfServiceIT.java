@@ -192,7 +192,8 @@ class DriverSelfServiceIT extends DriverAdvanceSupport {
             "consigneeName",
             "legs",
             "cargo",
-            "steps");
+            "steps",
+            "trackedByDevice");
   }
 
   // --- yardımcılar

@@ -42,6 +42,8 @@ export interface Trip {
   cargo: { description: string; weightKg: string | null }[];
   /** Eski önbellekte olmayabilir. */
   steps?: TripSteps;
+  /** Seferdeki aracında takip cihazı var: telefondan konum paylaşımı kapalı (SFR-040 c). */
+  trackedByDevice?: boolean;
 }
 
 export interface MyExpense {
@@ -53,6 +55,21 @@ export interface MyExpense {
   description: string | null;
   status: ExpenseStatus;
   reviewNote: string | null;
+  /** Sırasıyla en çok 6 görsel (eski önbellekte olmayabilir). */
+  fileIds?: string[];
+  history?: ExpenseHistoryEntry[];
+  resubmitsId?: string | null;
+  resubmitted?: boolean;
+  afterClose?: boolean;
+}
+
+export type ExpenseAction = "SUBMITTED" | "RESUBMITTED" | "APPROVED" | "REJECTED";
+
+export interface ExpenseHistoryEntry {
+  action: ExpenseAction;
+  note: string | null;
+  byDriver: boolean;
+  at: string;
 }
 
 export interface ReviewExpense {
@@ -67,4 +84,7 @@ export interface ReviewExpense {
   status: ExpenseStatus;
   reviewNote: string | null;
   receiptFileId: string | null;
+  fileIds?: string[];
+  resubmitsId?: string | null;
+  afterClose?: boolean;
 }

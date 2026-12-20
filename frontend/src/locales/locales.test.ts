@@ -108,6 +108,7 @@ describe("translation ad alanı (eski i18n.ts'ten bölünen)", () => {
       "finance",
       "crm",
       "operations",
+      "chat",
       "driver",
       "subscription",
       "saas",

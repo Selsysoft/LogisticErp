@@ -55,6 +55,7 @@ import org.ece.blackrose.fleet.web.DriverAdvanceDtos.AdvanceSettingResponse;
 import org.ece.blackrose.fleet.web.DriverAdvanceDtos.DriverAccountSummaryResponse;
 import org.ece.blackrose.fleet.web.DriverAdvanceDtos.DriverBalanceLine;
 import org.ece.blackrose.fleet.web.DriverAdvanceDtos.MyAdvanceCreateRequest;
+import org.ece.blackrose.fleet.web.DriverAdvanceDtos.MyAdvanceEventResponse;
 import org.ece.blackrose.fleet.web.DriverAdvanceDtos.MyAdvanceRequestResponse;
 import org.ece.blackrose.fleet.web.DriverAdvanceDtos.OfficeAdvanceCreateRequest;
 import org.ece.blackrose.fleet.web.FleetDtos;
@@ -217,6 +218,26 @@ public class DriverAdvanceRequestService {
     return mine(requests.findByDriverIdAndDeletedFalseOrderByCreatedAtDesc(driver.getId()));
   }
 
+  /**
+   * Şoförün kendi talebinin durum geçmişi (SFR-F06-004): kim yaptı adı verilmez (ofis/şoför ayrımı
+   * eylemden anlaşılır); not yalnız sunucunun yazdığı açıklamadır (ters kayıt gerekçesi).
+   */
+  @Transactional(readOnly = true)
+  public List<MyAdvanceEventResponse> myEvents(UUID id) {
+    Driver driver = currentDriver.require();
+    DriverAdvanceRequest request =
+        requests
+            .findById(id)
+            .filter(r -> r.getDriverId().equals(driver.getId()) && !r.isDeleted())
+            .orElseThrow(DriverAdvanceRequestService::notFound);
+    return events.findByRequestIdOrderByCreatedAtAsc(request.getId()).stream()
+        .map(
+            e ->
+                new MyAdvanceEventResponse(
+                    e.getAction(), e.getToStatus(), e.getNote(), e.getCreatedAt()))
+        .toList();
+  }
+
   /** Sürücü yalnız henüz onaylanmamış kendi talebini iptal eder. */
   @Transactional
   public MyAdvanceRequestResponse cancelMine(UUID id) {
@@ -247,7 +268,8 @@ public class DriverAdvanceRequestService {
           transactions.balances(
               List.of(driver.getAccountId()), true, null, true, List.of(new UUID(0, 0)))) {
         balances.add(
-            new DriverBalanceLine(row.getCurrency(), row.getDebit().subtract(row.getCredit())));
+            new DriverBalanceLine(
+                row.getCurrency(), row.getDebit().subtract(row.getCredit()), row.getTlBalance()));
       }
     }
     List<DriverAdvanceRequest> all =

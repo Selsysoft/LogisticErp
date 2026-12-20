@@ -23,6 +23,10 @@ export default {
     description:
       "Seferlerinizi, avans ve izin taleplerinizi görmek için yöneticinizden hesabınızı sürücü kaydınıza bağlamasını isteyin. Şifrenizi Ayarlar sekmesinden değiştirebilirsiniz.",
   },
+  tl: {
+    equivalent: "TL karşılığı",
+    note: "TL karşılığı işlem günü kurlarıyla hesaplanır; bugünkü kurla değerleme değildir.",
+  },
   summary: {
     personal: "Kişisel bilgiler",
     code: "Sürücü kodu",
@@ -132,6 +136,17 @@ export default {
     send: "Talebi gönder",
     sent: "Avans talebiniz gönderildi.",
     cancel: "Talebi geri çek",
+    history: "Geçmiş",
+    historyHide: "Geçmişi gizle",
+    action: {
+      SUBMITTED: "Talep gönderildi",
+      FORWARDED: "Finansa iletildi",
+      APPROVED: "Onaylandı",
+      REJECTED: "Reddedildi",
+      CANCELLED: "Geri çekildi",
+      PAID: "Ödendi",
+      PAYMENT_REVERSED: "Ödeme geri alındı",
+    },
     cancelTitle: "Talep geri çekilsin mi?",
     cancelBody: "{{no}} numaralı avans talebiniz iptal edilir.",
     cancelled: "Talep geri çekildi.",

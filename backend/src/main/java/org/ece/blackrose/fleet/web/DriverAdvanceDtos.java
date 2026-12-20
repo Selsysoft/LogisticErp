@@ -100,13 +100,21 @@ public final class DriverAdvanceDtos {
       Instant decidedAt,
       Instant paidAt) {}
 
-  /** Para birimi başına sürücü carisi bakiyesi; artı = sürücünün borcu (açık avans). */
-  public record DriverBalanceLine(String currency, BigDecimal amount) {}
+  /**
+   * Para birimi başına sürücü carisi bakiyesi; artı = sürücünün borcu (açık avans). {@code
+   * tlAmount}: finans cari ekranıyla aynı "TL karşılığı" (işlem günü kurlarıyla; bugünkü kurla
+   * değerleme değildir, SFR-024).
+   */
+  public record DriverBalanceLine(String currency, BigDecimal amount, BigDecimal tlAmount) {}
 
   public record DriverAccountSummaryResponse(
       List<DriverBalanceLine> balances,
       int openRequests,
       List<MyAdvanceRequestResponse> recentRequests) {}
+
+  /** Şoföre gösterilen avans geçmişi satırı (işlemi yapanın adı yok). */
+  public record MyAdvanceEventResponse(
+      AdvanceAction action, AdvanceStatus toStatus, String note, Instant at) {}
 
   public record AdvanceEventResponse(
       AdvanceAction action,

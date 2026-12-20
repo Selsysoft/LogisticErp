@@ -212,6 +212,61 @@ class DriverChatIT extends AbstractIntegrationTest {
     }
   }
 
+  @Test
+  void officeUserLimitedToAnotherBranchStillSeesEveryDriver() throws Exception {
+    // A-5: Şoför Masası ve duyuruda iş yeri kapsamı yok; tüm ofis kullanıcıları tüm şoförleri
+    // görür.
+    String t = "chat-scope";
+    createTenant(t);
+    String driver = driverRecord(t, "S1");
+    String token = driverToken(t, driver, "s1@" + t + ".test");
+    mvc.perform(send(null).param("body", "Merhaba").with(as(t, token)))
+        .andExpect(status().isCreated());
+    createBranch(t, "IY-UZAK");
+    String far = null;
+    for (JsonNode b :
+        body(mvc.perform(get("/api/v1/organization/branches").with(asOwner(t)).param("size", "50")))
+            .get("content")) {
+      if ("IY-UZAK".equals(b.get("code").asText())) {
+        far = b.get("id").asText();
+      }
+    }
+    String email = "uzak@" + t + ".test";
+    String ops = staff(t, email, "OPERATIONS");
+    String userId = null;
+    for (JsonNode u :
+        body(mvc.perform(get("/api/v1/identity/users").with(asOwner(t)).param("size", "100")))
+            .get("content")) {
+      if (email.equals(u.get("email").asText())) {
+        userId = u.get("id").asText();
+      }
+    }
+    Map<String, Object> scope = new java.util.HashMap<>();
+    scope.put("scope", "LIMITED");
+    scope.put("branchIds", List.of(far));
+    scope.put("defaultBranchId", far);
+    mvc.perform(
+            json(put("/api/v1/identity/users/" + userId + "/branch-scope"), scope).with(asOwner(t)))
+        .andExpect(status().isOk());
+
+    JsonNode conversations =
+        body(mvc.perform(get("/api/v1/fleet/driver-messages/conversations").with(as(t, ops))));
+    assertThat(conversations.findValuesAsText("driverId")).contains(driver);
+    mvc.perform(get("/api/v1/fleet/drivers/" + driver + "/messages").with(as(t, ops)))
+        .andExpect(status().isOk());
+    mvc.perform(send(driver).param("body", "Gördüm").with(as(t, ops)))
+        .andExpect(status().isCreated());
+    JsonNode sent =
+        body(
+            mvc.perform(
+                    json(
+                            post("/api/v1/fleet/driver-messages/announcements"),
+                            Map.of("body", "Herkese duyuru"))
+                        .with(as(t, ops)))
+                .andExpect(status().isCreated()));
+    assertThat(sent.get("recipients").asInt()).isEqualTo(1);
+  }
+
   // --- yardımcılar
 
   private MockMultipartHttpServletRequestBuilder send(String driverId) {

@@ -63,7 +63,8 @@ class DriverExpenseReviewServiceTest {
           mock(TenantClock.class),
           mock(SettlementService.class),
           mock(FundService.class),
-          mock(FundAccountRepository.class));
+          mock(FundAccountRepository.class),
+          mock(DriverExpenseHistory.class));
 
   @Test
   void approveReadsTheExpenseUnderRowLockAndRefusesAnAlreadyReviewedOne() {

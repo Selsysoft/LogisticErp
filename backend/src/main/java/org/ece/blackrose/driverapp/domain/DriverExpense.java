@@ -50,6 +50,8 @@ public class DriverExpense extends AuditableEntity {
   private UUID companyId;
   private String receiptNo;
   private UUID paymentPlanId;
+  private UUID resubmitsId;
+  private boolean afterClose;
 
   @Enumerated(EnumType.STRING)
   private AdvanceChannel channel;
@@ -95,6 +97,24 @@ public class DriverExpense extends AuditableEntity {
   public void approve(UUID tripCostId) {
     this.status = Status.APPROVED;
     this.tripCostId = tripCostId;
+  }
+
+  /** Reddedilen masrafın yeniden gönderimi (SFR-022): eski kayıt olduğu gibi kalır. */
+  public void markResubmitOf(UUID rejectedId) {
+    this.resubmitsId = rejectedId;
+  }
+
+  /** Ofisin kapattığı sefere girildi (SFR-022): onay mevcut gider akışından geçer. */
+  public void markAfterClose() {
+    this.afterClose = true;
+  }
+
+  public UUID getResubmitsId() {
+    return resubmitsId;
+  }
+
+  public boolean isAfterClose() {
+    return afterClose;
   }
 
   /** Sefersiz onayın açtığı plan satırı (P6-B5: masraf onay kutusundan ödenince iptal edilir). */

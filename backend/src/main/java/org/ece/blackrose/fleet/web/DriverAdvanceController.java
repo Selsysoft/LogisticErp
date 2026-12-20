@@ -21,6 +21,7 @@ import org.ece.blackrose.fleet.web.DriverAdvanceDtos.DriverAccountSummaryRespons
 import org.ece.blackrose.fleet.web.DriverAdvanceDtos.DriverPaymentRequest;
 import org.ece.blackrose.fleet.web.DriverAdvanceDtos.DriverPaymentResponse;
 import org.ece.blackrose.fleet.web.DriverAdvanceDtos.MyAdvanceCreateRequest;
+import org.ece.blackrose.fleet.web.DriverAdvanceDtos.MyAdvanceEventResponse;
 import org.ece.blackrose.fleet.web.DriverAdvanceDtos.MyAdvanceRequestResponse;
 import org.ece.blackrose.fleet.web.DriverAdvanceDtos.OfficeAdvanceCreateRequest;
 import org.springframework.data.domain.Pageable;
@@ -90,6 +91,12 @@ public class DriverAdvanceController {
   @PreAuthorize(DRIVER)
   MyAdvanceRequestResponse cancelMine(@PathVariable UUID id) {
     return advances.cancelMine(id);
+  }
+
+  @GetMapping(DRIVER_BASE + "/advance-requests/{id}/events")
+  @PreAuthorize(DRIVER)
+  List<MyAdvanceEventResponse> myEvents(@PathVariable UUID id) {
+    return advances.myEvents(id);
   }
 
   @GetMapping(DRIVER_BASE + "/account-summary")

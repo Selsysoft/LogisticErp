@@ -21,14 +21,12 @@ import { QueryState, today } from "../finance/common";
 import { formatDateTime } from "../operations/common";
 import { useTrips } from "./DriverApp";
 import { currentPosition, shrinkImage, useDriverQueue } from "./driverQueue";
+import { AMOUNT, CURRENCIES, ExpenseDialog } from "./ExpenseDialog";
 import { effectiveStatus, nextActions } from "./offlineQueue";
 import { allowedSteps, undoAvailable } from "./tripSteps";
-import { EventKind, ExpenseKind, StepKind } from "./types";
+import { EventKind, StepKind } from "./types";
 
 const TOUCH = { minHeight: 56 };
-const EXPENSE_KINDS: ExpenseKind[] = ["FUEL", "TOLL", "PER_DIEM", "OTHER"];
-const CURRENCIES = ["TRY", "USD", "EUR", "RUB", "AZN", "GEL"];
-const AMOUNT = /^\d+([.,]\d{1,2})?$/;
 
 function PhotoInput({
   label,
@@ -252,115 +250,6 @@ function PodDialog({ tripId, onClose }: { tripId: string; onClose: () => void })
         </Button>
         <Button variant="contained" disabled={saving} onClick={() => void save()} sx={TOUCH}>
           {t("driver.action.confirmDelivery")}
-        </Button>
-      </DialogActions>
-    </Dialog>
-  );
-}
-
-function ExpenseDialog({ tripId, onClose }: { tripId: string; onClose: () => void }) {
-  const { t } = useTranslation();
-  const enqueue = useDriverQueue((state) => state.enqueue);
-  const [kind, setKind] = useState<ExpenseKind>("FUEL");
-  const [amount, setAmount] = useState("");
-  const [currency, setCurrency] = useState("TRY");
-  const [date, setDate] = useState(today());
-  const [description, setDescription] = useState("");
-  const [receipt, setReceipt] = useState<File | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const save = async () => {
-    if (!AMOUNT.test(amount.trim())) {
-      setError(t("driver.expense.amountInvalid"));
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    try {
-      await enqueue({
-        kind: "EXPENSE",
-        tripId,
-        label: t("driver.action.addExpense"),
-        fields: {
-          kind,
-          amount: amount.trim().replace(",", "."),
-          currency,
-          date,
-          description: description.trim(),
-        },
-        files: receipt ? { receipt: await shrinkImage(receipt) } : {},
-      });
-      onClose();
-    } catch (cause) {
-      setError((cause as Error).message);
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Dialog open fullScreen onClose={saving ? undefined : onClose}>
-      <DialogTitle>{t("driver.action.addExpense")}</DialogTitle>
-      <DialogContent>
-        <Stack spacing={2} sx={{ pt: 1 }}>
-          {error && <Alert severity="error">{error}</Alert>}
-          <TextField
-            select
-            label={t("driver.expense.kind")}
-            value={kind}
-            onChange={(event) => setKind(event.target.value as ExpenseKind)}
-          >
-            {EXPENSE_KINDS.map((value) => (
-              <MenuItem key={value} value={value}>
-                {t(`driver.expenseKind.${value}`)}
-              </MenuItem>
-            ))}
-          </TextField>
-          <Stack direction="row" spacing={1}>
-            <TextField
-              required
-              fullWidth
-              label={t("driver.expense.amount")}
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-              slotProps={{ htmlInput: { inputMode: "decimal" } }}
-            />
-            <TextField
-              select
-              label={t("driver.expense.currency")}
-              value={currency}
-              onChange={(event) => setCurrency(event.target.value)}
-              sx={{ minWidth: 100 }}
-            >
-              {CURRENCIES.map((value) => (
-                <MenuItem key={value} value={value}>
-                  {value}
-                </MenuItem>
-              ))}
-            </TextField>
-          </Stack>
-          <TextField
-            type="date"
-            label={t("driver.expense.date")}
-            value={date}
-            onChange={(event) => setDate(event.target.value)}
-            slotProps={{ inputLabel: { shrink: true } }}
-          />
-          <PhotoInput label={t("driver.expense.receipt")} value={receipt} onChange={setReceipt} />
-          <TextField
-            label={t("driver.expense.description")}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-          />
-          <Alert severity="info">{t("driver.expense.note")}</Alert>
-        </Stack>
-      </DialogContent>
-      <DialogActions>
-        <Button disabled={saving} onClick={onClose} sx={TOUCH}>
-          {t("common.cancel")}
-        </Button>
-        <Button variant="contained" disabled={saving} onClick={() => void save()} sx={TOUCH}>
-          {t("common.save")}
         </Button>
       </DialogActions>
     </Dialog>

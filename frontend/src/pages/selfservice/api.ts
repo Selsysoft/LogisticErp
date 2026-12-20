@@ -6,6 +6,7 @@ import type {
   DriverAccountSummary,
   DriverEarnings,
   DriverOwnAsset,
+  MyAdvanceEvent,
   DriverSelf,
   DriverTripDetail,
   DriverTripListItem,
@@ -87,6 +88,16 @@ export function useMyAdvances() {
   return useQuery({
     queryKey: selfKeys.advances,
     queryFn: () => apiGet<MyAdvanceRequest[]>("/driver/advance-requests"),
+    retry,
+  });
+}
+
+/** Avans talebinin durum geçmişi (SFR-F06-004); yalnız açıldığında okunur. */
+export function useMyAdvanceEvents(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...selfKeys.advances, id, "events"],
+    queryFn: () => apiGet<MyAdvanceEvent[]>(`/driver/advance-requests/${id}/events`),
+    enabled,
     retry,
   });
 }

@@ -58,6 +58,9 @@ public class DriverEarningsService {
           "FINANCE_APPROVE",
           "FINANCE_PAYMENT_CREATE");
 
+  /** Defter sorgusunda TL karşılığının taşındığı iç anahtar (kova adı değildir). */
+  private static final String TL_KEY = "#TL";
+
   private static final String LEDGER_SQL =
       """
       select x.account_id as account_id, x.currency as currency,
@@ -78,11 +81,14 @@ public class DriverEarningsService {
                   when x.cat = 'DRIVER_PAYMENT' and dp.kind = 'PER_DIEM' then 'PER_DIEM'
                   when x.cat = 'DRIVER_PAYMENT' and dp.kind = 'BONUS' then 'BONUS'
                   else 'OTHER' end as bucket,
-             sum(x.net) as net
+             sum(x.net) as net,
+             sum(x.tl_net) as tl_net
       from (select t.account_id as account_id, t.currency as currency,
                    coalesce(o.source_type, t.source_type) as cat,
                    coalesce(o.source_id, t.source_id) as sid,
-                   case when t.direction = 'CREDIT' then t.amount else -t.amount end as net
+                   case when t.direction = 'CREDIT' then t.amount else -t.amount end as net,
+                   case when t.direction = 'CREDIT' then t.tl_amount else -t.tl_amount end
+                     as tl_net
             from account_transaction t
             left join account_transaction o
               on t.source_type = 'REVERSAL' and o.id = t.source_id
@@ -99,6 +105,9 @@ public class DriverEarningsService {
     final Map<String, BigDecimal> net = new HashMap<>();
     BigDecimal openAdvance = BigDecimal.ZERO;
     BigDecimal openDebt = BigDecimal.ZERO;
+
+    /** Dönem değişiminin TL karşılığı (işlem günü kurlarıyla, satırların {@code tl_amount}). */
+    BigDecimal tlNet = BigDecimal.ZERO;
 
     BigDecimal get(String bucket) {
       return net.getOrDefault(bucket, BigDecimal.ZERO);
@@ -204,8 +213,17 @@ public class DriverEarningsService {
         ledger
             .getOrDefault(account, Map.of())
             .forEach(
-                (currency, net) ->
-                    byCurrency.computeIfAbsent(currency, k -> new Buckets()).net.putAll(net));
+                (currency, net) -> {
+                  Buckets buckets = byCurrency.computeIfAbsent(currency, k -> new Buckets());
+                  net.forEach(
+                      (bucket, value) -> {
+                        if (TL_KEY.equals(bucket)) {
+                          buckets.tlNet = value;
+                        } else {
+                          buckets.net.put(bucket, value);
+                        }
+                      });
+                });
       }
       advances
           .getOrDefault(driver.getId(), Map.of())
@@ -259,6 +277,7 @@ public class DriverEarningsService {
         finance ? b.get("ADVANCE").negate() : null,
         finance ? b.get("OTHER") : null,
         payroll ? remaining : null,
+        payroll ? b.tlNet : null,
         finance ? b.openAdvance : null,
         payroll ? b.openDebt : null,
         payroll ? b.get("TRIP_FEE") : null,
@@ -297,9 +316,12 @@ public class DriverEarningsService {
             .setParameter("to", to)
             .getResultList();
     for (Object[] row : rows) {
-      out.computeIfAbsent((UUID) row[0], k -> new HashMap<>())
-          .computeIfAbsent((String) row[1], k -> new HashMap<>())
-          .put((String) row[2], (BigDecimal) row[3]);
+      Map<String, BigDecimal> byBucket =
+          out.computeIfAbsent((UUID) row[0], k -> new HashMap<>())
+              .computeIfAbsent((String) row[1], k -> new HashMap<>());
+      byBucket.put((String) row[2], (BigDecimal) row[3]);
+      byBucket.merge(
+          TL_KEY, row[4] == null ? BigDecimal.ZERO : (BigDecimal) row[4], BigDecimal::add);
     }
     return out;
   }

@@ -18,6 +18,7 @@ import org.ece.blackrose.common.money.Money;
 import org.ece.blackrose.costshare.web.CostShareDtos.ShareLine;
 import org.ece.blackrose.driverapp.domain.DriverEvent;
 import org.ece.blackrose.driverapp.domain.DriverExpense;
+import org.ece.blackrose.driverapp.service.DriverExpenseHistory;
 import org.ece.blackrose.fleet.domain.DriverAdvanceTypes.AdvanceChannel;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.CostKind;
 import org.ece.blackrose.shipment.domain.ShipmentTypes.ShipmentStatus;
@@ -39,7 +40,9 @@ public final class DriverAppDtos {
       String consigneeName,
       List<TripLeg> legs,
       List<TripCargo> cargo,
-      TripStepsView steps) {}
+      TripStepsView steps,
+      /** Seferdeki aracında takip cihazı var: telefondan konum paylaşımı kapalı (SFR-040 c). */
+      boolean trackedByDevice) {}
 
   /**
    * Sefer adımları (sofor.md §11): aşama, şu an yapılabilecek adımlar ve varsa geri alınabilecek
@@ -84,7 +87,20 @@ public final class DriverAppDtos {
       LocalDate date,
       String description,
       DriverExpense.Status status,
-      String reviewNote) {}
+      String reviewNote,
+      /** Sırasıyla en çok 6 görsel (SFR-021). */
+      List<UUID> fileIds,
+      /** Ekleme-yalnız durum geçmişi, eskiden yeniye (SFR-F06-004). */
+      List<ExpenseHistoryEntry> history,
+      /** Bu kayıt reddedilen hangi masrafın yeniden gönderimi. */
+      UUID resubmitsId,
+      /** Reddedildiyse yeniden gönderildi mi (bir kez). */
+      boolean resubmitted,
+      /** Ofisin kapattığı sefere girildi (SFR-022). */
+      boolean afterClose) {}
+
+  public record ExpenseHistoryEntry(
+      DriverExpenseHistory.Action action, String note, boolean byDriver, Instant at) {}
 
   public record ReviewExpenseResponse(
       UUID id,
@@ -105,7 +121,13 @@ public final class DriverAppDtos {
       AdvanceChannel channel,
       String receiptNo,
       /** Sefere bağlı onaylanmış masrafın sefer gideri; sefersiz onayda boş. */
-      UUID tripCostId) {}
+      UUID tripCostId,
+      /** Sırasıyla en çok 6 görsel (SFR-021); ilki {@code receiptFileId}. */
+      List<UUID> fileIds,
+      /** Reddedilen hangi masrafın yeniden gönderimi (SFR-022). */
+      UUID resubmitsId,
+      /** Ofisin kapattığı sefere girildi (SFR-022). */
+      boolean afterClose) {}
 
   /**
    * Ofisten sürücü adına masraf (P4b-B3, karar 9): kanal OFFICE ya da PHONE; sefer ve araç isteğe
