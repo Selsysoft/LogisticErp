@@ -675,8 +675,8 @@ Durum değerleri: `Bekliyor` · `Devam` · `Bitti` · `Engelli` (engel nedeni ya
 
 | ID | Görev | Durum |
 |---|---|---|
-| SFR-F12-001 | Gerçek cihaz test listesi: iOS 16.4+ ana ekran, iOS Safari, Android 10+ Chrome; push, paylaşım, konum, çevrimdışı | Bekliyor |
-| SFR-F12-002 | Şoför kısa kullanım kılavuzu (ana ekrana ekleme, bildirim izni, acil konum) | Bekliyor |
+| SFR-F12-001 | Gerçek cihaz test listesi: iOS 16.4+ ana ekran, iOS Safari, Android 10+ Chrome; push, paylaşım, konum, çevrimdışı | Bitti (liste: `docs/devreye-alma/15_SOFOR_CIHAZ_TEST_LISTESI.md`; yürütme geçiş öncesi) |
+| SFR-F12-002 | Şoför kısa kullanım kılavuzu (ana ekrana ekleme, bildirim izni, acil konum) | Bitti (`docs/devreye-alma/16_SOFOR_KULLANIM_KILAVUZU.md`) |
 | SFR-F12-003 | Tüm şoförlere aynı anda geçiş (SFR-072): hesapların toplu açılması, ilk gün destek planı, geri dönüş yolu (yeni özellikleri kapatan kiracı ayarı) | Bekliyor |
 
 ### 24.3 Test stratejisi (makine kaynak kuralı: paralel ağır komut yok)
