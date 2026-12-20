@@ -74,9 +74,17 @@ export function useMessages(scope: ChatScope, enabled = true) {
 export function useSendMessage(scope: ChatScope) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ body, file }: { body: string; file: File | null }) => {
+    mutationFn: ({
+      body,
+      file,
+      clientId,
+    }: {
+      body: string;
+      file: File | null;
+      clientId?: string;
+    }) => {
       const form = new FormData();
-      form.set("clientId", crypto.randomUUID());
+      form.set("clientId", clientId ?? crypto.randomUUID());
       if (body.trim()) form.set("body", body.trim());
       if (scope.shipmentId) form.set("shipmentId", scope.shipmentId);
       if (scope.contextType && scope.contextId) {

@@ -1,7 +1,8 @@
 import { ApiError } from "../../api/client";
 import { TripStatus } from "./types";
 
-export type OpKind = "EVENT" | "POD" | "EXPENSE" | "COLLECTION";
+/** MESSAGE ve EMERGENCY sefere bağlı olmayabilir: `tripId` o zaman boş metindir (SFR-F10-001). */
+export type OpKind = "EVENT" | "POD" | "EXPENSE" | "COLLECTION" | "MESSAGE" | "EMERGENCY";
 
 /**
  * Sürücü işlemi önce cihaza yazılır, sonra gönderilir. İşlem anahtarı sunucuda tekilleştirme
@@ -23,9 +24,10 @@ export interface QueueStore {
   put(op: QueuedOp): Promise<void>;
   remove(clientId: string): Promise<void>;
   list(owner: string): Promise<QueuedOp[]>;
-  saveCache(owner: string, value: unknown): Promise<void>;
-  readCache(owner: string): Promise<unknown>;
-  clearCache(owner: string): Promise<void>;
+  saveCache(key: string, value: unknown): Promise<void>;
+  readCache(key: string): Promise<unknown>;
+  /** Çıkışta: sürücünün kuyruğu ve tüm önbellek kayıtları (anahtarı `owner` ile başlayanlar). */
+  clearOwner(owner: string): Promise<void>;
 }
 
 export function createMemoryStore(): QueueStore {
@@ -38,9 +40,12 @@ export function createMemoryStore(): QueueStore {
       [...ops.values()]
         .filter((op) => op.owner === owner)
         .sort((a, b) => a.createdAt - b.createdAt),
-    saveCache: async (owner, value) => void cache.set(owner, value),
-    readCache: async (owner) => cache.get(owner),
-    clearCache: async (owner) => void cache.delete(owner),
+    saveCache: async (key, value) => void cache.set(key, value),
+    readCache: async (key) => cache.get(key),
+    clearOwner: async (owner) => {
+      [...ops.values()].filter((op) => op.owner === owner).forEach((op) => ops.delete(op.clientId));
+      [...cache.keys()].filter((key) => key.startsWith(owner)).forEach((key) => cache.delete(key));
+    },
   };
 }
 
@@ -85,11 +90,63 @@ export function createIndexedDbStore(): QueueStore {
       const all = await withStore<QueuedOp[]>(OPS, "readonly", (s) => s.getAll());
       return all.filter((op) => op.owner === owner).sort((a, b) => a.createdAt - b.createdAt);
     },
-    saveCache: async (owner, value) =>
-      void (await withStore(CACHE, "readwrite", (s) => s.put(value, owner))),
-    readCache: (owner) => withStore<unknown>(CACHE, "readonly", (s) => s.get(owner)),
-    clearCache: async (owner) => void (await withStore(CACHE, "readwrite", (s) => s.delete(owner))),
+    saveCache: async (key, value) =>
+      void (await withStore(CACHE, "readwrite", (s) => s.put(value, key))),
+    readCache: (key) => withStore<unknown>(CACHE, "readonly", (s) => s.get(key)),
+    clearOwner: async (owner) => {
+      const all = await withStore<QueuedOp[]>(OPS, "readonly", (s) => s.getAll());
+      for (const op of all.filter((item) => item.owner === owner)) {
+        await withStore(OPS, "readwrite", (s) => s.delete(op.clientId));
+      }
+      await withStore(CACHE, "readwrite", (s) =>
+        s.delete(IDBKeyRange.bound(owner, `${owner}\uffff`)),
+      );
+    },
   };
+}
+
+/** Önbellek anahtarı sahiple başlar; çıkışta ön ekle silinir. */
+export function cacheKey(owner: string, name: string) {
+  return `${owner}#${name}`;
+}
+
+export interface CachedRead<T> {
+  value: T;
+  /** Verinin sunucudan alındığı an (ms). */
+  savedAt: number;
+  /** Sunucuya ulaşılamadı; önbellekteki son veri. */
+  stale: boolean;
+}
+
+/**
+ * Okuma önbelleği (SFR-F10-002): başarılı yanıt zamanıyla saklanır; geçici hatada son saklanan
+ * veri "eski" işaretiyle döner. İş kuralı reddi (403/404) önbellekle örtülmez.
+ */
+export async function readThrough<T>(
+  store: QueueStore,
+  owner: string,
+  name: string,
+  load: () => Promise<T>,
+  now: () => number = Date.now,
+): Promise<CachedRead<T>> {
+  const key = cacheKey(owner, name);
+  let value: T;
+  try {
+    value = await load();
+  } catch (error) {
+    if (isRetryable(error)) {
+      // IndexedDB kapalıysa (ör. gizli sekme) önbellek yok sayılır, asıl hata görünür.
+      const cached = (await store.readCache(key).catch(() => undefined)) as
+        { value: T; savedAt: number } | undefined;
+      if (cached && typeof cached.savedAt === "number") {
+        return { value: cached.value, savedAt: cached.savedAt, stale: true };
+      }
+    }
+    throw error;
+  }
+  const savedAt = now();
+  await store.saveCache(key, { value, savedAt }).catch(() => undefined);
+  return { value, savedAt, stale: false };
 }
 
 /** Ağ hatası ve sunucu hatası geçicidir; iş kuralı reddi tekrar denemekle düzelmez. */

@@ -1,5 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiGet, apiRequest, apiUpload } from "../../api/client";
+import { useAuthStore } from "../../auth/authStore";
+import { queueOwner, useDriverQueue } from "../driver/driverQueue";
+import { CachedRead, readThrough } from "../driver/offlineQueue";
 import type { Page } from "../finance/types";
 import type {
   AdvanceKind,
@@ -22,7 +25,8 @@ import type {
 
 /**
  * Hesabım sorguları (P4b-F3b). Hepsi oturumdaki sürücüye kilitli `/driver/**` uçlarıdır (kimlik
- * parametresi yok). PWA'nın IndexedDB önbelleği bilerek kullanılmaz; ağ yoksa hata görünür.
+ * parametresi yok). Yalnız cari özeti IndexedDB okuma önbelleğine yazılır (SFR-F10-002); diğerlerinde
+ * ağ yoksa hata görünür.
  */
 const ROOT = ["driver-self"] as const;
 
@@ -59,10 +63,18 @@ export function useSelfProfile() {
   });
 }
 
+/** Cari özeti: bağlantı yoksa son alınan özet, alındığı zamanla birlikte döner. */
 export function useAccountSummary(enabled = true) {
+  const owner = queueOwner(useAuthStore((state) => state.me));
+  const store = useDriverQueue((state) => state.store);
   return useQuery({
-    queryKey: selfKeys.summary,
-    queryFn: () => apiGet<DriverAccountSummary>("/driver/account-summary"),
+    queryKey: [...selfKeys.summary, owner],
+    queryFn: (): Promise<CachedRead<DriverAccountSummary>> => {
+      const load = () => apiGet<DriverAccountSummary>("/driver/account-summary");
+      return owner
+        ? readThrough(store, owner, "account-summary", load)
+        : load().then((value) => ({ value, savedAt: Date.now(), stale: false }));
+    },
     enabled,
     retry,
   });

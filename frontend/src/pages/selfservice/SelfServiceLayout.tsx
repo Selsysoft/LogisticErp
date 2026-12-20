@@ -4,7 +4,7 @@ import SmartphoneIcon from "@mui/icons-material/Smartphone";
 import WorkOutlineIcon from "@mui/icons-material/WorkOutline";
 import { Alert, Badge, Box, Button, Stack, ThemeProvider, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
+import { Link as RouterLink, useLocation } from "react-router-dom";
 import { useAuthStore } from "../../auth/authStore";
 import { activeNavPath } from "../../components/AppShell";
 import { EmptyState } from "../../components/EmptyState";
@@ -13,7 +13,7 @@ import { ModuleTab, ModuleTabs } from "../../components/ModuleTabs";
 import { useUnreadCount } from "../../pwa/notifications";
 import { EmergencyButton } from "../../pwa/EmergencyButton";
 import { PwaNotices } from "../../pwa/PwaNotices";
-import { disablePush } from "../../pwa/push";
+import { QueueNotices, useDriverSignOut, useQueueLifecycle } from "../driver/QueueNotices";
 import { driverTheme, TOKENS } from "../../theme";
 import { DRIVER_APP_PATH, isDriverOnly, SELF_PATHS } from "./access";
 import { isNotLinked, useSelfProfile } from "./api";
@@ -52,8 +52,6 @@ function activeTab(pathname: string): string | false {
 export function SelfServiceLayout() {
   const { t } = useTranslation();
   const me = useAuthStore((state) => state.me);
-  const logout = useAuthStore((state) => state.logout);
-  const navigate = useNavigate();
   const { pathname } = useLocation();
   const profile = useSelfProfile();
   const unread = useUnreadCount();
@@ -61,11 +59,9 @@ export function SelfServiceLayout() {
   const notLinked = isNotLinked(profile.error);
   const showNotLinked = notLinked && tab !== SELF_PATHS.settings;
 
-  const signOut = async () => {
-    await disablePush();
-    await logout().catch(() => undefined);
-    navigate("/login");
-  };
+  // Hesabım'dan da acil kayıt ve mesaj kuyruğa girer; kuyruk burada da boşaltılır (SFR-F10-003).
+  useQueueLifecycle();
+  const signOut = useDriverSignOut();
 
   return (
     <ThemeProvider theme={driverTheme}>
@@ -147,6 +143,7 @@ export function SelfServiceLayout() {
           <Stack spacing={1} sx={{ mb: 1 }}>
             <EmergencyButton />
             <PwaNotices />
+            <QueueNotices />
           </Stack>
           <Alert severity="info" sx={{ mb: 2 }}>
             {t("driverSelf.emergency")}

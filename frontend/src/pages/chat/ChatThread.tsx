@@ -14,6 +14,8 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, apiBlobUrl } from "../../api/client";
+import { useDriverQueue } from "../driver/driverQueue";
+import { isRetryable, type QueuedOp } from "../driver/offlineQueue";
 import { formatDateTime } from "../operations/common";
 import {
   type ChatMessage,
@@ -154,25 +156,65 @@ function Bubble({ message, side }: { message: ChatMessage; side: ChatScope["side
   );
 }
 
-/** Yazma kutusu: metin ve isteğe bağlı tek dosya (fotoğraf/PDF). */
+/** Kuyruktaki mesaj bu konuşmaya mı ait (sefer ve bağlam aynı). */
+function inScope(op: QueuedOp, scope: ChatScope) {
+  return (
+    op.kind === "MESSAGE" &&
+    (op.fields.shipmentId ?? "") === (scope.shipmentId ?? "") &&
+    (op.fields.contextType ?? "") === (scope.contextType ?? "") &&
+    (op.fields.contextId ?? "") === (scope.contextId ?? "")
+  );
+}
+
+/**
+ * Yazma kutusu: metin ve isteğe bağlı tek dosya (fotoğraf/PDF). Şoför tarafında bağlantı yoksa
+ * mesaj aynı istemci anahtarıyla cihaz kuyruğuna girer (SFR-F10-001).
+ */
 export function ChatComposer({ scope }: { scope: ChatScope }) {
   const { t } = useTranslation();
   const send = useSendMessage(scope);
+  const owner = useDriverQueue((state) => state.owner);
+  const enqueue = useDriverQueue((state) => state.enqueue);
+  const ops = useDriverQueue((state) => state.ops);
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const error =
     send.error instanceof ApiError ? send.error.message : send.error ? String(send.error) : null;
+  const waiting = scope.side === "driver" ? ops.filter((op) => inScope(op, scope)) : [];
+
+  const reset = () => {
+    setText("");
+    setFile(null);
+    if (input.current) input.current.value = "";
+  };
 
   const submit = () => {
     if (!text.trim() && !file) return;
+    const clientId = crypto.randomUUID();
     send.mutate(
-      { body: text, file },
+      { body: text, file, clientId },
       {
-        onSuccess: () => {
-          setText("");
-          setFile(null);
-          if (input.current) input.current.value = "";
+        onSuccess: reset,
+        onError: (cause) => {
+          if (scope.side !== "driver" || !owner || !isRetryable(cause)) return;
+          const body = text.trim();
+          void enqueue({
+            kind: "MESSAGE",
+            tripId: scope.shipmentId ?? "",
+            label: t("chat.queueLabel"),
+            fields: {
+              body,
+              shipmentId: scope.shipmentId ?? "",
+              contextType: scope.contextId ? (scope.contextType ?? "") : "",
+              contextId: scope.contextType ? (scope.contextId ?? "") : "",
+            },
+            files: file ? { file } : {},
+            clientId,
+          }).then(() => {
+            send.reset();
+            reset();
+          });
         },
       },
     );
@@ -180,6 +222,11 @@ export function ChatComposer({ scope }: { scope: ChatScope }) {
 
   return (
     <Stack spacing={1}>
+      {waiting.map((op) => (
+        <Typography key={op.clientId} variant="body2" color="text.secondary">
+          {t("chat.waiting", { body: op.fields.body || t("chat.attachment") })}
+        </Typography>
+      ))}
       {error && <Alert severity="error">{error}</Alert>}
       {file && (
         <Chip label={file.name} onDelete={() => setFile(null)} sx={{ alignSelf: "flex-start" }} />

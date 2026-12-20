@@ -11,10 +11,10 @@ import {
   ThemeProvider,
   Typography,
 } from "@mui/material";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, useNavigate } from "react-router-dom";
+import { Link as RouterLink } from "react-router-dom";
 import { SuspenseOutlet } from "../../components/lazyPage";
 import { apiBlobUrl, apiGet, apiRequest } from "../../api/client";
 import { useAuthStore } from "../../auth/authStore";
@@ -24,7 +24,6 @@ import { EmergencyButton } from "../../pwa/EmergencyButton";
 import { PwaNotices } from "../../pwa/PwaNotices";
 import { useDriverChatUnread } from "../chat/chatApi";
 import { ContextChatButton } from "../chat/ContextChatButton";
-import { disablePush } from "../../pwa/push";
 import { BRAND, driverTheme } from "../../theme";
 import { formatAmount, formatDate, QueryState } from "../finance/common";
 import { formatDateTime } from "../operations/common";
@@ -34,7 +33,8 @@ import {
   setLocationEnabled,
   useDriverQueue,
 } from "./driverQueue";
-import { effectiveStatus, isRetryable } from "./offlineQueue";
+import { effectiveStatus, readThrough } from "./offlineQueue";
+import { QueueNotices, StaleNotice, useDriverSignOut, useQueueLifecycle } from "./QueueNotices";
 import { SELF_SERVICE_PATH } from "../selfservice/access";
 import { ExpenseDialog } from "./ExpenseDialog";
 import { MyExpense, Trip } from "./types";
@@ -53,56 +53,23 @@ export function useTrips() {
     refetchInterval: REFRESH_MILLIS,
     retry: false,
     queryFn: async () => {
-      try {
-        const trips = await apiGet<Trip[]>("/driver/trips");
-        await store.saveCache(owner!, trips);
-        return { trips, stale: false };
-      } catch (error) {
-        const cached = isRetryable(error) ? ((await store.readCache(owner!)) as Trip[]) : undefined;
-        if (cached) {
-          return { trips: cached, stale: true };
-        }
-        throw error;
-      }
+      const read = await readThrough(store, owner!, "trips", () => apiGet<Trip[]>("/driver/trips"));
+      return { trips: read.value, stale: read.stale, savedAt: read.savedAt };
     },
   });
 }
 
 export function DriverLayout() {
   const { t } = useTranslation();
-  const client = useQueryClient();
-  const navigate = useNavigate();
   const me = useAuthStore((state) => state.me);
-  const logout = useAuthStore((state) => state.logout);
-  const { ops, syncing, sentCount, init, sync, retry, discard, store, owner } = useDriverQueue();
+  useQueueLifecycle();
+  const signOut = useDriverSignOut();
   const trips = useTrips();
   const unread = useUnreadCount();
   const chatUnread = useDriverChatUnread().data?.count ?? 0;
   const [sharing, setSharing] = useState(locationEnabled());
   const known = useRef<Set<string> | null>(null);
   const [newTrip, setNewTrip] = useState(false);
-
-  useEffect(() => {
-    if (me) {
-      void init(`${me.tenant}|${me.id}`);
-    }
-  }, [me, init]);
-
-  useEffect(() => {
-    const onOnline = () => void sync();
-    window.addEventListener("online", onOnline);
-    const timer = window.setInterval(onOnline, REFRESH_MILLIS);
-    return () => {
-      window.removeEventListener("online", onOnline);
-      window.clearInterval(timer);
-    };
-  }, [sync]);
-
-  useEffect(() => {
-    if (sentCount > 0) {
-      void client.invalidateQueries({ queryKey: ["driver"] });
-    }
-  }, [sentCount, client]);
 
   const list = trips.data?.trips;
   useEffect(() => {
@@ -140,19 +107,6 @@ export function DriverLayout() {
     const timer = window.setInterval(() => void report(), POSITION_MILLIS);
     return () => window.clearInterval(timer);
   }, [sharing, onRoad]);
-
-  const pending = ops.filter((op) => !op.failure);
-  const failed = ops.filter((op) => op.failure);
-
-  const signOut = async () => {
-    // Ortak telefonda bir sonraki kullanıcıya bu şoförün bildirimi gitmesin.
-    await disablePush();
-    if (owner) {
-      await store.clearCache(owner);
-    }
-    await logout().catch(() => undefined);
-    navigate("/login");
-  };
 
   // Sürücü kökü: ana temanın sıkı ölçüleri yerine telefon ölçüleri (medium alan, ≥ 48 px düğme).
   return (
@@ -207,42 +161,13 @@ export function DriverLayout() {
           </Stack>
           <EmergencyButton shipmentId={roadTrips[0]?.id ?? null} />
           <PwaNotices />
-          {trips.data?.stale && <Alert severity="warning">{t("driver.offline")}</Alert>}
+          {trips.data?.stale && <StaleNotice savedAt={trips.data.savedAt} />}
           {newTrip && (
             <Alert severity="info" onClose={() => setNewTrip(false)}>
               {t("driver.newTrip")}
             </Alert>
           )}
-          {pending.length > 0 && (
-            <Alert
-              severity="info"
-              action={
-                <Button color="inherit" size="small" disabled={syncing} onClick={() => void sync()}>
-                  {t("driver.action.sendNow")}
-                </Button>
-              }
-            >
-              {t("driver.pending", { count: pending.length })}
-            </Alert>
-          )}
-          {failed.map((op) => (
-            <Alert
-              key={op.clientId}
-              severity="error"
-              action={
-                <Stack direction="row">
-                  <Button color="inherit" size="small" onClick={() => void retry(op.clientId)}>
-                    {t("driver.action.retry")}
-                  </Button>
-                  <Button color="inherit" size="small" onClick={() => void discard(op.clientId)}>
-                    {t("driver.action.discard")}
-                  </Button>
-                </Stack>
-              }
-            >
-              {op.label}: {op.failure}
-            </Alert>
-          ))}
+          <QueueNotices />
           <SuspenseOutlet />
           {sharingOffered && (
             <Card variant="outlined" sx={{ p: 2, borderRadius: 3 }}>

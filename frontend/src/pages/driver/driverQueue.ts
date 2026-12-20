@@ -8,7 +8,22 @@ const FILE_NAMES: Record<string, string> = {
   receipt: "fis.jpg",
 };
 
+/** Boş alan sunucuya `null` gider. */
+function nullable(fields: Record<string, string>) {
+  return Object.fromEntries(
+    Object.entries(fields).map(([key, value]) => [key, value === "" ? null : value]),
+  );
+}
+
 export function sendOp(op: QueuedOp) {
+  if (op.kind === "EMERGENCY") {
+    // Kuyruktan giden acil kayıt sunucuda "gecikmeli gönderildi" etiketini alır (sofor.md §16).
+    return apiRequest("POST", "/driver/emergency", {
+      ...nullable(op.fields),
+      clientId: op.clientId,
+      queued: true,
+    });
+  }
   if (op.kind === "EVENT") {
     const { latitude, longitude, note, ...rest } = op.fields;
     return apiRequest("POST", `/driver/trips/${op.tripId}/events`, {
@@ -31,8 +46,12 @@ export function sendOp(op: QueuedOp) {
     const field = key.split("#")[0];
     const name =
       blob.type === "application/pdf" ? `${field === "receipt" ? "fis" : field}.pdf` : undefined;
-    form.append(field, blob, name ?? FILE_NAMES[field] ?? field);
+    const original = blob instanceof File ? blob.name : undefined;
+    form.append(field, blob, name ?? original ?? FILE_NAMES[field] ?? field);
   });
+  if (op.kind === "MESSAGE") {
+    return apiUpload("/driver/messages", form);
+  }
   const path = op.kind === "POD" ? "pod" : op.kind === "COLLECTION" ? "collections" : "expenses";
   return apiUpload(`/driver/trips/${op.tripId}/${path}`, form);
 }
@@ -51,10 +70,14 @@ interface QueueState {
     label: string;
     fields: Record<string, string>;
     files?: Record<string, Blob>;
+    /** Doğrudan gönderim denendiyse aynı anahtar: sunucu ikinci kayıt açmaz. */
+    clientId?: string;
   }) => Promise<void>;
   sync: () => Promise<void>;
   retry: (clientId: string) => Promise<void>;
   discard: (clientId: string) => Promise<void>;
+  /** Çıkış: kuyruk ve önbellek cihazdan silinir (SFR-F10-004). */
+  clear: () => Promise<void>;
 }
 
 export const useDriverQueue = create<QueueState>((set, get) => ({
@@ -69,13 +92,13 @@ export const useDriverQueue = create<QueueState>((set, get) => ({
     await get().sync();
   },
 
-  async enqueue({ kind, tripId, label, fields, files }) {
+  async enqueue({ kind, tripId, label, fields, files, clientId }) {
     const { store, owner } = get();
     if (!owner) {
       throw new Error("Sürücü oturumu hazır değil.");
     }
     await store.put({
-      clientId: crypto.randomUUID(),
+      clientId: clientId ?? crypto.randomUUID(),
       owner,
       kind,
       tripId,
@@ -120,7 +143,19 @@ export const useDriverQueue = create<QueueState>((set, get) => ({
       set({ ops: await store.list(owner) });
     }
   },
+
+  async clear() {
+    const { store, owner } = get();
+    if (owner) {
+      await store.clearOwner(owner);
+    }
+    set({ owner: null, ops: [] });
+  },
 }));
+
+export function queueOwner(me: { tenant: string; id: string } | null | undefined) {
+  return me ? `${me.tenant}|${me.id}` : null;
+}
 
 const LOCATION_KEY = "blackrose.driver.location";
 

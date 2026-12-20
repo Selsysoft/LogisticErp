@@ -273,7 +273,7 @@ export function SelfAdvancesPage() {
   const [pending, setPending] = useState<MyAdvanceRequest | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const dialogOpen = params.get(NEW_PARAM) === "1";
-  const open = summary.data?.balances.filter((line) => line.amount > 0) ?? [];
+  const open = summary.data?.value.balances.filter((line) => line.amount > 0) ?? [];
 
   const setDialog = (value: boolean) => {
     const next = new URLSearchParams(params);

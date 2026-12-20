@@ -538,7 +538,7 @@ Tümü ekleme-yalnız; para tutarı ve bakiye bu tablolarda **saklanmaz**, defte
 | F07 | Zimmet: teslim aldım + iade/hasar/kayıp talepleri | P1 | Orta | F04 | SFR-025, 026 | Bitti |
 | F08 | Evraklarım + onay kuyruğu + süre hatırlatma | P1 | Orta | F02 | SFR-050…052 | Bitti |
 | F09 | Sefer belgeleri (CMR/irsaliye/POD) görüntüleme + paylaşım | P1 | Düşük | F01 | SFR-060, 061 | Bitti |
-| F10 | Çevrimdışı genişletme (mesaj/acil kuyruğu, okuma önbelleği) | P1 | Orta | F04, F05 | SFR-071 | Bekliyor |
+| F10 | Çevrimdışı genişletme (mesaj/acil kuyruğu, okuma önbelleği) | P1 | Orta | F04, F05 | SFR-071 | Bitti |
 | F11 | Ayrılışta cari mutabakat | P2 | Düşük | F04 | SFR-023 | Bekliyor |
 | F12 | Devreye alma (gerçek cihaz testi, eğitim, tüm şoförlere geçiş) | P0 (son) | Orta | F01–F10 | SFR-002, 072 | Bekliyor |
 
@@ -659,10 +659,10 @@ Durum değerleri: `Bekliyor` · `Devam` · `Bitti` · `Engelli` (engel nedeni ya
 
 | ID | Görev | Durum |
 |---|---|---|
-| SFR-F10-001 | Mesaj ve acil konum mevcut idempotent kuyruğa; acil kayıt gecikmeli gönderimde etiket alır | Bekliyor |
-| SFR-F10-002 | Sefer ve cari verisi okuma önbelleği (IndexedDB), "son güncelleme" zamanı görünür | Bekliyor |
-| SFR-F10-003 | Gönderilmemiş kayıt göstergesi; `online` olayında ve açılışta boşaltma (iOS'ta Background Sync yok) | Bekliyor |
-| SFR-F10-004 | Çıkışta önbellek ve kuyruk temizliği (gönderilmemiş kayıt varsa uyarı) | Bekliyor |
+| SFR-F10-001 | Mesaj ve acil konum mevcut idempotent kuyruğa; acil kayıt gecikmeli gönderimde etiket alır | Bitti |
+| SFR-F10-002 | Sefer ve cari verisi okuma önbelleği (IndexedDB), "son güncelleme" zamanı görünür | Bitti |
+| SFR-F10-003 | Gönderilmemiş kayıt göstergesi; `online` olayında ve açılışta boşaltma (iOS'ta Background Sync yok) | Bitti |
+| SFR-F10-004 | Çıkışta önbellek ve kuyruk temizliği (gönderilmemiş kayıt varsa uyarı) | Bitti |
 
 **F11 — Ayrılış mutabakatı**
 
@@ -900,6 +900,17 @@ Açık: A-1 (acil konum saklama süresi) cevapsız; varsayılan uygulandı — k
 - Ön yüz: tsc, eslint, prettier; `pages/driver` + `pages/selfservice` + `contract.test` 83/83 (yeni `TripDocuments.test` 3).
 - Sunucu: derleniyor. `DriverAppIT.driverOpensOnlyCmrWaybillAndPodFilesOfOwnTrip` yazıldı, **çalıştırılmadı** (Docker yükü kaldırmıyor). Yüklenen WAYBILL dosyasının listede göründüğü ayrıca denenmedi.
 - ⚠️ `openapi.json` F09 şeması elle eklendi.
+
+### 24.15 Faz F10 raporu — 2026-12-20
+
+| # | Ne yapıldı |
+|---|---|
+| F10-001 | Kuyruğa `MESSAGE` ve `EMERGENCY` türleri. Şoför mesajı ve acil konum önce doğrudan gönderilir; ağ/sunucu hatasında **aynı istemci anahtarıyla** kuyruğa girer (sunucu ikinci kayıt açmaz). Kuyruktan giden acil kayıt `queued: true` taşır, sunucu "gecikmeli gönderildi" (`DELAYED`) etiketini verir (arka uçta zaten vardı). Sohbette bekleyen mesaj "Gönderilmeyi bekliyor" satırıyla görünür; acil pencerede "telefonda saklandı" uyarısı |
+| F10-002 | `readThrough` okuma önbelleği (IndexedDB, anahtar `sahip#ad`, `{value, savedAt}`): sefer listesi ve cari özeti (Hesabım › Özet). Bağlantı yoksa son veri "Son güncelleme: …" zamanıyla gösterilir; 403/404 önbellekle örtülmez. IndexedDB kapalıysa önbellek sessizce devre dışı |
+| F10-003 | Ortak `QueueNotices` (bekleyen sayısı + "Şimdi gönder", reddedilenler) ve `useQueueLifecycle` (açılışta, `online` olayında, dakikada bir boşaltma) hem sürücü ekranında hem Hesabım'da |
+| F10-004 | Ortak çıkış: gönderilmemiş kayıt varsa onay sorulur; çıkışta o sürücünün kuyruğu ve tüm önbellek anahtarları silinir (`clearOwner`), push kapatılır |
+
+**Doğrulama (yalnız basit test):** tsc, eslint, prettier, build; vitest `pages/driver`, `selfservice`, `chat`, `pwa`, `api`, `locales` 144/144 (yeni: `readThrough` 2, `clearOwner` 1, `sendOp` acil/mesaj 2). Arka uç değişmedi. Gerçek cihazda uçak modu denemesi F12 listesinde.
 
 ## 25. Kabul kriterleri
 

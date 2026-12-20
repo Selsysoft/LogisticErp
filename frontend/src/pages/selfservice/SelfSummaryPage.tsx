@@ -4,6 +4,7 @@ import { Link as RouterLink } from "react-router-dom";
 import { formatDate, today } from "../finance/common";
 import { formatDateTime } from "../operations/common";
 import { DRIVER_APP_PATH, SELF_PATHS } from "./access";
+import { StaleNotice } from "../driver/QueueNotices";
 import { useAccountSummary, useSelfProfile, useSelfTrips } from "./api";
 import { BalanceAmount, Section, SelfError, TripStatusChip } from "./parts";
 import type { DriverSelfDocument, DriverTripListItem, SelfTripStatus } from "./types";
@@ -115,9 +116,10 @@ export function SelfSummaryPage() {
   const { t } = useTranslation();
   const profile = useSelfProfile();
   const summary = useAccountSummary(!profile.error);
+  const account = summary.data?.value;
   const next = useSelfTrips("UPCOMING", 0, 1);
   const driver = profile.data;
-  const open = summary.data?.balances.filter((line) => line.amount > 0) ?? [];
+  const open = account?.balances.filter((line) => line.amount > 0) ?? [];
   const nextTrip = next.data?.content[0];
 
   return (
@@ -132,15 +134,16 @@ export function SelfSummaryPage() {
         }
       >
         <SelfError error={summary.error} />
-        {summary.data &&
+        {summary.data?.stale && <StaleNotice savedAt={summary.data.savedAt} />}
+        {account &&
           (open.length ? (
             open.map((line) => <BalanceAmount key={line.currency} line={line} />)
           ) : (
             <Typography color="text.secondary">{t("driverSelf.summary.advanceNone")}</Typography>
           ))}
-        {!!summary.data?.openRequests && (
+        {!!account?.openRequests && (
           <Typography variant="body2" sx={{ mt: 1 }}>
-            {t("driverSelf.summary.openRequests", { count: summary.data.openRequests })}
+            {t("driverSelf.summary.openRequests", { count: account.openRequests })}
           </Typography>
         )}
       </Section>

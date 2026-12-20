@@ -52,6 +52,45 @@ afterEach(() => {
 });
 
 describe("sendOp", () => {
+  it("acil kaydı kuyruk işaretiyle gönderir; sunucu gecikmeli etiketler (SFR-F10-001)", async () => {
+    await sendOp(
+      op({
+        kind: "EMERGENCY",
+        tripId: "",
+        fields: { latitude: "41.0", longitude: "29.0", accuracy: "", note: "", shipmentId: "" },
+      }),
+    );
+
+    expect(request).toHaveBeenCalledWith("POST", "/driver/emergency", {
+      latitude: "41.0",
+      longitude: "29.0",
+      accuracy: null,
+      note: null,
+      shipmentId: null,
+      clientId: "c1",
+      queued: true,
+    });
+  });
+
+  it("mesajı aynı istemci anahtarı ve ekiyle mesaj ucuna yükler", async () => {
+    const file = new File(["x"], "foto.png", { type: "image/png" });
+    await sendOp(
+      op({
+        kind: "MESSAGE",
+        tripId: "",
+        fields: { body: "Geldim", shipmentId: "" },
+        files: { file },
+      }),
+    );
+
+    const [path, form] = upload.mock.calls[0] as [string, FormData];
+    expect(path).toBe("/driver/messages");
+    expect(form.get("clientId")).toBe("c1");
+    expect(form.get("body")).toBe("Geldim");
+    expect(form.has("shipmentId")).toBe(false);
+    expect((form.get("file") as File).name).toBe("foto.png");
+  });
+
   it("olayı işlem anahtarıyla JSON gönderir, boş konumu ve notu null yapar", async () => {
     await sendOp(op({ fields: { kind: "LOADED", latitude: "", longitude: "", note: "" } }));
 

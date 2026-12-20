@@ -25,10 +25,11 @@ vi.mock("./driverQueue", () => {
     sync: async () => undefined,
     retry: async () => undefined,
     discard: async () => undefined,
+    clear: async () => undefined,
     store: {
       saveCache: async () => undefined,
       readCache: async () => undefined,
-      clearCache: async () => undefined,
+      clearOwner: async () => undefined,
     },
   };
   return {
@@ -36,6 +37,8 @@ vi.mock("./driverQueue", () => {
     currentPosition: async () => null,
     locationEnabled: () => false,
     setLocationEnabled: () => undefined,
+    queueOwner: (me: { tenant: string; id: string } | null) =>
+      me ? `${me.tenant}|${me.id}` : null,
   };
 });
 

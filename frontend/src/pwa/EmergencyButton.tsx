@@ -13,12 +13,15 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, apiRequest } from "../api/client";
+import { useDriverQueue } from "../pages/driver/driverQueue";
+import { isRetryable } from "../pages/driver/offlineQueue";
 import { type Fix, freshPosition, isApproximate } from "./emergency";
 
 /**
  * "Acil Konum Gönder" (sofor.md §16): şoför dokununca taze konum alınır, gerekirse not yazılır ve tek
  * kayıt gönderilir. Sürekli konum paylaşımı değildir. Aynı pencerede tekrar gönderme aynı istemci
- * anahtarıyla gider; sunucu ikinci kayıt açmaz.
+ * anahtarıyla gider; sunucu ikinci kayıt açmaz. Bağlantı yoksa kayıt aynı anahtarla cihaz kuyruğuna
+ * girer ve bağlantı gelince "gecikmeli gönderildi" etiketiyle gider (SFR-F10-001).
  */
 export function EmergencyButton({ shipmentId }: { shipmentId?: string | null }) {
   const { t } = useTranslation();
@@ -29,6 +32,9 @@ export function EmergencyButton({ shipmentId }: { shipmentId?: string | null }) 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [queued, setQueued] = useState(false);
+  const owner = useDriverQueue((state) => state.owner);
+  const enqueue = useDriverQueue((state) => state.enqueue);
 
   const start = () => {
     setClientId(crypto.randomUUID());
@@ -36,6 +42,7 @@ export function EmergencyButton({ shipmentId }: { shipmentId?: string | null }) 
     setFix(null);
     setError(null);
     setSent(false);
+    setQueued(false);
     setOpen(true);
     void locate();
   };
@@ -57,19 +64,43 @@ export function EmergencyButton({ shipmentId }: { shipmentId?: string | null }) 
     if (!fix) return;
     setBusy(true);
     setError(null);
+    const fields = {
+      latitude: fix.latitude.toFixed(6),
+      longitude: fix.longitude.toFixed(6),
+      accuracy: fix.accuracy === null ? "" : fix.accuracy.toFixed(1),
+      capturedAt: fix.capturedAt,
+      shipmentId: shipmentId ?? "",
+      note: note.trim(),
+    };
     try {
       await apiRequest("POST", "/driver/emergency", {
+        ...fields,
+        accuracy: fields.accuracy || null,
+        shipmentId: fields.shipmentId || null,
+        note: fields.note || null,
         clientId,
-        latitude: fix.latitude.toFixed(6),
-        longitude: fix.longitude.toFixed(6),
-        accuracy: fix.accuracy === null ? null : fix.accuracy.toFixed(1),
-        capturedAt: fix.capturedAt,
-        shipmentId: shipmentId ?? null,
-        note: note.trim() || null,
       });
       setSent(true);
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : t("driver.emergency.error.network"));
+      const stored =
+        owner && isRetryable(cause)
+          ? await enqueue({
+              kind: "EMERGENCY",
+              tripId: shipmentId ?? "",
+              label: t("driver.emergency.queueLabel"),
+              fields,
+              clientId,
+            }).then(
+              () => true,
+              () => false,
+            )
+          : false;
+      if (stored) {
+        setQueued(true);
+        setSent(true);
+      } else {
+        setError(cause instanceof ApiError ? cause.message : t("driver.emergency.error.network"));
+      }
     } finally {
       setBusy(false);
     }
@@ -94,7 +125,9 @@ export function EmergencyButton({ shipmentId }: { shipmentId?: string | null }) 
           <DialogContent>
             <Stack spacing={2} sx={{ pt: 1 }}>
               {sent ? (
-                <Alert severity="success">{t("driver.emergency.sent")}</Alert>
+                <Alert severity={queued ? "warning" : "success"}>
+                  {t(queued ? "driver.emergency.queued" : "driver.emergency.sent")}
+                </Alert>
               ) : (
                 <>
                   <Typography variant="body2">{t("driver.emergency.explain")}</Typography>

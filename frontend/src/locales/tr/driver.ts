@@ -4,6 +4,9 @@ export default {
     "Sunucuya ulaşılamıyor. Son alınan bilgiler gösteriliyor; işlemleriniz cihazda saklanır.",
   newTrip: "Size yeni bir sefer atandı.",
   pending: "{{count}} işlem gönderilmeyi bekliyor.",
+  lastUpdated: "Son güncelleme: {{time}}.",
+  signOutPending:
+    "{{count}} kayıt henüz gönderilmedi. Çıkarsanız bu kayıtlar telefondan silinir ve ofise ulaşmaz. Yine de çıkılsın mı?",
   noTrips: "Atanmış seferiniz yok.",
   noExpenses: "Masraf kaydınız yok.",
   tripGone: "Bu sefer artık listenizde yok.",
@@ -133,6 +136,9 @@ export default {
   emergency: {
     button: "Acil Konum Gönder",
     title: "Acil konum gönder",
+    queueLabel: "Acil konum",
+    queued:
+      'Bağlantı yok. Acil konum telefonda saklandı; bağlantı gelince "gecikmeli gönderildi" etiketiyle ofise gider. Mümkünse ofisi arayın.',
     explain: "Konumunuz bir kez alınır ve ofise acil olarak gönderilir. Sürekli takip yapılmaz.",
     locating: "Konum alınıyor…",
     ready: "Konum hazır (doğruluk ~{{accuracy}} m).",

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../api/client";
 import {
+  cacheKey,
   createMemoryStore,
   effectiveStatus,
   isRetryable,
   nextActions,
   QueuedOp,
+  readThrough,
   syncQueue,
 } from "./offlineQueue";
 
@@ -148,5 +150,53 @@ describe("nextActions", () => {
     expect(nextActions("LOADED").depart).toBe(true);
     expect(nextActions("IN_TRANSIT").deliver).toBe(true);
     expect(nextActions("DELIVERED").expense).toBe(false);
+  });
+});
+
+describe("readThrough (SFR-F10-002)", () => {
+  it("sunucu yanıtını zamanıyla saklar, bağlantı yoksa son veriyi eski işaretiyle döner", async () => {
+    const store = createMemoryStore();
+    const fresh = await readThrough(
+      store,
+      "acme|u1",
+      "trips",
+      async () => ["a"],
+      () => 1000,
+    );
+    expect(fresh).toEqual({ value: ["a"], savedAt: 1000, stale: false });
+
+    const offline = await readThrough(store, "acme|u1", "trips", async () => {
+      throw new TypeError("Failed to fetch");
+    });
+
+    expect(offline).toEqual({ value: ["a"], savedAt: 1000, stale: true });
+  });
+
+  it("iş kuralı reddini önbellekle örtmez", async () => {
+    const store = createMemoryStore();
+    await readThrough(store, "acme|u1", "trips", async () => ["a"]);
+
+    await expect(
+      readThrough(store, "acme|u1", "trips", async () => {
+        throw rejected(403);
+      }),
+    ).rejects.toThrow("Reddedildi");
+  });
+});
+
+describe("clearOwner (SFR-F10-004)", () => {
+  it("yalnız o sürücünün kuyruğunu ve önbelleğini siler", async () => {
+    const store = createMemoryStore();
+    await store.put(op("1"));
+    await store.put(op("2", { owner: "acme|u2" }));
+    await store.saveCache(cacheKey("acme|u1", "trips"), { value: [], savedAt: 1 });
+    await store.saveCache(cacheKey("acme|u2", "trips"), { value: [], savedAt: 1 });
+
+    await store.clearOwner("acme|u1");
+
+    expect(await store.list("acme|u1")).toEqual([]);
+    expect(await store.list("acme|u2")).toHaveLength(1);
+    expect(await store.readCache(cacheKey("acme|u1", "trips"))).toBeUndefined();
+    expect(await store.readCache(cacheKey("acme|u2", "trips"))).toBeDefined();
   });
 });

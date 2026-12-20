@@ -143,6 +143,8 @@ const LOCAL = new Set([
   "operations/ShipmentTourPreset",
   "driver/QueueStore",
   "driver/SyncResult",
+  // Okuma önbelleği sarmalayıcısı (SFR-F10-002); API tipi değil.
+  "driver/CachedRead",
   "finance/FieldDef",
   "finance/Column",
   "finance/Option",
