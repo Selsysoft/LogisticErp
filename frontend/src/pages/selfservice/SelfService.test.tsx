@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
-import { ApiError, apiGet, apiRequest } from "../../api/client";
+import { ApiError, apiGet, apiRequest, apiUpload } from "../../api/client";
 import { Me, useAuthStore } from "../../auth/authStore";
 import { theme } from "../../theme";
 import { isDriverOnly } from "./access";
@@ -33,6 +33,7 @@ vi.mock("../../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/client")>()),
   apiGet: vi.fn(),
   apiRequest: vi.fn(),
+  apiUpload: vi.fn(),
 }));
 
 const driverMe: Me = {
@@ -144,6 +145,7 @@ beforeEach(() => {
     "/driver/trips/list": page([trip]),
     "/driver/advance-requests": [],
     "/driver/leave-requests": [],
+    "/driver/asset-requests": [],
   };
   vi.mocked(apiGet).mockImplementation(async (path: string) => {
     const key = path.split("?")[0];
@@ -606,6 +608,7 @@ describe("Kazançlarım ve Zimmetim", () => {
         closedOn: null,
         status: "ACTIVE",
         notes: null,
+        receivedAt: null,
       },
     ];
     const first = renderAt("/hesabim/zimmetim", selfRoutes);
@@ -616,5 +619,82 @@ describe("Kazançlarım ve Zimmetim", () => {
     responses["/driver/assets"] = [];
     renderAt("/hesabim/zimmetim", selfRoutes);
     expect(await screen.findByText("Üzerinizde zimmetli eşya yok.")).toBeTruthy();
+  });
+
+  const tablet = {
+    id: "z1",
+    assetName: "Tablet",
+    assetCategory: null,
+    serialNo: null,
+    quantity: 1,
+    assignedOn: "2026-10-01",
+    closedOn: null,
+    status: "ACTIVE",
+    notes: null,
+    receivedAt: null,
+  };
+
+  it("teslim aldım: dosya seçilmeden onaylanmaz, dosyayla gönderilir", async () => {
+    responses["/driver/assets"] = [tablet];
+    vi.mocked(apiUpload).mockResolvedValue({});
+    renderAt("/hesabim/zimmetim", selfRoutes);
+    fireEvent.click(await screen.findByRole("button", { name: "Teslim aldım" }));
+    const confirm = screen.getByRole("button", { name: "Onayla" }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    const file = new File(["x"], "teslim.jpg", { type: "image/jpeg" });
+    fireEvent.change(screen.getByTestId("receive-file"), { target: { files: [file] } });
+    expect(confirm.disabled).toBe(false);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(vi.mocked(apiUpload)).toHaveBeenCalledTimes(1));
+    const [path, form] = vi.mocked(apiUpload).mock.calls[0];
+    expect(path).toBe("/driver/assets/z1/receive");
+    expect((form as FormData).get("file")).toBeTruthy();
+  });
+
+  it("zimmet talebi: bildirilen kesinti onaydan önce görünür; açık talepte yeni talep yok", async () => {
+    responses["/driver/assets"] = [{ ...tablet, receivedAt: "2026-10-02T08:00:00Z" }];
+    responses["/driver/asset-requests"] = [
+      {
+        id: "r1",
+        assignmentId: "z1",
+        assetName: "Tablet",
+        driverId: "d1",
+        driverName: "Veli",
+        kind: "LOSS",
+        note: "Kayboldu",
+        fileId: null,
+        status: "QUOTED",
+        deduction: { amount: "750.00", currency: "TRY" },
+        chargeDriver: true,
+        outcome: null,
+        decisionNote: null,
+        createdAt: "2026-12-01T08:00:00Z",
+        quotedAt: "2026-12-02T08:00:00Z",
+        decidedAt: null,
+      },
+    ];
+    renderAt("/hesabim/zimmetim", selfRoutes);
+    expect(await screen.findByText(/Bildirilen kesinti: 750,00 TRY/)).toBeTruthy();
+    expect(screen.getByText(/Teslim aldığınızı onayladınız/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Teslim aldım" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "İade / hasar / kayıp bildir" })).toBeNull();
+  });
+
+  it("zimmet talebi gönderimi tür ve açıklamayla gider", async () => {
+    responses["/driver/assets"] = [tablet];
+    vi.mocked(apiUpload).mockResolvedValue({});
+    renderAt("/hesabim/zimmetim", selfRoutes);
+    fireEvent.click(await screen.findByRole("button", { name: "İade / hasar / kayıp bildir" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Hasar" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Açıklama" }), {
+      target: { value: "Ekran kırık" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Gönder" }));
+    await waitFor(() => expect(vi.mocked(apiUpload)).toHaveBeenCalledTimes(1));
+    const [path, form] = vi.mocked(apiUpload).mock.calls[0];
+    expect(path).toBe("/driver/assets/z1/requests");
+    expect((form as FormData).get("kind")).toBe("DAMAGE");
+    expect((form as FormData).get("note")).toBe("Ekran kırık");
+    expect((form as FormData).get("clientId")).toBeTruthy();
   });
 });

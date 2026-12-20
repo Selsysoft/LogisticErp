@@ -23,6 +23,7 @@ import { apiGet, apiRequest } from "../../api/client";
 import { PageHeader } from "../../components/PageHeader";
 import { FormDialog } from "../finance/common";
 import { formatDateTime } from "../operations/common";
+import { AssetRequestQueue } from "./AssetRequestQueue";
 import { ChatThread } from "./ChatThread";
 
 interface Conversation {
@@ -45,7 +46,8 @@ interface RecentTrip {
 
 /**
  * Şoför Masası (sofor.md SFR-070): solda aramalı konuşma listesi (okunmamış, acil vurgulu), sağda
- * seçili şoförün genel akışı ve son iki seferinin sohbet akordeonu; duyuru gönderme.
+ * seçili şoförün genel akışı ve son iki seferinin sohbet akordeonu; duyuru gönderme; zimmet talepleri
+ * kuyruğu (SFR-F07-003).
  */
 export function DriverDeskPage() {
   const { t } = useTranslation();
@@ -83,6 +85,7 @@ export function DriverDeskPage() {
           {notice}
         </Alert>
       )}
+      <AssetRequestQueue />
       <Box
         sx={{
           display: "grid",

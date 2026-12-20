@@ -76,7 +76,10 @@ public final class DriverSelfDtos {
       BigDecimal latitude,
       BigDecimal longitude) {}
 
-  /** Sürücünün kendi zimmeti (P8-B4): değer, kişi ve iş yeri alanı yok. */
+  /**
+   * Sürücünün kendi zimmeti (P8-B4): değer, kişi ve iş yeri alanı yok. {@code receivedAt} "teslim
+   * aldım" onayı (SFR-F07-001); yoksa null.
+   */
   @Schema(name = "DriverOwnAsset")
   public record DriverOwnAsset(
       UUID id,
@@ -87,7 +90,8 @@ public final class DriverSelfDtos {
       LocalDate assignedOn,
       AssignmentStatus status,
       LocalDate closedOn,
-      String notes) {}
+      String notes,
+      java.time.Instant receivedAt) {}
 
   public record DriverTripDetailResponse(
       UUID id,

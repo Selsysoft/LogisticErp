@@ -1,8 +1,10 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, apiGet, apiRequest } from "../../api/client";
+import { ApiError, apiGet, apiRequest, apiUpload } from "../../api/client";
 import type { Page } from "../finance/types";
 import type {
   AdvanceKind,
+  AssetRequestKind,
+  AssetRequestResponse,
   DriverAccountSummary,
   DriverEarnings,
   DriverOwnAsset,
@@ -32,6 +34,7 @@ export const selfKeys = {
   leaves: [...ROOT, "leaves"] as const,
   earnings: (from: string, to: string) => [...ROOT, "earnings", from, to] as const,
   assets: [...ROOT, "assets"] as const,
+  assetRequests: [...ROOT, "asset-requests"] as const,
 };
 
 /** Bağsız `DRIVER_APP` kullanıcısının 403'ü: hata değil "bağlı değil" durumu. */
@@ -189,5 +192,42 @@ export function useMyAssets() {
     queryKey: selfKeys.assets,
     queryFn: () => apiGet<DriverOwnAsset[]>("/driver/assets"),
     retry,
+  });
+}
+
+export function useMyAssetRequests() {
+  return useQuery({
+    queryKey: selfKeys.assetRequests,
+    queryFn: () => apiGet<AssetRequestResponse[]>("/driver/asset-requests"),
+    retry,
+  });
+}
+
+/** "Teslim aldım": fotoğraf ya da belge zorunlu (SFR-F07-001). */
+export function useReceiveAsset() {
+  return useSelfMutation(({ id, file }: { id: string; file: File }) => {
+    const form = new FormData();
+    form.append("file", file);
+    return apiUpload(`/driver/assets/${id}/receive`, form);
+  });
+}
+
+interface AssetRequestInput {
+  id: string;
+  clientId: string;
+  kind: AssetRequestKind;
+  note: string;
+  file: File | null;
+}
+
+/** İade/hasar/kayıp talebi (SFR-F07-002); dosya isteğe bağlı. */
+export function useCreateAssetRequest() {
+  return useSelfMutation((input: AssetRequestInput) => {
+    const form = new FormData();
+    form.append("clientId", input.clientId);
+    form.append("kind", input.kind);
+    if (input.note.trim()) form.append("note", input.note.trim());
+    if (input.file) form.append("file", input.file);
+    return apiUpload<AssetRequestResponse>(`/driver/assets/${input.id}/requests`, form);
   });
 }

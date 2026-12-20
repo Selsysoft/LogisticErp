@@ -44,6 +44,8 @@ public class FleetAssetAssignment extends AuditableEntity {
   private boolean chargeDriver;
   private LocalDate deductionReversedOn;
   private String deductionReversalReason;
+  private java.time.Instant driverReceivedAt;
+  private UUID driverReceivedFileId;
 
   protected FleetAssetAssignment() {}
 
@@ -106,6 +108,20 @@ public class FleetAssetAssignment extends AuditableEntity {
 
   public String getDeductionReversalReason() {
     return deductionReversalReason;
+  }
+
+  /** Şoförün "teslim aldım" onayı (sofor.md SFR-F07-001); dosyasız kaydedilmez, tek kez. */
+  public void markReceived(java.time.Instant at, UUID fileId) {
+    this.driverReceivedAt = at;
+    this.driverReceivedFileId = fileId;
+  }
+
+  public java.time.Instant getDriverReceivedAt() {
+    return driverReceivedAt;
+  }
+
+  public UUID getDriverReceivedFileId() {
+    return driverReceivedFileId;
   }
 
   public boolean isActive() {

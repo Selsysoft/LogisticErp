@@ -2753,6 +2753,132 @@
         "required" : [ "costId" ],
         "type" : "object"
       },
+      "AssetReceiptResponse" : {
+        "properties" : {
+          "assignmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "fileId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "receivedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AssetRequestApproveBody" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "outcome" : {
+            "enum" : [ "ACTIVE", "RETURNED", "LOST", "SCRAPPED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "date", "outcome" ],
+        "type" : "object"
+      },
+      "AssetRequestQuoteBody" : {
+        "properties" : {
+          "chargeDriver" : {
+            "type" : "boolean"
+          },
+          "deduction" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AssetRequestRejectBody" : {
+        "properties" : {
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "note" ],
+        "type" : "object"
+      },
+      "AssetRequestResponse" : {
+        "properties" : {
+          "assetName" : {
+            "type" : "string"
+          },
+          "assignmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "chargeDriver" : {
+            "type" : "boolean"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decisionNote" : {
+            "type" : "string"
+          },
+          "deduction" : {
+            "$ref" : "#/components/schemas/Money"
+          },
+          "driverId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "driverName" : {
+            "type" : "string"
+          },
+          "fileId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "RETURN", "DAMAGE", "LOSS" ],
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "outcome" : {
+            "enum" : [ "ACTIVE", "RETURNED", "LOST", "SCRAPPED" ],
+            "type" : "string"
+          },
+          "quotedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDING", "QUOTED", "APPROVED", "REJECTED" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "AssignDriverRequest" : {
         "properties" : {
           "driverId" : {
@@ -7959,6 +8085,10 @@
           "quantity" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "receivedAt" : {
+            "format" : "date-time",
+            "type" : "string"
           },
           "serialNo" : {
             "type" : "string"
@@ -35065,6 +35195,27 @@
         "tags" : [ "driver-advance-controller" ]
       }
     },
+    "/api/v1/driver/asset-requests" : {
+      "get" : {
+        "operationId" : "mine_assetRequests",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/AssetRequestResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "asset-request-controller" ]
+      }
+    },
     "/api/v1/driver/assets" : {
       "get" : {
         "operationId" : "assets",
@@ -35084,6 +35235,113 @@
           }
         },
         "tags" : [ "driver-self-controller" ]
+      }
+    },
+    "/api/v1/driver/assets/{id}/receive" : {
+      "post" : {
+        "operationId" : "receive",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "format" : "binary",
+                    "type" : "string"
+                  }
+                },
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssetReceiptResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "asset-request-controller" ]
+      }
+    },
+    "/api/v1/driver/assets/{id}/requests" : {
+      "post" : {
+        "operationId" : "create_assetRequest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "clientId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "RETURN", "DAMAGE", "LOSS" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "note",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "format" : "binary",
+                    "type" : "string"
+                  }
+                },
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssetRequestResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "asset-request-controller" ]
       }
     },
     "/api/v1/driver/earnings" : {
@@ -45782,6 +46040,147 @@
           }
         },
         "tags" : [ "fleet-asset-controller" ]
+      }
+    },
+    "/api/v1/fleet/asset-requests" : {
+      "get" : {
+        "operationId" : "list_assetRequests",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "open",
+          "required" : false,
+          "schema" : {
+            "default" : true,
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/AssetRequestResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "asset-request-controller" ]
+      }
+    },
+    "/api/v1/fleet/asset-requests/{id}/approve" : {
+      "post" : {
+        "operationId" : "approve_assetRequest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AssetRequestApproveBody"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssetRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "asset-request-controller" ]
+      }
+    },
+    "/api/v1/fleet/asset-requests/{id}/quote" : {
+      "post" : {
+        "operationId" : "quote_assetRequest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AssetRequestQuoteBody"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssetRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "asset-request-controller" ]
+      }
+    },
+    "/api/v1/fleet/asset-requests/{id}/reject" : {
+      "post" : {
+        "operationId" : "reject_assetRequest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AssetRequestRejectBody"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssetRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "asset-request-controller" ]
       }
     },
     "/api/v1/fleet/assets" : {

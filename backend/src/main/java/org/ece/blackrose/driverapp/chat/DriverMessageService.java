@@ -438,7 +438,7 @@ public class DriverMessageService {
   }
 
   /** Yalnız fotoğraf (PNG/JPEG) ve PDF (sofor.md SFR-034); içerikten tanınır. */
-  static String sniff(byte[] content) {
+  public static String sniff(byte[] content) {
     if (content.length >= 4
         && content[0] == (byte) 0x89
         && content[1] == 'P'

@@ -352,7 +352,8 @@ public class DriverSelfService {
                   x.getAssignedOn(),
                   x.getStatus(),
                   x.getClosedOn(),
-                  x.getNotes());
+                  x.getNotes(),
+                  x.getDriverReceivedAt());
             })
         .toList();
   }

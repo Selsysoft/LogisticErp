@@ -231,8 +231,8 @@ Ayrı bir **"Şoför Masası"** ekranı: sohbet, acil konum kutusu (vurgulu, oku
 | `driver_trip_step` veya `driver_event` genişletmesi | step, stop_id, corrects_event_id, device_time, server_time | F03 |
 | `driver_expense_file` | expense_id, file_id, sıra (≤ 6) | F06 |
 | `driver_expense_event` | expense_id, action, from/to, note, user, at | F06 |
-| `asset_request` | assignment_id, kind (RECEIVED/RETURN/DAMAGE/LOST), note, status, deduction_shown | F07 |
-| `asset_request_file` | request_id, file_id (teslim aldımda ≥ 1 zorunlu) | F07 |
+| `fleet_asset_request` (V116) | assignment_id, client_id, kind (RETURN/DAMAGE/LOSS), note, file_id, status (PENDING/QUOTED/APPROVED/REJECTED), kesinti, outcome | F07 |
+| `fleet_asset_assignment` + (V116) | driver_received_at, driver_received_file_id (ikisi birlikte; teslim aldım) | F07 |
 | `driver_document_submission` | driver_id, kaynak (compliance/driver_document), type, file_id, status, review_note, reviewer, sürüm | F08 |
 | `driver_exit_reconciliation` | driver_id, decision, note, at, ekstre özeti (salt görüntü) | F11 |
 
@@ -535,7 +535,7 @@ Tümü ekleme-yalnız; para tutarı ve bakiye bu tablolarda **saklanmaz**, defte
 | F04 | Ortak sohbet + duyuru + Şoför Masası (sohbet bölümü) | P0 | Yüksek | F02 | SFR-020, 030…034, 070 | Bitti (fc7531a) |
 | F05 | Acil konum + 5 dk paylaşımın takip cihazlı araçta kapanması | P0 | Orta | F02, F04 | SFR-040…042 | Bitti |
 | F06 | Masraf: çoklu görsel, yeniden gönderim, durum geçmişi, döviz gösterimi | P1 | Orta | F04 | SFR-020…022, 024 | Bitti |
-| F07 | Zimmet: teslim aldım + iade/hasar/kayıp talepleri | P1 | Orta | F04 | SFR-025, 026 | Bekliyor |
+| F07 | Zimmet: teslim aldım + iade/hasar/kayıp talepleri | P1 | Orta | F04 | SFR-025, 026 | Bitti |
 | F08 | Evraklarım + onay kuyruğu + süre hatırlatma | P1 | Orta | F02 | SFR-050…052 | Bekliyor |
 | F09 | Sefer belgeleri (CMR/irsaliye/POD) görüntüleme + paylaşım | P1 | Düşük | F01 | SFR-060, 061 | Bekliyor |
 | F10 | Çevrimdışı genişletme (mesaj/acil kuyruğu, okuma önbelleği) | P1 | Orta | F04, F05 | SFR-071 | Bekliyor |
@@ -632,10 +632,10 @@ Durum değerleri: `Bekliyor` · `Devam` · `Bitti` · `Engelli` (engel nedeni ya
 
 | ID | Görev | Durum |
 |---|---|---|
-| SFR-F07-001 | Teslim aldım: onay → fotoğraf/belge zorunlu yükleme; dosya olmadan kayıt oluşmaz | Bekliyor |
-| SFR-F07-002 | İade/hasar/kayıp talebi (fotoğraf isteğe bağlı), talep zimmeti değiştirmez | Bekliyor |
-| SFR-F07-003 | Filo Müdürü onayı (Şoför Masası kuyruğu); kesinti tutarı onaydan önce şoföre gösterilir; onayla mevcut kapanış akışı | Bekliyor |
-| SFR-F07-004 | Talep olaylarının sohbete bağlamlı sistem mesajı olarak düşmesi | Bekliyor |
+| SFR-F07-001 | Teslim aldım: onay → fotoğraf/belge zorunlu yükleme; dosya olmadan kayıt oluşmaz | Bitti |
+| SFR-F07-002 | İade/hasar/kayıp talebi (fotoğraf isteğe bağlı), talep zimmeti değiştirmez | Bitti |
+| SFR-F07-003 | Filo Müdürü onayı (Şoför Masası kuyruğu); kesinti tutarı onaydan önce şoföre gösterilir; onayla mevcut kapanış akışı | Bitti |
+| SFR-F07-004 | Talep olaylarının sohbete bağlamlı sistem mesajı olarak düşmesi | Bitti |
 
 **F08 — Evraklarım**
 
@@ -856,6 +856,21 @@ Açık: A-1 (acil konum saklama süresi) cevapsız; varsayılan uygulandı — k
 | SFR-F04-009 | `DriverMessageService` konuşma listesi, duyuru ve ofis sohbet uçlarında iş yeri süzgeci kaldırıldı (ofis izni şartı kalır). Acil konum uyarısı da artık iş yerinden bağımsız: sefer yönetme ya da filo düzenleme izni olan herkese gider (Şoför Masası'nda herkes acil satırını gördüğü için). `DriverChatIT.officeUserLimitedToAnotherBranchStillSeesEveryDriver` |
 
 - Tam doğrulama (F05 + F06): yarıda kaldı. Sunucu `verify` yaklaşık 289 test sınıfını hatasız geçtikten sonra Docker Desktop kilitlendi (bellek). A-2/A-5 sonrası sunucu testleri (DriverAppIT, DriverChatIT, EmergencyIT) **çalıştırılmadı**; kullanıcı 2026-12-20'de "testleri atla" dedi. Ön yüz: lint, biçim, 2954 test ve build geçti. ⚠️ Sonraki ilk Docker'lı oturumda tam `verify` koşulmalı.
+
+### 24.12 Faz F07 raporu — 2026-12-20
+
+| # | Ne yapıldı |
+|---|---|
+| F07-001 | V116: zimmete `driver_received_at` + `driver_received_file_id` (ikisi birlikte dolar). `POST /driver/assets/{id}/receive` dosya ister (yoksa 400 `FILE_REQUIRED`); tekrar çağrı ilk kaydı döner. Dosya zimmetin belgeleri arasında (`ASSET_ASSIGNMENT`) saklanır; ofis mevcut belge listesinden görür. Şoför kendi zimmetinde `receivedAt` görür |
+| F07-002 | `fleet_asset_request`; `POST /driver/assets/{id}/requests` (clientId, tür İade/Hasar/Kayıp, açıklama, isteğe bağlı JPEG/PNG/PDF). Zimmet başına tek açık talep (409 `ASSET_REQUEST_OPEN`, kısmi benzersiz dizin); aynı clientId ikinci kayıt açmaz; talep zimmeti değiştirmez. `GET /driver/asset-requests` |
+| F07-003 | Ofis: `GET /fleet/asset-requests` (FLEET_VIEW), `quote` / `approve` / `reject` (FLEET_EDIT). Kesinti yalnız hasar/kayıpta, FINANCIAL_VIEW ister; şoföre QUOTED olarak gösterilir. Onay `FleetAssetService.close`'u teklif edilen kesinti ve "cariye yaz" işaretiyle çağırır (kesinti yalnız kayıp/hurdada; cari yazımı tek motor `LedgerService` üzerinden mevcut akış). Şoför Masası'nın üstünde "Zimmet talepleri" kuyruğu |
+| F07-004 | Talep, kesinti bildirimi, onay ve ret şoförün konuşmasına `ASSET_REQUEST` bağlamlı sistem mesajı olarak düşer; kararlar şoföre `ASSET_DECISION` bildirimi gönderir. Teslim aldım genel konuşmaya sistem satırı düşer |
+| UI | Hesabım › Zimmetim: "Teslim aldım" (dosya seçilmeden onay pasif), "İade / hasar / kayıp bildir" (açık talep varken gizli), talep satırı, bildirilen kesinti uyarısı, bağlamlı sohbet düğmesi |
+
+**Doğrulama:**
+- Ön yüz: tsc, lint (1 eski uyarı), biçim, build; `SelfService.test` 30/30 (3 yeni), `AssetRequestQueue.test` 3/3, `contract.test` 12/12 geçti. Tam ön yüz test takımı bu fazda koşulmadı.
+- Sunucu: derleniyor; yeni `AssetRequestIT` (2 senaryo) yazıldı ama **çalıştırılmadı** (Docker kilitli; kullanıcı "testleri atla" dedi).
+- ⚠️ `docs/api/openapi.json` F07 şemaları ve uçları elle eklendi (Docker olmadan `OpenApiContractIT -Dopenapi.update=true` koşulamadı). Docker'lı ilk oturumda üretilip farkı kontrol edilmeli.
 
 ## 25. Kabul kriterleri
 

@@ -221,6 +221,32 @@ export interface DriverOwnAsset {
   closedOn: string | null;
   status: "ACTIVE" | "RETURNED" | "LOST" | "SCRAPPED";
   notes: string | null;
+  /** "Teslim aldım" onayı (SFR-F07-001); yoksa null. */
+  receivedAt: string | null;
+}
+
+export type AssetRequestKind = "RETURN" | "DAMAGE" | "LOSS";
+export type AssetRequestStatus = "PENDING" | "QUOTED" | "APPROVED" | "REJECTED";
+
+/** Şema `AssetRequestResponse` (`GET /driver/asset-requests`, `/fleet/asset-requests`). */
+export interface AssetRequestResponse {
+  id: string;
+  assignmentId: string;
+  assetName: string | null;
+  driverId: string;
+  driverName: string | null;
+  kind: AssetRequestKind;
+  note: string | null;
+  fileId: string | null;
+  status: AssetRequestStatus;
+  /** Ofiste FINANCIAL_VIEW yoksa null; şoför kendi kesintisini görür. */
+  deduction: { amount: string; currency: string } | null;
+  chargeDriver: boolean;
+  outcome: DriverOwnAsset["status"] | null;
+  decisionNote: string | null;
+  createdAt: string;
+  quotedAt: string | null;
+  decidedAt: string | null;
 }
 
 export type AdvanceAction =
