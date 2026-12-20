@@ -933,6 +933,38 @@ Açık: A-1 (acil konum saklama süresi) cevapsız; varsayılan uygulandı — k
 
 **Başka bilgisayarda yapılacaklar (tüm fazlar):** tam `mvn -B -f backend/pom.xml verify`; özellikle `DriverAppIT`, `DriverChatIT`, `EmergencyIT`, `AssetRequestIT`, `DocumentSubmissionIT`, `DriverReconciliationIT`, `DriverAccountIT`, kimlik/giriş IT'leri; `OpenApiContractIT -Dopenapi.update=true` ile elle düzenlenen `openapi.json`'ın yeniden üretilmesi; tam vitest. Ardından `15_SOFOR_CIHAZ_TEST_LISTESI.md` gerçek cihazlarda.
 
+### 24.18 Başka bilgisayarda çalıştırılacak test komutları
+
+Depo kökünden (`LogisticErp`), sırayla. Docker Desktop açık olmalı. PowerShell'de `-D…` argümanları tırnak içinde yazılır.
+
+```powershell
+# 0) Kodu alın: dal zto-finans-eklemeleri, son commit b23f800
+docker compose up -d --wait
+
+# 1) OpenAPI dosyasını yeniden üretin (elle düzenlendi, mutlaka ilk adım)
+mvn -B -f backend/pom.xml verify "-Dit.test=OpenApiContractIT" "-Dopenapi.update=true"
+git diff --stat docs/api/openapi.json   # fark çıkarsa inceleyip commit edin
+
+# 2) Şoför fazlarının hiç çalıştırılmamış entegrasyon testleri (hızlı ön kontrol)
+mvn -B -f backend/pom.xml verify "-Dit.test=DriverAppIT,DriverChatIT,EmergencyIT,AssetRequestIT,DocumentSubmissionIT,DriverReconciliationIT,DriverAccountIT,OpenApiContractIT"
+
+# 3) Tam arka uç doğrulaması (~9–15 dk; JaCoCo eşikleri: satır %93, dal %76)
+mvn -B -f backend/pom.xml verify
+
+# 4) Tam ön yüz doğrulaması
+cd frontend
+npm ci
+npm run lint
+npm run format:check
+npm test
+npm run build
+cd ..
+```
+
+- 1. adım `openapi.json`'u değiştirirse 4. adımdaki `contract.test.ts` ön yüz tiplerini yeni dosyaya göre denetler. Orada kırılan bir şey olursa sebebi elle yazılmış şemadır.
+- 2. adım isteğe bağlıdır: 3. adım bu testleri de kapsar. Yalnız hata çıkarsa sorunu daha hızlı daraltır.
+- Testlerden sonra gerçek telefonlarda `docs/devreye-alma/15_SOFOR_CIHAZ_TEST_LISTESI.md` yürütülür.
+
 ## 25. Kabul kriterleri
 
 1. Şoför yalnız kendi seferini, carisini, zimmetini, evrakını ve mesajını görür; başka şoförün kaydına istek 403/404 döner (arka uç testiyle).
