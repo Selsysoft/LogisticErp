@@ -14,6 +14,8 @@ import {
   TableRow,
   TextField,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -35,6 +37,8 @@ export const DISPUTE_ENABLED = false;
  */
 export function ReconciliationSection({ enabled }: { enabled: boolean }) {
   const { t } = useTranslation();
+  const theme = useTheme();
+  const compact = useMediaQuery(theme.breakpoints.down("sm"));
   const reconciliation = useMyReconciliation(enabled);
   const answer = useAnswerReconciliation();
   const [clientId, setClientId] = useState(newClientId);
@@ -83,43 +87,100 @@ export function ReconciliationSection({ enabled }: { enabled: boolean }) {
             {t("driverSelf.reconciliation.truncated")}
           </Typography>
         )}
-        {data.lines.length > 0 && (
-          <Box sx={{ overflowX: "auto" }}>
-            <Table size="small" aria-label={t("driverSelf.reconciliation.statement")}>
-              <TableHead>
-                <TableRow>
-                  <TableCell sx={{ whiteSpace: "nowrap" }}>
-                    {t("driverSelf.reconciliation.date")}
-                  </TableCell>
-                  <TableCell sx={{ minWidth: 160 }}>
-                    {t("driverSelf.reconciliation.description")}
-                  </TableCell>
-                  <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                    {t("driverSelf.reconciliation.amount")}
-                  </TableCell>
-                  <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                    {t("driverSelf.reconciliation.balance")}
-                  </TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {data.lines.map((line, index) => (
-                  <TableRow key={`${line.date}-${index}`}>
-                    <TableCell sx={{ whiteSpace: "nowrap" }}>{formatDate(line.date)}</TableCell>
-                    <TableCell sx={{ minWidth: 160 }}>{line.description}</TableCell>
-                    <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+        {data.lines.length > 0 &&
+          (compact ? (
+            <Stack spacing={1} aria-label={t("driverSelf.reconciliation.statement")}>
+              {data.lines.map((line, index) => (
+                <Box
+                  key={`m-${line.date}-${index}`}
+                  sx={{
+                    p: 1.25,
+                    borderRadius: 1.5,
+                    border: "1px solid",
+                    borderColor: "divider",
+                    bgcolor: "#f8fafc",
+                  }}
+                >
+                  <Stack
+                    direction="row"
+                    sx={{ justifyContent: "space-between", alignItems: "baseline", gap: 1 }}
+                  >
+                    <Typography variant="caption" color="text.secondary">
+                      {formatDate(line.date)}
+                    </Typography>
+                    <Typography
+                      sx={{
+                        fontWeight: 700,
+                        fontVariantNumeric: "tabular-nums",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
                       {line.direction === "CREDIT" ? "−" : ""}
                       {formatSelfAmount(line.amount, line.currency)}
+                    </Typography>
+                  </Stack>
+                  <Typography variant="body2" sx={{ mt: 0.25, overflowWrap: "anywhere" }}>
+                    {line.description}
+                  </Typography>
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{
+                      display: "block",
+                      textAlign: "right",
+                      mt: 0.25,
+                      fontVariantNumeric: "tabular-nums",
+                    }}
+                  >
+                    {t("driverSelf.reconciliation.balance")}:{" "}
+                    {formatSelfAmount(line.balance, line.currency)}
+                  </Typography>
+                </Box>
+              ))}
+            </Stack>
+          ) : (
+            <Box sx={{ overflowX: "auto" }}>
+              <Table size="small" aria-label={t("driverSelf.reconciliation.statement")}>
+                <TableHead>
+                  <TableRow>
+                    <TableCell sx={{ whiteSpace: "nowrap" }}>
+                      {t("driverSelf.reconciliation.date")}
+                    </TableCell>
+                    <TableCell sx={{ minWidth: 160 }}>
+                      {t("driverSelf.reconciliation.description")}
                     </TableCell>
                     <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                      {formatSelfAmount(line.balance, line.currency)}
+                      {t("driverSelf.reconciliation.amount")}
+                    </TableCell>
+                    <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                      {t("driverSelf.reconciliation.balance")}
                     </TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Box>
-        )}
+                </TableHead>
+                <TableBody>
+                  {data.lines.map((line, index) => (
+                    <TableRow key={`${line.date}-${index}`}>
+                      <TableCell sx={{ whiteSpace: "nowrap" }}>{formatDate(line.date)}</TableCell>
+                      <TableCell sx={{ minWidth: 160 }}>{line.description}</TableCell>
+                      <TableCell
+                        align="right"
+                        sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}
+                      >
+                        {line.direction === "CREDIT" ? "−" : ""}
+                        {formatSelfAmount(line.amount, line.currency)}
+                      </TableCell>
+                      <TableCell
+                        align="right"
+                        sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}
+                      >
+                        {formatSelfAmount(line.balance, line.currency)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </Box>
+          ))}
         {answer.error && (
           <Alert severity="error">
             {answer.error instanceof ApiError ? answer.error.message : String(answer.error)}

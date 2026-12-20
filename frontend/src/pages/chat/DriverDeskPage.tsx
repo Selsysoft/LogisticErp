@@ -100,9 +100,6 @@ export function DriverDeskPage() {
           {notice}
         </Alert>
       )}
-      <AssetRequestQueue />
-      <DocumentSubmissionQueue />
-      <ReconciliationQueue />
       <Box
         sx={{
           display: "grid",
@@ -256,6 +253,9 @@ export function DriverDeskPage() {
           )}
         </Paper>
       </Box>
+      <AssetRequestQueue />
+      <DocumentSubmissionQueue />
+      <ReconciliationQueue />
       {reconciling && selected && (
         <RequestReconciliationDialog
           driverId={selected}

@@ -249,6 +249,8 @@ function respond(call: Call): unknown {
   }
   if (method === "GET") return [];
   if (method === "POST" && path === "/fleet/drivers") return { id: "d9" };
+  if (method === "POST" && path === "/fleet/drivers/d9/account")
+    return { email: "ayse@sofor.test", status: "INVITED" };
   if (method === "POST" && path.startsWith("/fleet/drivers/d1/")) return { id: "r1" };
   if (method === "POST" && path === "/shipment/driver-expenses") return { id: "e9" };
   if (method === "POST" && path === "/fleet/vehicles/v2/drivers") return {};
@@ -423,6 +425,29 @@ describe("Sürücü listesi (DA-2 2.4, 2.9, 2.10)", { timeout: 30_000 }, () => {
       nationalId: "10000000146",
       address: null,
     });
+  });
+
+  it("DRIVER_ACCOUNT_MANAGE varsa tek adımda şoför uygulaması hesabı da açılır", async () => {
+    grant("FLEET_VIEW", "FLEET_EDIT", "DRIVER_ACCOUNT_MANAGE");
+    renderAt("/fleet/drivers");
+    fireEvent.click(await screen.findByRole("button", { name: "Sürücü ekle" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /Kod/ }), {
+      target: { value: "S4" },
+    });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /Ad soyad/ }), {
+      target: { value: "Ayşe Hesap" },
+    });
+    pick(dialog, /İş yeri/, "Merkez");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /Kullanıcı e-postası/ }), {
+      target: { value: "ayse@sofor.test" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === "POST" && c.path === "/fleet/drivers/d9/account")).toBe(
+        true,
+      ),
+    );
   });
 });
 

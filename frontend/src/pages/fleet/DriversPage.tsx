@@ -142,9 +142,14 @@ export function DriversPage() {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canEdit = useCan("FLEET_EDIT");
+  const canManageAccount = useCan("DRIVER_ACCOUNT_MANAGE");
   const canFinancial = useCan("FINANCIAL_VIEW");
   const [params] = useSearchParams();
   const [adding, setAdding] = useState(false);
+  const [addNotice, setAddNotice] = useState<{
+    severity: "success" | "warning";
+    text: string;
+  } | null>(null);
   const createdIdRef = useRef<string | null>(null);
   const fields = useDriverFields();
   const drawer = useDriverDrawer();
@@ -229,6 +234,11 @@ export function DriversPage() {
           </Button>
         )}
       </SectionHeader>
+      {addNotice && (
+        <Alert severity={addNotice.severity} onClose={() => setAddNotice(null)}>
+          {addNotice.text}
+        </Alert>
+      )}
       <FacetFilterBar id="surucu-suzgec" config={config} client={filter.state} />
       <FleetBox tone="primary">
         <QueryState isPending={drivers.isPending} error={drivers.error} />
@@ -363,11 +373,23 @@ export function DriversPage() {
           title={t("fleet.action.newDriver")}
           notice={() => (
             <Alert severity="info">
-              Sürücü eklendikten sonra kartı otomatik açılır; oradan veya &quot;Toplu hesap aç&quot;
-              düğmesinden şoför uygulaması hesabı açabilirsiniz.
+              Sürücü eklendikten sonra kartı otomatik açılır. İsterseniz aşağıya e-posta yazarak
+              kaydetme anında şoför uygulaması hesabını hemen açabilir, ya da boş bırakıp karttan /
+              &quot;Toplu hesap aç&quot; düğmesinden cep telefonuyla hesap oluşturabilirsiniz.
             </Alert>
           )}
-          fields={fields}
+          fields={
+            canManageAccount
+              ? [
+                  ...fields,
+                  {
+                    name: "accountEmail",
+                    label: `${t("driver.link.email")} (isteğe bağlı — otomatik hesap aç)`,
+                    helperText: t("driver.account.openHelp"),
+                  },
+                ]
+              : fields
+          }
           onClose={() => setAdding(false)}
           onSubmit={async (values, flags) => {
             const created = await apiRequest<{ id?: string }>("POST", "/fleet/drivers", {
@@ -375,6 +397,25 @@ export function DriversPage() {
               ...driverPayload(values, flags),
             });
             createdIdRef.current = created?.id ?? null;
+            const accountEmail = String(values.accountEmail ?? "").trim();
+            if (created?.id && canManageAccount && accountEmail) {
+              try {
+                await apiRequest("POST", `/fleet/drivers/${created.id}/account`, {
+                  email: accountEmail,
+                });
+                setAddNotice({
+                  severity: "success",
+                  text: `Sürücü eklendi ve "${accountEmail}" adresi için şoför uygulaması hesabı açıldı.`,
+                });
+              } catch (err) {
+                setAddNotice({
+                  severity: "warning",
+                  text: `Sürücü eklendi ancak şoför hesabı açılamadı (${err instanceof Error ? err.message : String(err)}). Açılan karttan tekrar deneyebilirsiniz.`,
+                });
+              }
+            } else {
+              setAddNotice({ severity: "success", text: "Sürücü eklendi." });
+            }
             return created;
           }}
           onSaved={() => {

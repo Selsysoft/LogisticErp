@@ -1,3 +1,9 @@
+import AccountCircleOutlinedIcon from "@mui/icons-material/AccountCircleOutlined";
+import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutline";
+import LocalShippingOutlinedIcon from "@mui/icons-material/LocalShippingOutlined";
+import LogoutIcon from "@mui/icons-material/Logout";
+import NotificationsNoneOutlinedIcon from "@mui/icons-material/NotificationsNoneOutlined";
+import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import {
   Alert,
   Box,
@@ -110,15 +116,25 @@ export function DriverLayout() {
     return () => window.clearInterval(timer);
   }, [sharing, onRoad]);
 
-  const navButton = (path: string, label: string, active: boolean) => (
+  const navButton = (path: string, label: string, active: boolean, icon: React.ReactNode) => (
     <Button
       component={RouterLink}
       to={path}
-      variant={active ? "contained" : "outlined"}
+      variant="text"
+      startIcon={icon}
       sx={{
         ...ACTIVE_TOUCH,
         whiteSpace: "nowrap",
-        ...(active ? {} : { bgcolor: "#ffffff" }),
+        flexShrink: 0,
+        borderRadius: 1.5,
+        px: 1.5,
+        fontWeight: active ? 700 : 500,
+        color: active ? TOKENS.primary.dark : "text.secondary",
+        bgcolor: active ? "#eff6ff" : "transparent",
+        borderBottom: active ? `2.5px solid ${TOKENS.primary.main}` : "2.5px solid transparent",
+        "&:hover": {
+          bgcolor: active ? "#e0efff" : "#f8fafc",
+        },
       }}
     >
       {label}
@@ -133,7 +149,7 @@ export function DriverLayout() {
           component="header"
           sx={{
             px: 2,
-            py: 1.5,
+            py: 1.25,
             color: "#fff",
             background: BRAND.gradient,
             boxShadow: TOKENS.depth.header,
@@ -146,6 +162,7 @@ export function DriverLayout() {
               mx: "auto",
               justifyContent: "space-between",
               alignItems: "center",
+              gap: 1,
             }}
           >
             {/* Ad, Hesabım'a gider: şifre, 2FA ve e-posta tercihleri orada. */}
@@ -153,36 +170,59 @@ export function DriverLayout() {
               color="inherit"
               component={RouterLink}
               to="/account"
-              sx={{ typography: "h6", fontWeight: 700, textTransform: "none", px: 0 }}
+              sx={{
+                typography: "h6",
+                fontWeight: 700,
+                textTransform: "none",
+                px: 0,
+                minWidth: 0,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
             >
               {me?.fullName}
             </Button>
-            <Button color="inherit" onClick={() => void signOut()}>
+            <Button
+              color="inherit"
+              size="small"
+              startIcon={<LogoutIcon />}
+              onClick={() => void signOut()}
+              sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
+            >
               {t("nav.logout")}
             </Button>
           </Stack>
         </Box>
-        <Stack spacing={2} sx={{ p: 2, maxWidth: 640, mx: "auto" }}>
+        <Stack spacing={2} sx={{ p: { xs: 1.5, sm: 2 }, maxWidth: 640, mx: "auto" }}>
           <Paper
             variant="outlined"
             sx={{
-              p: 1,
+              px: 0.75,
+              py: 0.5,
               borderRadius: 2,
               borderColor: TOKENS.divider,
               boxShadow: TOKENS.box.shadow,
               bgcolor: "#ffffff",
+              overflowX: "auto",
             }}
           >
-            <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap" }}>
+            <Stack
+              direction="row"
+              spacing={0.5}
+              sx={{ alignItems: "center", minWidth: "max-content" }}
+            >
               {navButton(
                 "/driver",
                 t("driver.nav.trips"),
                 pathname === "/driver" || pathname.startsWith("/driver/trips/"),
+                <LocalShippingOutlinedIcon fontSize="small" />,
               )}
               {navButton(
                 "/driver/expenses",
                 t("driver.nav.expenses"),
                 pathname.startsWith("/driver/expenses"),
+                <ReceiptLongOutlinedIcon fontSize="small" />,
               )}
               {navButton(
                 "/driver/messages",
@@ -190,6 +230,7 @@ export function DriverLayout() {
                   ? t("driver.nav.messagesCount", { count: chatUnread })
                   : t("driver.nav.messages"),
                 pathname.startsWith("/driver/messages"),
+                <ChatBubbleOutlineIcon fontSize="small" />,
               )}
               {navButton(
                 "/driver/notifications",
@@ -197,9 +238,15 @@ export function DriverLayout() {
                   ? t("driver.nav.notificationsCount", { count: unread })
                   : t("driver.nav.notifications"),
                 pathname.startsWith("/driver/notifications"),
+                <NotificationsNoneOutlinedIcon fontSize="small" />,
               )}
               {/* Kişisel ve finans işleri Hesabım'da (sofor.md SFR-001 b). */}
-              {navButton(SELF_SERVICE_PATH, t("driver.nav.account"), false)}
+              {navButton(
+                SELF_SERVICE_PATH,
+                t("driver.nav.account"),
+                false,
+                <AccountCircleOutlinedIcon fontSize="small" />,
+              )}
             </Stack>
           </Paper>
           <EmergencyButton shipmentId={roadTrips[0]?.id ?? null} />

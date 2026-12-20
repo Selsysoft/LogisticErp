@@ -83,58 +83,107 @@ export function SelfServiceLayout() {
               mx: "auto",
               alignItems: "center",
               justifyContent: "space-between",
-              flexWrap: "wrap",
               gap: 1,
             }}
           >
-            <Box sx={{ minWidth: 0 }}>
+            <Box sx={{ minWidth: 0, flexShrink: 1 }}>
               <Typography
                 variant="h6"
                 component="h1"
-                sx={{ fontWeight: TOKENS.topBar.fontWeight, lineHeight: 1.2 }}
+                sx={{
+                  fontWeight: TOKENS.topBar.fontWeight,
+                  lineHeight: 1.2,
+                  fontSize: { xs: "1.05rem", sm: "1.25rem" },
+                }}
               >
                 {t("driverSelf.title")}
               </Typography>
               <Typography
                 variant="body2"
-                sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                sx={{
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                  opacity: 0.92,
+                }}
               >
                 {profile.data?.fullName ?? me?.fullName}
               </Typography>
             </Box>
-            <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.5 }}>
+            <Stack
+              direction="row"
+              spacing={{ xs: 0.5, sm: 0.75 }}
+              sx={{ flexShrink: 0, alignItems: "center" }}
+            >
               <Button
                 color="inherit"
+                size="small"
                 component={RouterLink}
                 to={`${DRIVER_APP_PATH}/notifications`}
+                aria-label={t("driver.nav.notifications")}
+                sx={{
+                  minWidth: 0,
+                  px: { xs: 1, sm: 1.25 },
+                  whiteSpace: "nowrap",
+                  "& .MuiButton-startIcon": { mr: { xs: 0, sm: 0.75 } },
+                }}
                 startIcon={
                   <Badge badgeContent={unread} color="error" max={99}>
-                    <NotificationsIcon />
+                    <NotificationsIcon fontSize="small" />
                   </Badge>
                 }
               >
-                {t("driver.nav.notifications")}
+                <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+                  {t("driver.nav.notifications")}
+                </Box>
               </Button>
               <Button
                 color="inherit"
+                size="small"
                 component={RouterLink}
                 to={DRIVER_APP_PATH}
-                startIcon={<SmartphoneIcon />}
+                sx={{
+                  minWidth: 0,
+                  px: { xs: 1, sm: 1.25 },
+                  fontSize: { xs: "0.78rem", sm: "0.875rem" },
+                  whiteSpace: "nowrap",
+                  bgcolor: "rgba(255,255,255,0.14)",
+                  "&:hover": { bgcolor: "rgba(255,255,255,0.22)" },
+                }}
+                startIcon={<SmartphoneIcon fontSize="small" />}
               >
                 {t("driverSelf.driverApp")}
               </Button>
               {!isDriverOnly(me) && (
                 <Button
                   color="inherit"
+                  size="small"
                   component={RouterLink}
                   to="/"
-                  startIcon={<WorkOutlineIcon />}
+                  sx={{ minWidth: 0, px: { xs: 1, sm: 1.25 }, whiteSpace: "nowrap" }}
+                  startIcon={<WorkOutlineIcon fontSize="small" />}
                 >
-                  {t("driverSelf.office")}
+                  <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+                    {t("driverSelf.office")}
+                  </Box>
                 </Button>
               )}
-              <Button color="inherit" onClick={() => void signOut()} startIcon={<LogoutIcon />}>
-                {t("driverSelf.logout")}
+              <Button
+                color="inherit"
+                size="small"
+                aria-label={t("driverSelf.logout")}
+                onClick={() => void signOut()}
+                sx={{
+                  minWidth: 0,
+                  px: { xs: 0.75, sm: 1.25 },
+                  whiteSpace: "nowrap",
+                  "& .MuiButton-startIcon": { mr: { xs: 0, sm: 0.75 } },
+                }}
+                startIcon={<LogoutIcon fontSize="small" />}
+              >
+                <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+                  {t("driverSelf.logout")}
+                </Box>
               </Button>
             </Stack>
           </Stack>

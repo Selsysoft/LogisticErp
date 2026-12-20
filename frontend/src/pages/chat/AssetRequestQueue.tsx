@@ -1,8 +1,9 @@
-import { Alert, Button, Chip, Paper, Stack, Typography } from "@mui/material";
+import { Alert, Button, Chip, Divider, Paper, Stack, Typography } from "@mui/material";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiBlobUrl, apiGet, apiRequest } from "../../api/client";
+import { TOKENS } from "../../theme";
 import { formatMoney, FormDialog, normalizeAmount, today, useCan } from "../finance/common";
 import { formatDateTime } from "../operations/common";
 import type { AssetRequestResponse } from "../selfservice/types";
@@ -37,50 +38,79 @@ export function AssetRequestQueue() {
   };
 
   return (
-    <Paper variant="outlined" sx={{ p: 2 }}>
-      <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
+    <Paper
+      variant="outlined"
+      sx={{
+        p: 2,
+        borderRadius: 2,
+        borderTop: `${TOKENS.box.topLineWidth}px solid ${TOKENS.box.topLine.warning}`,
+        boxShadow: TOKENS.box.shadow,
+        bgcolor: "#ffffff",
+      }}
+    >
+      <Typography variant="h6" component="h2" sx={{ mb: 1.25 }}>
         {t("chat.desk.assetRequests", { count: requests.data.length })}
       </Typography>
-      <Stack spacing={1.5}>
+      <Stack divider={<Divider flexItem />} spacing={1}>
         {requests.data.map((request) => (
-          <Stack key={request.id} spacing={0.5} data-testid="asset-request">
-            <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-              <Typography sx={{ fontWeight: 600 }}>
-                {request.driverName} · {request.assetName}
-              </Typography>
-              <Chip size="small" label={t(`driverSelf.assets.kind.${request.kind}`)} />
-              <Chip
-                size="small"
-                color={request.status === "QUOTED" ? "warning" : "default"}
-                label={t(`driverSelf.assets.requestStatus.${request.status}`)}
-              />
-              <Typography variant="body2" color="text.secondary">
-                {formatDateTime(request.createdAt)}
-              </Typography>
+          <Stack
+            key={request.id}
+            direction={{ xs: "column", sm: "row" }}
+            spacing={1}
+            sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}
+            data-testid="asset-request"
+          >
+            <Stack spacing={0.25} sx={{ minWidth: 0 }}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                <Typography sx={{ fontWeight: 600 }}>
+                  {request.driverName} · {request.assetName}
+                </Typography>
+                <Chip size="small" label={t(`driverSelf.assets.kind.${request.kind}`)} />
+                <Chip
+                  size="small"
+                  color={request.status === "QUOTED" ? "warning" : "default"}
+                  label={t(`driverSelf.assets.requestStatus.${request.status}`)}
+                />
+                <Typography variant="body2" color="text.secondary">
+                  {formatDateTime(request.createdAt)}
+                </Typography>
+              </Stack>
+              {request.note && <Typography variant="body2">{request.note}</Typography>}
+              {request.status === "QUOTED" && (
+                <Typography variant="body2">
+                  {request.deduction
+                    ? t("chat.desk.quoted", { amount: formatMoney(request.deduction) })
+                    : t("driverSelf.assets.noDeduction")}
+                  {request.chargeDriver ? ` · ${t("chat.desk.charged")}` : ""}
+                </Typography>
+              )}
             </Stack>
-            {request.note && <Typography variant="body2">{request.note}</Typography>}
-            {request.status === "QUOTED" && (
-              <Typography variant="body2">
-                {request.deduction
-                  ? t("chat.desk.quoted", { amount: formatMoney(request.deduction) })
-                  : t("driverSelf.assets.noDeduction")}
-                {request.chargeDriver ? ` · ${t("chat.desk.charged")}` : ""}
-              </Typography>
-            )}
-            <Stack direction="row" spacing={1}>
+            <Stack direction="row" spacing={0.75} sx={{ flexWrap: "wrap", flexShrink: 0 }}>
               {request.fileId && (
-                <Button size="small" onClick={() => openFile(request.fileId as string)}>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() => openFile(request.fileId as string)}
+                >
                   {t("chat.desk.file")}
                 </Button>
               )}
               {canEdit && (
                 <>
                   {request.kind !== "RETURN" && (
-                    <Button size="small" onClick={() => setActing({ request, action: "quote" })}>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() => setActing({ request, action: "quote" })}
+                    >
                       {t("chat.desk.quote")}
                     </Button>
                   )}
-                  <Button size="small" onClick={() => setActing({ request, action: "approve" })}>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    onClick={() => setActing({ request, action: "approve" })}
+                  >
                     {t("chat.desk.approve")}
                   </Button>
                   <Button

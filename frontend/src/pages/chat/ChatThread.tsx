@@ -1,4 +1,5 @@
 import AttachFileIcon from "@mui/icons-material/AttachFile";
+import DoneAllIcon from "@mui/icons-material/DoneAll";
 import SendIcon from "@mui/icons-material/Send";
 import {
   Alert,
@@ -55,17 +56,18 @@ function Bubble({ message, side }: { message: ChatMessage; side: ChatScope["side
     >
       <Box
         sx={{
-          maxWidth: { xs: "90%", sm: "78%" },
+          minWidth: { xs: 140, sm: 170 },
+          maxWidth: { xs: "88%", sm: "76%" },
           px: 1.5,
           py: 1,
-          borderRadius: alignRight ? "12px 12px 2px 12px" : "12px 12px 12px 2px",
+          borderRadius: alignRight ? "14px 14px 3px 14px" : "14px 14px 14px 3px",
           border: 1,
           borderColor: emergency
             ? TOKENS.error
             : announcement
-              ? TOKENS.warningDark
+              ? "#eab308"
               : alignRight
-                ? "#bfdbfe"
+                ? "#bae6fd"
                 : TOKENS.divider,
           borderLeft: emergency
             ? `4px solid ${TOKENS.error}`
@@ -75,22 +77,31 @@ function Bubble({ message, side }: { message: ChatMessage; side: ChatScope["side
           bgcolor: emergency
             ? "#fff5f5"
             : announcement
-              ? "#fffbeb"
+              ? "#fefce8"
               : alignRight
-                ? "#e3f0ff"
+                ? "#e0f2fe"
                 : "#ffffff",
           boxShadow: "0 1px 2px rgba(15, 23, 42, 0.08)",
         }}
       >
-        <Typography variant="caption" color="text.secondary" component="div">
-          {message.senderName} · {formatDateTime(message.createdAt)}
-          {message.shipmentNumber && side === "driver" ? ` · ${message.shipmentNumber}` : ""}
-        </Typography>
-        {emergency && (
-          <Chip size="small" color="error" label={t("chat.emergency")} sx={{ my: 0.5 }} />
-        )}
-        {announcement && (
-          <Chip size="small" color="warning" label={t("chat.announcement")} sx={{ my: 0.5 }} />
+        {(!alignRight ||
+          (message.shipmentNumber && side === "driver") ||
+          emergency ||
+          announcement) && (
+          <Stack
+            direction="row"
+            spacing={0.75}
+            sx={{ alignItems: "center", flexWrap: "wrap", mb: 0.25 }}
+          >
+            {(!alignRight || (message.shipmentNumber && side === "driver")) && (
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                {message.senderName}
+                {message.shipmentNumber && side === "driver" ? ` · ${message.shipmentNumber}` : ""}
+              </Typography>
+            )}
+            {emergency && <Chip size="small" color="error" label={t("chat.emergency")} />}
+            {announcement && <Chip size="small" color="warning" label={t("chat.announcement")} />}
+          </Stack>
         )}
         {editing ? (
           <Stack spacing={1} sx={{ mt: 0.5 }}>
@@ -138,37 +149,70 @@ function Bubble({ message, side }: { message: ChatMessage; side: ChatScope["side
             )}
           </>
         )}
-        <Stack direction="row" spacing={1} sx={{ alignItems: "center", mt: 0.5 }}>
-          {message.editedAt && !message.retracted && (
+        <Stack
+          direction="row"
+          spacing={1}
+          useFlexGap
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            mt: 0.5,
+          }}
+        >
+          <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+            {message.editable && !editing && (
+              <Button
+                size="small"
+                sx={{ minWidth: 0, px: 0.75, py: 0 }}
+                onClick={() => setEditing(true)}
+              >
+                {t("chat.edit")}
+              </Button>
+            )}
+            {message.mine && !message.retracted && message.kind === "MESSAGE" && (
+              <Button
+                size="small"
+                color="error"
+                sx={{ minWidth: 0, px: 0.75, py: 0 }}
+                disabled={retract.isPending}
+                onClick={() => retract.mutate(message.id)}
+              >
+                {t("chat.retract")}
+              </Button>
+            )}
+          </Stack>
+          <Stack
+            direction="row"
+            spacing={0.5}
+            sx={{ alignItems: "center", ml: "auto", fontVariantNumeric: "tabular-nums" }}
+          >
+            {message.editedAt && !message.retracted && (
+              <Typography variant="caption" color="text.secondary">
+                {t("chat.edited")}
+              </Typography>
+            )}
+            {message.retracted && message.body !== null && (
+              <Typography variant="caption" color="error">
+                {t("chat.retractedOffice")}
+              </Typography>
+            )}
             <Typography variant="caption" color="text.secondary">
-              {t("chat.edited")}
+              {formatDateTime(message.createdAt)}
             </Typography>
-          )}
-          {message.retracted && message.body !== null && (
-            <Typography variant="caption" color="error">
-              {t("chat.retractedOffice")}
-            </Typography>
-          )}
-          {message.mine && message.seen && (
-            <Typography variant="caption" color="text.secondary">
-              {t("chat.seen")}
-            </Typography>
-          )}
-          {message.editable && !editing && (
-            <Button size="small" onClick={() => setEditing(true)}>
-              {t("chat.edit")}
-            </Button>
-          )}
-          {message.mine && !message.retracted && message.kind === "MESSAGE" && (
-            <Button
-              size="small"
-              color="error"
-              disabled={retract.isPending}
-              onClick={() => retract.mutate(message.id)}
-            >
-              {t("chat.retract")}
-            </Button>
-          )}
+            {message.mine && message.seen && (
+              <Stack
+                direction="row"
+                spacing={0.25}
+                sx={{ alignItems: "center", color: TOKENS.primary.main }}
+              >
+                <DoneAllIcon sx={{ fontSize: 14 }} aria-hidden="true" />
+                <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                  {t("chat.seen")}
+                </Typography>
+              </Stack>
+            )}
+          </Stack>
         </Stack>
       </Box>
     </Box>

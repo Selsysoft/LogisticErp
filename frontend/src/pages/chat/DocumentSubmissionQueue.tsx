@@ -1,8 +1,9 @@
-import { Alert, Button, Chip, Paper, Stack, Typography } from "@mui/material";
+import { Alert, Button, Chip, Divider, Paper, Stack, Typography } from "@mui/material";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiBlobUrl, apiGet, apiRequest } from "../../api/client";
+import { TOKENS } from "../../theme";
 import { formatDate, FormDialog, useCan } from "../finance/common";
 import { formatDateTime } from "../operations/common";
 import { useDocumentLabel } from "../selfservice/SelfDocumentsPage";
@@ -39,40 +40,66 @@ export function DocumentSubmissionQueue() {
   };
 
   return (
-    <Paper variant="outlined" sx={{ p: 2 }}>
-      <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
+    <Paper
+      variant="outlined"
+      sx={{
+        p: 2,
+        borderRadius: 2,
+        borderTop: `${TOKENS.box.topLineWidth}px solid ${TOKENS.box.topLine.warning}`,
+        boxShadow: TOKENS.box.shadow,
+        bgcolor: "#ffffff",
+      }}
+    >
+      <Typography variant="h6" component="h2" sx={{ mb: 1.25 }}>
         {t("chat.desk.documents", { count: submissions.data.length })}
       </Typography>
-      <Stack spacing={1.5}>
+      <Stack divider={<Divider flexItem />} spacing={1}>
         {submissions.data.map((row) => (
-          <Stack key={row.id} spacing={0.5} data-testid="document-submission">
-            <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-              <Typography sx={{ fontWeight: 600 }}>
-                {row.driverName} · {label(row)}
+          <Stack
+            key={row.id}
+            direction={{ xs: "column", sm: "row" }}
+            spacing={1}
+            sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}
+            data-testid="document-submission"
+          >
+            <Stack spacing={0.25} sx={{ minWidth: 0 }}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                <Typography sx={{ fontWeight: 600 }}>
+                  {row.driverName} · {label(row)}
+                </Typography>
+                <Chip size="small" label={formatDateTime(row.createdAt)} />
+              </Stack>
+              <Typography variant="body2" color="text.secondary">
+                {[
+                  row.number && `${t("driverSelf.documents.number")}: ${row.number}`,
+                  row.issuedOn &&
+                    `${t("driverSelf.documents.issuedOn")}: ${formatDate(row.issuedOn)}`,
+                  row.expiresOn &&
+                    `${t("driverSelf.documents.expiresOn")}: ${formatDate(row.expiresOn)}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </Typography>
-              <Chip size="small" label={formatDateTime(row.createdAt)} />
+              {row.note && <Typography variant="body2">{row.note}</Typography>}
             </Stack>
-            <Typography variant="body2" color="text.secondary">
-              {[
-                row.number && `${t("driverSelf.documents.number")}: ${row.number}`,
-                row.issuedOn &&
-                  `${t("driverSelf.documents.issuedOn")}: ${formatDate(row.issuedOn)}`,
-                row.expiresOn &&
-                  `${t("driverSelf.documents.expiresOn")}: ${formatDate(row.expiresOn)}`,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </Typography>
-            {row.note && <Typography variant="body2">{row.note}</Typography>}
-            <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
+            <Stack direction="row" spacing={0.75} sx={{ flexWrap: "wrap", flexShrink: 0 }}>
               {row.fileIds.map((fileId, index) => (
-                <Button key={fileId} size="small" onClick={() => openFile(fileId)}>
+                <Button
+                  key={fileId}
+                  size="small"
+                  variant="outlined"
+                  onClick={() => openFile(fileId)}
+                >
                   {t("chat.desk.fileN", { n: index + 1 })}
                 </Button>
               ))}
               {canEdit && (
                 <>
-                  <Button size="small" onClick={() => setActing({ row, action: "approve" })}>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    onClick={() => setActing({ row, action: "approve" })}
+                  >
                     {t("chat.desk.approve")}
                   </Button>
                   <Button
