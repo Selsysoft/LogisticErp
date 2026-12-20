@@ -169,4 +169,14 @@ export default {
     closeBody:
       "{{email}} hesabı kapatılır, açık oturumları sonlanır ve kayıtla bağı kaldırılır. Geçmiş kayıtlar silinmez.",
   },
+  documents: {
+    title: "Sefer belgeleri",
+    share: "Paylaş",
+    kind: {
+      CMR: "CMR",
+      WAYBILL: "İrsaliye",
+      SIGNATURE: "Teslim imzası",
+      DELIVERY_PHOTO: "Teslim fotoğrafı",
+    },
+  },
 };

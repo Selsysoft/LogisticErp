@@ -8605,6 +8605,29 @@
         },
         "type" : "object"
       },
+      "DriverTripDocument" : {
+        "properties" : {
+          "contentType" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "fileId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "fileName" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "CMR", "WAYBILL", "SIGNATURE", "DELIVERY_PHOTO" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "DriverTripExpense" : {
         "properties" : {
           "amount" : {
@@ -36185,6 +36208,100 @@
           }
         },
         "tags" : [ "driver-self-controller" ]
+      }
+    },
+    "/api/v1/driver/trips/{id}/documents" : {
+      "get" : {
+        "operationId" : "list_tripDocuments",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/DriverTripDocument"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-trip-document-controller" ]
+      }
+    },
+    "/api/v1/driver/trips/{id}/documents/cmr" : {
+      "get" : {
+        "operationId" : "cmr_tripDocument",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-trip-document-controller" ]
+      }
+    },
+    "/api/v1/driver/trips/{id}/documents/files/{fileId}" : {
+      "get" : {
+        "operationId" : "file_tripDocument",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "fileId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "driver-trip-document-controller" ]
       }
     },
     "/api/v1/driver/trips/{id}/events" : {

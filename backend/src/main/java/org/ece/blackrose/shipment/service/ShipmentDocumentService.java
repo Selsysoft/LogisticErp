@@ -129,6 +129,30 @@ public class ShipmentDocumentService {
     return new RenderedPdf(document.getNumber() + ".pdf", ShipmentPdf.document(document, content));
   }
 
+  /**
+   * Seferin CMR'ı (sofor.md SFR-F09-001): şoför uçları içindir; sahiplik (şoförün etabı) çağıranda
+   * denetlenir, ofis iş yeri kapsamı uygulanmaz. Yoksa boş.
+   */
+  @Transactional(readOnly = true)
+  public java.util.Optional<RenderedPdf> cmrForDriver(UUID shipmentId) {
+    return documents
+        .findByShipmentIdAndType(shipmentId, DocumentType.CMR)
+        .map(
+            document ->
+                new RenderedPdf(
+                    document.getNumber() + ".pdf",
+                    ShipmentPdf.document(
+                        document, views.read(document.getContent(), DocumentContent.class))));
+  }
+
+  /** CMR var mı (şoför belge listesi için; PDF üretmeden). */
+  @Transactional(readOnly = true)
+  public java.util.Optional<String> cmrNumber(UUID shipmentId) {
+    return documents
+        .findByShipmentIdAndType(shipmentId, DocumentType.CMR)
+        .map(ShipmentDocument::getNumber);
+  }
+
   @Transactional
   public ProofOfDelivery savePod(UUID shipmentId, SavePodRequest request) {
     Shipment shipment =

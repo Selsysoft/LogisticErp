@@ -721,6 +721,8 @@ describe("Kazançlarım ve Zimmetim", () => {
     renderAt("/hesabim/evraklarim", selfRoutes);
     expect(await screen.findByText("Ehliyet")).toBeTruthy();
     expect(screen.getByText("Süresi yaklaşıyor")).toBeTruthy();
+    // Kişisel evrak paylaşılmaz (SFR-F09-003, §18).
+    expect(screen.queryByRole("button", { name: "Paylaş" })).toBeNull();
     expect(screen.getByText("Arka yüz yok")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Yenisini yükle" }));
     const send = screen.getByRole("button", { name: "Gönder" }) as HTMLButtonElement;

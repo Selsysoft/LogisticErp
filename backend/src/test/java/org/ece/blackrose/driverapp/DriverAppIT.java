@@ -545,6 +545,47 @@ class DriverAppIT extends AbstractIntegrationTest {
     throw new AssertionError(email + " için e-posta gelmedi: " + subject);
   }
 
+  @Test
+  void driverOpensOnlyCmrWaybillAndPodFilesOfOwnTrip() throws Exception {
+    // SFR-F09-001: sevkiyatın masraf fişi gibi diğer dosyaları şoföre açılmaz.
+    Fixture f = fixture("drv-docs");
+    String trip = plannedTrip(f, f.driverId(), "34DC09");
+    owner(f, post("/api/v1/shipment/shipments/" + trip + "/documents/CMR"), null)
+        .andExpect(status().isOk());
+    MockMultipartHttpServletRequestBuilder receipt = expense(trip, UUID.randomUUID(), "50", "TOLL");
+    receipt.file(new MockMultipartFile("receipt", "a.jpg", "image/jpeg", JPEG));
+    driver(f, receipt).andExpect(status().isOk());
+    driver(f, event(trip, "ARRIVED_PICKUP")).andExpect(status().isOk());
+    driver(f, event(trip, "LOADED")).andExpect(status().isOk());
+    driver(f, event(trip, "ARRIVED_DELIVERY")).andExpect(status().isOk());
+    driver(f, pod(trip, UUID.randomUUID(), PNG, JPEG)).andExpect(status().isOk());
+
+    JsonNode docs = body(driver(f, get(BASE + "/trips/" + trip + "/documents")));
+    assertThat(docs.findValuesAsText("kind"))
+        .containsExactlyInAnyOrder("CMR", "SIGNATURE", "DELIVERY_PHOTO");
+    driver(f, get(BASE + "/trips/" + trip + "/documents/cmr"))
+        .andExpect(status().isOk())
+        .andExpect(content().contentType("application/pdf"));
+    for (JsonNode doc : docs) {
+      if (!doc.get("fileId").isNull()) {
+        driver(f, get(BASE + "/trips/" + trip + "/documents/files/" + doc.get("fileId").asText()))
+            .andExpect(status().isOk());
+      }
+    }
+    // Masraf fişi sevkiyata bağlı ama listede değil: açılmaz.
+    String receiptFile =
+        body(mvc.perform(get("/api/v1/shipment/driver-expenses").with(asOwner(f.tenant()))))
+            .get("content")
+            .get(0)
+            .get("receiptFileId")
+            .asText();
+    driver(f, get(BASE + "/trips/" + trip + "/documents/files/" + receiptFile))
+        .andExpect(status().isNotFound());
+    // Başkasının seferi 404.
+    driver(f, get(BASE + "/trips/" + UUID.randomUUID() + "/documents"))
+        .andExpect(status().isNotFound());
+  }
+
   private Fixture fixture(String t) throws Exception {
     createTenant(t);
     String branch =

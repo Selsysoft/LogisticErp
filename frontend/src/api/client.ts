@@ -195,6 +195,12 @@ export async function apiBlobUrl(path: string): Promise<string> {
   return URL.createObjectURL(await response.blob());
 }
 
+/** Oturumla korunan dosyanın içeriği (ör. Web Share ile paylaşmak için). */
+export async function apiBlob(path: string): Promise<Blob> {
+  const response = await authorizedFetch("GET", path);
+  return response.blob();
+}
+
 /** Oturumla korunan dosyayı indirir. Dosya adı sunucunun verdiği addır. */
 /** `body` verilirse istek POST'tur (ör. ekranda süzülmüş satırların kimlikleri). */
 export async function apiDownload(path: string, fallbackName: string, body?: unknown) {

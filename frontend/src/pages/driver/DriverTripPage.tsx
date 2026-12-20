@@ -22,6 +22,7 @@ import { formatDateTime } from "../operations/common";
 import { useTrips } from "./DriverApp";
 import { currentPosition, shrinkImage, useDriverQueue } from "./driverQueue";
 import { AMOUNT, CURRENCIES, ExpenseDialog } from "./ExpenseDialog";
+import { TripDocuments } from "./TripDocuments";
 import { effectiveStatus, nextActions } from "./offlineQueue";
 import { allowedSteps, undoAvailable } from "./tripSteps";
 import { EventKind, StepKind } from "./types";
@@ -590,6 +591,7 @@ export function DriverTripPage() {
           </Button>
         )}
       </Stack>
+      <TripDocuments tripId={trip.id} />
       {dialog === "pod" && <PodDialog tripId={trip.id} onClose={() => setDialog(null)} />}
       {dialog === "expense" && <ExpenseDialog tripId={trip.id} onClose={() => setDialog(null)} />}
       {dialog === "collection" && (

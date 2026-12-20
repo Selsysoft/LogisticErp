@@ -537,7 +537,7 @@ Tümü ekleme-yalnız; para tutarı ve bakiye bu tablolarda **saklanmaz**, defte
 | F06 | Masraf: çoklu görsel, yeniden gönderim, durum geçmişi, döviz gösterimi | P1 | Orta | F04 | SFR-020…022, 024 | Bitti |
 | F07 | Zimmet: teslim aldım + iade/hasar/kayıp talepleri | P1 | Orta | F04 | SFR-025, 026 | Bitti |
 | F08 | Evraklarım + onay kuyruğu + süre hatırlatma | P1 | Orta | F02 | SFR-050…052 | Bitti |
-| F09 | Sefer belgeleri (CMR/irsaliye/POD) görüntüleme + paylaşım | P1 | Düşük | F01 | SFR-060, 061 | Bekliyor |
+| F09 | Sefer belgeleri (CMR/irsaliye/POD) görüntüleme + paylaşım | P1 | Düşük | F01 | SFR-060, 061 | Bitti |
 | F10 | Çevrimdışı genişletme (mesaj/acil kuyruğu, okuma önbelleği) | P1 | Orta | F04, F05 | SFR-071 | Bekliyor |
 | F11 | Ayrılışta cari mutabakat | P2 | Düşük | F04 | SFR-023 | Bekliyor |
 | F12 | Devreye alma (gerçek cihaz testi, eğitim, tüm şoförlere geçiş) | P0 (son) | Orta | F01–F10 | SFR-002, 072 | Bekliyor |
@@ -651,9 +651,9 @@ Durum değerleri: `Bekliyor` · `Devam` · `Bitti` · `Engelli` (engel nedeni ya
 
 | ID | Görev | Durum |
 |---|---|---|
-| SFR-F09-001 | Dosya erişimi: sefere atanmış şoför yalnız CMR (`shipment_document` CMR PDF'i), sevkiyata **yüklenen irsaliye** dosyası (yeni hazır yükleme türü `WAYBILL` "İrsaliye") ve POD (imza + teslim fotoğrafı) açar (F00-003, A-8, A-9). **Dikkat:** şoförün masraf fişleri de sevkiyata bağlı dosya olarak saklanıyor; erişim sevkiyatın bütün dosyalarına açılmaz, yalnız bu listeye | Bekliyor |
-| SFR-F09-002 | Sefer detayında belge listesi; `canShare({files})` ile paylaş, yoksa indir | Bekliyor |
-| SFR-F09-003 | Evraklarım'da paylaş düğmesi olmadığının testi | Bekliyor |
+| SFR-F09-001 | Dosya erişimi: sefere atanmış şoför yalnız CMR (`shipment_document` CMR PDF'i), sevkiyata **yüklenen irsaliye** dosyası (yeni hazır yükleme türü `WAYBILL` "İrsaliye") ve POD (imza + teslim fotoğrafı) açar (F00-003, A-8, A-9). **Dikkat:** şoförün masraf fişleri de sevkiyata bağlı dosya olarak saklanıyor; erişim sevkiyatın bütün dosyalarına açılmaz, yalnız bu listeye | Bitti |
+| SFR-F09-002 | Sefer detayında belge listesi; `canShare({files})` ile paylaş, yoksa indir | Bitti |
+| SFR-F09-003 | Evraklarım'da paylaş düğmesi olmadığının testi | Bitti |
 
 **F10 — Çevrimdışı**
 
@@ -887,6 +887,19 @@ Açık: A-1 (acil konum saklama süresi) cevapsız; varsayılan uygulandı — k
 - Sunucu: derleniyor; `DocumentExpiryStateTest` 3/3 geçti (Docker'sız birim testi). `DocumentSubmissionIT` yazıldı ama **çalıştırılmadı** (Docker kilitli; kullanıcı "testleri atla" dedi). Hatırlatma işinin IT'si yok.
 - Ön yüz: tsc, lint (1 eski uyarı), biçim, build; `selfservice` 34/34, `chat` + `contract` + `locales` 34/34 geçti.
 - ⚠️ `openapi.json` F08 şemaları elle eklendi; Docker'lı ilk oturumda `OpenApiContractIT -Dopenapi.update=true` ile yeniden üretilmeli.
+
+### 24.14 Faz F09 raporu — 2026-12-20
+
+| # | Ne yapıldı |
+|---|---|
+| F09-001 | V118: hazır yükleme türü `WAYBILL` "İrsaliye" (aynı kodlu tür varsa hazır sayılır; "İrsaliye" adı doluysa "İrsaliye (yüklenen)"). `GET /driver/trips/{id}/documents` yalnız sabit liste: CMR (`shipment_document`), türü WAYBILL olan yüklemeler, türsüz `imza-*` / `teslim-foto-*` görselleri. `GET …/documents/cmr` PDF'i üretir; `GET …/documents/files/{fileId}` yalnız listedeki dosyayı açar (masraf fişi, kantar, "Teslim evrakı" 404). Sahiplik `CurrentDriver.requireOwnTrip`; ofis iş yeri kapsamı şoför yolunda uygulanmaz (`ShipmentDocumentService.cmrForDriver`) |
+| F09-002 | Sefer detayında "Sefer belgeleri" listesi; "Paylaş" dosyanın kendisini `navigator.canShare({files})` ile paylaşır, desteklenmezse indirir; süreli bağlantı yok |
+| F09-003 | Evraklarım'da "Paylaş" düğmesi olmadığı testle doğrulandı |
+
+**Doğrulama (kullanıcı kararı 2026-12-20: faz başına yalnız basit test; yüklü testler fazlar bitince başka bilgisayarda):**
+- Ön yüz: tsc, eslint, prettier; `pages/driver` + `pages/selfservice` + `contract.test` 83/83 (yeni `TripDocuments.test` 3).
+- Sunucu: derleniyor. `DriverAppIT.driverOpensOnlyCmrWaybillAndPodFilesOfOwnTrip` yazıldı, **çalıştırılmadı** (Docker yükü kaldırmıyor). Yüklenen WAYBILL dosyasının listede göründüğü ayrıca denenmedi.
+- ⚠️ `openapi.json` F09 şeması elle eklendi.
 
 ## 25. Kabul kriterleri
 
