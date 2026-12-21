@@ -67,10 +67,13 @@ export default {
     reconciliationSubmit: "İste",
     reconciliationSent: "Mutabakat isteği şoföre gönderildi.",
     fileN: "Dosya {{n}}",
-    documentApproveTitle: "Belgeyi onayla",
+    documentApproveTitle: "Belgeyi incele ve onayla",
     documentRejectTitle: "Belgeyi reddet",
     documentApproveHint:
-      "Onay şoförün kaydına yeni belge ekler; eski belge silinmez. Tarih kuralları onayda denetlenir.",
+      "Onay şoförün kaydına yeni belge ekler; eski belge silinmez. Tarih ve belge numarasını onaylamadan önce düzenleyebilirsiniz.",
+    documentOpenEndedHint: "Bu belge türü süresizdir; bitiş tarihi kaydedilmez.",
+    documentExpiryMissing:
+      "Bu belge için bitiş tarihi zorunludur; onaylamadan önce bitiş tarihini girin.",
     outcome: "Kapanış",
     date: "Kapanış tarihi",
   },

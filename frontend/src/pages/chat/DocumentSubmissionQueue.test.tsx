@@ -90,4 +90,67 @@ describe("DocumentSubmissionQueue", () => {
       ),
     );
   });
+
+  it("tarihleri ve numarayı onay penceresinde düzenleyip onaylar; süresiz belgede bitişi temizler", async () => {
+    const missingDates: DocumentSubmissionResponse = {
+      ...license,
+      id: "s2",
+      hasExpiry: true,
+      number: null,
+      issuedOn: null,
+      expiresOn: null,
+    };
+    const openEndedWrongDate: DocumentSubmissionResponse = {
+      ...license,
+      id: "s3",
+      source: "PERSONNEL",
+      code: "CONTRACT",
+      name: "İş sözleşmesi",
+      hasExpiry: false,
+      issuedOn: "2026-12-20",
+      expiresOn: "2029-12-31",
+    };
+    vi.mocked(apiGet).mockResolvedValue([missingDates, openEndedWrongDate]);
+    vi.mocked(apiRequest).mockResolvedValue({});
+    login(["FLEET_VIEW", "FLEET_EDIT"]);
+    renderQueue();
+    expect(await screen.findByText("Ali Şoför · İş sözleşmesi")).toBeTruthy();
+
+    const approveButtons = screen.getAllByRole("button", { name: "Onayla" });
+    // Önce süresiz belgeyi onayla: bitiş tarihi otomatik temizlenmeli.
+    fireEvent.click(approveButtons[1]);
+    expect(
+      await screen.findByText("Bu belge türü süresizdir; bitiş tarihi kaydedilmez."),
+    ).toBeTruthy();
+    const submitButtons = screen.getAllByRole("button", { name: "Onayla" });
+    fireEvent.click(submitButtons[submitButtons.length - 1]);
+    await waitFor(() =>
+      expect(vi.mocked(apiRequest)).toHaveBeenCalledWith(
+        "POST",
+        "/fleet/document-submissions/s3/approve",
+        { note: null, clearExpiresOn: true },
+      ),
+    );
+
+    // Şimdi bitiş tarihi eksik Ehliyet: boşken uyarır, doldurunca gönderir.
+    fireEvent.click(screen.getAllByRole("button", { name: "Onayla" })[0]);
+    const dialogButtons = screen.getAllByRole("button", { name: "Onayla" });
+    fireEvent.click(dialogButtons[dialogButtons.length - 1]);
+    expect(
+      await screen.findByText(
+        "Bu belge için bitiş tarihi zorunludur; onaylamadan önce bitiş tarihini girin.",
+      ),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Bitiş tarihi/), { target: { value: "2031-05-01" } });
+    fireEvent.change(screen.getByLabelText("Belge no"), { target: { value: "E-777" } });
+    const nextSubmitButtons = screen.getAllByRole("button", { name: "Onayla" });
+    fireEvent.click(nextSubmitButtons[nextSubmitButtons.length - 1]);
+    await waitFor(() =>
+      expect(vi.mocked(apiRequest)).toHaveBeenCalledWith(
+        "POST",
+        "/fleet/document-submissions/s2/approve",
+        { note: null, number: "E-777", expiresOn: "2031-05-01" },
+      ),
+    );
+  });
 });

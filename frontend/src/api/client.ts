@@ -195,6 +195,21 @@ export async function apiBlobUrl(path: string): Promise<string> {
   return URL.createObjectURL(await response.blob());
 }
 
+/** Oturumla korunan dosyanın içeriği + üstbilgi adı/türü (önizleme penceresi için). */
+export async function apiFileBlob(
+  path: string,
+): Promise<{ blob: Blob; fileName: string | null; contentType: string }> {
+  const response = await authorizedFetch("GET", path);
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  const plain = /filename="([^"]+)"/i.exec(disposition)?.[1];
+  const fileName = encoded ? decodeURIComponent(encoded) : (plain ?? null);
+  const blob = await response.blob();
+  const contentType =
+    response.headers.get("Content-Type") || blob.type || "application/octet-stream";
+  return { blob, fileName, contentType };
+}
+
 /** Oturumla korunan dosyanın içeriği (ör. Web Share ile paylaşmak için). */
 export async function apiBlob(path: string): Promise<Blob> {
   const response = await authorizedFetch("GET", path);

@@ -38,6 +38,7 @@ import {
   useSelfTrips,
 } from "./api";
 import { AdvanceStatusChip, BalanceAmount, formatSelfAmount, Section, SelfError } from "./parts";
+import { SelfListFilterBar, SelfListPagination, useSelfListFilter } from "./SelfListControls";
 import type { AdvanceKind, AdvanceStatus, MyAdvanceRequest } from "./types";
 import { FieldGrid } from "../../components/FieldGrid";
 
@@ -274,6 +275,11 @@ export function SelfAdvancesPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const dialogOpen = params.get(NEW_PARAM) === "1";
   const open = summary.data?.value.balances.filter((line) => line.amount > 0) ?? [];
+  const list = useSelfListFilter(advances.data, {
+    dateOf: (r) => r.requestedAt,
+    searchOf: (r) =>
+      [r.requestNo, r.shipmentNumber, r.reason, r.amount, r.currency].filter(Boolean).join(" "),
+  });
 
   const setDialog = (value: boolean) => {
     const next = new URLSearchParams(params);
@@ -320,11 +326,36 @@ export function SelfAdvancesPage() {
         />
       )}
       {advances.data && advances.data.length > 0 && (
-        <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", m: 0, p: 0 }}>
-          {advances.data.map((request) => (
-            <AdvanceCard key={request.id} request={request} onCancel={setPending} />
-          ))}
-        </Stack>
+        <>
+          <SelfListFilterBar
+            from={list.from}
+            onFromChange={list.setFrom}
+            to={list.to}
+            onToChange={list.setTo}
+            query={list.query}
+            onQueryChange={list.setQuery}
+            pageSize={list.pageSize}
+            onPageSizeChange={list.setPageSize}
+            hasFilter={list.hasFilter}
+            onClear={list.clear}
+          />
+          {list.pageItems.length > 0 && (
+            <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", m: 0, p: 0 }}>
+              {list.pageItems.map((request) => (
+                <AdvanceCard key={request.id} request={request} onCancel={setPending} />
+              ))}
+            </Stack>
+          )}
+          <SelfListPagination
+            total={list.total}
+            start={list.start}
+            end={list.end}
+            page={list.page}
+            totalPages={list.totalPages}
+            onPageChange={list.setPage}
+            hasFilter={list.hasFilter}
+          />
+        </>
       )}
       {dialogOpen && (
         <AdvanceDialog

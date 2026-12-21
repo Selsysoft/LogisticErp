@@ -213,8 +213,8 @@ public class FleetAssetService {
   }
 
   /**
-   * Bir araca aynı adlı demirbaşın daha önce verilip verilmediğini döner (en yeni başta);
-   * operatöre "daha önce şu tarihte şu kişiye zimmetlendi" uyarısı göstermek içindir.
+   * Bir araca aynı adlı demirbaşın daha önce verilip verilmediğini döner (en yeni başta); operatöre
+   * "daha önce şu tarihte şu kişiye zimmetlendi" uyarısı göstermek içindir.
    */
   @Transactional(readOnly = true)
   public List<AssignmentResponse> vehicleAssetHistory(UUID vehicleId, String assetName) {
@@ -271,19 +271,11 @@ public class FleetAssetService {
     }
     FleetAsset.Details assetDetails =
         new FleetAsset.Details(
-            null,
-            cleanName,
-            effectiveCategory,
-            serial,
-            qty,
-            value,
-            endDate,
-            blankToNull(notes));
+            null, cleanName, effectiveCategory, serial, qty, value, endDate, blankToNull(notes));
     FleetAsset asset = assets.save(new FleetAsset(companyId, branchId, assetDetails));
     FleetAssetAssignment assignment =
         assignments.save(
-            new FleetAssetAssignment(
-                asset, vehicleId, driverId, qty, date, blankToNull(notes)));
+            new FleetAssetAssignment(asset, vehicleId, driverId, qty, date, blankToNull(notes)));
     return new AssetLink(asset.getId(), assignment.getId());
   }
 
@@ -305,11 +297,9 @@ public class FleetAssetService {
               });
       assignments.flush();
     }
-    if (assetId != null && !assignments.existsByAssetIdAndStatus(assetId, AssignmentStatus.ACTIVE)) {
-      assets
-          .findById(assetId)
-          .filter(FleetAsset::isActive)
-          .ifPresent(FleetAsset::deactivate);
+    if (assetId != null
+        && !assignments.existsByAssetIdAndStatus(assetId, AssignmentStatus.ACTIVE)) {
+      assets.findById(assetId).filter(FleetAsset::isActive).ifPresent(FleetAsset::deactivate);
     }
   }
 

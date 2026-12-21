@@ -556,6 +556,7 @@ public class DriverExpenseReviewService {
     return new ReviewExpenseResponse(
         row.getId(),
         driver == null ? null : driver.getFullName(),
+        driver == null ? null : driver.getCode(),
         row.getShipmentId(),
         shipment == null ? null : shipment.getNumber(),
         row.getKind(),

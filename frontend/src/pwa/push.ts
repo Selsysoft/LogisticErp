@@ -19,6 +19,8 @@ export interface PushEnv {
   };
 }
 
+const SW_READY_TIMEOUT_MS = 1500;
+
 function env(given?: PushEnv): Required<PushEnv> | null {
   const serviceWorker =
     given?.serviceWorker ??
@@ -29,6 +31,22 @@ function env(given?: PushEnv): Required<PushEnv> | null {
     return null;
   }
   return { serviceWorker, notification };
+}
+
+/**
+ * Etkin servis çalışanını takılmadan okur: kayıtlı SW yoksa `serviceWorker.ready` sonsuza kadar
+ * bekler (geliştirme ortamı/HTTP/Safari), bu yüzden önce `getRegistration()` kontrol edilir.
+ */
+async function currentRegistration(
+  sw: ServiceWorkerContainer,
+): Promise<ServiceWorkerRegistration | undefined> {
+  if (typeof sw.getRegistration === "function") {
+    return await sw.getRegistration();
+  }
+  return await Promise.race([
+    sw.ready,
+    new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), SW_READY_TIMEOUT_MS)),
+  ]);
 }
 
 /** base64url → bayt dizisi (`applicationServerKey`). */
@@ -52,7 +70,8 @@ export async function pushStatus(given?: PushEnv): Promise<PushStatus> {
   if (!e) return "unsupported";
   if (!(await config()).enabled) return "server-off";
   if (e.notification.permission === "denied") return "denied";
-  const registration = await e.serviceWorker.ready;
+  const registration = await currentRegistration(e.serviceWorker);
+  if (!registration?.pushManager) return "off";
   const subscription = await registration.pushManager.getSubscription();
   return subscription && e.notification.permission === "granted" ? "on" : "off";
 }
@@ -80,13 +99,13 @@ export async function enablePush(given?: PushEnv): Promise<PushStatus> {
   return "on";
 }
 
-/** Aboneliği tarayıcıda ve sunucuda kaldırır (çıkışta da çağrılır). Hata sessizdir. */
+/** Aboneliği tarayıcıda ve sunucuda kaldırır (çıkışta da çağrılır). Hata sessizdir, asla takılmaz. */
 export async function disablePush(given?: PushEnv): Promise<void> {
   const e = env(given);
   if (!e) return;
   try {
-    const registration = await e.serviceWorker.ready;
-    const subscription = await registration.pushManager.getSubscription();
+    const registration = await currentRegistration(e.serviceWorker);
+    const subscription = await registration?.pushManager?.getSubscription();
     if (!subscription) return;
     await apiRequest("POST", "/notifications/push/unsubscribe", {
       endpoint: subscription.endpoint,

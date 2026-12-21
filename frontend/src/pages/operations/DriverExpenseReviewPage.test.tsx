@@ -183,4 +183,21 @@ describe("Sürücü masrafları (P4b-F4)", { timeout: 30_000 }, () => {
       within(bodyRows()[0]).getByRole("button", { name: /Ayşe Kaya .* paylaştır/ }),
     ).toBeTruthy();
   });
+
+  it("durum çipine tıklamak tekli seçer (Onaylandı -> sadece Onaylandı; tekrar tık temizler)", async () => {
+    renderAt("/operations/driver-expenses?durum=PENDING");
+    await screen.findByRole("table");
+    await waitFor(() => expect(bodyRows()).toHaveLength(1));
+    expect(bodyRows()[0].textContent).toContain("Ali Veli");
+
+    const chips = screen.getByTestId("surucu-masraf-suzgec-cipler");
+    fireEvent.click(within(chips).getByRole("button", { name: "Onaylandı 1" }));
+    await waitFor(() => expect(screen.getByTestId("adres").textContent).toBe("?durum=APPROVED"));
+    await waitFor(() => expect(bodyRows()).toHaveLength(1));
+    expect(bodyRows()[0].textContent).toContain("Ayşe Kaya");
+
+    fireEvent.click(within(chips).getByRole("button", { name: "Onaylandı 1" }));
+    await waitFor(() => expect(screen.getByTestId("adres").textContent).toBe(""));
+    await waitFor(() => expect(bodyRows()).toHaveLength(2));
+  });
 });

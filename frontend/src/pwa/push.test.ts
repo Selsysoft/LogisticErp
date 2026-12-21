@@ -99,4 +99,17 @@ describe("Web Push aboneliği (SFR-F02-003)", () => {
   it("base64url anahtarı baytlara çevrilir", () => {
     expect(Array.from(base64UrlToBytes("AQID_-8"))).toEqual([1, 2, 3, 255, 239]);
   });
+
+  it("kayıtlı servis çalışanı yokken disablePush ve pushStatus takılmadan döner", async () => {
+    const neverReady = new Promise<ServiceWorkerRegistration>(() => undefined);
+    const env = {
+      serviceWorker: {
+        ready: neverReady,
+        getRegistration: vi.fn(async () => undefined),
+      } as unknown as ServiceWorkerContainer,
+      notification: { permission: "default" as NotificationPermission, requestPermission: vi.fn() },
+    };
+    await expect(disablePush(env)).resolves.toBeUndefined();
+    await expect(pushStatus(env)).resolves.toBe("off");
+  });
 });

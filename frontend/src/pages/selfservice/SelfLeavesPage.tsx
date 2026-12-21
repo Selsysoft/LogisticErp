@@ -28,6 +28,7 @@ import { ErrorState } from "../../components/ErrorState";
 import { ConfirmDialog, formatDate, today } from "../finance/common";
 import { newClientId, useCancelLeave, useCreateLeave, useMyLeaves } from "./api";
 import { LeaveStatusChip, SelfError } from "./parts";
+import { SelfListFilterBar, SelfListPagination, useSelfListFilter } from "./SelfListControls";
 import type { LeaveType, MyLeaveRequest } from "./types";
 import { FieldGrid } from "../../components/FieldGrid";
 
@@ -205,6 +206,10 @@ export function SelfLeavesPage() {
   const [pending, setPending] = useState<MyLeaveRequest | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const dialogOpen = params.get(NEW_PARAM) === "1";
+  const list = useSelfListFilter(leaves.data, {
+    dateOf: (l) => l.startDate,
+    searchOf: (l) => [l.reason, l.startDate, l.endDate, l.rejectReason].filter(Boolean).join(" "),
+  });
 
   const setDialog = (value: boolean) => {
     const next = new URLSearchParams(params);
@@ -243,11 +248,36 @@ export function SelfLeavesPage() {
         />
       )}
       {leaves.data && leaves.data.length > 0 && (
-        <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", m: 0, p: 0 }}>
-          {leaves.data.map((leave) => (
-            <LeaveCard key={leave.id} leave={leave} onCancel={setPending} />
-          ))}
-        </Stack>
+        <>
+          <SelfListFilterBar
+            from={list.from}
+            onFromChange={list.setFrom}
+            to={list.to}
+            onToChange={list.setTo}
+            query={list.query}
+            onQueryChange={list.setQuery}
+            pageSize={list.pageSize}
+            onPageSizeChange={list.setPageSize}
+            hasFilter={list.hasFilter}
+            onClear={list.clear}
+          />
+          {list.pageItems.length > 0 && (
+            <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", m: 0, p: 0 }}>
+              {list.pageItems.map((leave) => (
+                <LeaveCard key={leave.id} leave={leave} onCancel={setPending} />
+              ))}
+            </Stack>
+          )}
+          <SelfListPagination
+            total={list.total}
+            start={list.start}
+            end={list.end}
+            page={list.page}
+            totalPages={list.totalPages}
+            onPageChange={list.setPage}
+            hasFilter={list.hasFilter}
+          />
+        </>
       )}
       {dialogOpen && (
         <LeaveDialog

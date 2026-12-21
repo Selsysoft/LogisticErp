@@ -274,6 +274,8 @@ export interface DocumentSubmissionResponse {
   code: string | null;
   /** Personel evrakında tür adı; uygunluk belgesinde null. */
   name: string | null;
+  /** Bitiş tarihi zorunlu mu (süresiz belgelerde false). */
+  hasExpiry?: boolean;
   number: string | null;
   issuedOn: string | null;
   expiresOn: string | null;

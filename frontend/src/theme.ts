@@ -146,6 +146,79 @@ export const STATUS_CHIP: Record<StatusColor | "default", { background: string; 
 };
 
 /**
+ * Tıklanabilir dolu etiket (süzgeç / dönem çipi) renkleri: hover, odak ve basılı durumlarda MUI'nin
+ * koyu `palette.*.dark` zeminini ezerek tüm tonlarda ≥ 5,9:1 kontrastı korur.
+ */
+export const STATUS_CHIP_INTERACTIVE: Record<
+  StatusColor | "default",
+  {
+    background: string;
+    color: string;
+    hoverBackground: string;
+    hoverColor: string;
+    activeBackground: string;
+    activeColor: string;
+  }
+> = {
+  default: {
+    background: "#e2e8f0",
+    color: "#334155",
+    hoverBackground: "#cbd5e1",
+    hoverColor: "#1e293b",
+    activeBackground: "#b8c4d4",
+    activeColor: "#0f172a",
+  },
+  primary: {
+    background: TOKENS.primary.dark,
+    color: "#ffffff",
+    hoverBackground: "#0052ab",
+    hoverColor: "#ffffff",
+    activeBackground: "#00438c",
+    activeColor: "#ffffff",
+  },
+  secondary: {
+    background: "#ede9fe",
+    color: "#5b21b6",
+    hoverBackground: "#ddd6fe",
+    hoverColor: "#4c1d95",
+    activeBackground: "#c4b5fd",
+    activeColor: "#3b0764",
+  },
+  success: {
+    background: "#d4edda",
+    color: "#155724",
+    hoverBackground: "#bee5c8",
+    hoverColor: "#0f441b",
+    activeBackground: "#a3d9b1",
+    activeColor: "#0b3314",
+  },
+  warning: {
+    background: "#fff3cd",
+    color: "#664d03",
+    hoverBackground: "#ffe69c",
+    hoverColor: "#523e02",
+    activeBackground: "#ffda6a",
+    activeColor: "#3d2e02",
+  },
+  error: {
+    background: "#f8d7da",
+    color: "#842029",
+    hoverBackground: "#f1aeb5",
+    hoverColor: "#6a1a21",
+    activeBackground: "#ea868f",
+    activeColor: "#58151c",
+  },
+  info: {
+    background: "#d1ecf1",
+    color: "#0c5460",
+    hoverBackground: "#b6e0e8",
+    hoverColor: "#093f48",
+    activeBackground: "#9bd3de",
+    activeColor: "#062c33",
+  },
+};
+
+/**
  * Eski adlarla dışa aktarılan marka renkleri: sayfalar (T2/T3'e kadar) bunu okumaya devam eder.
  * Değerler yeni tokenlara eşlenir; `gradient`/`backdrop` artık düz renk (gradyan yok).
  */
@@ -276,6 +349,12 @@ export const theme = createTheme(
           // Beyaz zeminde #ffc107 yazı/kenar okunmaz: koyu uyarı tonu.
           textWarning: { color: TOKENS.warningDark },
           outlinedWarning: { color: TOKENS.warningDark, borderColor: TOKENS.warningDark },
+          // Dolu uyarı düğmesinde hover/active koyu kahveye (#856404) dönünce koyu yazı okunmazdı.
+          containedWarning: {
+            color: TOKENS.warningText,
+            "&:hover": { backgroundColor: "#e0a800", color: TOKENS.warningText },
+            "&:active": { backgroundColor: "#d39e00", color: TOKENS.warningText },
+          },
         },
       },
       MuiLink: {
@@ -315,12 +394,13 @@ export const theme = createTheme(
             textTransform: "none",
             boxShadow: TOKENS.depth.outlined,
             "&:hover": { backgroundColor: "#f5f9ff" },
-            "&.Mui-selected, &.Mui-selected:hover": {
-              backgroundColor: STATUS_CHIP.primary.background,
-              color: STATUS_CHIP.primary.color,
-              borderColor: TOKENS.primary.dark,
-              boxShadow: TOKENS.depth.outlinedPressed,
-            },
+            "&.Mui-selected, &.Mui-selected:hover, &.Mui-selected:focus, &.Mui-selected.Mui-focusVisible":
+              {
+                backgroundColor: STATUS_CHIP.primary.background,
+                color: STATUS_CHIP.primary.color,
+                borderColor: TOKENS.primary.dark,
+                boxShadow: TOKENS.depth.outlinedPressed,
+              },
           },
           sizeSmall: { minHeight: TOKENS.controlHeight },
         },
@@ -405,20 +485,73 @@ export const theme = createTheme(
       MuiChip: {
         styleOverrides: {
           root: ({ ownerState }: { ownerState: ChipProps }) => {
-            const tone = STATUS_CHIP[(ownerState.color ?? "default") as keyof typeof STATUS_CHIP];
+            const key = (ownerState.color ?? "default") as keyof typeof STATUS_CHIP;
+            const tone = STATUS_CHIP[key];
+            const interactive = STATUS_CHIP_INTERACTIVE[key];
             const base = {
               height: TOKENS.chipHeight,
               borderRadius: TOKENS.radius,
               fontSize: 12,
               fontWeight: 600,
+              transition: "background-color .12s ease, border-color .12s ease, color .12s ease",
             };
-            if (!tone) return base;
+            if (!tone || !interactive) return base;
             if (ownerState.variant === "outlined") {
+              const isDefault = !ownerState.color || ownerState.color === "default";
+              const interactiveOutlined = {
+                "&.MuiChip-clickable": {
+                  backgroundColor: "#ffffff",
+                  borderColor: isDefault ? TOKENS.depth.outlinedBorder : tone.color,
+                  "&:hover, &:focus, &.Mui-focusVisible": {
+                    backgroundColor: isDefault ? "#eff6ff" : tone.background,
+                    borderColor: isDefault ? TOKENS.primary.dark : tone.color,
+                    color: isDefault ? TOKENS.primary.dark : tone.color,
+                  },
+                  "&:active": {
+                    backgroundColor: isDefault ? "#dbeafe" : interactive.hoverBackground,
+                    borderColor: isDefault ? TOKENS.primary.dark : tone.color,
+                    color: isDefault ? "#003d80" : interactive.hoverColor,
+                  },
+                },
+                "&.MuiChip-deletable.Mui-focusVisible": {
+                  backgroundColor: isDefault ? "#eff6ff" : tone.background,
+                },
+              };
               // Çerçeveli etikette yazı ve kenar palet ana rengi yerine koyu ton (warning ~1,6:1).
-              if (!ownerState.color || ownerState.color === "default") return base;
-              return { ...base, color: tone.color, borderColor: tone.color };
+              if (isDefault) return { ...base, ...interactiveOutlined };
+              return {
+                ...base,
+                color: tone.color,
+                borderColor: tone.color,
+                ...interactiveOutlined,
+              };
             }
-            return { ...base, backgroundColor: tone.background, color: tone.color };
+            return {
+              ...base,
+              backgroundColor: tone.background,
+              color: tone.color,
+              "&.MuiChip-clickable": {
+                backgroundColor: interactive.background,
+                color: interactive.color,
+                "&:hover, &:focus, &.Mui-focusVisible": {
+                  backgroundColor: interactive.hoverBackground,
+                  color: interactive.hoverColor,
+                },
+                "&:active": {
+                  backgroundColor: interactive.activeBackground,
+                  color: interactive.activeColor,
+                },
+                "& .MuiChip-deleteIcon": {
+                  color: "inherit",
+                  opacity: 0.78,
+                  "&:hover, &:active": { color: "inherit", opacity: 1 },
+                },
+              },
+              "&.MuiChip-deletable.Mui-focusVisible": {
+                background: interactive.hoverBackground,
+                color: interactive.hoverColor,
+              },
+            };
           },
           label: { paddingLeft: 8, paddingRight: 8 },
         },

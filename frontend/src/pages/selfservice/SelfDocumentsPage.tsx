@@ -22,6 +22,7 @@ import { formatDate } from "../finance/common";
 import { formatDateTime } from "../operations/common";
 import { newClientId, useMyDocuments, useSubmitDocument, useSubmittableDocumentTypes } from "./api";
 import { Section, SelfError } from "./parts";
+import { SelfListFilterBar, SelfListPagination, useSelfListFilter } from "./SelfListControls";
 import type { DocumentExpiryState, MyDocumentRow } from "./types";
 
 const STATE_TONE: Record<DocumentExpiryState, "success" | "warning" | "error" | "default"> = {
@@ -215,6 +216,10 @@ export function SelfDocumentsPage() {
   const documents = useMyDocuments();
   const [uploading, setUploading] = useState<MyDocumentRow | null | undefined>(undefined);
   const rows = documents.data;
+  const list = useSelfListFilter(rows, {
+    dateOf: (row) => row.expiresOn ?? row.issuedOn ?? row.latest?.createdAt,
+    searchOf: (row) => [label(row), row.number, row.code].filter(Boolean).join(" "),
+  });
 
   return (
     <Stack spacing={2}>
@@ -225,7 +230,21 @@ export function SelfDocumentsPage() {
         </Button>
       </Box>
       {rows && rows.length === 0 && <EmptyState dense title={t("driverSelf.documents.empty")} />}
-      {rows?.map((row) => {
+      {rows && rows.length > 0 && (
+        <SelfListFilterBar
+          from={list.from}
+          onFromChange={list.setFrom}
+          to={list.to}
+          onToChange={list.setTo}
+          query={list.query}
+          onQueryChange={list.setQuery}
+          pageSize={list.pageSize}
+          onPageSizeChange={list.setPageSize}
+          hasFilter={list.hasFilter}
+          onClear={list.clear}
+        />
+      )}
+      {list.pageItems.map((row) => {
         const latest = row.latest;
         const pending = latest?.status === "SUBMITTED";
         return (
@@ -277,6 +296,17 @@ export function SelfDocumentsPage() {
           </Section>
         );
       })}
+      {rows && rows.length > 0 && (
+        <SelfListPagination
+          total={list.total}
+          start={list.start}
+          end={list.end}
+          page={list.page}
+          totalPages={list.totalPages}
+          onPageChange={list.setPage}
+          hasFilter={list.hasFilter}
+        />
+      )}
       {uploading !== undefined && (
         <SubmitDocumentDialog target={uploading} onClose={() => setUploading(undefined)} />
       )}

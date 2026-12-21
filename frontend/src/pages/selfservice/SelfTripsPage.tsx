@@ -7,20 +7,21 @@ import {
   CardContent,
   Chip,
   Link,
-  Pagination,
   Stack,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 import { EmptyState } from "../../components/EmptyState";
 import { formatAmount } from "../finance/common";
 import { formatDateTime } from "../operations/common";
 import { SELF_PATHS } from "./access";
-import { useSelfTrip, useSelfTrips } from "./api";
+import { TRIP_PAGE_SIZE, useSelfTrip, useSelfTrips } from "./api";
 import { Section, SelfError, TripStatusChip } from "./parts";
+import { SelfListFilterBar, SelfListPagination, useSelfListFilter } from "./SelfListControls";
 import type { DriverTripListItem, DriverTripStop, TripScope } from "./types";
 
 const PAST = "gecmis";
@@ -104,12 +105,32 @@ function TripCard({ trip }: { trip: DriverTripListItem }) {
   );
 }
 
-/** Hesabım › Seferlerim: gelecek/geçmiş, sayfalı; ayrıntıda duraklar. */
+/** Hesabım › Seferlerim: gelecek/geçmiş, tarih/arama filtresi ve 10/25/50/100 sayfalama. */
 export function SelfTripsPage() {
   const { t } = useTranslation();
   const { scope, page, update } = useTripParams();
-  const trips = useSelfTrips(scope, page - 1);
+  const [size, setSize] = useState(TRIP_PAGE_SIZE);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [query, setQuery] = useState("");
+  const hasFilter = Boolean(from || to || query.trim());
+  const trips = useSelfTrips(scope, hasFilter ? 0 : page - 1, hasFilter ? 200 : size);
   const data = trips.data;
+  const filtered = useSelfListFilter(data?.content, {
+    dateOf: (trip) => trip.plannedPickup ?? trip.plannedDelivery,
+    searchOf: (trip) =>
+      [trip.number, trip.origin, trip.destination, trip.vehiclePlate, trip.destinationStop?.city]
+        .filter(Boolean)
+        .join(" "),
+    defaultSize: size,
+  });
+
+  const shownTrips = hasFilter ? filtered.pageItems : (data?.content ?? []);
+  const totalCount = hasFilter ? filtered.total : (data?.totalElements ?? 0);
+  const totalPages = hasFilter ? filtered.totalPages : (data?.totalPages ?? 1);
+  const currentPage = hasFilter ? filtered.page : page;
+  const start = totalCount === 0 ? 0 : (currentPage - 1) * size + 1;
+  const end = Math.min(currentPage * size, totalCount);
 
   return (
     <Stack spacing={2}>
@@ -123,6 +144,37 @@ export function SelfTripsPage() {
         <ToggleButton value="UPCOMING">{t("driverSelf.trips.upcoming")}</ToggleButton>
         <ToggleButton value="PAST">{t("driverSelf.trips.past")}</ToggleButton>
       </ToggleButtonGroup>
+      <SelfListFilterBar
+        from={from}
+        onFromChange={(value) => {
+          setFrom(value);
+          filtered.setFrom(value);
+        }}
+        to={to}
+        onToChange={(value) => {
+          setTo(value);
+          filtered.setTo(value);
+        }}
+        query={query}
+        onQueryChange={(value) => {
+          setQuery(value);
+          filtered.setQuery(value);
+        }}
+        pageSize={size}
+        onPageSizeChange={(nextSize) => {
+          setSize(nextSize);
+          filtered.setPageSize(nextSize);
+          update({ page: 1 });
+        }}
+        hasFilter={hasFilter}
+        onClear={() => {
+          setFrom("");
+          setTo("");
+          setQuery("");
+          filtered.clear();
+          update({ page: 1 });
+        }}
+      />
       <SelfError error={trips.error} />
       {data && data.content.length === 0 && (
         <EmptyState
@@ -133,10 +185,10 @@ export function SelfTripsPage() {
           description={scope === "UPCOMING" ? t("driverSelf.trips.emptyUpcomingHint") : undefined}
         />
       )}
-      {data && data.content.length > 0 && (
+      {shownTrips.length > 0 && (
         <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", m: 0, p: 0 }}>
           {scope === "PAST"
-            ? byMonth(data.content).map(([month, items]) => (
+            ? byMonth(shownTrips).map(([month, items]) => (
                 <li key={month}>
                   <Typography
                     variant="subtitle2"
@@ -152,17 +204,19 @@ export function SelfTripsPage() {
                   </Stack>
                 </li>
               ))
-            : data.content.map((trip) => <TripCard key={trip.id} trip={trip} />)}
+            : shownTrips.map((trip) => <TripCard key={trip.id} trip={trip} />)}
         </Stack>
       )}
-      {data && data.totalPages > 1 && (
-        <Box sx={{ display: "flex", justifyContent: "center" }}>
-          <Pagination
-            count={data.totalPages}
-            page={page}
-            onChange={(_, value) => update({ page: value })}
-          />
-        </Box>
+      {data && (data.content.length > 0 || hasFilter) && (
+        <SelfListPagination
+          total={totalCount}
+          start={start}
+          end={end}
+          page={currentPage}
+          totalPages={totalPages}
+          onPageChange={(value) => (hasFilter ? filtered.setPage(value) : update({ page: value }))}
+          hasFilter={hasFilter}
+        />
       )}
     </Stack>
   );

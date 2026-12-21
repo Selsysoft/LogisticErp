@@ -15,7 +15,8 @@ import {
 } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiError, apiBlobUrl } from "../../api/client";
+import { ApiError } from "../../api/client";
+import { FilePreviewDialog, type PreviewFileTarget } from "../../components/FilePreviewDialog";
 import { TOKENS } from "../../theme";
 import { useDriverQueue } from "../driver/driverQueue";
 import { isRetryable, type QueuedOp } from "../driver/offlineQueue";
@@ -33,13 +34,15 @@ import {
 
 const ACCEPT = "image/png,image/jpeg,application/pdf";
 
-async function openFile(messageId: string) {
-  const url = await apiBlobUrl(fileUrl(messageId));
-  window.open(url, "_blank", "noopener");
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
-function Bubble({ message, side }: { message: ChatMessage; side: ChatScope["side"] }) {
+function Bubble({
+  message,
+  side,
+  onPreview,
+}: {
+  message: ChatMessage;
+  side: ChatScope["side"];
+  onPreview: (target: PreviewFileTarget) => void;
+}) {
   const { t } = useTranslation();
   const edit = useEditMessage();
   const retract = useRetractMessage();
@@ -143,7 +146,17 @@ function Bubble({ message, side }: { message: ChatMessage; side: ChatScope["side
               </Typography>
             )}
             {message.fileName && (
-              <Link component="button" type="button" onClick={() => void openFile(message.id)}>
+              <Link
+                component="button"
+                type="button"
+                onClick={() =>
+                  onPreview({
+                    path: fileUrl(message.id),
+                    title: message.fileName ?? t("chat.fileOnly"),
+                    fallbackName: message.fileName ?? undefined,
+                  })
+                }
+              >
                 {message.fileType === "application/pdf" ? t("chat.openPdf") : t("chat.openPhoto")}
               </Link>
             )}
@@ -350,6 +363,7 @@ export function ChatThread({ scope, compose = true }: { scope: ChatScope; compos
   const { t } = useTranslation();
   const messages = useMessages(scope);
   const markRead = useMarkChatRead(scope);
+  const [preview, setPreview] = useState<PreviewFileTarget | null>(null);
   const count = messages.data?.length ?? 0;
   const { mutate } = markRead;
 
@@ -388,11 +402,12 @@ export function ChatThread({ scope, compose = true }: { scope: ChatScope; compos
         )}
         <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, display: "grid", gap: 1 }}>
           {(messages.data ?? []).map((message) => (
-            <Bubble key={message.id} message={message} side={scope.side} />
+            <Bubble key={message.id} message={message} side={scope.side} onPreview={setPreview} />
           ))}
         </Box>
       </Box>
       {compose && <ChatComposer scope={scope} />}
+      <FilePreviewDialog file={preview} onClose={() => setPreview(null)} />
     </Paper>
   );
 }

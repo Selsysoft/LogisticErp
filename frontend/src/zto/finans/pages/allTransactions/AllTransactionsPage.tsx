@@ -1,10 +1,11 @@
 import { createColumnHelper } from "@tanstack/react-table";
 import { MouseEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAllAccountTransactions } from "../../../../pages/finance/accountApi";
 import { today, useCan, useCurrencies } from "../../../../pages/finance/common";
 import type { TransactionKind } from "../../../../pages/finance/types";
+import { useBranchTree } from "../../../branch/branchTree";
 import {
   AT_HEADER_SEARCH_IDS,
   ZtoAccountSearch,
@@ -19,7 +20,9 @@ import {
   ZTO_SLUGS,
   accountEditPath,
   accountTransactionsPath,
+  paymentApprovalPath,
   statementPath,
+  transferCenterPath,
 } from "../../navItems";
 import { useQuickCari } from "../../quickCariContext";
 import { useZtoRootClass } from "../../ZtoRootClassContext";
@@ -105,15 +108,37 @@ export function AllTransactionsPage() {
   const [currency, setCurrency] = useState("");
   const [account, setAccount] = useState<{ id: string; label: string } | null>(null);
   const [selection, setSelection] = useState<CardSelection>(EMPTY_SELECTION);
+  const [topGroupId, setTopGroupId] = useState("");
+  const [topWorkPlaceId, setTopWorkPlaceId] = useState("");
   const cardRefs = useRef(new Map<string, HTMLButtonElement>());
+  const branchTree = useBranchTree("all", false);
+
+  const groupBranchIds = useMemo(() => {
+    if (!topGroupId) return undefined;
+    const companies = Array.isArray(branchTree.data) ? branchTree.data : [];
+    const ids: string[] = [];
+    for (const company of companies) {
+      for (const g of company.groups ?? []) {
+        const gKey = g.groupId ?? "__other__";
+        if (gKey === topGroupId) {
+          g.branches.forEach((b) => ids.push(b.id));
+        }
+      }
+    }
+    return ids;
+  }, [branchTree.data, topGroupId]);
 
   const problem = rangeProblem(dates.from, dates.to);
+  const baseSelectionParams = selectionParams(selection);
+  const effectiveBranchIds =
+    baseSelectionParams.branchIds ?? (topWorkPlaceId ? [topWorkPlaceId] : groupBranchIds);
   const query = useAllAccountTransactions({
     from: problem ? "" : dates.from,
     to: problem ? "" : dates.to,
     currency: currency || undefined,
     accountId: account?.id,
-    ...selectionParams(selection),
+    ...baseSelectionParams,
+    branchIds: effectiveBranchIds,
     facets: true,
   });
 
@@ -483,17 +508,26 @@ export function AllTransactionsPage() {
 
   const headerActions = (
     <>
-      <ZtoTooltip content={notReady}>
-        <button
-          type="button"
-          className="at-tool-btn mr-2"
-          aria-disabled="true"
-          aria-label={t("allTransactions.heatmapTitle")}
-        >
-          <i className="fas fa-chart-area text-danger" aria-hidden="true" />
-          <span className="d-none d-xl-inline">{t("allTransactions.heatmap")}</span>
-        </button>
-      </ZtoTooltip>
+      <Link to={transferCenterPath()} className="at-tool-btn mr-2" title={t("nav.transferCenter")}>
+        <i className="fas fa-exchange-alt text-info" aria-hidden="true" />
+        <span className="d-none d-md-inline">{t("allTransactions.transferCenter")}</span>
+      </Link>
+      <Link
+        to={paymentApprovalPath()}
+        className="at-tool-btn mr-2"
+        title={t("nav.paymentApproval")}
+      >
+        <i className="fas fa-check-circle text-warning" aria-hidden="true" />
+        <span className="d-none d-md-inline">{t("nav.paymentApproval")}</span>
+      </Link>
+      <Link
+        to="/finance/plans"
+        className="at-tool-btn mr-2"
+        title={t("allTransactions.heatmapTitle")}
+      >
+        <i className="fas fa-chart-area text-danger" aria-hidden="true" />
+        <span className="d-none d-xl-inline">{t("allTransactions.heatmap")}</span>
+      </Link>
       <ZtoTooltip content={notReady}>
         <button
           type="button"
@@ -513,6 +547,17 @@ export function AllTransactionsPage() {
       <ZtoTopPanel
         title={t("allTransactions.panelTitle")}
         subtitle={t("allTransactions.panelSubtitle")}
+        branchGroupId={topGroupId}
+        onBranchGroupChange={(groupId) => {
+          setTopGroupId(groupId);
+          setTopWorkPlaceId("");
+          setSelection((cur) => clearSelection(cur, "branch"));
+        }}
+        workPlaceId={selection.branch ?? topWorkPlaceId}
+        onWorkPlaceChange={(branchId) => {
+          setTopWorkPlaceId(branchId);
+          setSelection((cur) => ({ ...cur, branch: branchId || null }));
+        }}
       />
       <div className="card mb-3 at-header-card">
         <ZtoPageHeader

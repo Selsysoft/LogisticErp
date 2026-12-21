@@ -137,6 +137,7 @@ function useRequestFilter(list: RequestList): FacetFilterConfig {
       urlKey: "durum",
       apiParam: "status",
       label: t("finance.field.status"),
+      exclusive: true,
     },
     cards: [
       {
@@ -237,7 +238,8 @@ function AdvanceRequestsList({ access }: { access: RequestAccess }) {
           id="avans-talep-ara"
           urlKey={SEARCH_KEY}
           label={t(`${R}.search`)}
-          helperText={t(`${R}.searchAdvanceHint`)}
+          placeholder={t(`${R}.searchAdvanceHint`)}
+          title={t(`${R}.searchAdvanceHint`)}
         />
         {create.button("contained")}
       </SectionHeader>
@@ -319,7 +321,8 @@ function LeaveRequestsList({ access }: { access: RequestAccess }) {
           id="izin-talep-ara"
           urlKey={SEARCH_KEY}
           label={t(`${R}.search`)}
-          helperText={t(`${R}.searchLeaveHint`)}
+          placeholder={t(`${R}.searchLeaveHint`)}
+          title={t(`${R}.searchLeaveHint`)}
         />
         {create.button("contained")}
       </SectionHeader>

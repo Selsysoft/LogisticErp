@@ -17,6 +17,7 @@ export default {
   actEditTitle: "Cari kartı düzenle",
   heatmap: "Ödeme Planlama Haritası",
   heatmapTitle: "Ödeme Planlama Isı Haritası",
+  transferCenter: "Transfer Merkezi",
   reminderTitle: "Ödeme Planı Hatırlatıcısı",
   back: "Cari Kartlar",
   backTitle: "Cari Kartlara Dön",

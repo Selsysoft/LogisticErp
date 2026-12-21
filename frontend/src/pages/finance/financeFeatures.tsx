@@ -1,7 +1,8 @@
-import { Alert } from "@mui/material";
+import { Alert, Button } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Link as RouterLink } from "react-router-dom";
 import { apiGet } from "../../api/client";
 import { hasPermission, useAuthStore } from "../../auth/authStore";
 import type { FinanceSettings } from "./types";
@@ -15,6 +16,9 @@ import type { FinanceSettings } from "./types";
 export type FinanceFeature = "credit" | "paymentPlanning";
 
 export const FINANCE_SETTINGS_KEY = ["finance", "settings"] as const;
+
+/** Finans › Tanımlar ekranındaki Özellikler bölümünün bağlantı çapası. */
+export const FINANCE_FEATURES_ANCHOR = "ozellikler";
 
 export function useFinanceSettings() {
   const me = useAuthStore((state) => state.me);
@@ -40,7 +44,7 @@ export function useFinanceFeatures(): (feature: FinanceFeature) => boolean {
   return (feature) => featureEnabled(settings.data, feature);
 }
 
-/** Rota koruması: özellik kapalıysa ekran yerine bilgi gösterir (yüklenirken boş). */
+/** Rota koruması: özellik kapalıysa bilgi ve yönetici için Özellikler bağlantısı gösterir. */
 export function RequireFinanceFeature({
   feature,
   children,
@@ -49,10 +53,32 @@ export function RequireFinanceFeature({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
+  const me = useAuthStore((state) => state.me);
+  const canManage = hasPermission(me, "FINANCE_MANAGE");
   const settings = useFinanceSettings();
   if (settings.isPending && settings.fetchStatus !== "idle") return null;
   if (!featureEnabled(settings.data, feature)) {
-    return <Alert severity="info">{t("finance.featureDisabled")}</Alert>;
+    return (
+      <Alert
+        severity="info"
+        sx={{ alignItems: "center", "& .MuiAlert-action": { pt: 0 } }}
+        action={
+          canManage ? (
+            <Button
+              component={RouterLink}
+              to={`/finance/definitions#${FINANCE_FEATURES_ANCHOR}`}
+              size="small"
+              variant="outlined"
+              color="primary"
+            >
+              {t("finance.featureDisabledAction")}
+            </Button>
+          ) : undefined
+        }
+      >
+        {canManage ? t("finance.featureDisabledManage") : t("finance.featureDisabled")}
+      </Alert>
+    );
   }
   return <>{children}</>;
 }

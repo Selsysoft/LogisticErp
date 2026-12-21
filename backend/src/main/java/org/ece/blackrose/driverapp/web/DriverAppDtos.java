@@ -105,6 +105,7 @@ public final class DriverAppDtos {
   public record ReviewExpenseResponse(
       UUID id,
       String driverName,
+      String driverCode,
       UUID shipmentId,
       String shipmentNumber,
       CostKind kind,

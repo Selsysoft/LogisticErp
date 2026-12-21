@@ -52,6 +52,7 @@ import {
   billsPath,
   checksPath,
   collectionsPath,
+  paymentApprovalPath,
   paymentsPath,
   statementPath,
   transferCenterPath,
@@ -376,6 +377,8 @@ export function CustomerAccountsPage() {
   const [group, setGroup] = useState("");
   const [branchDraft, setBranchDraft] = useState<string[]>([]);
   const [branchIds, setBranchIds] = useState<string[]>([]);
+  const [topGroupId, setTopGroupId] = useState("");
+  const [topWorkPlaceId, setTopWorkPlaceId] = useState("");
   const [hideZeroDebt, setHideZeroDebt] = useState(false);
   const [hideCustomers, setHideCustomers] = useState(false);
   const [onlyRedBalance, setOnlyRedBalance] = useState(false);
@@ -790,10 +793,46 @@ export function CustomerAccountsPage() {
     setGroup("");
     setBranchDraft([]);
     setBranchIds([]);
+    setTopGroupId("");
+    setTopWorkPlaceId("");
     setHideZeroDebt(false);
     setHideCustomers(false);
     setOnlyRedBalance(NO_QUICK_FILTERS.onlyRedBalance);
     setMissingInvoice(NO_QUICK_FILTERS.missingInvoice);
+  };
+
+  const handleTopBranchGroupChange = (groupId: string) => {
+    setTopGroupId(groupId);
+    setTopWorkPlaceId("");
+    if (!groupId) {
+      setBranchDraft([]);
+      setBranchIds([]);
+      return;
+    }
+    const ids: string[] = [];
+    for (const company of tree.data ?? []) {
+      for (const g of company.groups) {
+        const gKey = g.groupId ?? "__other__";
+        if (gKey === groupId) {
+          g.branches.forEach((b) => ids.push(b.id));
+        }
+      }
+    }
+    setBranchDraft(ids);
+    setBranchIds(ids);
+  };
+
+  const handleTopWorkPlaceChange = (branchId: string) => {
+    setTopWorkPlaceId(branchId);
+    if (branchId) {
+      setBranchDraft([branchId]);
+      setBranchIds([branchId]);
+    } else if (topGroupId) {
+      handleTopBranchGroupChange(topGroupId);
+    } else {
+      setBranchDraft([]);
+      setBranchIds([]);
+    }
   };
 
   const loading = list.isPending || building || (list.isFetching && rows.length === 0);
@@ -802,7 +841,14 @@ export function CustomerAccountsPage() {
   return (
     <div className="col-md-12">
       <br />
-      <ZtoTopPanel title={t("accounts.title")} subtitle={t("accounts.subtitle")} />
+      <ZtoTopPanel
+        title={t("accounts.title")}
+        subtitle={t("accounts.subtitle")}
+        branchGroupId={topGroupId}
+        onBranchGroupChange={handleTopBranchGroupChange}
+        workPlaceId={topWorkPlaceId}
+        onWorkPlaceChange={handleTopWorkPlaceChange}
+      />
 
       <div className="container-fluid">
         <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
@@ -814,11 +860,11 @@ export function CustomerAccountsPage() {
               <i className="fas fa-list" aria-hidden="true" />
               <span>{t("accounts.buttons.allTransactions")}</span>
             </Link>
-            <PhaseButton step="12.4" className="erp-btn erp-btn-info">
+            <Link to="/finance/plans" className="erp-btn erp-btn-info">
               <i className="fas fa-calendar-alt" aria-hidden="true" />
               <span>{t("accounts.buttons.allPlans")}</span>
-            </PhaseButton>
-            <PhaseButton step="12.4" className="erp-btn erp-btn-warning">
+            </Link>
+            <Link to={paymentApprovalPath()} className="erp-btn erp-btn-warning">
               <i className="fas fa-check-circle" aria-hidden="true" />
               <span>{t("accounts.buttons.approvals")}</span>
               <ApprovalCounts
@@ -826,7 +872,7 @@ export function CustomerAccountsPage() {
                 pending={stats.pendingPlans}
                 approved={stats.approvedPlans}
               />
-            </PhaseButton>
+            </Link>
             <div className="btn-divider" />
             {canEmployee && (
               <PhaseButton step="12.9" className="erp-btn erp-btn-success">
@@ -1099,14 +1145,14 @@ export function CustomerAccountsPage() {
               >
                 <i className="fas fa-times" aria-hidden="true" />
               </button>
-              <PhaseButton
-                step="12.4"
+              <Link
+                to="/finance/plans"
                 className="filter-btn btn-filter-heatmap"
                 title={t("accounts.filters.heatmapTitle")}
               >
                 <i className="fas fa-chart-area" aria-hidden="true" />{" "}
                 {t("accounts.filters.heatmap")}
-              </PhaseButton>
+              </Link>
               <PhaseButton
                 step="12.4"
                 className="filter-btn btn-filter-heatmap"

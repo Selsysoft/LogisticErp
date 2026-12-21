@@ -86,9 +86,15 @@ describe("CustomerAccountsPage (ZTO CustomerAccounts/Index)", { timeout: 30_000 
     expect(
       screen
         .getByText("Tüm Planlamalar", { selector: ".erp-btn span" })
-        .closest("button")
-        ?.getAttribute("aria-disabled"),
-    ).toBe("true");
+        .closest("a")
+        ?.getAttribute("href"),
+    ).toBe("/finance/plans");
+    expect(
+      screen
+        .getByText("Ödeme Onay Yönetimi", { selector: ".erp-btn span" })
+        .closest("a")
+        ?.getAttribute("href"),
+    ).toBe("/zto-finans/odeme-onay");
     expect(
       document.querySelector("#customerAccountsTable_wrapper .dt-toggle-col #btnRedBalanceOnly"),
     ).not.toBeNull();

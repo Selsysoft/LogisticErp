@@ -319,4 +319,14 @@ export default {
     open: "{{label}} kayıtlarını döküm sekmesinde göster",
     month: "Ay (boş: son 3 ay)",
   },
+  listControls: {
+    search: "Ara",
+    searchPlaceholder: "Açıklama, belge veya tutar ara...",
+    from: "Başlangıç",
+    to: "Bitiş",
+    pageSize: "Göster",
+    clear: "Temizle",
+    showing: "{{total}} kayıttan {{start}}–{{end}} arası",
+    noMatch: "Seçilen filtrelere uygun kayıt bulunamadı.",
+  },
 };

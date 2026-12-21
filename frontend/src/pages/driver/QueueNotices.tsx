@@ -115,10 +115,13 @@ export function useDriverSignOut() {
     if (ops.length > 0 && !window.confirm(t("driver.signOutPending", { count: ops.length }))) {
       return;
     }
-    // Bir sonraki kullanıcıya bu şoförün bildirimi gitmesin.
-    await disablePush();
+    // Bir sonraki kullanıcıya bu şoförün bildirimi gitmesin; SW yoksa çıkışı asla bloklamaz.
+    await Promise.race([
+      disablePush().catch(() => undefined),
+      new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+    ]);
     await clear().catch(() => undefined);
     await logout().catch(() => undefined);
-    navigate("/login");
+    navigate("/login", { replace: true });
   }, [ops.length, t, clear, logout, navigate]);
 }

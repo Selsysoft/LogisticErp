@@ -75,8 +75,7 @@ public class FleetAssetController {
   /** Aynı araca aynı adlı demirbaşın geçmiş zimmetlerini döner (mükerrer alım uyarısı). */
   @GetMapping("/assets/vehicle-history")
   @PreAuthorize(VIEW)
-  List<AssignmentResponse> vehicleHistory(
-      @RequestParam UUID vehicleId, @RequestParam String name) {
+  List<AssignmentResponse> vehicleHistory(@RequestParam UUID vehicleId, @RequestParam String name) {
     return service.vehicleAssetHistory(vehicleId, name);
   }
 

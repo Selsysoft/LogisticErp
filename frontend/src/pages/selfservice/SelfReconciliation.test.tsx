@@ -73,4 +73,27 @@ describe("Ayrılış mutabakatı (SFR-F11)", () => {
       ),
     );
   });
+
+  it("çok satırlı ekstrede varsayılan 10 satır gösterir; tarih filtresi ve 25'li görünüm çalışır", async () => {
+    const manyLines = Array.from({ length: 15 }, (_, i) => ({
+      date: `2026-0${i < 9 ? 1 : 2}-${String((i % 9) + 1).padStart(2, "0")}`,
+      description: `Hareket #${i + 1}`,
+      direction: "DEBIT" as const,
+      amount: 100 * (i + 1),
+      currency: "TRY",
+      balance: 100 * (i + 1),
+    }));
+    vi.mocked(apiGet).mockResolvedValue({ ...requested, lines: manyLines });
+    renderSection();
+
+    expect(await screen.findByText("Hareket #1")).toBeTruthy();
+    expect(screen.queryByText("Hareket #11")).toBeNull();
+    expect(screen.getByText("15 kayıttan 1–10 arası")).toBeTruthy();
+
+    // Tarihe göre filtre: Şubat (01.02.2026 sonrası) -> 6 kayıt
+    fireEvent.change(screen.getByLabelText("Başlangıç"), { target: { value: "2026-02-01" } });
+    await waitFor(() => expect(screen.getByText("6 kayıttan 1–6 arası")).toBeTruthy());
+    expect(screen.getByText("Hareket #10")).toBeTruthy();
+    expect(screen.queryByText("Hareket #1")).toBeNull();
+  });
 });

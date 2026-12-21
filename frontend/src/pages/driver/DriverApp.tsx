@@ -23,9 +23,10 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useLocation } from "react-router-dom";
 import { SuspenseOutlet } from "../../components/lazyPage";
-import { apiBlobUrl, apiGet, apiRequest } from "../../api/client";
+import { apiGet, apiRequest } from "../../api/client";
 import { useAuthStore } from "../../auth/authStore";
 import { ErrorState } from "../../components/ErrorState";
+import { FilePreviewDialog, type PreviewFileTarget } from "../../components/FilePreviewDialog";
 import { useUnreadCount } from "../../pwa/notifications";
 import { EmergencyButton } from "../../pwa/EmergencyButton";
 import { PwaNotices } from "../../pwa/PwaNotices";
@@ -43,6 +44,11 @@ import {
 import { effectiveStatus, readThrough } from "./offlineQueue";
 import { QueueNotices, StaleNotice, useDriverSignOut, useQueueLifecycle } from "./QueueNotices";
 import { SELF_SERVICE_PATH } from "../selfservice/access";
+import {
+  SelfListFilterBar,
+  SelfListPagination,
+  useSelfListFilter,
+} from "../selfservice/SelfListControls";
 import { ExpenseDialog } from "./ExpenseDialog";
 import { MyExpense, Trip } from "./types";
 
@@ -297,14 +303,33 @@ export function DriverTripsPage() {
   const { t } = useTranslation();
   const trips = useTrips();
   const ops = useDriverQueue((state) => state.ops);
+  const allTrips = trips.data?.trips;
+  const list = useSelfListFilter(allTrips, {
+    dateOf: (trip) => trip.plannedPickup,
+    searchOf: (trip) => [trip.number, trip.origin, trip.destination].filter(Boolean).join(" "),
+  });
   return (
     <Stack spacing={2}>
       <Typography variant="h5" component="h1">
         {t("driver.nav.trips")}
       </Typography>
       <QueryState isPending={trips.isPending} error={trips.error} />
-      {trips.data?.trips.length === 0 && <Typography>{t("driver.noTrips")}</Typography>}
-      {trips.data?.trips.map((trip) => (
+      {allTrips?.length === 0 && <Typography>{t("driver.noTrips")}</Typography>}
+      {allTrips && allTrips.length > 0 && (
+        <SelfListFilterBar
+          from={list.from}
+          onFromChange={list.setFrom}
+          to={list.to}
+          onToChange={list.setTo}
+          query={list.query}
+          onQueryChange={list.setQuery}
+          pageSize={list.pageSize}
+          onPageSizeChange={list.setPageSize}
+          hasFilter={list.hasFilter}
+          onClear={list.clear}
+        />
+      )}
+      {list.pageItems.map((trip) => (
         <Card
           key={trip.id}
           variant="outlined"
@@ -333,23 +358,43 @@ export function DriverTripsPage() {
           </CardActionArea>
         </Card>
       ))}
+      {allTrips && allTrips.length > 0 && (
+        <SelfListPagination
+          total={list.total}
+          start={list.start}
+          end={list.end}
+          page={list.page}
+          totalPages={list.totalPages}
+          onPageChange={list.setPage}
+          hasFilter={list.hasFilter}
+        />
+      )}
     </Stack>
   );
-}
-
-async function openExpenseImage(expenseId: string, fileId: string) {
-  const url = await apiBlobUrl(`/driver/expenses/${expenseId}/files/${fileId}`);
-  window.open(url, "_blank", "noopener");
 }
 
 export function DriverExpensesPage() {
   const { t } = useTranslation();
   const [resubmit, setResubmit] = useState<MyExpense | null>(null);
+  const [preview, setPreview] = useState<PreviewFileTarget | null>(null);
   const expenses = useQuery({
     queryKey: ["driver", "expenses"],
     queryFn: () => apiGet<MyExpense[]>("/driver/expenses"),
     networkMode: "always",
     retry: false,
+  });
+  const list = useSelfListFilter(expenses.data, {
+    dateOf: (row) => row.date,
+    searchOf: (row) =>
+      [
+        t(`driver.expenseKind.${row.kind}`),
+        row.description,
+        row.reviewNote,
+        row.money.amount,
+        row.money.currency,
+      ]
+        .filter(Boolean)
+        .join(" "),
   });
   return (
     <Stack spacing={2}>
@@ -358,7 +403,21 @@ export function DriverExpensesPage() {
       </Typography>
       {expenses.isError && <ErrorState error={expenses.error} />}
       {expenses.data?.length === 0 && <Typography>{t("driver.noExpenses")}</Typography>}
-      {expenses.data?.map((row) => (
+      {expenses.data && expenses.data.length > 0 && (
+        <SelfListFilterBar
+          from={list.from}
+          onFromChange={list.setFrom}
+          to={list.to}
+          onToChange={list.setTo}
+          query={list.query}
+          onQueryChange={list.setQuery}
+          pageSize={list.pageSize}
+          onPageSizeChange={list.setPageSize}
+          hasFilter={list.hasFilter}
+          onClear={list.clear}
+        />
+      )}
+      {list.pageItems.map((row) => (
         <Card
           key={row.id}
           variant="outlined"
@@ -400,7 +459,13 @@ export function DriverExpensesPage() {
                   key={fileId}
                   size="small"
                   variant="outlined"
-                  onClick={() => void openExpenseImage(row.id, fileId)}
+                  onClick={() =>
+                    setPreview({
+                      path: `/driver/expenses/${row.id}/files/${fileId}`,
+                      title: `${t(`driver.expenseKind.${row.kind}`)} · ${t("driver.expense.image", { n: index + 1 })}`,
+                      fallbackName: `masraf-${index + 1}.jpg`,
+                    })
+                  }
                 >
                   {t("driver.expense.image", { n: index + 1 })}
                 </Button>
@@ -435,6 +500,17 @@ export function DriverExpensesPage() {
           />
         </Card>
       ))}
+      {expenses.data && expenses.data.length > 0 && (
+        <SelfListPagination
+          total={list.total}
+          start={list.start}
+          end={list.end}
+          page={list.page}
+          totalPages={list.totalPages}
+          onPageChange={list.setPage}
+          hasFilter={list.hasFilter}
+        />
+      )}
       {resubmit && (
         <ExpenseDialog
           tripId={resubmit.shipmentId}
@@ -442,6 +518,7 @@ export function DriverExpensesPage() {
           onClose={() => setResubmit(null)}
         />
       )}
+      <FilePreviewDialog file={preview} onClose={() => setPreview(null)} />
     </Stack>
   );
 }

@@ -88,7 +88,8 @@ public class FleetExpenseItemController {
             ? request.expenseKind()
             : (request.assetTracked() ? ExpenseKind.EQUIPMENT : ExpenseKind.OTHER);
     FleetExpenseItem saved =
-        items.save(new FleetExpenseItem(clean, kind, request.assetTracked(), request.assetCategory()));
+        items.save(
+            new FleetExpenseItem(clean, kind, request.assetTracked(), request.assetCategory()));
     return FleetExpenseItemResponse.from(saved);
   }
 

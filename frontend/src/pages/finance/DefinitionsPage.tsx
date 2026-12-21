@@ -10,9 +10,9 @@ import {
   Switch,
 } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useLocation, useSearchParams } from "react-router-dom";
 import { UrlSearchField } from "../../components/filters/UrlSearchField";
 import { apiGet, apiRequest } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
@@ -34,7 +34,11 @@ import {
   useMultiCompany,
 } from "./common";
 import { AccountingMappingsSection } from "./AccountingMappingsSection";
-import { FINANCE_SETTINGS_KEY, useFinanceSettings } from "./financeFeatures";
+import {
+  FINANCE_FEATURES_ANCHOR,
+  FINANCE_SETTINGS_KEY,
+  useFinanceSettings,
+} from "./financeFeatures";
 import { useExchangeRates, useRefreshRates } from "./reportApi";
 import {
   Branch,
@@ -167,6 +171,7 @@ function BranchesSection() {
 
 function SettingsSection() {
   const { t } = useTranslation();
+  const { hash } = useLocation();
   const client = useQueryClient();
   const canManage = useCan("FINANCE_MANAGE");
   const settings = useFinanceSettings();
@@ -177,6 +182,12 @@ function SettingsSection() {
     onSuccess: () => client.invalidateQueries({ queryKey: FINANCE_SETTINGS_KEY }),
   });
   const disabled = !canManage || save.isPending;
+
+  useEffect(() => {
+    if (hash === `#${FINANCE_FEATURES_ANCHOR}` && settings.data) {
+      document.getElementById(FINANCE_FEATURES_ANCHOR)?.scrollIntoView?.({ block: "start" });
+    }
+  }, [hash, settings.data]);
 
   return (
     <Box>
@@ -195,32 +206,36 @@ function SettingsSection() {
               />
             }
           />
-          <SectionHeader title={t("finance.definitions.features")} />
-          <FormGroup>
-            <FormControlLabel
-              label={t("finance.definitions.paymentPlanning")}
-              control={
-                <Switch
-                  checked={settings.data.paymentPlanningEnabled}
-                  disabled={disabled}
-                  onChange={(event) =>
-                    save.mutate({ paymentPlanningEnabled: event.target.checked })
-                  }
-                />
-              }
-            />
-            <FormControlLabel
-              label={t("finance.definitions.creditFeatures")}
-              control={
-                <Switch
-                  checked={settings.data.creditFeaturesEnabled}
-                  disabled={disabled}
-                  onChange={(event) => save.mutate({ creditFeaturesEnabled: event.target.checked })}
-                />
-              }
-            />
-          </FormGroup>
-          <FormHelperText>{t("finance.definitions.featuresHint")}</FormHelperText>
+          <Box id={FINANCE_FEATURES_ANCHOR} component="section" sx={{ scrollMarginTop: 16 }}>
+            <SectionHeader title={t("finance.definitions.features")} />
+            <FormGroup>
+              <FormControlLabel
+                label={t("finance.definitions.paymentPlanning")}
+                control={
+                  <Switch
+                    checked={settings.data.paymentPlanningEnabled}
+                    disabled={disabled}
+                    onChange={(event) =>
+                      save.mutate({ paymentPlanningEnabled: event.target.checked })
+                    }
+                  />
+                }
+              />
+              <FormControlLabel
+                label={t("finance.definitions.creditFeatures")}
+                control={
+                  <Switch
+                    checked={settings.data.creditFeaturesEnabled}
+                    disabled={disabled}
+                    onChange={(event) =>
+                      save.mutate({ creditFeaturesEnabled: event.target.checked })
+                    }
+                  />
+                }
+              />
+            </FormGroup>
+            <FormHelperText>{t("finance.definitions.featuresHint")}</FormHelperText>
+          </Box>
         </>
       )}
     </Box>

@@ -301,6 +301,9 @@ export default {
   },
   featureDisabled:
     "Bu özellik firmanızda kapalı. Yönetici Finans › Tanımlar › Özellikler bölümünden açabilir.",
+  featureDisabledManage:
+    "Bu özellik firmanızda kapalı. Açmak istiyorsanız Finans › Tanımlar › Özellikler bölümünden etkinleştirebilirsiniz.",
+  featureDisabledAction: "Özellikler sayfasına git",
   definitions: {
     branches: "İş yerleri",
     settings: "Onay ayarları",

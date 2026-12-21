@@ -6,6 +6,11 @@ import { ErrorState } from "../../components/ErrorState";
 import { type AppNotification, useInbox, useMarkRead, useReadAll } from "../../pwa/notifications";
 import { disablePush, enablePush, pushStatus, type PushStatus } from "../../pwa/push";
 import { formatDateTime } from "../operations/common";
+import {
+  SelfListFilterBar,
+  SelfListPagination,
+  useSelfListFilter,
+} from "../selfservice/SelfListControls";
 
 /** Bildirimi aç/kapat kartı: izin isteği yalnız düğmeye dokununca (iOS kuralı). */
 export function PushToggle() {
@@ -97,6 +102,10 @@ export function DriverNotificationsPage() {
   const readAll = useReadAll();
   const items = inbox.data?.content ?? [];
   const hasUnread = items.some((item) => !item.readAt);
+  const list = useSelfListFilter(items, {
+    dateOf: (item) => item.createdAt,
+    searchOf: (item) => [item.title, item.body].filter(Boolean).join(" "),
+  });
 
   const open = (item: AppNotification) => {
     if (!item.readAt) markRead.mutate(item.id);
@@ -120,13 +129,40 @@ export function DriverNotificationsPage() {
       {inbox.isSuccess && items.length === 0 && (
         <Alert severity="info">{t("driver.notifications.empty")}</Alert>
       )}
-      <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, display: "grid", gap: 1.5 }}>
-        {items.map((item) => (
-          <li key={item.id}>
-            <Item item={item} onOpen={() => open(item)} />
-          </li>
-        ))}
-      </Box>
+      {items.length > 0 && (
+        <SelfListFilterBar
+          from={list.from}
+          onFromChange={list.setFrom}
+          to={list.to}
+          onToChange={list.setTo}
+          query={list.query}
+          onQueryChange={list.setQuery}
+          pageSize={list.pageSize}
+          onPageSizeChange={list.setPageSize}
+          hasFilter={list.hasFilter}
+          onClear={list.clear}
+        />
+      )}
+      {list.pageItems.length > 0 && (
+        <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, display: "grid", gap: 1.5 }}>
+          {list.pageItems.map((item) => (
+            <li key={item.id}>
+              <Item item={item} onOpen={() => open(item)} />
+            </li>
+          ))}
+        </Box>
+      )}
+      {items.length > 0 && (
+        <SelfListPagination
+          total={list.total}
+          start={list.start}
+          end={list.end}
+          page={list.page}
+          totalPages={list.totalPages}
+          onPageChange={list.setPage}
+          hasFilter={list.hasFilter}
+        />
+      )}
     </Stack>
   );
 }

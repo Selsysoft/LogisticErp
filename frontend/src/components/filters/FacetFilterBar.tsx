@@ -35,6 +35,8 @@ export interface FacetFieldDef {
   label: string;
   /** Değer çoksa kart içinde sunucu araması (`q`) açılır. */
   searchable?: boolean;
+  /** Çip satırında tekli seçim (bir duruma tıklayınca diğerini kapatır; aynı çip tekrar tıklanırsa temizler). */
+  exclusive?: boolean;
 }
 
 export interface DateRangeDef {
@@ -344,7 +346,14 @@ export function FacetFilterBar({
                 color={pressed ? "primary" : "default"}
                 variant={pressed ? "filled" : "outlined"}
                 label={`${value.label} ${value.count}`}
-                onClick={() => toggle(chips.urlKey, value.value, !pressed)}
+                onClick={() =>
+                  chips.exclusive
+                    ? setSingle(
+                        chips.urlKey,
+                        pressed && selectedChips.length === 1 ? "" : value.value,
+                      )
+                    : toggle(chips.urlKey, value.value, !pressed)
+                }
               />
             );
           })}

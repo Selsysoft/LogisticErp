@@ -1,10 +1,13 @@
 // "translation" ad alanı: common.* anahtarları.
 export default {
   save: "Kaydet",
+  download: "İndir",
+  openInNewTab: "Yeni sekmede aç",
   // Ortak sunucu dışa aktarım düğmeleri (components/ExportButtons).
   exportExcel: "Excel",
   exportPdf: "PDF",
   cancel: "Vazgeç",
+  close: "Kapat",
   delete: "Sil",
   edit: "Düzenle",
   loading: "Yükleniyor…",

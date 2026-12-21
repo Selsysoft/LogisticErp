@@ -17,11 +17,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useSearchParams } from "react-router-dom";
-import { ApiError, apiDownload, apiGet, apiRequest } from "../../api/client";
+import { ApiError, apiGet, apiRequest } from "../../api/client";
 import { useActiveCompanyId } from "../../auth/companyStore";
 import { CostSharesDialog } from "../../components/costs/CostSharesDialog";
 import type { ShareSourceType } from "../../components/costs/types";
 import { ErrorState } from "../../components/ErrorState";
+import { FilePreviewDialog, type PreviewFileTarget } from "../../components/FilePreviewDialog";
 import { ClientFacetAccessors } from "../../components/filters/clientFacets";
 import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
 import { useHybridList } from "../../components/filters/hybridList";
@@ -52,6 +53,7 @@ type ReviewRow = Omit<ReviewExpense, "shipmentId" | "kind"> & {
   shipmentId: string | null;
   kind: string;
   driverId?: string | null;
+  driverCode?: string | null;
   vehicleId?: string | null;
   vehiclePlate?: string | null;
   branchId?: string | null;
@@ -68,6 +70,7 @@ function useReviewFilter(): FacetFilterConfig {
       urlKey: STATUS_KEY,
       apiParam: "status",
       label: t("finance.field.status"),
+      exclusive: true,
     },
     cards: [
       {
@@ -139,6 +142,7 @@ export function DriverExpenseReviewPage() {
   const [approving, setApproving] = useState<ReviewRow | null>(null);
   const [sharing, setSharing] = useState<ReviewRow | null>(null);
   const [adding, setAdding] = useState(false);
+  const [preview, setPreview] = useState<PreviewFileTarget | null>(null);
 
   // Açılış varsayılanı: onay bekleyenler (süzgeç adreste görünür, "Temizle" ile kalkar).
   const initialized = useRef(false);
@@ -195,7 +199,7 @@ export function DriverExpenseReviewPage() {
     text: {
       urlKey: SEARCH_KEY,
       of: (r) =>
-        [r.driverName, r.description, r.receiptNo, r.shipmentNumber, r.vehiclePlate]
+        [r.driverName, r.driverCode, r.description, r.receiptNo, r.shipmentNumber, r.vehiclePlate]
           .filter(Boolean)
           .join(" "),
     },
@@ -215,10 +219,6 @@ export function DriverExpenseReviewPage() {
     void client.invalidateQueries({ queryKey: ["shipment"] });
     void client.invalidateQueries({ queryKey: ["fleet"] });
   };
-  const receipt = useMutation({
-    mutationFn: ({ fileId, n }: { fileId: string; n: number }) =>
-      apiDownload(`/files/${fileId}/content`, `masraf-fisi-${n}.jpg`),
-  });
   const filesOf = (row: ReviewRow) =>
     row.fileIds && row.fileIds.length > 0
       ? row.fileIds
@@ -235,7 +235,8 @@ export function DriverExpenseReviewPage() {
           id="surucu-masraf-ara"
           urlKey={SEARCH_KEY}
           label={t(`${E}.search`)}
-          helperText={t(`${E}.searchHint`)}
+          placeholder={t(`${E}.searchHint`)}
+          title={t(`${E}.searchHint`)}
         />
         <Button variant="outlined" component={RouterLink} to="/driver-desk">
           {t("nav.driverDesk")}
@@ -247,7 +248,6 @@ export function DriverExpenseReviewPage() {
         )}
       </SectionHeader>
       <FacetFilterBar id="surucu-masraf-suzgec" config={config} client={list.state} />
-      {receipt.isError && <ErrorState error={receipt.error} />}
       <QueryState isPending={list.isPending} error={list.error} />
       {list.ready && (
         <DataTable
@@ -352,7 +352,13 @@ export function DriverExpenseReviewPage() {
                     <Button
                       key={fileId}
                       size="small"
-                      onClick={() => receipt.mutate({ fileId, n: index + 1 })}
+                      onClick={() =>
+                        setPreview({
+                          path: `/files/${fileId}/content`,
+                          title: `${nameOf(row)} · ${all.length > 1 ? `${t("driver.review.receipt")} ${index + 1}` : t("driver.review.receipt")}`,
+                          fallbackName: `masraf-fisi-${index + 1}.jpg`,
+                        })
+                      }
                     >
                       {all.length > 1
                         ? `${t("driver.review.receipt")} ${index + 1}`
@@ -414,6 +420,7 @@ export function DriverExpenseReviewPage() {
         />
       )}
       {adding && <OfficeExpenseDialog onClose={() => setAdding(false)} onSaved={refresh} />}
+      <FilePreviewDialog file={preview} onClose={() => setPreview(null)} />
     </>
   );
 }

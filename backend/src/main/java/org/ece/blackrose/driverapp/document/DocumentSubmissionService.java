@@ -112,6 +112,7 @@ public class DocumentSubmissionService {
       Source source,
       String code,
       String name,
+      boolean hasExpiry,
       String number,
       LocalDate issuedOn,
       LocalDate expiresOn,
@@ -144,7 +145,13 @@ public class DocumentSubmissionService {
       SubmissionResponse latest) {}
 
   @Schema(name = "DocumentDecisionBody")
-  public record DecisionBody(@Size(max = 500) String note) {}
+  public record DecisionBody(
+      @Size(max = 500) String note,
+      @Size(max = 100) String number,
+      LocalDate issuedOn,
+      LocalDate expiresOn,
+      Boolean clearIssuedOn,
+      Boolean clearExpiresOn) {}
 
   @Schema(name = "DocumentRejectBody")
   public record RejectBody(@NotBlank @Size(max = 500) String note) {}
@@ -381,6 +388,8 @@ public class DocumentSubmissionService {
           "DOCUMENT_SUBMISSION_OPEN",
           "Bu belge için incelemede bir başvurunuz var.");
     }
+    boolean openEnded = !hasExpiry(complianceType, personnelTypeId);
+    LocalDate normalizedExpiresOn = openEnded ? null : expiresOn;
     DocumentSubmission submission =
         new DocumentSubmission(
             clientId,
@@ -389,7 +398,7 @@ public class DocumentSubmissionService {
             personnelTypeId,
             trim(number, 100),
             issuedOn,
-            expiresOn,
+            normalizedExpiresOn,
             trim(note, 500),
             Instant.now());
     submissions.saveAndFlush(submission);
@@ -454,6 +463,24 @@ public class DocumentSubmissionService {
   public SubmissionResponse approve(UUID id, DecisionBody body) {
     DocumentSubmission submission = openSubmission(id);
     String note = body == null ? null : trim(body.note(), 500);
+    if (body != null) {
+      String nextNumber = body.number() != null ? trim(body.number(), 100) : submission.getNumber();
+      LocalDate nextIssuedOn =
+          Boolean.TRUE.equals(body.clearIssuedOn())
+              ? null
+              : (body.issuedOn() != null ? body.issuedOn() : submission.getIssuedOn());
+      LocalDate nextExpiresOn =
+          Boolean.TRUE.equals(body.clearExpiresOn())
+              ? null
+              : (body.expiresOn() != null ? body.expiresOn() : submission.getExpiresOn());
+      if (nextIssuedOn != null && nextExpiresOn != null && nextExpiresOn.isBefore(nextIssuedOn)) {
+        throw new BusinessException(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "DOCUMENT_DATES_INVALID",
+            "Bitiş tarihi düzenleme tarihinden önce olamaz.");
+      }
+      submission.updateDetails(nextNumber, nextIssuedOn, nextExpiresOn, submission.getNote());
+    }
     if (submission.getComplianceType() != null) {
       ComplianceDocument doc =
           registry.addDocument(
@@ -613,6 +640,10 @@ public class DocumentSubmissionService {
       Map<UUID, List<UUID>> fileIds) {
     PersonnelDocumentType type =
         s.getPersonnelTypeId() == null ? null : types.get(s.getPersonnelTypeId());
+    boolean hasExpiry =
+        s.getComplianceType() != null
+            ? !FleetTypes.OPEN_ENDED_DOCUMENTS.contains(s.getComplianceType())
+            : type == null || type.isHasExpiry();
     return new SubmissionResponse(
         s.getId(),
         s.getDriverId(),
@@ -622,6 +653,7 @@ public class DocumentSubmissionService {
             ? s.getComplianceType().name()
             : type == null ? null : type.getCode(),
         type == null ? null : type.getName(),
+        hasExpiry,
         s.getNumber(),
         s.getIssuedOn(),
         s.getExpiresOn(),
@@ -631,6 +663,16 @@ public class DocumentSubmissionService {
         s.getCreatedAt(),
         s.getDecidedAt(),
         fileIds.getOrDefault(s.getId(), List.of()));
+  }
+
+  private boolean hasExpiry(DocumentType complianceType, UUID personnelTypeId) {
+    if (complianceType != null) {
+      return !FleetTypes.OPEN_ENDED_DOCUMENTS.contains(complianceType);
+    }
+    return personnelTypes
+        .findById(personnelTypeId)
+        .map(PersonnelDocumentType::isHasExpiry)
+        .orElse(true);
   }
 
   private String label(DocumentSubmission s) {

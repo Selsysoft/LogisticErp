@@ -11,12 +11,18 @@ export function UrlSearchField({
   urlKey,
   label,
   helperText,
+  placeholder,
+  title,
 }: {
   id: string;
   urlKey: string;
   label: string;
-  /** İsteğe bağlı açıklama (ör. sürücü aramasında T.C. no ipucu). */
+  /** İsteğe bağlı alt açıklama (ör. sürücü aramasında T.C. no ipucu). */
   helperText?: string;
+  /** Başlık çubuklarında hizayı bozmadan ipucu göstermek için yer tutucu. */
+  placeholder?: string;
+  /** Üzerine gelindiğinde tam arama ipucu. */
+  title?: string;
 }) {
   const [search, setSearch] = useSearchParams();
   return (
@@ -24,6 +30,7 @@ export function UrlSearchField({
       id={id}
       size="small"
       label={label}
+      placeholder={placeholder}
       helperText={helperText}
       value={search.get(urlKey) ?? ""}
       onChange={(event) => {
@@ -38,7 +45,7 @@ export function UrlSearchField({
           { replace: true },
         );
       }}
-      inputProps={{ spellCheck: false }}
+      inputProps={{ spellCheck: false, title }}
       InputProps={{
         startAdornment: (
           <InputAdornment position="start">
@@ -46,7 +53,7 @@ export function UrlSearchField({
           </InputAdornment>
         ),
       }}
-      sx={{ minWidth: 220 }}
+      sx={{ minWidth: placeholder ? { xs: "100%", sm: 260 } : 220 }}
     />
   );
 }

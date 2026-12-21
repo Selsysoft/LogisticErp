@@ -74,6 +74,13 @@ public class DocumentSubmission {
     this.createdAt = at;
   }
 
+  public void updateDetails(String number, LocalDate issuedOn, LocalDate expiresOn, String note) {
+    this.number = number;
+    this.issuedOn = issuedOn;
+    this.expiresOn = expiresOn;
+    this.note = note;
+  }
+
   public void approveAsCompliance(UUID documentId, String note, UUID by, Instant at) {
     this.complianceDocumentId = documentId;
     decide(Status.APPROVED, note, by, at);

@@ -92,6 +92,29 @@ class DocumentSubmissionIT extends DriverAdvanceSupport {
                     .param("contextId", second),
                 null));
     assertThat(chat).hasSize(2);
+    // Eksik tarihli başvuru onay sırasında düzenlenerek onaylanabilir.
+    String third =
+        id(
+            as(
+                w.t(),
+                a.token(),
+                multipart("/api/v1/driver/documents/submissions")
+                    .file(pdf())
+                    .param("clientId", UUID.randomUUID().toString())
+                    .param("complianceType", "SRC")
+                    .param("issuedOn", TODAY.toString()),
+                null));
+    owner(
+            w.t(),
+            post(decide(third, "approve")),
+            Map.of(
+                "number", "SRC-42",
+                "expiresOn", TODAY.plusYears(3).toString(),
+                "note", "Tarih tamamlandı"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.number").value("SRC-42"))
+        .andExpect(jsonPath("$.expiresOn").value(TODAY.plusYears(3).toString()))
+        .andExpect(jsonPath("$.hasExpiry").value(true));
   }
 
   private Drv driverWithoutComplianceDocs(World w, String code) throws Exception {

@@ -7504,8 +7504,27 @@
       },
       "DocumentDecisionBody" : {
         "properties" : {
+          "clearExpiresOn" : {
+            "type" : "boolean"
+          },
+          "clearIssuedOn" : {
+            "type" : "boolean"
+          },
+          "expiresOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "issuedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
           "note" : {
             "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "number" : {
+            "maxLength" : 100,
             "minLength" : 0,
             "type" : "string"
           }
@@ -7591,6 +7610,9 @@
               "type" : "string"
             },
             "type" : "array"
+          },
+          "hasExpiry" : {
+            "type" : "boolean"
           },
           "id" : {
             "format" : "uuid",
@@ -21286,6 +21308,9 @@
             "type" : "string"
           },
           "description" : {
+            "type" : "string"
+          },
+          "driverCode" : {
             "type" : "string"
           },
           "driverId" : {

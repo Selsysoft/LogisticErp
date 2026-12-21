@@ -29,6 +29,7 @@ import {
   useReceiveAsset,
 } from "./api";
 import { formatSelfAmount, Section, SelfError } from "./parts";
+import { SelfListFilterBar, SelfListPagination, useSelfListFilter } from "./SelfListControls";
 import type { AssetRequestKind, AssetRequestResponse, DriverOwnAsset } from "./types";
 
 const TONE: Record<DriverOwnAsset["status"], "info" | "default" | "error"> = {
@@ -205,6 +206,10 @@ export function SelfAssetsPage() {
   const [receiving, setReceiving] = useState<DriverOwnAsset | null>(null);
   const [requesting, setRequesting] = useState<DriverOwnAsset | null>(null);
   const rows = assets.data;
+  const list = useSelfListFilter(rows, {
+    dateOf: (a) => a.assignedOn,
+    searchOf: (a) => [a.assetName, a.assetCategory, a.serialNo, a.notes].filter(Boolean).join(" "),
+  });
   const requestsOf = (id: string) =>
     (requests.data ?? []).filter((request) => request.assignmentId === id);
 
@@ -218,7 +223,21 @@ export function SelfAssetsPage() {
           description={t("driverSelf.assets.emptyHint")}
         />
       )}
-      {rows?.map((asset) => {
+      {rows && rows.length > 0 && (
+        <SelfListFilterBar
+          from={list.from}
+          onFromChange={list.setFrom}
+          to={list.to}
+          onToChange={list.setTo}
+          query={list.query}
+          onQueryChange={list.setQuery}
+          pageSize={list.pageSize}
+          onPageSizeChange={list.setPageSize}
+          hasFilter={list.hasFilter}
+          onClear={list.clear}
+        />
+      )}
+      {list.pageItems.map((asset) => {
         const own = requestsOf(asset.id);
         const open = own.some((r) => r.status === "PENDING" || r.status === "QUOTED");
         return (
@@ -271,6 +290,17 @@ export function SelfAssetsPage() {
           </Section>
         );
       })}
+      {rows && rows.length > 0 && (
+        <SelfListPagination
+          total={list.total}
+          start={list.start}
+          end={list.end}
+          page={list.page}
+          totalPages={list.totalPages}
+          onPageChange={list.setPage}
+          hasFilter={list.hasFilter}
+        />
+      )}
       {receiving && <ReceiveDialog asset={receiving} onClose={() => setReceiving(null)} />}
       {requesting && <RequestDialog asset={requesting} onClose={() => setRequesting(null)} />}
     </Stack>

@@ -1,6 +1,6 @@
 import type { ChipProps } from "@mui/material";
 import { describe, expect, it } from "vitest";
-import { BRAND, STATUS_CHIP, TOKENS, driverTheme, theme } from "./theme";
+import { BRAND, STATUS_CHIP, STATUS_CHIP_INTERACTIVE, TOKENS, driverTheme, theme } from "./theme";
 
 type Styles = Record<string, unknown>;
 const overrides = (name: string) =>
@@ -172,6 +172,28 @@ describe("kontrast", () => {
     }
     expect(ratio(TOKENS.inputBorder, "#ffffff")).toBeGreaterThanOrEqual(3);
     expect(ratio(TOKENS.focusRing, "#ffffff")).toBeGreaterThanOrEqual(3);
+  });
+
+  it("tıklanabilir etiket durumları (normal/hover/basılı) tüm tonlarda ≥ 4,5:1", () => {
+    for (const tone of Object.values(STATUS_CHIP_INTERACTIVE)) {
+      expect(ratio(tone.color, tone.background)).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(tone.hoverColor, tone.hoverBackground)).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(tone.activeColor, tone.activeBackground)).toBeGreaterThanOrEqual(4.5);
+    }
+    const root = overrides("MuiChip")?.styleOverrides?.root as (a: {
+      ownerState: ChipProps;
+    }) => Styles;
+    const clickablePrimary = root({ ownerState: { color: "primary" } })[
+      "&.MuiChip-clickable"
+    ] as Styles;
+    expect(clickablePrimary).toMatchObject({
+      backgroundColor: STATUS_CHIP_INTERACTIVE.primary.background,
+      color: "#ffffff",
+      "&:hover, &:focus, &.Mui-focusVisible": {
+        backgroundColor: STATUS_CHIP_INTERACTIVE.primary.hoverBackground,
+        color: "#ffffff",
+      },
+    });
   });
 
   it("birincil renk metin olarak koyu ton (#0062cc ≥ 4,5:1); dolu düğme #007bff kalır", () => {
