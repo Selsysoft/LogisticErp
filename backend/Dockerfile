@@ -4,7 +4,7 @@ COPY pom.xml .
 COPY src ./src
 RUN mvn -q -DskipTests package
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:21-jre-noble
 # Temel imaj yayımlandıktan sonra çıkan işletim sistemi yamaları.
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \

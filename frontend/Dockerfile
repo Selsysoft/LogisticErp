@@ -11,7 +11,7 @@ RUN npm run build
 
 # Uygulama dosyalarını sunar ve /api isteklerini backend'e iletir; böylece frontend ile API
 # aynı alan adındadır (yenileme çerezi ve CSP buna dayanır).
-FROM nginxinc/nginx-unprivileged:1.30-alpine
+FROM nginx/nginx-unprivileged:1.30-alpine
 USER root
 # Temel imaj yayımlandıktan sonra çıkan işletim sistemi yamaları.
 RUN apk upgrade --no-cache
