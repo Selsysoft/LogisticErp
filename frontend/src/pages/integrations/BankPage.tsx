@@ -237,7 +237,6 @@ export function BankPage() {
           </Tooltip>
         )}
       </SectionHeader>
-      <Alert severity="info">{t("integrations.notice.formatBank")}</Alert>
       {confirmIgnore.dialog}
       {confirmUnmatch.dialog}
       {upload.isError && <ErrorState error={upload.error} />}

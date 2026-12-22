@@ -350,7 +350,6 @@ function CollectionDialog({
             value={note}
             onChange={(event) => setNote(event.target.value)}
           />
-          <Alert severity="info">{t("driver.collection.note")}</Alert>
         </Stack>
       </DialogContent>
       <DialogActions>

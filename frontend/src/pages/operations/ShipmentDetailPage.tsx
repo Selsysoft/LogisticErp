@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Chip, Stack, Tab, Tabs, Typography } from "@mui/material";
+import { Box, Button, Chip, Stack, Tab, Tabs, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -186,9 +186,6 @@ function DocumentsSection({ shipment }: { shipment: Shipment }) {
       </SectionHeader>
       {error && <ErrorState error={error} />}
       <QueryState isPending={documents.isPending} error={documents.error} />
-      <Alert severity="info" sx={{ mb: 2 }}>
-        {t("operations.notice.notLegalWaybill")}
-      </Alert>
       {documents.data && (
         <DataTable
           rows={documents.data}

@@ -1,5 +1,4 @@
 import {
-  Alert,
   Box,
   Button,
   Chip,
@@ -148,9 +147,6 @@ export function ImportsPage() {
       {canEdit && (
         <Box>
           <SectionHeader title={t("integrations.sections.newImport")} />
-          <Alert severity="info" sx={{ mb: 2 }}>
-            {t(`integrations.notice.format${kind}`)}
-          </Alert>
           {upload.isError && <ErrorState error={upload.error} />}
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
             <TextField

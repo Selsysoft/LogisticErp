@@ -3,7 +3,6 @@ import {
   Accordion,
   AccordionDetails,
   AccordionSummary,
-  Alert,
   Button,
   Dialog,
   DialogActions,
@@ -274,7 +273,6 @@ export function LegTransportDialog({
               </AccordionSummary>
               <AccordionDetails id="leg-transport-details">
                 <Stack spacing={3}>
-                  <Alert severity="info">{t("legTransport.detailsHint")}</Alert>
                   {group(
                     "container",
                     <>

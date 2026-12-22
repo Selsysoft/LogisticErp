@@ -1,5 +1,4 @@
 import {
-  Alert,
   Button,
   Dialog,
   DialogActions,
@@ -128,7 +127,6 @@ function LimitsForm({
     >
       <DialogContent>
         <FieldGrid>
-          <Alert severity="info">{t("saas.limits.info")}</Alert>
           {save.isError && <ErrorState error={save.error} />}
           {LIMIT_FIELDS.map(({ field, resource }) => {
             const error = parsed[field] === undefined;

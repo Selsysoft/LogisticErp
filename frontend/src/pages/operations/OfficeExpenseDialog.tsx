@@ -241,7 +241,6 @@ export function OfficeExpenseDialog({
       />
       {sharing && (
         <>
-          <Alert severity="info">{t(`${E}.shareHelp`)}</Alert>
           {total <= 0 ? (
             <Alert severity="warning">{t(`${E}.shareNeedsAmount`)}</Alert>
           ) : !shareOptions.ready ? (

@@ -38,7 +38,6 @@ test.describe("başkasının kaydı", () => {
     await login(page, credentials);
     await expect(page).toHaveURL(/\/hesabim$/);
     await expect(page.getByRole("heading", { level: 1, name: "Hesabım" })).toBeVisible();
-    await expect(page.getByText(/Acil durumda yetkiliyi telefonla arayın/)).toBeVisible();
 
     // Ofis adresleri yalın kabuğa döner; ofis menüsü hiçbir adreste yok.
     for (const path of ["/dashboard", "/fleet", "/operations"]) {

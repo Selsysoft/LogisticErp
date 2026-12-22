@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Chip, Link, Stack } from "@mui/material";
+import { Box, Button, Chip, Link, Stack } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -134,7 +134,6 @@ export function GpsPage() {
 
   return (
     <Stack spacing={3}>
-      <Alert severity="info">{t("integrations.notice.gps")}</Alert>
       {confirm.dialog}
       <Box>
         <SectionHeader title={t("integrations.sections.positions")}>

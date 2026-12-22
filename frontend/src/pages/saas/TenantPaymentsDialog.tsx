@@ -1,4 +1,4 @@
-import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
+import { Button, Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -57,9 +57,6 @@ export function TenantPaymentsDialog({
     <Dialog open fullWidth maxWidth="md" onClose={onClose}>
       <DialogTitle>{t("saas.payments.title", { name: tenant.name })}</DialogTitle>
       <DialogContent>
-        <Alert severity="info" sx={{ mb: 2 }}>
-          {t("saas.payments.info")}
-        </Alert>
         <QueryState isPending={payments.isPending} error={payments.error} />
         {payments.data && (
           <DataTable

@@ -1,5 +1,4 @@
 import {
-  Alert,
   Box,
   Button,
   Chip,
@@ -159,7 +158,6 @@ export function DriverCollectionDialog({
       <form noValidate onSubmit={submit}>
         <DialogContent>
           <Stack spacing={2}>
-            <Alert severity="info">{t(`${T}.info`)}</Alert>
             {(create.isError || reverse.isError) && (
               <ErrorState error={create.error ?? reverse.error} />
             )}

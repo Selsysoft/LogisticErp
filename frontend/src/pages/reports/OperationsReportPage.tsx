@@ -1,4 +1,4 @@
-import { Alert, Stack } from "@mui/material";
+import { Stack } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { apiGet } from "../../api/client";
@@ -54,7 +54,6 @@ export function OperationsReportPage() {
           />
         </StatGrid>
       )}
-      <Alert severity="info">{t("reports.kpiNote")}</Alert>
     </Stack>
   );
 }

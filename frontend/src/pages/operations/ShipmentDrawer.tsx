@@ -1,6 +1,5 @@
 import CloseIcon from "@mui/icons-material/Close";
 import {
-  Alert,
   Box,
   Button,
   Chip,
@@ -508,14 +507,7 @@ function DrawerBody({ shipment, tab }: { shipment: UseQueryResult<Shipment>; tab
           </>
         )}
         {tab === "hareketler" && <MovementsTab shipment={data} />}
-        {tab === "belgeler" && (
-          <>
-            <Alert severity="info" sx={{ mb: 2 }}>
-              {t("operations.notice.filesOnly")}
-            </Alert>
-            <ShipmentFilesSection shipmentId={data.id} />
-          </>
-        )}
+        {tab === "belgeler" && <ShipmentFilesSection shipmentId={data.id} />}
         {tab === "gunluk" && <ChangeLogTab shipmentId={data.id} />}
       </Box>
       <RecordTrail

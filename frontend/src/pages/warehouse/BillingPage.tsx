@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Chip, Link, Stack, Typography } from "@mui/material";
+import { Box, Button, Chip, Link, Stack, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -495,9 +495,6 @@ function InvoicesSection({ contract }: { contract: Contract }) {
           </Button>
         )}
       </SectionHeader>
-      <Alert severity="info" sx={{ mb: 2 }}>
-        {t("warehouse.notice.notLegalInvoice")}
-      </Alert>
       {preview.isError && <ErrorState error={preview.error} />}
       {pdf.isError && <ErrorState error={pdf.error} />}
       {preview.data && (

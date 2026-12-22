@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Stack } from "@mui/material";
+import { Button, Card, Stack } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
@@ -83,9 +83,6 @@ export function FinanceReportPage() {
         <SectionHeader title={t("reports.forecast.title")}>
           <ExportButtons report="FORECAST" companyId={companyId} />
         </SectionHeader>
-        <Alert severity="info" sx={{ mb: 2 }}>
-          {t("reports.forecast.note")}
-        </Alert>
         <QueryState isPending={forecast.isPending} error={forecast.error} />
         {forecast.data && (
           <DataTable

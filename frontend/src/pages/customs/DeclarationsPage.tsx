@@ -1,4 +1,4 @@
-import { Alert, Button, Chip, Link, Stack, Typography } from "@mui/material";
+import { Button, Chip, Link, Stack, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -120,9 +120,6 @@ export function DeclarationsPage() {
         />
         {addButton}
       </SectionHeader>
-      <Alert severity="info" sx={{ mb: 2 }}>
-        {t("customs.notice.manual")}
-      </Alert>
       <FacetFilterBar id="beyan-suzgec" config={config} client={filter.state} />
       <QueryState isPending={declarations.isPending} error={declarations.error} />
       {declarations.data && (

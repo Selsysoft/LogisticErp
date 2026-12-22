@@ -128,7 +128,6 @@ function DeductionDialog({ driver, onClose }: { driver: Driver; onClose: () => v
         <DialogTitle id={titleId}>{t(`${K}.dialogTitle`, { name: driver.fullName })}</DialogTitle>
         <DialogContent>
           <FieldGrid>
-            <Alert severity="info">{t(`${K}.intro`)}</Alert>
             {save.isError && <ErrorState error={save.error} />}
             <FormControl>
               <FormLabel>{t(`${K}.kind`)}</FormLabel>

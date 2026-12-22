@@ -156,10 +156,6 @@ export function RolloverModal({ show, onHide, accountId, onSeasonChange }: Rollo
           </button>
         }
       >
-        <div className="alert alert-info py-2 px-3" style={{ fontSize: 12 }}>
-          <i className="fas fa-info-circle mr-1" aria-hidden="true" />
-          {t("transactions.rollover.info")}
-        </div>
         <form
           className="form-row align-items-end mb-1"
           noValidate

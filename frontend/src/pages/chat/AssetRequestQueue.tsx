@@ -1,4 +1,4 @@
-import { Alert, Button, Chip, Divider, Paper, Stack, Typography } from "@mui/material";
+import { Button, Chip, Divider, Paper, Stack, Typography } from "@mui/material";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -130,11 +130,6 @@ export function AssetRequestQueue() {
         <FormDialog
           title={t(`chat.desk.${acting.action}Title`)}
           submitLabel={t(`chat.desk.${acting.action}`)}
-          notice={() =>
-            acting.action === "approve" && acting.request.kind !== "RETURN" ? (
-              <Alert severity="info">{t("chat.desk.approveHint")}</Alert>
-            ) : null
-          }
           fields={fieldsFor(acting, t)}
           onClose={() => setActing(null)}
           onSaved={() => {

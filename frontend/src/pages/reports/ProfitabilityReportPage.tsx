@@ -1,4 +1,4 @@
-import { Alert, Box, MenuItem, Stack, TextField } from "@mui/material";
+import { Box, MenuItem, Stack, TextField } from "@mui/material";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { apiGet } from "../../api/client";
@@ -34,7 +34,6 @@ export function ProfitabilityReportPage() {
     enabled: !!from && !!to,
     placeholderData: keepPreviousData,
   });
-  const splitAcrossLegs = group === "VEHICLE" || group === "OWNERSHIP";
 
   return (
     <>
@@ -67,10 +66,6 @@ export function ProfitabilityReportPage() {
             </TextField>
           </ReportFilterBar>
         </SectionBox>
-        <Alert severity="info">
-          {t("reports.profitNote")}
-          {splitAcrossLegs && ` ${t("reports.legSplitNote")}`}
-        </Alert>
         <QueryState isPending={report.isPending} error={report.error} />
         {report.data && (
           <>

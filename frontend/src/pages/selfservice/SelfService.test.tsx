@@ -265,7 +265,6 @@ describe("Hesabım kabuğu", () => {
       "İzinlerim",
       "Ayarlar",
     ]);
-    expect(screen.getByText(/Acil durumda yetkiliyi telefonla arayın/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Sefer uygulaması" }).getAttribute("href")).toBe(
       "/driver",
     );

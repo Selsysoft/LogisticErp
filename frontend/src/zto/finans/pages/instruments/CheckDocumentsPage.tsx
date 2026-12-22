@@ -13,7 +13,6 @@ import { fileIcon, nextMenuIndex, progressPercent, splitFiles } from "./checkDoc
 import { ZtoFileUploadArea } from "./ZtoFileUploadArea";
 
 const OWNER_TYPE = "INSTRUMENT";
-const HINT_STYLE = { fontSize: 14, marginBottom: 10 } as const;
 const EMPTY_STYLE = { textAlign: "center", padding: 20 } as const;
 const EMPTY_ICON = { fontSize: 48, color: "#6c757d", marginBottom: 15 } as const;
 
@@ -225,9 +224,6 @@ export function CheckDocumentsPage() {
       )}
       <div className="row">
         <div className="col-md-4">
-          <div className="alert alert-info" role="note" style={HINT_STYLE}>
-            {c("hint")}
-          </div>
           <div className="treeview">
             <div className="document-text">
               <h6>
