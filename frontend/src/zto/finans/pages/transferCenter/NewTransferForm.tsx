@@ -7,6 +7,7 @@ import {
   useCreateTransfer,
   useFundList,
 } from "../../../../pages/finance/fundApi";
+import { useExchangeRates } from "../../../../pages/finance/reportApi";
 import type { Fund, IntercompanyReasonType } from "../../../../pages/finance/types";
 import { errorIdOf } from "../../../a11y";
 import { useBranchTree } from "../../../branch/branchTree";
@@ -194,6 +195,7 @@ export function NewTransferForm({ link, onSaved }: Props) {
 
   // --- türetilmiş durum ---
   const isFx = mode === "FX";
+  const ratesQuery = useExchangeRates(date, { enabled: isFx });
   const isBankCash = mode === "BANKCASH";
   const sourceKind = isBankCash ? bankCashSourceKind(direction) : "BANK";
   const sourcePool = fundsIn(funds, sourceKind, sourceBranchId);
@@ -209,6 +211,34 @@ export function NewTransferForm({ link, onSaved }: Props) {
   const targetOptions = bankEval?.options ?? bankCashEval?.options ?? [];
   const target = targetOptions.find((o) => o.fund.id === targetFundId && !o.reason)?.fund ?? null;
   const targetEnabled = isBankCash ? !!direction && !!targetBranchId : !!bankEval?.enabled;
+  const autoRatePairRef = useRef("");
+
+  useEffect(() => {
+    if (!isFx || !source || !target || source.currency === target.currency) {
+      autoRatePairRef.current = "";
+      return;
+    }
+    const list = ratesQuery.data;
+    if (!list || list.length === 0) return;
+    const pairKey = `${source.id}|${target.id}|${date}`;
+    if (autoRatePairRef.current === pairKey) return;
+    const findRate = (code: string) =>
+      code === "TRY" ? 1 : (list.find((r) => r.currency === code)?.rate ?? null);
+    const srcRate = findRate(source.currency);
+    const tgtRate = findRate(target.currency);
+    if (!srcRate || !tgtRate) return;
+    autoRatePairRef.current = pairKey;
+    if (source.currency !== "TRY" && target.currency === "TRY") {
+      setOperation("*");
+      setRateText(String(Number(srcRate.toFixed(4))));
+    } else if (source.currency === "TRY" && target.currency !== "TRY") {
+      setOperation("/");
+      setRateText(String(Number(tgtRate.toFixed(4))));
+    } else {
+      setOperation("*");
+      setRateText(String(Number((srcRate / tgtRate).toFixed(4))));
+    }
+  }, [isFx, source, target, date, ratesQuery.data]);
   const type = transferTypeOf(mode, subType, direction);
   const intercompany = isIntercompany(type, source, target);
   const companyName = (id: string | null) => companies?.find((c) => c.id === id)?.shortName ?? "";

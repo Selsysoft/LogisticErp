@@ -34,6 +34,7 @@ function api(funds: Fund[] = ALL_FUNDS, rows: TransferListRow[] = []) {
   fakeApi.on("GET", /^\/organization\/branch-tree/, TREE);
   fakeApi.on("GET", /^\/organization\/branches/, page([]));
   fakeApi.on("GET", "/finance/currencies", [{ code: "TRY", name: "Türk Lirası" }]);
+  fakeApi.on("GET", /^\/finance\/exchange-rates\?/, []);
   fakeApi.on("GET", /^\/finance\/funds(\?.*)?$/, funds);
   fakeApi.on("GET", /^\/finance\/funds\/transactions\?/, EMPTY_TX);
   fakeApi.on("GET", /^\/finance\/funds\/transfers\?/, ({ path }: { path: string }) => ({
@@ -268,6 +269,29 @@ describe("TransferCenterPage — Yeni Transfer", { timeout: 30_000 }, () => {
     change("newKmvRate", "0.2");
     expect(q("#calcKmv").textContent).toBe("6,80 ₺");
     expect(q("#rateCurrencyLabel").textContent).toBe("₺/$");
+  });
+
+  it("Döviz: TCMB kuru varsa USD → TRY seçiminde kur ve çarpım otomatik yüklenir", async () => {
+    fakeApi.on("GET", /^\/finance\/funds\/transfers\/fx-/, []);
+    fakeApi.on("GET", /^\/finance\/exchange-rates\?/, [
+      {
+        currency: "USD",
+        rateDate: todayIso(),
+        rate: 51.3744,
+        sellingRate: 51.467,
+        source: "TCMB",
+      },
+    ]);
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: /Döviz Bozum \/ Döviz Alım Farklı/ }));
+    await selectOption("newSourceWorkPlace", "b1");
+    await selectOption("newSourceBank", "f2");
+    await selectOption("newTargetWorkPlace", "b1");
+    await selectOption("newTargetBank", "f1");
+    await waitFor(() => expect(q<HTMLInputElement>("#newRate1").value).toBe("51.3744"));
+    expect(q("#rateCalcSymbolBtn").getAttribute("aria-pressed")).toBe("true");
+    change("newSourceAmount", "100");
+    expect(q<HTMLInputElement>("#newTargetAmount").value).toBe("5.137,44");
   });
 
   it("FINANCE_PAYMENT_CREATE yoksa Yeni Transfer gövdesi erişim reddi", async () => {
