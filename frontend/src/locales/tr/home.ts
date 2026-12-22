@@ -15,6 +15,8 @@ export default {
     warehouse: "Depo, stok, mal kabul ve 3PL faturalama.",
     customs: "Uluslararası taşıma, gümrük ve ADR.",
     driver: "Sürücünün sefer ve teslim ekranları.",
+    "driver-desk": "Sürücü mesajları, belge, masraf ve talep kuyrukları.",
+    personnel: "Personel kartları, özlük bilgileri ve maaş.",
     integrations: "e-Belge, HGS/OGS, yakıt kartı, banka ekstresi, GPS ve mesafe.",
     reports: "Kârlılık, operasyon göstergeleri, nakit öngörüsü ve sürücü performansı.",
   },
