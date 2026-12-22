@@ -742,7 +742,8 @@ class ShipmentIT extends AbstractIntegrationTest {
             "plannedDelivery",
             "steps",
             "deliveredAt",
-            "recipientInitials");
+            "recipientInitials",
+            "vehicleLocation");
     assertThat(view.get("status").asText()).isEqualTo("DELIVERED");
     assertThat(view.get("company").asText()).isEqualTo(s.tenant() + " Lojistik");
     assertThat(view.get("recipientInitials").asText()).isEqualTo("T. A.");
