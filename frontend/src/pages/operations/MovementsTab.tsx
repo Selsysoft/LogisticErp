@@ -13,8 +13,10 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet, apiRequest } from "../../api/client";
+import { TOKENS } from "../../theme";
 import { newIdempotencyKey } from "../finance/accountApi";
 import {
+  Column,
   DataTable,
   formatAmount,
   formatDate,
@@ -33,6 +35,30 @@ import {
   ShipmentMovementList,
 } from "./movementsApi";
 import { Shipment } from "./types";
+
+const STATUS_COLORS: Record<string, "default" | "success" | "warning" | "error" | "info"> = {
+  OPEN: "info",
+  PENDING: "warning",
+  APPROVED: "success",
+  POSTED: "success",
+  ISSUED: "success",
+  PAID: "success",
+  SETTLED: "success",
+  PARTIAL: "warning",
+  REJECTED: "error",
+  CANCELLED: "error",
+  REVERSED: "warning",
+};
+
+function formatRate(value: number | string | null | undefined) {
+  if (value === null || value === undefined || value === "") return "";
+  const numeric = Number(value);
+  if (Number.isNaN(numeric)) return String(value);
+  return numeric.toLocaleString("tr-TR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  });
+}
 
 function CollectionDialog({
   shipmentId,
@@ -124,7 +150,13 @@ function TypeCell({ movement }: { movement: ShipmentMovement }) {
  * tahsilat, ödeme ve avanslar tek listede; tür süzgeci, arama, gelir/gider/fark toplamı ve "Tahsilat
  * ekle". Ters kayıt çiftleri yan yana, eşli rozetle.
  */
-export function MovementsTab({ shipment }: { shipment: Shipment }) {
+export function MovementsTab({
+  shipment,
+  compact = false,
+}: {
+  shipment: Shipment;
+  compact?: boolean;
+}) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canCollect = useCan("FINANCE_PAYMENT_CREATE");
@@ -156,24 +188,194 @@ export function MovementsTab({ shipment }: { shipment: Shipment }) {
   const canAdd = canCollect && shipment.status !== "CANCELLED";
   const usdView = usdChoice ?? list.data?.international === true;
   const financial = list.data?.revenueTl !== null && list.data?.revenueTl !== undefined;
-  const usdColumns = usdView
-    ? [
-        {
-          id: "usd",
-          header: t("shipmentMovements.movements.column.usd"),
-          align: "right" as const,
-          render: (m: ShipmentMovement) =>
-            m.usdAmount === null || m.usdAmount === undefined ? "" : formatAmount(m.usdAmount),
-        },
-        {
-          id: "usdRate",
-          header: t("shipmentMovements.movements.column.usdRate"),
-          align: "right" as const,
-          render: (m: ShipmentMovement) =>
-            m.usdRate === null || m.usdRate === undefined ? "" : String(m.usdRate),
-        },
-      ]
-    : [];
+
+  const renderStatus = (m: ShipmentMovement) => {
+    if (!m.status) return null;
+    const label = t(`shipmentMovements.movements.status.${m.status}`, { defaultValue: m.status });
+    return (
+      <Chip
+        size="small"
+        variant="outlined"
+        color={STATUS_COLORS[m.status] ?? "default"}
+        label={label}
+      />
+    );
+  };
+
+  const compactColumns: Column<ShipmentMovement>[] = [
+    {
+      id: "date",
+      header: t("shipmentMovements.movements.column.date"),
+      render: (m) => (
+        <Box component="span" sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+          {formatDate(m.date)}
+        </Box>
+      ),
+    },
+    {
+      id: "type",
+      header: t("shipmentMovements.movements.column.typeAndDetail"),
+      render: (m) => {
+        const sub = [m.accountName, m.description].filter(Boolean).join(" · ");
+        return (
+          <Stack spacing={0.25} sx={{ minWidth: 0 }}>
+            <TypeCell movement={m} />
+            {sub && (
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ overflowWrap: "anywhere" }}
+              >
+                {sub}
+              </Typography>
+            )}
+          </Stack>
+        );
+      },
+    },
+    {
+      id: "status",
+      header: t("shipmentMovements.movements.column.status"),
+      render: renderStatus,
+    },
+    {
+      id: "amount",
+      header: t("shipmentMovements.movements.column.amount"),
+      align: "right",
+      render: (m) => {
+        const primary =
+          m.amount === null ? "" : `${formatAmount(m.amount)} ${m.currency ?? ""}`.trim();
+        return (
+          <Stack spacing={0.15} sx={{ alignItems: "flex-end", fontVariantNumeric: "tabular-nums" }}>
+            <Box component="span" sx={{ whiteSpace: "nowrap", fontWeight: 600 }}>
+              {primary || (m.tlAmount !== null ? `${formatAmount(m.tlAmount)} TL` : "—")}
+            </Box>
+            {m.tlAmount !== null && m.tlAmount !== undefined && (m.currency ?? "TRY") !== "TRY" && (
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}
+              >
+                {formatAmount(m.tlAmount)} TL
+              </Typography>
+            )}
+          </Stack>
+        );
+      },
+    },
+    ...(usdView
+      ? [
+          {
+            id: "usd",
+            header: t("shipmentMovements.movements.column.usd"),
+            align: "right" as const,
+            render: (m: ShipmentMovement) => (
+              <Stack
+                spacing={0.15}
+                sx={{ alignItems: "flex-end", fontVariantNumeric: "tabular-nums" }}
+              >
+                <Box component="span" sx={{ whiteSpace: "nowrap", fontWeight: 600 }}>
+                  {m.usdAmount === null || m.usdAmount === undefined
+                    ? "—"
+                    : `${formatAmount(m.usdAmount)} USD`}
+                </Box>
+                {m.usdRate !== null && m.usdRate !== undefined && (
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}
+                  >
+                    {t("shipmentMovements.movements.column.ratePrefix")}: {formatRate(m.usdRate)}
+                  </Typography>
+                )}
+              </Stack>
+            ),
+          },
+        ]
+      : []),
+  ];
+
+  const fullColumns: Column<ShipmentMovement>[] = [
+    {
+      id: "date",
+      header: t("shipmentMovements.movements.column.date"),
+      render: (m) => (
+        <Box component="span" sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+          {formatDate(m.date)}
+        </Box>
+      ),
+    },
+    {
+      id: "type",
+      header: t("shipmentMovements.movements.column.type"),
+      render: (m) => <TypeCell movement={m} />,
+    },
+    {
+      id: "account",
+      header: t("shipmentMovements.movements.column.account"),
+      render: (m) => m.accountName ?? "—",
+    },
+    {
+      id: "description",
+      header: t("shipmentMovements.movements.column.description"),
+      render: (m) => m.description ?? "",
+    },
+    {
+      id: "status",
+      header: t("shipmentMovements.movements.column.status"),
+      render: renderStatus,
+    },
+    {
+      id: "amount",
+      header: t("shipmentMovements.movements.column.amount"),
+      align: "right",
+      render: (m) => (
+        <Box component="span" sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+          {m.amount === null ? "" : `${formatAmount(m.amount)} ${m.currency ?? ""}`.trim()}
+        </Box>
+      ),
+    },
+    {
+      id: "tl",
+      header: t("shipmentMovements.movements.column.tl"),
+      align: "right",
+      render: (m) => (
+        <Box component="span" sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+          {m.tlAmount === null ? "" : formatAmount(m.tlAmount)}
+        </Box>
+      ),
+    },
+    ...(usdView
+      ? [
+          {
+            id: "usd",
+            header: t("shipmentMovements.movements.column.usd"),
+            align: "right" as const,
+            render: (m: ShipmentMovement) => (
+              <Box
+                component="span"
+                sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}
+              >
+                {m.usdAmount === null || m.usdAmount === undefined ? "" : formatAmount(m.usdAmount)}
+              </Box>
+            ),
+          },
+          {
+            id: "usdRate",
+            header: t("shipmentMovements.movements.column.usdRate"),
+            align: "right" as const,
+            render: (m: ShipmentMovement) => (
+              <Box
+                component="span"
+                sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}
+              >
+                {formatRate(m.usdRate)}
+              </Box>
+            ),
+          },
+        ]
+      : []),
+  ];
 
   return (
     <Box>
@@ -208,7 +410,7 @@ export function MovementsTab({ shipment }: { shipment: Shipment }) {
         useFlexGap
         role="group"
         aria-label={t("shipmentMovements.movements.typeFilter")}
-        sx={{ flexWrap: "wrap", mb: 2 }}
+        sx={{ flexWrap: "wrap", mb: 1.5 }}
       >
         <Chip
           label={t("shipmentMovements.movements.all")}
@@ -241,95 +443,84 @@ export function MovementsTab({ shipment }: { shipment: Shipment }) {
       )}
       <QueryState isPending={list.isPending} error={list.error} />
       {list.data && (
-        <DataTable
-          rows={rows}
-          rowKey={(row) => row.id}
-          empty={{
-            title: t(
-              filtered
-                ? "shipmentMovements.movements.emptyFiltered"
-                : "shipmentMovements.movements.empty",
-            ),
-            action:
-              !filtered && canAdd ? (
-                <Button variant="outlined" onClick={() => setAdding(true)}>
-                  {t("shipmentMovements.movements.addCollection")}
-                </Button>
-              ) : undefined,
+        <Box
+          sx={{
+            "& th.MuiTableCell-root": {
+              fontSize: "0.72rem",
+              px: 1,
+              py: 1,
+              whiteSpace: "nowrap",
+            },
+            "& td.MuiTableCell-root": {
+              fontSize: "0.78rem",
+              px: 1,
+              py: 1,
+            },
           }}
-          columns={[
-            {
-              id: "date",
-              header: t("shipmentMovements.movements.column.date"),
-              render: (m) => formatDate(m.date),
-            },
-            {
-              id: "type",
-              header: t("shipmentMovements.movements.column.type"),
-              render: (m) => <TypeCell movement={m} />,
-            },
-            {
-              id: "account",
-              header: t("shipmentMovements.movements.column.account"),
-              render: (m) => m.accountName ?? "—",
-            },
-            {
-              id: "description",
-              header: t("shipmentMovements.movements.column.description"),
-              render: (m) => m.description ?? "",
-            },
-            {
-              id: "status",
-              header: t("shipmentMovements.movements.column.status"),
-              render: (m) => (m.status ? <Chip size="small" label={m.status} /> : null),
-            },
-            {
-              id: "amount",
-              header: t("shipmentMovements.movements.column.amount"),
-              align: "right",
-              render: (m) =>
-                m.amount === null ? "" : `${formatAmount(m.amount)} ${m.currency ?? ""}`.trim(),
-            },
-            {
-              id: "tl",
-              header: t("shipmentMovements.movements.column.tl"),
-              align: "right",
-              render: (m) => (m.tlAmount === null ? "" : formatAmount(m.tlAmount)),
-            },
-            ...usdColumns,
-          ]}
-        />
+        >
+          <DataTable
+            rows={rows}
+            rowKey={(row) => row.id}
+            empty={{
+              title: t(
+                filtered
+                  ? "shipmentMovements.movements.emptyFiltered"
+                  : "shipmentMovements.movements.empty",
+              ),
+              action:
+                !filtered && canAdd ? (
+                  <Button variant="outlined" onClick={() => setAdding(true)}>
+                    {t("shipmentMovements.movements.addCollection")}
+                  </Button>
+                ) : undefined,
+            }}
+            columns={compact ? compactColumns : fullColumns}
+          />
+        </Box>
       )}
       {list.data && list.data.revenueTl !== null && list.data.revenueTl !== undefined && (
-        <Stack direction="row" spacing={3} useFlexGap sx={{ mt: 2, flexWrap: "wrap" }}>
-          <Typography variant="body2">
-            {t("shipmentMovements.movements.revenue")}: {formatAmount(list.data.revenueTl)}
-          </Typography>
-          <Typography variant="body2">
-            {t("shipmentMovements.movements.cost")}: {formatAmount(list.data.costTl ?? 0)}
-          </Typography>
-          <Typography variant="subtitle2">
-            {t("shipmentMovements.movements.margin")}: {formatAmount(list.data.marginTl ?? 0)}
-          </Typography>
-        </Stack>
-      )}
-      {list.data && financial && usdView && (
-        <Stack direction="row" spacing={3} useFlexGap sx={{ mt: 1, flexWrap: "wrap" }}>
-          <Typography variant="body2">
-            {t("shipmentMovements.movements.revenueUsd")}: {formatAmount(list.data.revenueUsd ?? 0)}
-          </Typography>
-          <Typography variant="body2">
-            {t("shipmentMovements.movements.costUsd")}: {formatAmount(list.data.costUsd ?? 0)}
-          </Typography>
-          <Typography variant="subtitle2">
-            {t("shipmentMovements.movements.marginUsd")}: {formatAmount(list.data.marginUsd ?? 0)}
-          </Typography>
-          {(list.data.usdMissing ?? 0) > 0 && (
-            <Typography variant="body2" color="warning.main">
-              {t("shipmentMovements.movements.usdMissing", { count: list.data.usdMissing })}
+        <Box
+          sx={{
+            mt: 2,
+            p: 1.5,
+            borderRadius: 1.5,
+            border: `1px solid ${TOKENS.divider}`,
+            bgcolor: TOKENS.dialog.band,
+            fontVariantNumeric: "tabular-nums",
+          }}
+        >
+          <Stack direction="row" spacing={3} useFlexGap sx={{ flexWrap: "wrap" }}>
+            <Typography variant="body2">
+              {t("shipmentMovements.movements.revenue")}: {formatAmount(list.data.revenueTl)}
             </Typography>
+            <Typography variant="body2">
+              {t("shipmentMovements.movements.cost")}: {formatAmount(list.data.costTl ?? 0)}
+            </Typography>
+            <Typography variant="subtitle2">
+              {t("shipmentMovements.movements.margin")}: {formatAmount(list.data.marginTl ?? 0)}
+            </Typography>
+          </Stack>
+          {financial && usdView && (
+            <Stack direction="row" spacing={3} useFlexGap sx={{ mt: 0.75, flexWrap: "wrap" }}>
+              <Typography variant="body2" color="text.secondary">
+                {t("shipmentMovements.movements.revenueUsd")}:{" "}
+                {formatAmount(list.data.revenueUsd ?? 0)}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {t("shipmentMovements.movements.costUsd")}: {formatAmount(list.data.costUsd ?? 0)}
+              </Typography>
+              <Typography variant="subtitle2">
+                {t("shipmentMovements.movements.marginUsd")}:{" "}
+                {formatAmount(list.data.marginUsd ?? 0)}
+              </Typography>
+              {(list.data.usdMissing ?? 0) > 0 && (
+                <Typography variant="body2" color="warning.main">
+                  {t("shipmentMovements.movements.usdMissing", { count: list.data.usdMissing })}
+                </Typography>
+              )}
+            </Stack>
           )}
-        </Stack>
+        </Box>
       )}
       {adding && (
         <CollectionDialog

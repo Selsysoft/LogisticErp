@@ -25,6 +25,7 @@ export default {
     column: {
       date: "Tarih",
       type: "Tür",
+      typeAndDetail: "Tür / Açıklama",
       account: "Cari",
       description: "Açıklama",
       status: "Durum",
@@ -32,6 +33,20 @@ export default {
       tl: "TL karşılığı",
       usd: "USD karşılığı",
       usdRate: "USD kuru",
+      ratePrefix: "Kur",
+    },
+    status: {
+      OPEN: "Açık",
+      APPROVED: "Onaylandı",
+      REJECTED: "Reddedildi",
+      POSTED: "İşlendi",
+      ISSUED: "Kesildi",
+      CANCELLED: "İptal",
+      REVERSED: "Ters kayıt",
+      PAID: "Ödendi",
+      PARTIAL: "Kısmi",
+      SETTLED: "Kapandı",
+      PENDING: "Bekliyor",
     },
     // DA-20b: yurt dışı seferde varsayılan açık; her satır kendi günündeki kurla (kayıt değil).
     usdView: "USD görünümü",

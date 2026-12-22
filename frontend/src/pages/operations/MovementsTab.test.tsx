@@ -217,4 +217,34 @@ describe("MovementsTab", () => {
     await screen.findByText("Yakıt gideri ters");
     expect(screen.queryByRole("button", { name: "Tahsilat ekle" })).toBeNull();
   });
+
+  it("çekmece kompakt görünümünde durumu Türkçeleştirir, TL/USD ve kuru tek ekrana sığdırır", async () => {
+    items = [
+      movement({
+        id: "m10",
+        type: "TRIP_COST",
+        accountName: null,
+        description: null,
+        status: "OPEN",
+        amount: 63000,
+        currency: "RUB",
+        tlAmount: 38487.96,
+        usdAmount: 763.97,
+        usdRate: 50.3788,
+        effect: "COST",
+      }),
+    ];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MovementsTab shipment={SHIPMENT} compact />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("Açık")).toBeTruthy();
+    expect(screen.getByText("63.000,00 RUB")).toBeTruthy();
+    expect(screen.getByText("38.487,96 TL")).toBeTruthy();
+    fireEvent.click(screen.getByText("USD görünümü"));
+    expect(await screen.findByText("763,97 USD")).toBeTruthy();
+    expect(screen.getByText("Kur: 50,3788")).toBeTruthy();
+  });
 });
