@@ -187,6 +187,7 @@ export function DriverLedgerTab({
           value={type}
           onChange={(event) => firstPage(setType)(event.target.value)}
           sx={{ minWidth: 170 }}
+          slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
         >
           <MenuItem value="">{t(`${L}.allTypes`)}</MenuItem>
           <MenuItem value={EXPENSE_FILTER}>{t(`${L}.type.EXPENSE`)}</MenuItem>

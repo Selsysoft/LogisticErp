@@ -283,7 +283,7 @@ export function VehicleLedgerTab({ vehicleId }: { vehicleId: string }) {
             value={type}
             onChange={(event) => reset(() => setType(event.target.value))}
             sx={{ minWidth: 170 }}
-            slotProps={{ select: { displayEmpty: true } }}
+            slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
           >
             <MenuItem value="">{t(`${P}.allTypes`)}</MenuItem>
             {TYPES.map((key) => (
