@@ -1,4 +1,5 @@
-import { Alert, Box, Button, Link, Paper, Snackbar, Stack, Typography } from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
+import { Alert, Button, Link, Paper, Snackbar } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,6 +15,7 @@ import { ClientFacetAccessors } from "../../components/filters/clientFacets";
 import { FacetFilterBar, FacetFilterConfig } from "../../components/filters/FacetFilterBar";
 import { useHybridList } from "../../components/filters/hybridList";
 import { UrlSearchField } from "../../components/filters/UrlSearchField";
+import { PageHeader } from "../../components/PageHeader";
 import { ConfirmDialog, DataTable, QueryState, useCan } from "../finance/common";
 import { Page } from "../finance/types";
 import { PersonnelDashboardCards } from "./PersonnelDashboardCards";
@@ -137,43 +139,36 @@ export function PersonnelPage() {
 
   const narrowed = search !== "" || params.size > 0;
   const addButton = canEdit ? (
-    <Button variant="contained" onClick={() => setTarget(NEW_CARD)}>
+    <Button variant="contained" startIcon={<AddIcon />} onClick={() => setTarget(NEW_CARD)}>
       {t("personnelCard.emptyAction")}
     </Button>
   ) : undefined;
 
   return (
     <>
-      <Typography variant="h5" component="h1">
-        {t("personnelCard.title")}
-      </Typography>
-      <Typography color="text.secondary" sx={{ mb: 2 }}>
-        {t("personnelCard.subtitle")}
-      </Typography>
-      <PersonnelDashboardCards />
-      <Stack
-        direction="row"
-        spacing={1}
-        useFlexGap
-        sx={{ mb: 2, flexWrap: "wrap", alignItems: "flex-start" }}
-      >
-        <UrlSearchField
-          id="personel-ara"
-          urlKey={SEARCH_KEY}
-          label={t("personnelCard.search")}
-          helperText={t("personnelCard.searchHint")}
-        />
-        <Box sx={{ flexGrow: 1 }} />
-        {canEdit && (
+      <PageHeader
+        title={t("personnelCard.title")}
+        subtitle={t("personnelCard.subtitle")}
+        actions={
           <>
-            <Button variant="outlined" onClick={() => setConfirming(true)}>
-              {t("personnelCard.fromDrivers.button")}
-            </Button>
+            <UrlSearchField
+              id="personel-ara"
+              urlKey={SEARCH_KEY}
+              label={t("personnelCard.search")}
+              placeholder={t("personnelCard.searchHint")}
+              title={t("personnelCard.searchHint")}
+            />
+            {canEdit && (
+              <Button variant="outlined" onClick={() => setConfirming(true)}>
+                {t("personnelCard.fromDrivers.button")}
+              </Button>
+            )}
             {addButton}
           </>
-        )}
-      </Stack>
-      <FacetFilterBar id="personel-suzgec" config={config} client={list.state} />
+        }
+      />
+      <PersonnelDashboardCards />
+      <FacetFilterBar id="personel-suzgec" config={config} client={list.state} stretchCards />
       {generate.isError && <ErrorState error={generate.error} />}
       <QueryState isPending={list.isPending} error={list.error} />
       {list.ready && (
