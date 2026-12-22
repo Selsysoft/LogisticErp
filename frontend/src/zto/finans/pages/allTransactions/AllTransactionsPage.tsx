@@ -11,7 +11,6 @@ import {
   ZtoAccountSearch,
   ZtoDataTable,
   ZtoPageHeader,
-  ZtoTooltip,
   currencySymbol,
   groupIcon,
 } from "../../../components";
@@ -317,7 +316,6 @@ export function AllTransactionsPage() {
   );
 
   // ---- Tablo alanı: yükleniyor / hata / aralık / çok büyük / boş / tablo ----
-  const notReady = t("nav.notReady", { step: "12.4" });
   let tableArea: ReactNode;
   if (problem) {
     tableArea = (
@@ -521,24 +519,22 @@ export function AllTransactionsPage() {
         <span className="d-none d-md-inline">{t("nav.paymentApproval")}</span>
       </Link>
       <Link
-        to="/finance/plans"
+        to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.plans}`}
         className="at-tool-btn mr-2"
         title={t("allTransactions.heatmapTitle")}
       >
         <i className="fas fa-chart-area text-danger" aria-hidden="true" />
         <span className="d-none d-xl-inline">{t("allTransactions.heatmap")}</span>
       </Link>
-      <ZtoTooltip content={notReady}>
-        <button
-          type="button"
-          id="btnFinanceReminder"
-          className="at-tool-btn mr-2"
-          aria-disabled="true"
-          aria-label={t("allTransactions.reminderTitle")}
-        >
-          <i className="fas fa-bell text-warning" aria-hidden="true" />
-        </button>
-      </ZtoTooltip>
+      <Link
+        to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.plans}`}
+        id="btnFinanceReminder"
+        className="at-tool-btn mr-2"
+        title={t("allTransactions.reminderTitle")}
+        aria-label={t("allTransactions.reminderTitle")}
+      >
+        <i className="fas fa-bell text-warning" aria-hidden="true" />
+      </Link>
     </>
   );
 

@@ -151,14 +151,11 @@ describe("ZtoFinansLayout", () => {
     expect(active.querySelector(".zt-icon > i.fas.fa-calendar-day")).not.toBeNull();
     expect(active.querySelector(".zt-label")?.textContent).toBe("Günlük Cari İşlemleri");
 
-    // Yazılmamış ekran pasif (Tüm Planlamalar 12.4); 12.2a Ödemeler / Tahsilatlar, 12.3 Çekler /
-    // Senetler ve P6-Z1 Ödeme Onay Yönetimi bağlantı.
+    // Tüm Planlamalar, Ödemeler / Tahsilatlar, Çekler / Senetler ve Ödeme Onay Yönetimi bağlantı.
     const plans = screen.getByText("Tüm Planlamalar").closest("a") as HTMLAnchorElement;
-    expect(plans.className).toBe("disabled");
-    expect(plans.hasAttribute("href")).toBe(false);
-    expect(plans.getAttribute("aria-disabled")).toBe("true");
-    expect(plans.title).toBe("Bu ekran Faz 12.4 ile gelecek.");
-    expect(plans.querySelector(".zt-phase")?.textContent).toBe("Faz 12.4");
+    expect(plans.getAttribute("href")).toBe("/zto-finans/odeme-planlari");
+    expect(plans.hasAttribute("aria-disabled")).toBe(false);
+    expect(plans.querySelector(".zt-phase")).toBeNull();
     const approval = screen.getByText("Ödeme Onay Yönetimi").closest("a") as HTMLAnchorElement;
     expect(approval.getAttribute("href")).toBe("/zto-finans/odeme-onay");
     expect(approval.hasAttribute("aria-disabled")).toBe(false);
@@ -185,12 +182,14 @@ describe("ZtoFinansLayout", () => {
     expect(screen.queryByText("KREDİ & YATIRIM")).toBeNull();
   });
 
-  it("K10 bayrakları: planlama kapalıyken Tüm Planlamalar yok, kredi açıkken Krediler pasif", async () => {
+  it("K10 bayrakları: planlama kapalıyken Tüm Planlamalar yok, kredi açıkken Krediler bağlantı", async () => {
     flags(false, true);
     renderAt("/zto-finans/cari-hareketler");
     const credits = (await screen.findByText("Krediler")).closest("a") as HTMLAnchorElement;
-    expect(credits.getAttribute("aria-disabled")).toBe("true");
-    expect(screen.getByText("Vadeli Mevduatlar")).toBeTruthy();
+    expect(credits.getAttribute("href")).toBe("/zto-finans/krediler");
+    expect(credits.hasAttribute("aria-disabled")).toBe(false);
+    const deposits = screen.getByText("Vadeli Mevduatlar").closest("a") as HTMLAnchorElement;
+    expect(deposits.getAttribute("href")).toBe("/zto-finans/vadeli-mevduatlar");
     expect(screen.queryByText("Tüm Planlamalar")).toBeNull();
     // Aynı gruptaki Ödeme Onay Yönetimi bayraktan etkilenmez.
     expect(screen.getByText("Ödeme Onay Yönetimi")).toBeTruthy();
@@ -347,11 +346,10 @@ describe("ZtoFinansLayout 12.1", () => {
     expect(active).toEqual(["/zto-finans/cari-kartlar"]);
     cleanup();
     renderAt("/zto-finans/cari-kartlar");
-    // ZTO'daki gibi Tüm Planlamalar da etkin görünür (12.4'e dek pasif öğe; bayrak açık).
     await screen.findByText("Tüm Planlamalar");
     expect(
       Array.from(document.querySelectorAll("a.zt-active"), (a) => a.getAttribute("href")),
-    ).toEqual(["/zto-finans/cari-kartlar", null]);
+    ).toEqual(["/zto-finans/cari-kartlar"]);
   });
 
   it("menüdeki Hızlı Cari İşlemi modalı açar (ZTO openQuickCariModal); menü kapanır", async () => {

@@ -136,7 +136,7 @@ describe("ZTO finans menü kaydı", () => {
     for (const item of ztoItems) expect(STEPS, item.id).toContain(item.step);
   });
 
-  it("uygulanmış ekranlar: 12.1 cari, 12.2 banka/kasa, 12.2a ödeme/tahsilat, 12.3 çek/senet, 12.7 masraf, 12.8 raporlar, tanımlar, vitrin", () => {
+  it("aktif menü ekranları ve adım izinleri", () => {
     expect(items.filter((i) => i.implemented).map((i) => i.id)).toEqual([
       "financeReports",
       "customerAccountReport",
@@ -144,6 +144,7 @@ describe("ZTO finans menü kaydı", () => {
       "quickTransaction",
       "accounts",
       "newAccount",
+      "personnel",
       "banks",
       "allBankTransactions",
       "cashes",
@@ -153,14 +154,20 @@ describe("ZTO finans menü kaydı", () => {
       "collections",
       "checks",
       "bills",
+      "allPlans",
       "paymentApproval",
       "quickBalance",
       "balanceSheet",
       "fxReport",
       "cashFlow",
+      "credits",
+      "timeDeposits",
       "shipmentTransportExpenses",
       "generalExpenses",
       "customerReceivables",
+      "uyumsoftDashboard",
+      "incomingInvoices",
+      "uyumsoftSettings",
       "expenseTypes",
       "expenseItems",
       "currencies",
@@ -176,6 +183,13 @@ describe("ZTO finans menü kaydı", () => {
       branchGroups: "tanimlar/subeler",
       companies: "tanimlar/sirketler",
       accounts: "cari-kartlar",
+      plans: "odeme-planlari",
+      credits: "krediler",
+      timeDeposits: "vadeli-mevduatlar",
+      personnel: "personel",
+      uyumsoftDashboard: "uyumsoft",
+      incomingInvoices: "uyumsoft/gelen-faturalar",
+      uyumsoftSettings: "uyumsoft/ayarlar",
       newAccount: "cari-kartlar/yeni",
       banks: "bankalar",
       cashes: "kasalar",
@@ -245,8 +259,8 @@ describe("ZTO finans menü kaydı", () => {
       ["cekler", "12.3", true, true],
       ["senetler", "12.3", true, true],
     ]);
-    // Tüm Planlamalar 12.4'te (plan modalları).
-    expect(items.find((i) => i.id === "allPlans")!.implemented).toBe(false);
+    // Tüm Planlamalar /zto-finans/odeme-planlari rotasında etkin.
+    expect(items.find((i) => i.id === "allPlans")!.implemented).toBe(true);
   });
 
   it("TEMEL TANIMLAR bölümü 'dev'den önce; kaynakları _Layout ve Blackrose eki", () => {
@@ -271,6 +285,18 @@ describe("ZTO finans menü kaydı", () => {
       undefined,
     ]);
     expect(isNavigable(currencies)).toBe(true);
+    const personnel = items.find((i) => i.id === "personnel")!;
+    expect([personnel.step, personnel.permission, isNavigable(personnel)]).toEqual([
+      "12.9",
+      "PERSONNEL_VIEW",
+      true,
+    ]);
+    const eDocument = items.filter((i) => i.step === "12.10");
+    expect(eDocument.map((i) => [i.id, i.permission, isNavigable(i)])).toEqual([
+      ["uyumsoftDashboard", "SHIPMENT_VIEW", true],
+      ["incomingInvoices", "FINANCE_VIEW", true],
+      ["uyumsoftSettings", "COMPANY_MANAGE", true],
+    ]);
     for (const item of definitionItems.filter((i) => i.id !== "currencies")) {
       // 12.7: Masraf Kalemleri finans izniyle; diğer tanımlar iş yeri izniyle (12.1a).
       const expense = item.id === "expenseItems" || item.id === "expenseTypes";
@@ -299,7 +325,14 @@ describe("ZTO finans menü kaydı", () => {
       return true;
     });
     expect(new Set(asked)).toEqual(
-      new Set(["BRANCH_VIEW", "FINANCE_MANAGE", "FINANCE_VIEW", "SHIPMENT_VIEW"]),
+      new Set([
+        "BRANCH_VIEW",
+        "COMPANY_MANAGE",
+        "FINANCE_MANAGE",
+        "FINANCE_VIEW",
+        "PERSONNEL_VIEW",
+        "SHIPMENT_VIEW",
+      ]),
     );
     const withoutManage = visibleSections(false, ZTO_NAV_SECTIONS, (p) => p !== "FINANCE_MANAGE");
     expect(withoutManage.flatMap((s) => s.items).some((i) => i.id === "newAccount")).toBe(false);
@@ -369,9 +402,13 @@ describe("ZTO finans menü kaydı", () => {
     expect(isModalAction(all)).toBe(false);
   });
 
-  it("ZTO'daki gibi Cari Kartlar ve Tüm Planlamalar aynı sayfada birlikte etkin", () => {
+  it("Cari Kartlar ve Tüm Planlamalar kendi ayrı rotalarında etkin", () => {
     const active = items.filter((i) => isActive(i, "/zto-finans/cari-kartlar")).map((i) => i.id);
-    expect(active).toEqual(["accounts", "allPlans"]);
+    expect(active).toEqual(["accounts"]);
+    const plansActive = items
+      .filter((i) => isActive(i, "/zto-finans/odeme-planlari"))
+      .map((i) => i.id);
+    expect(plansActive).toEqual(["allPlans"]);
     expect(stepOf("cari-kartlar")).toBe("12.1");
     expect(stepOf("odemeler")).toBe("12.2a");
     expect(stepOf("yok")).toBeUndefined();
@@ -381,9 +418,19 @@ describe("ZTO finans menü kaydı", () => {
 describe("activeItemIds (en uzun eşleşme, 12.1 §5.4 F12)", () => {
   const ids = (path: string) => [...activeItemIds(items, path)].sort();
 
-  it("Cari Kartlar ve Tüm Planlamalar aynı yolda birlikte", () => {
-    expect(ids("/zto-finans/cari-kartlar")).toEqual(["accounts", "allPlans"]);
-    expect(ids("/zto-finans/cari-kartlar/")).toEqual(["accounts", "allPlans"]);
+  it("12.9 ve 12.10 ekran yolları kendi menü öğelerini etkin yapar", () => {
+    expect(ids("/zto-finans/personel")).toEqual(["personnel"]);
+    expect(ids("/zto-finans/uyumsoft")).toEqual(["uyumsoftDashboard"]);
+    expect(ids("/zto-finans/uyumsoft/gelen-faturalar")).toEqual(["incomingInvoices"]);
+    expect(ids("/zto-finans/uyumsoft/ayarlar")).toEqual(["uyumsoftSettings"]);
+  });
+
+  it("Cari Kartlar, Tüm Planlamalar, Krediler ve Vadeli Mevduatlar kendi yollarında etkin", () => {
+    expect(ids("/zto-finans/cari-kartlar")).toEqual(["accounts"]);
+    expect(ids("/zto-finans/cari-kartlar/")).toEqual(["accounts"]);
+    expect(ids("/zto-finans/odeme-planlari")).toEqual(["allPlans"]);
+    expect(ids("/zto-finans/krediler")).toEqual(["credits"]);
+    expect(ids("/zto-finans/vadeli-mevduatlar")).toEqual(["timeDeposits"]);
   });
 
   it("alt yollar: yeni → yalnız Yeni Cari Kart; hareketler → yalnız Cari Kartlar", () => {

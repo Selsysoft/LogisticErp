@@ -241,6 +241,10 @@ const EDocumentsPage = lazyPage(
   () => import("./pages/integrations/EDocumentsPage"),
   "EDocumentsPage",
 );
+const ZtoUyumsoftSettingsPage = lazyPage(
+  () => import("./zto/finans/pages/edocuments/UyumsoftSettingsPage"),
+  "UyumsoftSettingsPage",
+);
 const GpsPage = lazyPage(() => import("./pages/integrations/GpsPage"), "GpsPage");
 const ImportDetailPage = lazyPage(
   () => import("./pages/integrations/ImportsPage"),
@@ -390,6 +394,11 @@ const ZtoCompanyFormPage = lazyPage(
 );
 // ZTO banka / kasa / transfer merkezi ekranları (12.2 §5.3).
 const ZtoBanksPage = lazyPage(() => import("./zto/finans/pages/funds/BanksPage"), "BanksPage");
+const ZtoCreditsPage = lazyPage(() => import("./zto/finans/pages/funds/BanksPage"), "CreditsPage");
+const ZtoTimeDepositsPage = lazyPage(
+  () => import("./zto/finans/pages/funds/BanksPage"),
+  "TimeDepositsPage",
+);
 const ZtoBankFormPage = lazyPage(
   () => import("./zto/finans/pages/funds/BankFormPage"),
   "BankFormPage",
@@ -726,6 +735,48 @@ export function App() {
               <Route index element={<Navigate to="cari-hareketler" replace />} />
               <Route path="cari-hareketler" element={<ZtoAllTransactionsPage />} />
               <Route path="cari-kartlar" element={<ZtoCustomerAccountsPage />} />
+              <Route
+                path="odeme-planlari"
+                element={
+                  <RequireFinanceFeature feature="paymentPlanning">
+                    <PlansPage />
+                  </RequireFinanceFeature>
+                }
+              />
+              <Route path="krediler" element={<ZtoCreditsPage />} />
+              <Route path="vadeli-mevduatlar" element={<ZtoTimeDepositsPage />} />
+              <Route
+                path="personel"
+                element={
+                  <ZtoRequirePermission permission="PERSONNEL_VIEW">
+                    <PersonnelPage />
+                  </ZtoRequirePermission>
+                }
+              />
+              <Route
+                path="uyumsoft"
+                element={
+                  <ZtoRequirePermission permission="SHIPMENT_VIEW">
+                    <EDocumentsPage />
+                  </ZtoRequirePermission>
+                }
+              />
+              <Route
+                path="uyumsoft/gelen-faturalar"
+                element={
+                  <ZtoRequirePermission permission="FINANCE_VIEW">
+                    <InvoicesPage />
+                  </ZtoRequirePermission>
+                }
+              />
+              <Route
+                path="uyumsoft/ayarlar"
+                element={
+                  <ZtoRequirePermission permission="COMPANY_MANAGE">
+                    <ZtoUyumsoftSettingsPage />
+                  </ZtoRequirePermission>
+                }
+              />
               <Route
                 path="cari-kartlar/yeni"
                 element={

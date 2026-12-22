@@ -100,7 +100,6 @@ const FX_BOX: CSSProperties = { minWidth: 130 };
 const FX_TRACK: CSSProperties = { height: 6, backgroundColor: "rgba(23, 162, 184, 0.18)" };
 const FX_BUTTON: CSSProperties = { lineHeight: 1 };
 const FX_BUTTON_ICON: CSSProperties = { fontSize: 10 };
-const DATE_110: CSSProperties = { width: 110 };
 const NOTICE: CSSProperties = {
   position: "fixed",
   top: 70,
@@ -527,8 +526,10 @@ export function SettlementListPage({ type }: { type: SettlementType }) {
   const groupOptions = (groups.data ?? [])
     .filter((g) => g.selectable)
     .map((g) => ({ value: groupValue(g.accountType, g.code), label: g.name }));
-  const rowCol = payment ? "col-xl-2 col-lg-2 col-md-2 col-sm-6" : "col-md-2 col-sm-6";
-  const dateCol = payment ? rowCol : "col-md-1 col-sm-6";
+  const rowCol = payment
+    ? "col-xl-2 col-lg-4 col-md-4 col-sm-6 mb-2"
+    : "col-xl-2 col-lg-3 col-md-4 col-sm-6 mb-2";
+  const dateCol = rowCol;
   const pageTable = (
     <ZtoDataTable
       id={payment ? "paymentsTable" : "collectionsTable"}
@@ -626,7 +627,6 @@ export function SettlementListPage({ type }: { type: SettlementType }) {
           type="date"
           id="filterDateStart"
           className="filter-field"
-          style={payment ? undefined : DATE_110}
           value={draft.from}
           onChange={(event) => update({ from: event.target.value })}
           onKeyDown={onFieldKey}
@@ -640,7 +640,6 @@ export function SettlementListPage({ type }: { type: SettlementType }) {
           type="date"
           id="filterDateEnd"
           className="filter-field"
-          style={payment ? undefined : DATE_110}
           value={draft.to}
           onChange={(event) => update({ to: event.target.value })}
           onKeyDown={onFieldKey}
@@ -802,7 +801,7 @@ export function SettlementListPage({ type }: { type: SettlementType }) {
 
             <div className="card-body p-2">
               <div className="erp-filter-card">
-                <div className={payment ? "row align-items-end" : "row"}>
+                <div className="row align-items-end">
                   {multiCompany && (
                     <div className={rowCol}>
                       <label className="filter-label" htmlFor="filterCompany">
@@ -820,7 +819,7 @@ export function SettlementListPage({ type }: { type: SettlementType }) {
                   )}
                   {accountFilter}
                   {!payment && (
-                    <div className="col-md-2 col-sm-6">
+                    <div className={rowCol}>
                       <label className="filter-label" htmlFor="accountGroupFilter">
                         <i className="fas fa-layer-group" aria-hidden="true" /> {f("group")}
                       </label>
@@ -844,14 +843,16 @@ export function SettlementListPage({ type }: { type: SettlementType }) {
                   {dateFilters}
                   {methodFilter}
                   {payment ? (
-                    <div className="col-xl-2 col-lg-2 col-md-2 col-sm-12">
+                    <div className="col-xl-2 col-lg-4 col-md-4 col-sm-12 mb-2">
                       <div className="d-flex align-items-end justify-content-end">
                         <div className="filter-actions filter-actions-nowrap">{actionButtons}</div>
                       </div>
                     </div>
                   ) : (
-                    <div className="col-md-1 col-sm-12">
-                      <div className="filter-actions">{actionButtons}</div>
+                    <div className="col-xl-2 col-lg-3 col-md-4 col-sm-12 mb-2">
+                      <div className="d-flex align-items-end">
+                        <div className="filter-actions filter-actions-nowrap">{actionButtons}</div>
+                      </div>
                     </div>
                   )}
                 </div>

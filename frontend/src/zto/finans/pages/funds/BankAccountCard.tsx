@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { ZtoTooltip, formatN2 } from "../../../components";
 import {
+  ZTO_FINANS_BASE,
+  ZTO_SLUGS,
   bankDetailPath,
   bankEditPath,
   checksPath,
@@ -11,13 +13,7 @@ import {
   transferCenterPath,
   type TransferTypeParam,
 } from "../../navItems";
-import {
-  MenuDivider,
-  MenuItem,
-  PhaseButton,
-  PhaseMenuItem,
-  ZtoMenuButton,
-} from "../accounts/AccountsMenu";
+import { MenuDivider, MenuItem, ZtoMenuButton } from "../accounts/AccountsMenu";
 import { FundSparkline } from "./FundSparkline";
 import { Marked } from "./FundListParts";
 import { accountTypeMeta, balanceClass, settlementPath, type FundCard } from "./fundsLogic";
@@ -219,15 +215,15 @@ export function BankAccountCard({
         {demand && (
           <>
             <div style={DIVIDER} />
-            <PhaseButton
-              step="12.4"
+            <Link
+              to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.plans}`}
               className="btn btn-sm btn-info"
               style={BTN}
               title={t("funds.card.planTitle")}
             >
               <i className="fas fa-file-invoice-dollar mr-1" aria-hidden="true" />{" "}
               {t("funds.card.plan")}
-            </PhaseButton>
+            </Link>
             {canPost && (
               <>
                 <div style={DIVIDER} />
@@ -263,28 +259,28 @@ export function BankAccountCard({
         {credit && (
           <>
             <div style={DIVIDER} />
-            <PhaseButton
-              step="12.5"
+            <Link
+              to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.credits}`}
               className="btn btn-sm btn-warning quick-action-btn"
               style={BTN}
               title={t("funds.card.creditTitle")}
             >
               <i className="fas fa-hand-holding-usd mr-1" aria-hidden="true" />{" "}
               {t("funds.card.credit")}
-            </PhaseButton>
+            </Link>
           </>
         )}
         {type === "DEPOSIT" && (
           <>
             <div style={DIVIDER} />
-            <PhaseButton
-              step="12.6"
+            <Link
+              to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.timeDeposits}`}
               className="btn btn-sm btn-success quick-action-btn"
               style={BTN}
               title={m("deposits")}
             >
               <i className="fas fa-piggy-bank mr-1" aria-hidden="true" /> {t("funds.card.deposit")}
-            </PhaseButton>
+            </Link>
           </>
         )}
         {type === "INVESTMENT" && (
@@ -340,10 +336,10 @@ export function BankAccountCard({
             {demand ? (
               <>
                 <MenuDivider />
-                <PhaseMenuItem
+                <MenuItem
                   icon="fas fa-file-invoice-dollar text-success"
                   label={<span>{m("plan")}</span>}
-                  step="12.4"
+                  to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.plans}`}
                   className="dropdown-item"
                 />
                 <MenuDivider />
@@ -463,18 +459,18 @@ export function BankAccountCard({
               <>
                 <MenuDivider />
                 {credit && (
-                  <PhaseMenuItem
+                  <MenuItem
                     icon="fas fa-hand-holding-usd text-warning"
                     label={<span>{m("creditDetail")}</span>}
-                    step="12.5"
+                    to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.credits}`}
                     className="dropdown-item"
                   />
                 )}
                 {type === "DEPOSIT" && (
-                  <PhaseMenuItem
+                  <MenuItem
                     icon="fas fa-piggy-bank text-success"
                     label={<span>{m("deposits")}</span>}
-                    step="12.6"
+                    to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.timeDeposits}`}
                     className="dropdown-item"
                   />
                 )}

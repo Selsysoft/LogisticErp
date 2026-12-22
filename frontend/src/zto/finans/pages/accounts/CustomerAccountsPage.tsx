@@ -61,7 +61,7 @@ import { useTreasuryModal } from "../../treasuryContext";
 import { useZtoRootClass } from "../../ZtoRootClassContext";
 import { ZtoTopPanel } from "../../ZtoTopPanel";
 import { useDefinitionNotice } from "../definitions/definitionHooks";
-import { MenuDivider, MenuItem, PhaseButton, PhaseMenuItem, ZtoMenuButton } from "./AccountsMenu";
+import { MenuDivider, MenuItem, ZtoMenuButton } from "./AccountsMenu";
 import {
   NO_QUICK_FILTERS,
   PLAN_FILTERS,
@@ -361,7 +361,7 @@ export function CustomerAccountsPage() {
   const { t } = useTranslation("ztoFinans");
   const { t: tc } = useTranslation();
   const canManage = useCan("FINANCE_MANAGE");
-  const canEmployee = useCan("FINANCE_EMPLOYEE_VIEW");
+  const canPersonnel = useCan("PERSONNEL_VIEW");
   const canFleet = useCan("FLEET_VIEW");
   const canPost = useCan("FINANCE_PAYMENT_CREATE");
   const multiCompany = useMultiCompany();
@@ -860,7 +860,10 @@ export function CustomerAccountsPage() {
               <i className="fas fa-list" aria-hidden="true" />
               <span>{t("accounts.buttons.allTransactions")}</span>
             </Link>
-            <Link to="/finance/plans" className="erp-btn erp-btn-info">
+            <Link
+              to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.plans}`}
+              className="erp-btn erp-btn-info"
+            >
               <i className="fas fa-calendar-alt" aria-hidden="true" />
               <span>{t("accounts.buttons.allPlans")}</span>
             </Link>
@@ -874,11 +877,14 @@ export function CustomerAccountsPage() {
               />
             </Link>
             <div className="btn-divider" />
-            {canEmployee && (
-              <PhaseButton step="12.9" className="erp-btn erp-btn-success">
+            {canPersonnel && (
+              <Link
+                to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.personnel}`}
+                className="erp-btn erp-btn-success"
+              >
                 <i className="fas fa-user-tie" aria-hidden="true" />
                 <span>{t("accounts.buttons.personnel")}</span>
-              </PhaseButton>
+              </Link>
             )}
             <ZtoMenuButton
               id="paymentCollectionMenu"
@@ -957,19 +963,19 @@ export function CustomerAccountsPage() {
                 </>
               }
             >
-              <PhaseMenuItem
-                step="12.5"
+              <MenuItem
                 className="dropdown-item"
                 style={{ fontSize: 11 }}
                 icon="fas fa-hand-holding-usd text-warning mr-2"
                 label={t("accounts.buttons.credits")}
+                to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.credits}`}
               />
-              <PhaseMenuItem
-                step="12.6"
+              <MenuItem
                 className="dropdown-item"
                 style={{ fontSize: 11 }}
                 icon="fas fa-piggy-bank text-success mr-2"
                 label={t("accounts.buttons.deposits")}
+                to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.timeDeposits}`}
               />
             </ZtoMenuButton>
           </div>
@@ -1146,18 +1152,19 @@ export function CustomerAccountsPage() {
                 <i className="fas fa-times" aria-hidden="true" />
               </button>
               <Link
-                to="/finance/plans"
+                to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.plans}`}
                 className="filter-btn btn-filter-heatmap"
                 title={t("accounts.filters.heatmapTitle")}
               >
                 <i className="fas fa-chart-area" aria-hidden="true" />{" "}
                 {t("accounts.filters.heatmap")}
               </Link>
-              <PhaseButton
-                step="12.4"
+              <Link
+                to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.plans}`}
                 className="filter-btn btn-filter-heatmap"
                 style={{ position: "relative", paddingRight: 10 }}
                 title={t("accounts.filters.reminderTitle")}
+                aria-label={t("accounts.filters.reminderTitle")}
               >
                 <i className="fas fa-bell" aria-hidden="true" />
                 {stats.overduePlans > 0 && (
@@ -1183,7 +1190,7 @@ export function CustomerAccountsPage() {
                     {stats.overduePlans}
                   </span>
                 )}
-              </PhaseButton>
+              </Link>
               <button
                 type="button"
                 id="btnToggleStatsCards"
@@ -1600,30 +1607,30 @@ function RowActions({
           <>
             <MenuDivider />
             {row.nextDueDate === null ? (
-              <PhaseMenuItem
-                step="12.4"
+              <MenuItem
                 icon="faw fa-calendar-plus text-primary mr-2"
                 label={a("planCreate")}
+                to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.plans}`}
               />
             ) : (
               <>
-                <PhaseMenuItem
-                  step="12.4"
+                <MenuItem
                   icon="faw fa-calendar-check text-info mr-2"
                   label={a("planEdit")}
+                  to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.plans}`}
                 />
                 {row.approval.key === "planned" && (
-                  <PhaseMenuItem
-                    step="12.4"
+                  <MenuItem
                     icon="faw fa-paper-plane text-warning mr-2"
                     label={a("planSend")}
+                    to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.plans}`}
                   />
                 )}
-                <PhaseMenuItem
-                  step="12.4"
+                <MenuItem
                   className="dropdown-item py-2 text-danger"
                   icon="faw fa-trash mr-2"
                   label={a("planDelete")}
+                  to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.plans}`}
                 />
               </>
             )}

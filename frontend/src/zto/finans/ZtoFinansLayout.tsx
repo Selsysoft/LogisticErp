@@ -1,13 +1,23 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { matchPath, useLocation, useNavigate } from "react-router-dom";
+import { SuspenseOutlet } from "../../components/lazyPage";
 import { ZtoSnackbarProvider } from "../components/ZtoSnackbar";
 import { ZtoFinansRoot } from "../ZtoFinansRoot";
+import { itemPath, ZTO_SLUGS } from "./navItems";
 import { hasQuickCariParam, QuickCariContext, withoutQuickCariParam } from "./quickCariContext";
 import { addRootClass, removeRootClass, rootClassName } from "./rootClass";
 import { hasTreasuryParam, TreasuryContext, withoutTreasuryParam } from "./treasuryContext";
 import { ZtoFinanceSidebar } from "./ZtoFinanceSidebar";
 import { ZtoRootClassContext } from "./ZtoRootClassContext";
 import { ZtoSuspenseOutlet } from "./ZtoSuspenseOutlet";
+
+// Ortak MUI sayfalarında Bootstrap yalnız menüye ve finans modallarına uygulanır.
+const OFFICE_PATHS = [
+  ZTO_SLUGS.personnel,
+  ZTO_SLUGS.plans,
+  ZTO_SLUGS.uyumsoftDashboard,
+  ZTO_SLUGS.incomingInvoices,
+].map((slug) => itemPath({ slug }));
 
 // Hızlı Cari modalı ilk açılışta yüklenir (cari arama ve kart ızgarası her sayfada gerekmez).
 const QuickCariModal = lazy(() =>
@@ -57,6 +67,7 @@ export function ZtoFinansLayout() {
   const treasury = useMemo(() => ({ open: openTreasury }), [openTreasury]);
 
   const location = useLocation();
+  const officePage = OFFICE_PATHS.some((path) => matchPath(path, location.pathname));
   const navigate = useNavigate();
   // `?quickcari=1` / `?treasury=1` modalı açar; parametreler tek gezinmeyle geçmişten silinir.
   useEffect(() => {
@@ -75,17 +86,19 @@ export function ZtoFinansLayout() {
     );
   }, [location, navigate, openQuickCari, openTreasury]);
 
-  return (
+  const finance = (
     <ZtoRootClassContext.Provider value={register}>
       <QuickCariContext.Provider value={quickCari}>
         <TreasuryContext.Provider value={treasury}>
-          <ZtoFinansRoot className={pageClass}>
+          <ZtoFinansRoot className={officePage ? "zto-sidebar-only" : pageClass}>
             <ZtoSnackbarProvider>
               <div className={pageClass ? `zto-finans-layout ${pageClass}` : "zto-finans-layout"}>
                 <ZtoFinanceSidebar />
-                <div className="zto-finans-content">
-                  <ZtoSuspenseOutlet />
-                </div>
+                {!officePage && (
+                  <div className="zto-finans-content">
+                    <ZtoSuspenseOutlet />
+                  </div>
+                )}
               </div>
               {quickCariLoaded && (
                 <Suspense fallback={null}>
@@ -102,5 +115,15 @@ export function ZtoFinansLayout() {
         </TreasuryContext.Provider>
       </QuickCariContext.Provider>
     </ZtoRootClassContext.Provider>
+  );
+
+  if (!officePage) return finance;
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "16px minmax(0, 1fr)" }}>
+      {finance}
+      <div style={{ minWidth: 0 }}>
+        <SuspenseOutlet />
+      </div>
+    </div>
   );
 }

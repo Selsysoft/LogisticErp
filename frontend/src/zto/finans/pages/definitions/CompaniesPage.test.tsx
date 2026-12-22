@@ -306,7 +306,7 @@ describe("CompanyFormPage", { timeout: 30_000 }, () => {
     expect((document.querySelector("#uySenderVkn") as HTMLInputElement).value).toBe("1234567890");
     expect((document.querySelector("#uyCheckBtn") as HTMLButtonElement).disabled).toBe(true);
     expect((document.querySelector("#uyTestBtn") as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText("Faz 12.10 ile gelecek.")).toBeTruthy();
+    expect(screen.getByText("Uyumsoft bağlantısı tamamlanınca kullanılabilir.")).toBeTruthy();
     expect(screen.getByText(/Son senkron: -/)).toBeTruthy();
     expect((document.querySelector("#uyMsg") as HTMLElement).style.display).toBe("");
 

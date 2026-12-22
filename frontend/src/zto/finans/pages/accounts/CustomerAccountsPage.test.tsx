@@ -88,7 +88,7 @@ describe("CustomerAccountsPage (ZTO CustomerAccounts/Index)", { timeout: 30_000 
         .getByText("Tüm Planlamalar", { selector: ".erp-btn span" })
         .closest("a")
         ?.getAttribute("href"),
-    ).toBe("/finance/plans");
+    ).toBe("/zto-finans/odeme-planlari");
     expect(
       screen
         .getByText("Ödeme Onay Yönetimi", { selector: ".erp-btn span" })
@@ -186,8 +186,8 @@ describe("CustomerAccountsPage (ZTO CustomerAccounts/Index)", { timeout: 30_000 
     expect(
       within(menu)
         .getByRole("menuitem", { name: /Ödeme Planlaması Yap|Planlamayı Düzenle/ })
-        .getAttribute("aria-disabled"),
-    ).toBe("true");
+        .getAttribute("href"),
+    ).toBe("/zto-finans/odeme-planlari");
     expect(
       within(menu)
         .getByRole("menuitem", { name: /Ekstre Al/ })

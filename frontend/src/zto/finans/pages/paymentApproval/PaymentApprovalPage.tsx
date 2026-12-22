@@ -408,7 +408,7 @@ function PaymentApprovalBoard({
             }}
           >
             <div className="row align-items-end">
-              <div className="col-md-1 col-6 mb-2">
+              <div className="col-md-2 col-6 mb-2">
                 <label className="font-weight-bold" style={LABEL_11} htmlFor="paStartDate">
                   <i className="fas fa-calendar-alt" style={ICON_11} aria-hidden="true" />{" "}
                   {f("start")}
@@ -423,7 +423,7 @@ function PaymentApprovalBoard({
                   onChange={(event) => update({ from: event.target.value })}
                 />
               </div>
-              <div className="col-md-1 col-6 mb-2">
+              <div className="col-md-2 col-6 mb-2">
                 <label className="font-weight-bold" style={LABEL_11} htmlFor="paEndDate">
                   <i className="fas fa-calendar-alt" style={ICON_11} aria-hidden="true" />{" "}
                   {f("end")}

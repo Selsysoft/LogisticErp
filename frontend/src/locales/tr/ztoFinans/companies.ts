@@ -61,13 +61,13 @@ export default {
   uyStatus: "Durum",
   uyEnabled: "Uyumsoft işlemleri aktif",
   uyEnabledNote:
-    "Kapalıyken satış faturaları Uyumsoft'a gönderilemez. Uyumsoft işlemlerini buradan açıp kapatabilirsiniz.",
+    "Bu tercih şirket için kaydedilir. Gerçek gönderimde kullanılması Uyumsoft sağlayıcı bağlantısı tamamlandığında açılacaktır.",
   uyDespatch: "e-İrsaliye aktif",
   uyDespatchNote:
-    "Sevk ekranından (Lojistik/Sevkiyat) e-İrsaliye gönderimini açar. Ana anahtar kapalıysa bu da çalışmaz.",
+    "Bu tercih şirket için kaydedilir. Gerçek e-İrsaliye gönderimi Uyumsoft sağlayıcı bağlantısı gerektirir.",
   uyInbox: "Gelen kutusu (gelen e-Fatura) aktif",
   uyInboxNote:
-    "Tedarikçi e-Faturalarını otomatik çeker (zamanlanmış, 30 dk) ve Gelen e-Faturalar ekranında listeler.",
+    "Gelen e-Fatura alma tercihi kaydedilir. Otomatik Uyumsoft senkronizasyonu henüz çalışmaz.",
   uyLastSync: "Son senkron: {{value}}",
   uyConnection: "Bağlantı & Kimlik Bilgileri",
   uyServiceUrl: "Servis Adresi (Uyumsoft'tan alınır)",
@@ -90,8 +90,8 @@ export default {
   uyTaxpayerLabel: "VKN/TCKN",
   uyTaxpayerPlaceholder: "Alıcı VKN/TCKN",
   uyTaxpayerQuery: "GİB Mükellef Sorgula",
-  uyLater: "Faz 12.10 ile gelecek.",
-  uyLaterTitle: "Faz 12.10",
+  uyLater: "Uyumsoft bağlantısı tamamlanınca kullanılabilir.",
+  uyLaterTitle: "Uyumsoft sağlayıcı bağlantısı henüz etkin değil",
   uySave: "Kaydet",
   uyTest: "Bağlantıyı Test Et",
   uySaved: "Uyumsoft ayarları kaydedildi.",

@@ -16,11 +16,12 @@ import {
   ZTO_SLUGS,
   fundTransactionsPath,
   newBankPath,
+  paymentApprovalPath,
   transferCenterPath,
 } from "../../navItems";
 import { useZtoRootClass } from "../../ZtoRootClassContext";
 import { ZtoPageLoading } from "../../ZtoSuspenseOutlet";
-import { MenuItem, PhaseMenuItem, ZtoMenuButton } from "../accounts/AccountsMenu";
+import { MenuItem, ZtoMenuButton } from "../accounts/AccountsMenu";
 import { BankAccountCard } from "./BankAccountCard";
 import { FundDeleteModal } from "./FundDeleteModal";
 import { FundGroupHeader } from "./FundGroupHeader";
@@ -93,12 +94,16 @@ function useApprovalCounts(enabled: boolean) {
  * aktif şirkete göre (konsolidede tümü); ≥ 2 şirkette "Şirketler" çip kartı ve konsolidede şirket
  * grup başlıkları (Blackrose eki, §5.12). Özet kartları tür sekmesinden bağımsız (ZTO B1 düzeltmesi).
  */
-export function BanksPage() {
+export function BanksPage({
+  defaultType = null,
+}: {
+  defaultType?: FundAccountType | null;
+} = {}) {
   useZtoRootClass("zto-page-banks");
   const { t } = useTranslation("ztoFinans");
   const location = useLocation();
   const [params] = useSearchParams();
-  const typeFilter = parseAccountType(params.get("type"));
+  const typeFilter = parseAccountType(params.get("type")) ?? defaultType;
   const canManage = useCan("FINANCE_MANAGE");
   const canPost = useCan("FINANCE_PAYMENT_CREATE");
   const canPlans = useCan("FINANCE_VIEW");
@@ -194,10 +199,8 @@ export function BanksPage() {
           </div>
         </div>
         <div className="d-flex gap-2 flex-wrap">
-          <a
-            href="/finance/plans"
-            target="_blank"
-            rel="noopener noreferrer"
+          <Link
+            to={paymentApprovalPath()}
             id="paymentApprovalBtn"
             className="erp-btn erp-btn-warning mr-2"
           >
@@ -218,7 +221,7 @@ export function BanksPage() {
                 ) : null,
               )}
             </div>
-          </a>
+          </Link>
           <div className="btn-divider" />
           <Link to={fundTransactionsPath("BANK")} className="erp-btn erp-btn-info mr-2">
             <i className="fas fa-exchange-alt" aria-hidden="true" />
@@ -250,17 +253,17 @@ export function BanksPage() {
               </>
             }
           >
-            <PhaseMenuItem
+            <MenuItem
               icon="fas fa-hand-holding-usd text-warning mr-2"
               label={b("credits")}
-              step="12.5"
+              to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.credits}`}
               className="dropdown-item"
               style={MENU_ITEM}
             />
-            <PhaseMenuItem
+            <MenuItem
               icon="fas fa-piggy-bank text-success mr-2"
               label={b("deposits")}
-              step="12.6"
+              to={`${ZTO_FINANS_BASE}/${ZTO_SLUGS.timeDeposits}`}
               className="dropdown-item"
               style={MENU_ITEM}
             />
@@ -507,10 +510,18 @@ export function BanksPage() {
           setFlash({ variant: "success", message: b("deactivated") });
         }}
         onError={(message) => {
-          setDeleting(null);
           setFlash({ variant: "danger", message });
+          setDeleting(null);
         }}
       />
     </div>
   );
+}
+
+export function CreditsPage() {
+  return <BanksPage defaultType="CREDIT" />;
+}
+
+export function TimeDepositsPage() {
+  return <BanksPage defaultType="DEPOSIT" />;
 }
