@@ -251,7 +251,6 @@ export function QuoteConvertAction({ quote }: { quote: Quote }) {
           title={t("crm.quoteConvert.action")}
           submitLabel={t("crm.quoteConvert.action")}
           fields={fields}
-          notice={() => <Alert severity="info">{t("crm.quoteConvert.linesHelp")}</Alert>}
           onClose={() => setOpen(false)}
           onSubmit={async (values, flags) => {
             const lineIds = quote.lines

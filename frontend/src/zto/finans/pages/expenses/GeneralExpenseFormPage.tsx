@@ -962,10 +962,6 @@ function ExpenseForm({ mode, existing }: { mode: Mode; existing?: ExpenseDetail 
                   </>
                 )}
               </div>
-              <div className="alert alert-info mt-2 mb-0" role="note">
-                <i className="fas fa-info-circle mr-2" aria-hidden="true" />
-                {f("contextGuidance")}
-              </div>
             </fieldset>
           </div>
         </div>

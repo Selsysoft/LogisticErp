@@ -130,7 +130,6 @@ describe("operasyondan hızlı sürücü masrafı (2026-12-03)", { timeout: 30_0
     await within(dialog).findByDisplayValue("Ali Veli (S1)");
     fireEvent.change(within(dialog).getByLabelText(/^Tutar/), { target: { value: "1000" } });
     fireEvent.click(within(dialog).getByLabelText("Masrafı paylaştır"));
-    await within(dialog).findByText(/Paylaştırılan masraf kayıtla birlikte onaylanır/);
     const save = within(dialog).getByRole("button", { name: "Kaydet" });
     await waitFor(() => expect(save).toHaveProperty("disabled", false));
     fireEvent.click(save);

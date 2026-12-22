@@ -425,6 +425,5 @@ describe("CustomerAccountReportPage", () => {
     expect(props.height).toBeUndefined();
     expect(props.options).toMatchObject({ aspectRatio: 3 });
     expect(props.title).toBe("Döviz Bazında Alacak/Borç Dağılımı");
-    expect(within(positionPane).getByText(/Bu rapor tüm para birimlerindeki/)).toBeTruthy();
   });
 });

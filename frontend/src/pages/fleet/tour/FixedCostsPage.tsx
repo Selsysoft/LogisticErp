@@ -1,6 +1,5 @@
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import {
-  Alert,
   Button,
   Chip,
   Dialog,
@@ -408,7 +407,6 @@ export function FixedCostsPage() {
           {addButton}
         </Stack>
         <FacetFilterBar id="sabit-suzgec" config={config} client={filter.state} />
-        <Alert severity="info">{t(`${S}.policyNote`)}</Alert>
         {remove.isError && <ErrorState error={remove.error} />}
         <FleetBox>
           <QueryState isPending={list.isPending} error={list.error} />

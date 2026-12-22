@@ -1,4 +1,4 @@
-import { Alert, Button } from "@mui/material";
+import { Button } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -102,9 +102,6 @@ export function DistancesPage() {
         />
         {addButton}
       </SectionHeader>
-      <Alert severity="info" sx={{ mb: 2 }}>
-        {t("integrations.notice.distances")}
-      </Alert>
       {confirm.dialog}
       {remove.isError && <ErrorState error={remove.error} />}
       <FacetFilterBar id="mesafe-suzgec" config={config} client={filter.state} />

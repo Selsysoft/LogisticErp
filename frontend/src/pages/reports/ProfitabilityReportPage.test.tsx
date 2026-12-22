@@ -99,7 +99,6 @@ describe("Kârlılık raporu yeni katman (P5-F2b)", { timeout: 30_000 }, () => {
     fireEvent.click(await screen.findByRole("option", { name: "Araç" }));
     expect(await screen.findByRole("region", { name: "Araç kırılımı" })).toBeTruthy();
     await waitFor(() => expect(calls.some((path) => path.includes("group=VEHICLE"))).toBe(true));
-    expect(screen.getByText(/etaplara eşit bölünür/)).toBeTruthy();
   });
 
   it("satır yoksa tablo kutusunda boş durum", async () => {

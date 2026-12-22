@@ -33,6 +33,28 @@ import {
 } from "./chatApi";
 
 const ACCEPT = "image/png,image/jpeg,application/pdf";
+const URL_PATTERN = /(https?:\/\/[^\s]+)/g;
+
+function renderMessageBody(body: string) {
+  const parts = body.split(URL_PATTERN);
+  if (parts.length === 1) return body;
+  return parts.map((part, index) =>
+    index % 2 === 1 ? (
+      <Link
+        key={`${index}-${part}`}
+        href={part}
+        target="_blank"
+        rel="noopener noreferrer"
+        underline="hover"
+        sx={{ fontWeight: 500, wordBreak: "break-all" }}
+      >
+        {part}
+      </Link>
+    ) : (
+      part
+    ),
+  );
+}
 
 function Bubble({
   message,
@@ -142,7 +164,7 @@ function Bubble({
           <>
             {message.body && (
               <Typography sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-                {message.body}
+                {renderMessageBody(message.body)}
               </Typography>
             )}
             {message.fileName && (

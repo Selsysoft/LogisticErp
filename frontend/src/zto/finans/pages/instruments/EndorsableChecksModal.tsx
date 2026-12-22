@@ -5,7 +5,6 @@ import type { InstrumentListItem } from "../../../../pages/finance/types";
 import { ZtoDataTable, ZtoModal, formatDate, formatMoneyValue } from "../../../components";
 
 const column = createColumnHelper<InstrumentListItem>();
-const INFO: CSSProperties = { fontSize: 12, borderRadius: 10 };
 const TABLE_BOX: CSSProperties = {
   background: "#fff",
   border: "1px solid #e2e8f0",
@@ -152,9 +151,6 @@ export function EndorsableChecksModal({
       }
     >
       <>
-        <div className="alert alert-info" style={INFO}>
-          <i className="fas fa-info-circle" aria-hidden="true" /> {e("info")}
-        </div>
         <div
           className="table-responsive"
           style={TABLE_BOX}

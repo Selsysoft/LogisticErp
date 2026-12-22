@@ -406,7 +406,6 @@ export function SalaryDefinitionPage() {
           fetchFacets={facets}
         />
         {!canManage && <Alert severity="info">{t("salary.readOnly")}</Alert>}
-        <Alert severity="info">{t("salary.tripFeeHint")}</Alert>
         {problems.length > 0 && (
           <Alert severity="error">
             {problems.map((problem) => (

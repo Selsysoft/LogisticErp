@@ -2,7 +2,7 @@ import LogoutIcon from "@mui/icons-material/Logout";
 import NotificationsIcon from "@mui/icons-material/Notifications";
 import SmartphoneIcon from "@mui/icons-material/Smartphone";
 import WorkOutlineIcon from "@mui/icons-material/WorkOutline";
-import { Alert, Badge, Box, Button, Paper, Stack, ThemeProvider, Typography } from "@mui/material";
+import { Badge, Box, Button, Paper, Stack, ThemeProvider, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useLocation } from "react-router-dom";
 import { useAuthStore } from "../../auth/authStore";
@@ -207,9 +207,6 @@ export function SelfServiceLayout() {
             <PwaNotices />
             <QueueNotices />
           </Stack>
-          <Alert severity="info" sx={{ mb: 2 }}>
-            {t("driverSelf.emergency")}
-          </Alert>
           {showNotLinked ? (
             <EmptyState
               title={t("driverSelf.notLinked.title")}

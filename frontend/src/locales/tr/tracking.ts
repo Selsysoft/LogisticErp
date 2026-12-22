@@ -10,11 +10,19 @@ export default {
   plannedDelivery: "Planlanan teslim",
   delivered: "{{at}} tarihinde teslim edildi.",
   recipient: "Teslim alan: {{name}}",
+  location: {
+    title: "Araç konumu",
+    coordinates: "Koordinat",
+    lastUpdated: "Son güncelleme",
+    speed: "{{value}} km/sa",
+    openMap: "Haritada aç",
+    empty: "Araç koordinatı henüz bildirilmedi.",
+  },
   link: {
     open: "Müşteri takibi",
     title: "Müşteri takip bağlantısı",
     intro:
-      "Müşteri bu bağlantıyla giriş yapmadan sefer durumunu, şehirleri, planlanan tarihleri ve teslim bilgisini görür. Fiyat, sürücü, araç, konum ve notlar gösterilmez. Bağlantı 60 gün geçerlidir.",
+      "Müşteri bu bağlantıyla giriş yapmadan sefer durumunu, şehirleri, planlanan tarihleri, araç koordinatını ve teslim bilgisini görür. Fiyat, sürücü, plaka ve iç notlar gösterilmez. Bağlantı 60 gün geçerlidir.",
     url: "Takip bağlantısı",
     copy: "Kopyala",
     copied: "Kopyalandı.",

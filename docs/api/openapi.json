@@ -20189,6 +20189,9 @@
               "$ref" : "#/components/schemas/Step"
             },
             "type" : "array"
+          },
+          "vehicleLocation" : {
+            "$ref" : "#/components/schemas/VehicleLocation"
           }
         },
         "type" : "object"
@@ -30813,6 +30816,27 @@
           "worstSeverity" : {
             "enum" : [ "MISSING", "OVERDUE", "CRITICAL", "UPCOMING" ],
             "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "VehicleLocation" : {
+        "properties" : {
+          "address" : {
+            "type" : "string"
+          },
+          "latitude" : {
+            "type" : "number"
+          },
+          "longitude" : {
+            "type" : "number"
+          },
+          "recordedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "speedKmh" : {
+            "type" : "number"
           }
         },
         "type" : "object"

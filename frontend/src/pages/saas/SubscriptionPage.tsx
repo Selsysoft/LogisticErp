@@ -125,7 +125,6 @@ export function SubscriptionPage() {
               ]}
             />
           </Card>
-          <Alert severity="info">{t("subscription.contact")}</Alert>
         </>
       )}
     </Stack>

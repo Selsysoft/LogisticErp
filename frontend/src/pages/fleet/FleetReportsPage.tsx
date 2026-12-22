@@ -46,9 +46,6 @@ export function FleetReportsPage() {
         <DateField size="small" label={t("finance.field.from")} value={from} onChange={setFrom} />
         <DateField size="small" label={t("finance.field.to")} value={to} onChange={setTo} />
       </SectionHeader>
-      <Alert severity="info" sx={{ mb: 2 }}>
-        {t("fleet.sections.generalExpenseNote")}
-      </Alert>
       <QueryState isPending={costs.isPending} error={costs.error} />
       {costs.data && (
         <DataTable

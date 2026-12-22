@@ -7,6 +7,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Paper,
   Stack,
   Tooltip,
   Typography,
@@ -17,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { apiDownload, apiGet, apiRequest } from "../../api/client";
 import { CostSharesDialog } from "../../components/costs/CostSharesDialog";
 import { ErrorState } from "../../components/ErrorState";
+import { LABEL_SX, TOKENS, VALUE_SX } from "../../theme";
 import {
   Column,
   DataTable,
@@ -116,9 +118,6 @@ export function InvoiceSection({ shipment }: { shipment: Shipment }) {
       </SectionHeader>
       <QueryState isPending={invoices.isPending} error={invoices.error} />
       {pdf.isError && <ErrorState error={pdf.error} />}
-      <Alert severity="info" sx={{ mb: 2 }}>
-        {t("operations.notice.notLegalInvoice")}
-      </Alert>
       {cancelledShipment && (
         <Alert severity="warning" sx={{ mb: 2 }}>
           {t("costs.invoice.cancelledNotice")}
@@ -631,6 +630,22 @@ export function useCanAddCost(shipment: Shipment) {
   return invoices.data !== undefined && !invoices.data.some((row) => row.status === "ISSUED");
 }
 
+const AUTO_COST_KINDS = new Set([
+  "FUEL_ALLOCATED",
+  "FIXED_SHARE",
+  "DRIVER_ENTITLEMENT",
+  "DRIVER_TRIP_FEE",
+  "RECOVERED",
+]);
+
+const COMPACT_ACTION_SX = {
+  minWidth: 0,
+  minHeight: 26,
+  px: 0.65,
+  fontSize: 12,
+  whiteSpace: "nowrap",
+} as const;
+
 export function CostsSection({ shipment }: { shipment: Shipment }) {
   const { t } = useTranslation();
   const client = useQueryClient();
@@ -674,212 +689,419 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
     mutationFn: (id: string) => apiRequest("DELETE", `/shipment/costs/${id}`),
     onSuccess: refresh,
   });
+  const breakdown = profit.data?.costBreakdown ?? [];
+  const totalCostNum = profit.data ? Number(profit.data.costTl) : 0;
+  const marginNum = profit.data?.marginTl != null ? Number(profit.data.marginTl) : null;
 
   return (
-    <Box>
-      <SectionHeader title={t("operations.sections.costs")}>
-        {canDispatch && open && (
-          <>
-            <Button variant="outlined" onClick={() => setDialog("link")}>
-              {t("operations.action.linkExpense")}
-            </Button>
-            {canFleetEdit && legVehiclesOf(shipment).length > 0 && (
-              <Button variant="outlined" onClick={() => setDialog("fuel")}>
-                {t("operations.profitTab.addFuel")}
-              </Button>
-            )}
-            <Button variant="outlined" onClick={() => setDialog("add")}>
-              {t("operations.action.addCost")}
-            </Button>
-          </>
-        )}
-      </SectionHeader>
-      {dialog === "fuel" && (
-        <ShipmentFuelDialog shipment={shipment} onClose={() => setDialog(null)} />
+    <Stack spacing={2.5}>
+      {canFinancial && profit.data && (
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", sm: "repeat(3, minmax(0, 1fr))" },
+            gap: 1.5,
+          }}
+        >
+          <Paper
+            variant="outlined"
+            sx={{
+              p: 1.5,
+              borderRadius: 1.5,
+              borderTop: `3px solid ${TOKENS.primary.main}`,
+              bgcolor: "#ffffff",
+            }}
+          >
+            <Typography sx={LABEL_SX}>
+              {t("operations.field.revenue")}
+              {!profit.data.invoiced && ` (${t("operations.field.estimated")})`}
+            </Typography>
+            <Typography sx={{ ...VALUE_SX, fontSize: 17, mt: 0.5 }}>
+              {profit.data.revenueTl === null ? "—" : `${formatAmount(profit.data.revenueTl)} TL`}
+            </Typography>
+          </Paper>
+          <Paper
+            variant="outlined"
+            sx={{
+              p: 1.5,
+              borderRadius: 1.5,
+              borderTop: `3px solid ${TOKENS.box.topLine.default}`,
+              bgcolor: "#ffffff",
+            }}
+          >
+            <Typography sx={LABEL_SX}>{t("operations.field.cost")}</Typography>
+            <Typography sx={{ ...VALUE_SX, fontSize: 17, mt: 0.5 }}>
+              {`${formatAmount(profit.data.costTl)} TL`}
+            </Typography>
+          </Paper>
+          <Paper
+            variant="outlined"
+            sx={{
+              p: 1.5,
+              borderRadius: 1.5,
+              borderTop: `3px solid ${marginNum !== null && marginNum < 0 ? TOKENS.error : TOKENS.success}`,
+              bgcolor: "#ffffff",
+            }}
+          >
+            <Typography sx={LABEL_SX}>{t("operations.field.margin")}</Typography>
+            <Stack direction="row" spacing={1} sx={{ alignItems: "baseline", mt: 0.5 }}>
+              <Typography
+                sx={{
+                  ...VALUE_SX,
+                  fontSize: 17,
+                  color:
+                    marginNum === null
+                      ? TOKENS.text.primary
+                      : marginNum < 0
+                        ? TOKENS.error
+                        : TOKENS.success,
+                }}
+              >
+                {profit.data.marginTl === null ? "—" : `${formatAmount(profit.data.marginTl)} TL`}
+              </Typography>
+              {profit.data.marginPercent !== null && (
+                <Chip
+                  size="small"
+                  color={marginNum !== null && marginNum < 0 ? "error" : "success"}
+                  label={`%${formatAmount(profit.data.marginPercent)}`}
+                />
+              )}
+            </Stack>
+          </Paper>
+        </Box>
       )}
-      <QueryState
-        isPending={costs.isPending}
-        error={costs.error ?? (canFinancial ? profit.error : null)}
-      />
-      {confirmDelete.dialog}
-      {remove.isError && <ErrorState error={remove.error} />}
-      {costs.data && (
-        <DataTable
-          rows={costs.data}
-          rowKey={(cost) => cost.id}
-          columns={[
-            {
-              header: t("operations.field.costKind"),
-              render: (c) => t(`operations.costKind.${c.kind}`),
-            },
-            {
-              header: t("operations.field.account"),
-              render: (c) => c.accountName ?? t("operations.field.expense"),
-            },
-            { header: t("finance.field.description"), render: (c) => c.description },
-            {
-              header: t("finance.definitions.status"),
-              render: (c) =>
-                c.status ? (
-                  <Chip
-                    size="small"
-                    color={c.status === "POSTED" ? "success" : "default"}
-                    label={t(`ztoFinans:salesTruckExpenses.mui.costStatus.${c.status}`)}
-                  />
-                ) : null,
-            },
-            // P5-F3: FINANCIAL_VIEW yoksa sunucu tutarları null döner; tutar sütunları hiç çizilmez.
-            ...(canFinancial
-              ? ([
-                  {
-                    // 12.7 §5.8: cariye yazılan tutar (net + KDV − tevkifat − kesinti); ipucunda kırılım.
-                    header: t("finance.field.amount"),
-                    align: "right",
-                    render: (c) => {
-                      const payable = {
-                        amount: c.payableAmount ?? c.money.amount,
-                        currency: c.money.currency,
-                      };
-                      return (
-                        <Tooltip
-                          title={t("ztoFinans:salesTruckExpenses.mui.breakdown", {
-                            net: formatAmount(c.money.amount),
-                            vat: formatAmount(c.vatAmount ?? "0"),
-                            withholding: formatAmount(c.withholdingAmount ?? "0"),
-                            deduction: formatAmount(c.deductionAmount ?? "0"),
-                          })}
+      <Box>
+        <SectionHeader title={t("operations.sections.costs")}>
+          {canDispatch && open && (
+            <>
+              <Button variant="outlined" onClick={() => setDialog("link")}>
+                {t("operations.action.linkExpense")}
+              </Button>
+              {canFleetEdit && legVehiclesOf(shipment).length > 0 && (
+                <Button variant="outlined" onClick={() => setDialog("fuel")}>
+                  {t("operations.profitTab.addFuel")}
+                </Button>
+              )}
+              <Button variant="outlined" onClick={() => setDialog("add")}>
+                {t("operations.action.addCost")}
+              </Button>
+            </>
+          )}
+        </SectionHeader>
+        {dialog === "fuel" && (
+          <ShipmentFuelDialog shipment={shipment} onClose={() => setDialog(null)} />
+        )}
+        <QueryState
+          isPending={costs.isPending}
+          error={costs.error ?? (canFinancial ? profit.error : null)}
+        />
+        {confirmDelete.dialog}
+        {remove.isError && <ErrorState error={remove.error} />}
+        {costs.data && (
+          <Box
+            sx={{
+              "& .MuiTableCell-head": { fontSize: 11, px: 0.85, lineHeight: 1.2 },
+              "& .MuiTableCell-body": {
+                fontSize: 12.5,
+                px: 0.85,
+                fontVariantNumeric: "tabular-nums",
+              },
+            }}
+          >
+            <DataTable
+              rows={costs.data}
+              rowKey={(cost) => cost.id}
+              empty={{
+                title: t("operations.tripCostVat.emptyTitle"),
+                description:
+                  canFinancial && breakdown.length > 0
+                    ? t("operations.tripCostVat.emptyWithBreakdown")
+                    : undefined,
+              }}
+              columns={[
+                {
+                  header: t("operations.field.costKind"),
+                  render: (c) => (
+                    <Box component="span" sx={{ fontWeight: 600, whiteSpace: "nowrap" }}>
+                      {t(`operations.costKind.${c.kind}`)}
+                    </Box>
+                  ),
+                },
+                {
+                  header: t("operations.field.account"),
+                  render: (c) => c.accountName ?? t("operations.field.expense"),
+                },
+                {
+                  header: t("finance.field.description"),
+                  render: (c) => c.description || "—",
+                },
+                {
+                  header: t("finance.definitions.status"),
+                  render: (c) =>
+                    c.status ? (
+                      <Chip
+                        size="small"
+                        color={c.status === "POSTED" ? "success" : "default"}
+                        label={t(`ztoFinans:salesTruckExpenses.mui.costStatus.${c.status}`)}
+                      />
+                    ) : null,
+                },
+                // P5-F3: FINANCIAL_VIEW yoksa sunucu tutarları null döner; tutar sütunları hiç çizilmez.
+                ...(canFinancial
+                  ? ([
+                      {
+                        // 12.7 §5.8: cariye yazılan tutar (net + KDV − tevkifat − kesinti); ipucunda kırılım.
+                        header: t("finance.field.amount"),
+                        align: "right",
+                        render: (c) => {
+                          const payable = {
+                            amount: c.payableAmount ?? c.money.amount,
+                            currency: c.money.currency,
+                          };
+                          return (
+                            <Tooltip
+                              title={t("ztoFinans:salesTruckExpenses.mui.breakdown", {
+                                net: formatAmount(c.money.amount),
+                                vat: formatAmount(c.vatAmount ?? "0"),
+                                withholding: formatAmount(c.withholdingAmount ?? "0"),
+                                deduction: formatAmount(c.deductionAmount ?? "0"),
+                              })}
+                            >
+                              <Box component="span" sx={{ whiteSpace: "nowrap" }}>
+                                {formatMoney(payable)}
+                              </Box>
+                            </Tooltip>
+                          );
+                        },
+                      },
+                      {
+                        header: t("operations.field.tlAmount"),
+                        align: "right",
+                        render: (c) => (
+                          <Box component="span" sx={{ whiteSpace: "nowrap", fontWeight: 600 }}>
+                            {formatAmount(c.tlAmount)}
+                          </Box>
+                        ),
+                      },
+                    ] as Column<TripCost>[])
+                  : []),
+                {
+                  // P4-UI2b (1.40): masrafın sahibi; faturaya eklenmiş gider değişmez, silinmez.
+                  id: "rebill",
+                  header: t("operations.rebill.owner"),
+                  render: (c) => (
+                    <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "nowrap" }}>
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        color={c.rebill === "CUSTOMER" ? "warning" : "default"}
+                        label={t(`operations.rebill.ownerValue.${c.rebill ?? "OURS"}`)}
+                      />
+                      {c.rebillInvoiceId && (
+                        <Chip
+                          size="small"
+                          color="success"
+                          label={t("operations.rebill.invoiced")}
+                        />
+                      )}
+                    </Stack>
+                  ),
+                },
+                {
+                  header: t("common.actions"),
+                  align: "right",
+                  render: (c) => (
+                    <Stack
+                      direction="row"
+                      spacing={0.25}
+                      sx={{ justifyContent: "flex-end", alignItems: "center", flexWrap: "nowrap" }}
+                    >
+                      {canDispatch && !c.rebillInvoiceId && c.kind !== "SUBCONTRACTOR" && (
+                        <Button
+                          size="small"
+                          sx={COMPACT_ACTION_SX}
+                          aria-label={t("costs.share.actionFor", { name: costLabel(c) })}
+                          onClick={() => setSharing(c)}
                         >
-                          <span>{formatMoney(payable)}</span>
-                        </Tooltip>
-                      );
-                    },
-                  },
-                  {
-                    header: t("operations.field.tlAmount"),
-                    align: "right",
-                    render: (c) => formatAmount(c.tlAmount),
-                  },
-                ] as Column<TripCost>[])
-              : []),
-            {
-              // P4-UI2b (1.40): masrafın sahibi; faturaya eklenmiş gider değişmez, silinmez.
-              id: "rebill",
-              header: t("operations.rebill.owner"),
-              render: (c) => (
-                <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
-                  <Chip
-                    size="small"
-                    variant="outlined"
-                    color={c.rebill === "CUSTOMER" ? "warning" : "default"}
-                    label={t(`operations.rebill.ownerValue.${c.rebill ?? "OURS"}`)}
-                  />
-                  {c.rebillInvoiceId && (
-                    <Chip size="small" color="success" label={t("operations.rebill.invoiced")} />
-                  )}
-                </Stack>
-              ),
-            },
-            {
-              header: t("common.actions"),
-              align: "right",
-              render: (c) => (
-                <Stack
-                  direction="row"
-                  spacing={0.5}
-                  useFlexGap
-                  sx={{ justifyContent: "flex-end", flexWrap: "wrap" }}
+                          {t("costs.share.action")}
+                        </Button>
+                      )}
+                      {canInvoice && c.status === "OPEN" && (
+                        <>
+                          <Button
+                            size="small"
+                            sx={COMPACT_ACTION_SX}
+                            aria-label={t("shipmentMovements.cost.approveFor", {
+                              name: costLabel(c),
+                            })}
+                            onClick={() => setAction({ cost: c, kind: "approve" })}
+                          >
+                            {t("shipmentMovements.cost.approve")}
+                          </Button>
+                          <Button
+                            size="small"
+                            color="error"
+                            sx={COMPACT_ACTION_SX}
+                            aria-label={t("shipmentMovements.cost.rejectFor", {
+                              name: costLabel(c),
+                            })}
+                            onClick={() => setAction({ cost: c, kind: "reject" })}
+                          >
+                            {t("shipmentMovements.cost.reject")}
+                          </Button>
+                        </>
+                      )}
+                      {canInvoice && c.status === "POSTED" && (
+                        <Button
+                          size="small"
+                          color="error"
+                          sx={COMPACT_ACTION_SX}
+                          aria-label={t("shipmentMovements.cost.reverseFor", {
+                            name: costLabel(c),
+                          })}
+                          onClick={() => setAction({ cost: c, kind: "reverse" })}
+                        >
+                          {t("shipmentMovements.cost.reverse")}
+                        </Button>
+                      )}
+                      {c.postedAt || (c.status && c.status !== "OPEN") ? (
+                        <Typography variant="caption" color="text.secondary" noWrap>
+                          {t("operations.field.posted")}
+                        </Typography>
+                      ) : canDispatch &&
+                        open &&
+                        c.kind !== "SUBCONTRACTOR" &&
+                        !c.rebillInvoiceId ? (
+                        <Button
+                          size="small"
+                          color="error"
+                          sx={COMPACT_ACTION_SX}
+                          disabled={remove.isPending}
+                          aria-label={`${t("common.delete")}: ${costLabel(c)}`}
+                          onClick={async () => {
+                            if (await confirmDelete.ask(t("ztoFinans:modal.deleteQuestion"))) {
+                              remove.mutate(c.id);
+                            }
+                          }}
+                        >
+                          {t("common.delete")}
+                        </Button>
+                      ) : null}
+                    </Stack>
+                  ),
+                },
+              ]}
+            />
+          </Box>
+        )}
+      </Box>
+      {canFinancial && profit.data && breakdown.length > 0 && (
+        <Paper
+          variant="outlined"
+          sx={{ borderRadius: 1.5, overflow: "hidden", bgcolor: "#ffffff" }}
+        >
+          <Stack
+            direction="row"
+            sx={{
+              px: 2,
+              py: 1.1,
+              alignItems: "center",
+              justifyContent: "space-between",
+              bgcolor: TOKENS.dialog.band,
+              borderBottom: `1px solid ${TOKENS.divider}`,
+            }}
+          >
+            <Typography sx={{ fontSize: 13.5, fontWeight: 700 }}>
+              {t("operations.tripCostVat.breakdown")}
+            </Typography>
+            <Typography
+              sx={{
+                fontSize: 12.5,
+                fontWeight: 700,
+                color: TOKENS.text.secondary,
+                fontVariantNumeric: "tabular-nums",
+              }}
+            >
+              {`${t("operations.tripCostVat.totalCost")}: ${formatAmount(profit.data.costTl)} TL`}
+            </Typography>
+          </Stack>
+          <Box
+            component="ul"
+            aria-label={t("operations.tripCostVat.breakdown")}
+            sx={{ m: 0, p: 0, listStyle: "none" }}
+          >
+            {breakdown.map((share, index) => {
+              const amountNum = Number(share.costTl);
+              const pct =
+                totalCostNum > 0 && amountNum > 0
+                  ? Math.round((amountNum / totalCostNum) * 10000) / 100
+                  : null;
+              const isAuto = AUTO_COST_KINDS.has(share.kind);
+              return (
+                <Box
+                  component="li"
+                  key={share.kind}
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 1.5,
+                    px: 2,
+                    py: 1,
+                    borderBottom:
+                      index < breakdown.length - 1 ? `1px solid ${TOKENS.divider}` : "none",
+                  }}
                 >
-                  {canDispatch && !c.rebillInvoiceId && c.kind !== "SUBCONTRACTOR" && (
-                    <Button
+                  <Stack
+                    direction="row"
+                    spacing={1}
+                    useFlexGap
+                    sx={{ alignItems: "center", flexWrap: "wrap", minWidth: 0 }}
+                  >
+                    <Typography sx={{ fontSize: 12.5, color: TOKENS.text.primary }}>
+                      {t(`operations.costKind.${share.kind}`, { defaultValue: share.kind })}
+                    </Typography>
+                    <Chip
                       size="small"
-                      aria-label={t("costs.share.actionFor", { name: costLabel(c) })}
-                      onClick={() => setSharing(c)}
-                    >
-                      {t("costs.share.action")}
-                    </Button>
-                  )}
-                  {canInvoice && c.status === "OPEN" && (
-                    <>
-                      <Button
-                        size="small"
-                        aria-label={t("shipmentMovements.cost.approveFor", { name: costLabel(c) })}
-                        onClick={() => setAction({ cost: c, kind: "approve" })}
+                      variant="outlined"
+                      color={isAuto ? "info" : "default"}
+                      label={
+                        isAuto
+                          ? t("operations.tripCostVat.autoShare")
+                          : t("operations.tripCostVat.directCost")
+                      }
+                    />
+                  </Stack>
+                  <Stack
+                    direction="row"
+                    spacing={1.25}
+                    sx={{ alignItems: "baseline", flexShrink: 0, whiteSpace: "nowrap" }}
+                  >
+                    {pct !== null && (
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ fontVariantNumeric: "tabular-nums" }}
                       >
-                        {t("shipmentMovements.cost.approve")}
-                      </Button>
-                      <Button
-                        size="small"
-                        color="error"
-                        aria-label={t("shipmentMovements.cost.rejectFor", { name: costLabel(c) })}
-                        onClick={() => setAction({ cost: c, kind: "reject" })}
-                      >
-                        {t("shipmentMovements.cost.reject")}
-                      </Button>
-                    </>
-                  )}
-                  {canInvoice && c.status === "POSTED" && (
-                    <Button
-                      size="small"
-                      color="error"
-                      aria-label={t("shipmentMovements.cost.reverseFor", { name: costLabel(c) })}
-                      onClick={() => setAction({ cost: c, kind: "reverse" })}
-                    >
-                      {t("shipmentMovements.cost.reverse")}
-                    </Button>
-                  )}
-                  {c.postedAt || (c.status && c.status !== "OPEN") ? (
-                    t("operations.field.posted")
-                  ) : canDispatch && open && c.kind !== "SUBCONTRACTOR" && !c.rebillInvoiceId ? (
-                    <Button
-                      size="small"
-                      color="error"
-                      disabled={remove.isPending}
-                      aria-label={`${t("common.delete")}: ${costLabel(c)}`}
-                      onClick={async () => {
-                        if (await confirmDelete.ask(t("ztoFinans:modal.deleteQuestion"))) {
-                          remove.mutate(c.id);
-                        }
+                        %{formatAmount(pct)}
+                      </Typography>
+                    )}
+                    <Typography
+                      sx={{
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        fontVariantNumeric: "tabular-nums",
+                        color: amountNum < 0 ? TOKENS.success : TOKENS.text.primary,
                       }}
                     >
-                      {t("common.delete")}
-                    </Button>
-                  ) : null}
-                </Stack>
-              ),
-            },
-          ]}
-        />
-      )}
-      {canFinancial && profit.data && (
-        <Stack direction="row" spacing={3} useFlexGap sx={{ mt: 2, flexWrap: "wrap" }}>
-          <Typography variant="body2">
-            {t("operations.field.revenue")}:{" "}
-            {profit.data.revenueTl === null ? "—" : formatAmount(profit.data.revenueTl)}
-            {!profit.data.invoiced && ` (${t("operations.field.estimated")})`}
-          </Typography>
-          <Typography variant="body2">
-            {t("operations.field.cost")}: {formatAmount(profit.data.costTl)}
-          </Typography>
-          {profit.data.costBreakdown && profit.data.costBreakdown.length > 0 && (
-            <Box
-              component="ul"
-              aria-label={t("operations.tripCostVat.breakdown")}
-              sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexWrap: "wrap", gap: 1 }}
-            >
-              {profit.data.costBreakdown.map((share) => (
-                <Typography component="li" variant="body2" color="text.secondary" key={share.kind}>
-                  {t(`operations.costKind.${share.kind}`, { defaultValue: share.kind })}:{" "}
-                  {formatAmount(share.costTl)}
-                </Typography>
-              ))}
-            </Box>
-          )}
-          <Typography variant="subtitle2">
-            {t("operations.field.margin")}:{" "}
-            {profit.data.marginTl === null ? "—" : formatAmount(profit.data.marginTl)}
-            {profit.data.marginPercent !== null && ` (%${formatAmount(profit.data.marginPercent)})`}
-          </Typography>
-        </Stack>
+                      {formatAmount(share.costTl)} TL
+                    </Typography>
+                  </Stack>
+                </Box>
+              );
+            })}
+          </Box>
+        </Paper>
       )}
       {dialog === "add" && (
         <AddCostDialog
@@ -922,6 +1144,6 @@ export function CostsSection({ shipment }: { shipment: Shipment }) {
           onSaved={refresh}
         />
       )}
-    </Box>
+    </Stack>
   );
 }

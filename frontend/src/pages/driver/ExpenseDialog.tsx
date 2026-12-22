@@ -185,7 +185,6 @@ export function ExpenseDialog({
             value={description}
             onChange={(event) => setDescription(event.target.value)}
           />
-          <Alert severity="info">{t("driver.expense.note")}</Alert>
         </Stack>
       </DialogContent>
       <DialogActions>

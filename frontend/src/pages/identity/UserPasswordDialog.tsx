@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Alert,
   Button,
   Checkbox,
   Dialog,
@@ -76,7 +75,6 @@ export function UserPasswordDialog({
       <form noValidate onSubmit={handleSubmit((values) => save.mutate(values))}>
         <DialogContent>
           <FieldGrid>
-            <Alert severity="info">{t("users.setPasswordInfo")}</Alert>
             {save.isError && <ErrorState error={save.error} />}
             <TextField
               label={t("setPassword.newPassword")}

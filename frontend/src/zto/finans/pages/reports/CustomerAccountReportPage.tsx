@@ -1122,10 +1122,6 @@ function PositionPane() {
             </div>
           </div>
         )}
-        <div className="alert alert-info">
-          <i className="fas fa-info-circle" aria-hidden="true" /> <strong>{p("infoLabel")}</strong>{" "}
-          {p("info")}
-        </div>
 
         <TableRegion labelledBy="currencyPositionTitle">
           <table

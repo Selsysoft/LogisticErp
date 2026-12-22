@@ -371,13 +371,6 @@ export function DriversPage() {
       {adding && (
         <FormDialog
           title={t("fleet.action.newDriver")}
-          notice={() => (
-            <Alert severity="info">
-              Sürücü eklendikten sonra kartı otomatik açılır. İsterseniz aşağıya e-posta yazarak
-              kaydetme anında şoför uygulaması hesabını hemen açabilir, ya da boş bırakıp karttan /
-              &quot;Toplu hesap aç&quot; düğmesinden cep telefonuyla hesap oluşturabilirsiniz.
-            </Alert>
-          )}
           fields={
             canManageAccount
               ? [

@@ -267,108 +267,119 @@ export function GridTable<T>({
           />
         )}
       </Popover>
-      {filtered.length === 0 ? (
-        <>
-          <TableSurface labelledBy={labelledBy} size={size} toolbar={toolbar}>
+      <Box
+        sx={{
+          "& .MuiTableCell-head": { fontSize: 11.5, px: 1.25 },
+          "& .MuiTableCell-body, & .MuiTableCell-footer": {
+            fontSize: 12.5,
+            px: 1.25,
+            fontVariantNumeric: "tabular-nums",
+          },
+        }}
+      >
+        {filtered.length === 0 ? (
+          <>
+            <TableSurface labelledBy={labelledBy} size={size} toolbar={toolbar}>
+              <TableHead>
+                <TableRow>{visible.map((column) => headerCell(column))}</TableRow>
+              </TableHead>
+            </TableSurface>
+            <EmptyState
+              title={t("reports.grid.noMatch")}
+              action={
+                filterActive ? (
+                  <Button variant="outlined" onClick={() => setFilters({})}>
+                    {t("reports.grid.clearFilters")}
+                  </Button>
+                ) : undefined
+              }
+            />
+          </>
+        ) : (
+          <TableSurface
+            labelledBy={labelledBy}
+            size={size}
+            stickyHeader={stickyHeader}
+            maxHeight={maxHeight}
+            toolbar={toolbar}
+          >
             <TableHead>
-              <TableRow>{visible.map((column) => headerCell(column))}</TableRow>
-            </TableHead>
-          </TableSurface>
-          <EmptyState
-            title={t("reports.grid.noMatch")}
-            action={
-              filterActive ? (
-                <Button variant="outlined" onClick={() => setFilters({})}>
-                  {t("reports.grid.clearFilters")}
-                </Button>
-              ) : undefined
-            }
-          />
-        </>
-      ) : (
-        <TableSurface
-          labelledBy={labelledBy}
-          size={size}
-          stickyHeader={stickyHeader}
-          maxHeight={maxHeight}
-          toolbar={toolbar}
-        >
-          <TableHead>
-            <TableRow>
-              {expand && <TableCell padding="checkbox" aria-label={t("reports.grid.detail")} />}
-              {visible.map((column) => headerCell(column))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {filtered.map((row, rowIndex) => {
-              const key = rowKey(row, rowIndex);
-              const detail = expand ? expand.render(row) : null;
-              const expanded = open.has(key);
-              return (
-                <Fragment key={key}>
-                  <TableRow>
-                    {expand && (
-                      <TableCell padding="checkbox">
-                        {detail !== null && (
-                          <IconButton
-                            size="small"
-                            aria-expanded={expanded}
-                            aria-label={expand.label(row)}
-                            onClick={() =>
-                              setOpen((previous) => {
-                                const next = new Set(previous);
-                                if (next.has(key)) next.delete(key);
-                                else next.add(key);
-                                return next;
-                              })
-                            }
-                          >
-                            {expanded ? (
-                              <KeyboardArrowUpIcon fontSize="small" aria-hidden />
-                            ) : (
-                              <KeyboardArrowDownIcon fontSize="small" aria-hidden />
-                            )}
-                          </IconButton>
-                        )}
-                      </TableCell>
-                    )}
-                    {visible.map((column) => (
-                      <TableCell key={column.id} align={column.align ?? "left"}>
-                        {column.render ? column.render(row) : column.text(row)}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                  {expand && detail !== null && expanded && (
-                    <TableRow data-testid="grid-detail">
-                      <TableCell colSpan={visible.length + 1}>{detail}</TableCell>
-                    </TableRow>
-                  )}
-                </Fragment>
-              );
-            })}
-          </TableBody>
-          {totalsLabel && (
-            <TableFooter>
-              <TableRow data-testid="report-totals">
-                {expand && <TableCell padding="checkbox" />}
-                {visible.map((column, index) => (
-                  <TableCell
-                    key={column.id}
-                    align={column.align ?? "left"}
-                    sx={{ fontWeight: 700 }}
-                  >
-                    {index === 0
-                      ? totalsLabel(filtered.length)
-                      : column.total
-                        ? column.total(filtered)
-                        : ""}
-                  </TableCell>
-                ))}
+              <TableRow>
+                {expand && <TableCell padding="checkbox" aria-label={t("reports.grid.detail")} />}
+                {visible.map((column) => headerCell(column))}
               </TableRow>
-            </TableFooter>
-          )}
-        </TableSurface>
-      )}
+            </TableHead>
+            <TableBody>
+              {filtered.map((row, rowIndex) => {
+                const key = rowKey(row, rowIndex);
+                const detail = expand ? expand.render(row) : null;
+                const expanded = open.has(key);
+                return (
+                  <Fragment key={key}>
+                    <TableRow>
+                      {expand && (
+                        <TableCell padding="checkbox">
+                          {detail !== null && (
+                            <IconButton
+                              size="small"
+                              aria-expanded={expanded}
+                              aria-label={expand.label(row)}
+                              onClick={() =>
+                                setOpen((previous) => {
+                                  const next = new Set(previous);
+                                  if (next.has(key)) next.delete(key);
+                                  else next.add(key);
+                                  return next;
+                                })
+                              }
+                            >
+                              {expanded ? (
+                                <KeyboardArrowUpIcon fontSize="small" aria-hidden />
+                              ) : (
+                                <KeyboardArrowDownIcon fontSize="small" aria-hidden />
+                              )}
+                            </IconButton>
+                          )}
+                        </TableCell>
+                      )}
+                      {visible.map((column) => (
+                        <TableCell key={column.id} align={column.align ?? "left"}>
+                          {column.render ? column.render(row) : column.text(row)}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                    {expand && detail !== null && expanded && (
+                      <TableRow data-testid="grid-detail">
+                        <TableCell colSpan={visible.length + 1}>{detail}</TableCell>
+                      </TableRow>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </TableBody>
+            {totalsLabel && (
+              <TableFooter>
+                <TableRow data-testid="report-totals">
+                  {expand && <TableCell padding="checkbox" />}
+                  {visible.map((column, index) => (
+                    <TableCell
+                      key={column.id}
+                      align={column.align ?? "left"}
+                      sx={{ fontWeight: 700 }}
+                    >
+                      {index === 0
+                        ? totalsLabel(filtered.length)
+                        : column.total
+                          ? column.total(filtered)
+                          : ""}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              </TableFooter>
+            )}
+          </TableSurface>
+        )}
+      </Box>
     </>
   );
 

@@ -41,7 +41,6 @@ export function InvoicesConsolePage() {
           {t("saas.action.runBilling")}
         </Button>
       </SectionHeader>
-      <Alert severity="info">{t("saas.invoiceNote")}</Alert>
       {run.isError && <ErrorState error={run.error} />}
       {run.data && (
         <Alert severity={run.data.failed > 0 ? "warning" : "success"}>

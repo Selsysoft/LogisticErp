@@ -1,5 +1,4 @@
 import {
-  Alert,
   Button,
   Chip,
   Dialog,
@@ -126,7 +125,6 @@ function OperationStatusDialog({ vehicle, onClose }: { vehicle: Vehicle; onClose
         </DialogTitle>
         <DialogContent>
           <FieldGrid>
-            <Alert severity="info">{t("vehicleStatus.set.help")}</Alert>
             {save.isError && <ErrorState error={save.error} />}
             {clear.isError && <ErrorState error={clear.error} />}
             <TextField

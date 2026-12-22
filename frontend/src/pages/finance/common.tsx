@@ -97,7 +97,8 @@ export function formatMoney(money: Money | null | undefined) {
 }
 
 export function formatDate(iso: string) {
-  const [year, month, day] = iso.split("-");
+  const datePart = iso.includes("T") ? iso.split("T")[0] : iso;
+  const [year, month, day] = datePart.split("-");
   return `${day}.${month}.${year}`;
 }
 

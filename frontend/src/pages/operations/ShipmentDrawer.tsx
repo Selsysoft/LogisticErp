@@ -1,6 +1,5 @@
 import CloseIcon from "@mui/icons-material/Close";
 import {
-  Alert,
   Box,
   Button,
   Chip,
@@ -507,15 +506,8 @@ function DrawerBody({ shipment, tab }: { shipment: UseQueryResult<Shipment>; tab
             {canPerDiem && <PerDiemSection shipment={data} />}
           </>
         )}
-        {tab === "hareketler" && <MovementsTab shipment={data} />}
-        {tab === "belgeler" && (
-          <>
-            <Alert severity="info" sx={{ mb: 2 }}>
-              {t("operations.notice.filesOnly")}
-            </Alert>
-            <ShipmentFilesSection shipmentId={data.id} />
-          </>
-        )}
+        {tab === "hareketler" && <MovementsTab shipment={data} compact />}
+        {tab === "belgeler" && <ShipmentFilesSection shipmentId={data.id} />}
         {tab === "gunluk" && <ChangeLogTab shipmentId={data.id} />}
       </Box>
       <RecordTrail
@@ -568,7 +560,12 @@ export function ShipmentDrawer() {
       open={!!shipmentId}
       slotProps={{
         paper: {
-          sx: { width: { xs: "100%", md: 760 }, p: 2, boxShadow: 8, ...SIDE_DRAWER_PAPER_OFFSET },
+          sx: {
+            width: { xs: "100%", md: 760, lg: 840 },
+            p: 2,
+            boxShadow: 8,
+            ...SIDE_DRAWER_PAPER_OFFSET,
+          },
           role: "region",
           "aria-labelledby": "sefer-cekmece-baslik",
           onKeyDown: (event: KeyboardEvent) => {

@@ -244,7 +244,6 @@ function DocumentApproveDialog({
             <Typography variant="subtitle2" color="text.secondary">
               {docLabel}
             </Typography>
-            <Alert severity="info">{t("chat.desk.documentApproveHint")}</Alert>
             {!hasExpiry && <Alert severity="warning">{t("chat.desk.documentOpenEndedHint")}</Alert>}
             {validationError && <Alert severity="error">{validationError}</Alert>}
             {approve.isError && <ErrorState error={approve.error} />}

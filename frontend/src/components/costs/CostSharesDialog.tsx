@@ -131,7 +131,6 @@ function ShareForm({
           <Typography variant="body2">
             {formatMoney(set.money)} · {t(`${S}.invoiceMode.${set.invoiceMode}`)}
           </Typography>
-          <Alert severity="info">{t(`${S}.effects`)}</Alert>
           {reflected.map((share) => {
             const name = share.accountName ?? t(`costs.party.CUSTOMER`);
             return (

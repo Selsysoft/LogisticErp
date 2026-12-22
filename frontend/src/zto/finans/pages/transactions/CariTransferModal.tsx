@@ -454,10 +454,6 @@ export function CariTransferModal({ show, onHide, account }: CariTransferModalPr
             ))
           )}
         </div>
-        <div className="alert alert-info py-2 mt-2 mb-0" style={{ fontSize: 12 }}>
-          <i className="fas fa-money-check" aria-hidden="true" />{" "}
-          {t("transactions.transfer.instrumentNote")}
-        </div>
       </ZtoModal>
 
       <ZtoModal
