@@ -65,11 +65,68 @@ body.definition-list-page .zto-finans-content > .container-fluid > br {
 .zto-finans-layout > .zt-sidebar {
   top: 56px;
   margin-top: -16px;
+  margin-left: -16px;
+  z-index: 1190;
+}
+
+.zto-finans-layout > .zto-finans-content {
+  padding-left: 16px;
 }
 
 .zto-finans-layout > .zt-sidebar .zt-sidebar-arrow,
 .zto-finans-layout > .zt-sidebar .zt-sidebar-panel {
   height: calc(100vh - 56px);
+}
+
+/* MUI sayfasının yanındaki menü, liste boyunca yapışkan kalır. */
+body.zto-sidebar-only {
+  display: flex;
+  height: auto;
+  background: transparent;
+}
+
+/* ZTO Finans süzgeç, tablo üst çubuğu ve kart taşma düzeltmeleri. */
+.zto-page-all-transactions .at-toprow,
+.zto-page-all-transactions .at-inline-controls,
+.zto-page-all-transactions .at-quick-range,
+.zto-page-all-transactions .at-currency {
+  flex-wrap: wrap !important;
+  row-gap: 6px;
+}
+
+.zto-page-all-transactions .at-inline-controls {
+  justify-content: flex-start;
+}
+
+.ss-wrap.filter-field {
+  border: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  height: auto !important;
+  box-shadow: none !important;
+}
+
+.ss-trigger {
+  gap: 6px;
+}
+
+.dataTables_wrapper .dataTables_length {
+  margin-right: 12px;
+}
+
+.dataTables_wrapper .dataTables_length select {
+  min-width: 60px !important;
+  padding-right: 22px !important;
+}
+
+.zto-page-cashes .erp-stat-card {
+  height: auto !important;
+  overflow: visible !important;
+}
+
+.zto-page-cashes .erp-currency-compact-list {
+  max-height: none !important;
+  overflow: visible !important;
 }
 
 /*

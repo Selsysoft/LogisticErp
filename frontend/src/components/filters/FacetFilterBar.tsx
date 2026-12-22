@@ -105,9 +105,12 @@ export function FacetFilterBar({
   client,
   toolbarStart,
   toolbarEnd,
+  stretchCards = false,
 }: {
   id: string;
   config: FacetFilterConfig;
+  /** Az sayıda alanı kalan boş sütunlara da yayar. */
+  stretchCards?: boolean;
   /**
    * Verilirse en üstte tek satırlık araç çubuğu çizilir: solda bu öğeler (ör. arama, ek seçim),
    * ardından tarih aralığı, sağda `toolbarEnd` (ör. dışa aktarım). Kartlar da sıkı (tek satır) dizilir.
@@ -295,7 +298,7 @@ export function FacetFilterBar({
           columnGap: 2,
           rowGap: 1.5,
           // 2026-12-02: tüm listelerde sıkı ızgara; geniş ekranda kartlar tek satıra sığar.
-          gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 125px), 1fr))",
+          gridTemplateColumns: `repeat(${stretchCards ? "auto-fit" : "auto-fill"}, minmax(min(100%, 125px), 1fr))`,
           alignItems: "end",
         }}
       >
