@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -90,7 +91,30 @@ public class AssignmentSuggestionService {
   /** Aday kaynağın uygunluk özeti: ad/plaka, engelli mi, neden ve uyarılar. */
   private record Status(String name, boolean blocked, List<Reason> reasons) {}
 
-  private record Ranked(int group, SuggestionResponse response) {}
+  private record Ranked(int group, int originRank, SuggestionResponse response) {}
+
+  private static final Locale TR = Locale.forLanguageTag("tr");
+
+  /**
+   * Çıkış şehri uyumu: aracın son teslim yeri ya da beklenen varış yeri çıkış şehriyle eşleşiyorsa
+   * 0 (en önce), değilse 1. Çıkış boşsa herkes 1 (mevcut sıra korunur).
+   */
+  static int originRank(String origin, VehicleOperationResponse op) {
+    if (origin == null || origin.isBlank() || op == null) {
+      return 1;
+    }
+    String needle = origin.strip().toLowerCase(TR);
+    for (String place : new String[] {op.location(), op.expectedPlace()}) {
+      if (place == null || place.isBlank()) {
+        continue;
+      }
+      String normalized = place.strip().toLowerCase(TR);
+      if (normalized.equals(needle) || normalized.contains(needle) || needle.contains(normalized)) {
+        return 0;
+      }
+    }
+    return 1;
+  }
 
   /** Yüksek puan önce, puansız en sonda. */
   private static final Comparator<BigDecimal> SCORE_DESC =
@@ -205,9 +229,11 @@ public class AssignmentSuggestionService {
         blocked |= ds.blocked();
       }
       int group = blocked ? INELIGIBLE : (ready ? READY : LOOSE);
+      VehicleOperationResponse op = operation.get(vehicle.getId());
       ranked.add(
           new Ranked(
               group,
+              originRank(request.origin(), op),
               new SuggestionResponse(
                   new VehicleRef(vehicle.getId(), vehicle.getPlate()),
                   trailerRef,
@@ -218,11 +244,12 @@ public class AssignmentSuggestionService {
                   note,
                   driverId == null ? null : driverScore.get(driverId),
                   vehicleScore.get(vehicle.getId()),
-                  operation.get(vehicle.getId()))));
+                  op)));
     }
     return ranked.stream()
         .sorted(
             Comparator.comparingInt(Ranked::group)
+                .thenComparingInt(Ranked::originRank)
                 .thenComparing(r -> r.response().score(), SCORE_DESC)
                 .thenComparing(r -> r.response().vehicle().plate()))
         .map(Ranked::response)
