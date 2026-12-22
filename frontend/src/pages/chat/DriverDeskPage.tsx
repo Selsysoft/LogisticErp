@@ -19,7 +19,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink } from "react-router-dom";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { apiGet, apiRequest } from "../../api/client";
 import { PageHeader } from "../../components/PageHeader";
 import { TOKENS } from "../../theme";
@@ -55,8 +55,9 @@ interface RecentTrip {
  */
 export function DriverDeskPage() {
   const { t } = useTranslation();
+  const [searchParams] = useSearchParams();
   const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(() => searchParams.get("surucu"));
   const [announcing, setAnnouncing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [reconciling, setReconciling] = useState(false);

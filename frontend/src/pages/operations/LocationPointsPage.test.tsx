@@ -19,12 +19,16 @@ vi.mock("../../api/client", async (importOriginal) => {
       calls.push({ method, path, body });
       return {};
     },
+    apiUpload: async (path: string, form: FormData) => {
+      calls.push({ method: "UPLOAD", path, body: Object.fromEntries(form.entries()) });
+      return {};
+    },
   };
 });
 
 import "../../i18n";
 import { useAuthStore } from "../../auth/authStore";
-import { LocationPointsPage, pointBody } from "./LocationPointsPage";
+import { LocationPointsPage, pointBody, pointMapsUrl } from "./LocationPointsPage";
 
 const POINT = {
   id: "p1",
@@ -74,6 +78,26 @@ function respond(path: string): unknown {
   if (path.startsWith("/organization/branches")) {
     return { content: [], page: 0, size: 200, totalElements: 0, totalPages: 0 };
   }
+  if (path.startsWith("/fleet/drivers?")) {
+    return {
+      content: [
+        {
+          id: "d1",
+          code: "SRC-001",
+          fullName: "HABİB YAVAŞ",
+          phone: "05322002662",
+          licenseClass: "CE",
+          status: "ACTIVE",
+          accountId: "acc1",
+          branchId: null,
+        },
+      ],
+      page: 0,
+      size: 200,
+      totalElements: 1,
+      totalPages: 1,
+    };
+  }
   throw new Error(`yanıt yok ${path}`);
 }
 
@@ -90,7 +114,7 @@ beforeEach(() => {
       email: "x@y.z",
       fullName: "X",
       tenant: "acme",
-      permissions: ["SHIPMENT_VIEW", "SHIPMENT_DISPATCH"],
+      permissions: ["SHIPMENT_VIEW", "SHIPMENT_DISPATCH", "FLEET_VIEW"],
       roles: [],
       landingPath: "/",
       twoFactorEnabled: false,
@@ -176,5 +200,75 @@ describe("Noktalar P4b-F1", { timeout: 30_000 }, () => {
     fireEvent.click(within(empty).getByRole("button", { name: "Yeni nokta" }));
     await waitFor(() => expect(screen.getByTestId("adres").textContent).toContain("nokta=yeni"));
     expect(screen.getByLabelText("Ara")).toBeTruthy();
+  });
+
+  it("güncelleme tarihini düzgün biçimler, koordinatsız noktayı da haritada açar ve şoföre konum gönderir", async () => {
+    pointRows = [
+      {
+        ...POINT,
+        id: "p2",
+        name: "Bursa Gıda Organize Depo",
+        address: "Nilüfer OSB Gıda Lojistik, Bursa",
+        city: "Bursa",
+        district: null,
+        latitude: null,
+        longitude: null,
+        updatedAt: "2026-12-15T12:34:10.668370Z",
+      },
+    ];
+    expect(
+      pointMapsUrl({
+        address: "Nilüfer OSB Gıda Lojistik, Bursa",
+        city: "Bursa",
+        latitude: null,
+        longitude: null,
+      }),
+    ).toBe(
+      "https://www.google.com/maps/search/?api=1&query=Nil%C3%BCfer%20OSB%20G%C4%B1da%20Lojistik%2C%20Bursa",
+    );
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/operations/points"]}>
+          <LocationPointsPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText("Güncelleme tarihi")).toBeTruthy();
+    const row = (await screen.findByRole("button", { name: "Bursa Gıda Organize Depo" })).closest(
+      "tr",
+    )!;
+    expect(row.textContent).not.toContain("T12:34");
+    expect(row.textContent).toContain("15.12.2026");
+
+    const mapLink = within(row).getByRole("link", { name: "Haritada aç" });
+    expect(mapLink.getAttribute("href")).toContain(
+      "https://www.google.com/maps/search/?api=1&query=",
+    );
+    expect(mapLink.getAttribute("target")).toBe("_blank");
+
+    fireEvent.click(within(row).getByRole("button", { name: "Şoföre gönder" }));
+    const dialog = await screen.findByRole("dialog");
+    const driverInput = within(dialog).getByRole("combobox");
+    fireEvent.mouseDown(driverInput);
+    fireEvent.click(await screen.findByText("HABİB YAVAŞ (SRC-001)"));
+    fireEvent.change(within(dialog).getByLabelText("Not (isteğe bağlı)"), {
+      target: { value: "08:00'de kapıda ol" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Konumu gönder" }));
+
+    await waitFor(() => expect(calls.some((c) => c.method === "UPLOAD")).toBe(true));
+    const upload = calls.find((c) => c.method === "UPLOAD")!;
+    expect(upload.path).toBe("/fleet/drivers/d1/messages");
+    const body = (upload.body as { body: string }).body;
+    expect(body).toContain("Konum: Bursa Gıda Organize Depo");
+    expect(body).toContain("Adres: Nilüfer OSB Gıda Lojistik, Bursa");
+    expect(body).toContain("Not: 08:00'de kapıda ol");
+    expect(body).toContain("Harita: https://www.google.com/maps/search/?api=1&query=");
+    expect(
+      await screen.findByText("Bursa Gıda Organize Depo konumu HABİB YAVAŞ şoförüne gönderildi."),
+    ).toBeTruthy();
   });
 });

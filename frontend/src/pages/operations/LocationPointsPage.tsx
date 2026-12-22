@@ -1,8 +1,16 @@
 import CloseIcon from "@mui/icons-material/Close";
+import PlaceOutlinedIcon from "@mui/icons-material/PlaceOutlined";
+import SendOutlinedIcon from "@mui/icons-material/SendOutlined";
 import {
+  Alert,
+  Autocomplete,
   Box,
   Button,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Drawer,
   FormControlLabel,
   IconButton,
@@ -16,9 +24,9 @@ import {
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, KeyboardEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { SIDE_DRAWER_PAPER_OFFSET } from "../../components/sideDrawer";
-import { apiGet, apiRequest } from "../../api/client";
+import { apiGet, apiRequest, apiUpload } from "../../api/client";
 import { ErrorState } from "../../components/ErrorState";
 import {
   FacetFilterBar,
@@ -27,9 +35,9 @@ import {
 } from "../../components/filters/FacetFilterBar";
 import { Facet } from "../../components/filters/FacetFilterCard";
 import { UrlSearchField } from "../../components/filters/UrlSearchField";
+import { TOKENS } from "../../theme";
 import {
   DataTable,
-  formatDate,
   QueryState,
   SectionHeader,
   useBranchOptions,
@@ -37,7 +45,9 @@ import {
   useConfirm,
 } from "../finance/common";
 import { Page } from "../finance/types";
-import { useShipmentOptions } from "./common";
+import { Driver } from "../fleet/types";
+import { useDriverOptions } from "../fleet/vehicleApi";
+import { formatDateTime, useShipmentOptions } from "./common";
 import { useListEmpty } from "./listTools";
 import { mapsUrl } from "./StopsSection";
 import { LocationPoint, SaveLocationPointRequest } from "./types";
@@ -112,22 +122,110 @@ function valuesOf(point: LocationPoint | null): PointValues {
   };
 }
 
+function parseCoord(value: string): number | null {
+  const normalized = value.trim().replace(",", ".");
+  if (normalized === "") return null;
+  return /^-?\d+(\.\d+)?$/.test(normalized) ? Number(normalized) : Number.NaN;
+}
+
+/**
+ * Harita bağlantısı: enlem/boylam varsa doğrudan koordinatı, yoksa adres/ilçe/il (veya nokta adı)
+ * ile Google Haritalar aramasını açar.
+ */
+export function pointMapsUrl(point: {
+  latitude?: number | null;
+  longitude?: number | null;
+  address?: string | null;
+  district?: string | null;
+  city?: string | null;
+  name?: string | null;
+}): string | null {
+  const exact = mapsUrl(point.latitude ?? null, point.longitude ?? null);
+  if (exact) return exact;
+  const parts: string[] = [];
+  const pushUnique = (value: string | null | undefined) => {
+    const text = value?.trim();
+    if (!text) return;
+    const lower = text.toLocaleLowerCase("tr");
+    if (parts.some((existing) => existing.toLocaleLowerCase("tr").includes(lower))) return;
+    parts.push(text);
+  };
+  pushUnique(point.address);
+  pushUnique(point.district);
+  pushUnique(point.city);
+  const query = parts.length > 0 ? parts.join(", ") : point.name?.trim();
+  if (!query) return null;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}
+
+/** Şoföre gönderilecek konum mesajı metni (harita bağlantısı dahil). */
+export function buildLocationMessage(
+  point: Pick<
+    LocationPoint,
+    | "name"
+    | "address"
+    | "district"
+    | "city"
+    | "latitude"
+    | "longitude"
+    | "contactName"
+    | "contactPhone"
+  >,
+  note: string,
+  labels: {
+    location: string;
+    address: string;
+    coordinates: string;
+    contact: string;
+    note: string;
+    map: string;
+  },
+): string {
+  const lines: string[] = [`${labels.location}: ${point.name}`];
+  const addressParts: string[] = [];
+  const pushPart = (value: string | null | undefined) => {
+    const text = value?.trim();
+    if (!text) return;
+    const lower = text.toLocaleLowerCase("tr");
+    if (addressParts.some((existing) => existing.toLocaleLowerCase("tr").includes(lower))) return;
+    addressParts.push(text);
+  };
+  pushPart(point.address);
+  pushPart(point.district);
+  pushPart(point.city);
+  if (addressParts.length > 0) {
+    lines.push(`${labels.address}: ${addressParts.join(", ")}`);
+  }
+  if (point.latitude != null && point.longitude != null) {
+    lines.push(`${labels.coordinates}: ${point.latitude}, ${point.longitude}`);
+  }
+  const contact = [point.contactName?.trim(), point.contactPhone?.trim()]
+    .filter(Boolean)
+    .join(" · ");
+  if (contact) {
+    lines.push(`${labels.contact}: ${contact}`);
+  }
+  if (note.trim()) {
+    lines.push(`${labels.note}: ${note.trim()}`);
+  }
+  const url = pointMapsUrl(point);
+  if (url) {
+    lines.push(`${labels.map}: ${url}`);
+  }
+  return lines.join("\n");
+}
+
 /**
  * Formdan `SaveLocationPointRequest` (PUT tüm alanları değiştirir); hata varsa i18n anahtarı.
  * Enlem ve boylam birlikte verilir (400 COORDINATES_INCOMPLETE); iş yeri boşsa tüm iş yerleri.
  */
 export function pointBody(values: PointValues): SaveLocationPointRequest | { error: string } {
   const text = (value: string) => (value.trim() === "" ? null : value.trim());
-  const coordinate = (value: string) => {
-    const normalized = value.trim().replace(",", ".");
-    if (normalized === "") return null;
-    return /^-?\d+(\.\d+)?$/.test(normalized) ? Number(normalized) : Number.NaN;
-  };
   if (!text(values.name)) {
     return { error: "common.required" };
   }
-  const latitude = coordinate(values.latitude);
-  const longitude = coordinate(values.longitude);
+  const latitude = parseCoord(values.latitude);
+  const longitude = parseCoord(values.longitude);
   if (
     Number.isNaN(latitude) ||
     Number.isNaN(longitude) ||
@@ -150,8 +248,191 @@ export function pointBody(values: PointValues): SaveLocationPointRequest | { err
   };
 }
 
+/** Nokta konumunu seçilen şoföre Şoför Masası mesajı olarak gönderen pencere. */
+function SendLocationDialog({
+  point,
+  onClose,
+  onSent,
+}: {
+  point: LocationPoint | null;
+  onClose: () => void;
+  onSent: (sent: { pointName: string; driverId: string; driverName: string }) => void;
+}) {
+  const { t } = useTranslation();
+  const client = useQueryClient();
+  const driversQuery = useDriverOptions(!!point);
+  const [selectedDriver, setSelectedDriver] = useState<Driver | null>(null);
+  const [note, setNote] = useState("");
+  const allDrivers = driversQuery.data ?? [];
+  const activeDrivers = allDrivers.filter((driver) => driver.status === "ACTIVE");
+  const driverOptions = activeDrivers.length > 0 ? activeDrivers : allDrivers;
+
+  const send = useMutation({
+    mutationFn: async ({ targetPoint, driver }: { targetPoint: LocationPoint; driver: Driver }) => {
+      const body = buildLocationMessage(targetPoint, note, {
+        location: t("operations.points.sendToDriverMessage.location"),
+        address: t("operations.points.sendToDriverMessage.address"),
+        coordinates: t("operations.points.sendToDriverMessage.coordinates"),
+        contact: t("operations.points.sendToDriverMessage.contact"),
+        note: t("operations.points.sendToDriverMessage.note"),
+        map: t("operations.points.sendToDriverMessage.map"),
+      });
+      const form = new FormData();
+      form.set("clientId", crypto.randomUUID());
+      form.set("body", body);
+      await apiUpload(`/fleet/drivers/${driver.id}/messages`, form);
+      return { pointName: targetPoint.name, driverId: driver.id, driverName: driver.fullName };
+    },
+    onSuccess: (sent) => {
+      void client.invalidateQueries({ queryKey: ["chat"] });
+      void client.invalidateQueries({ queryKey: ["chat-desk"] });
+      setSelectedDriver(null);
+      setNote("");
+      onSent(sent);
+    },
+  });
+
+  const handleClose = () => {
+    if (send.isPending) return;
+    setSelectedDriver(null);
+    setNote("");
+    send.reset();
+    onClose();
+  };
+
+  const url = point ? pointMapsUrl(point) : null;
+  const addressLine = point
+    ? [point.address, [point.district, point.city].filter(Boolean).join(" / ")]
+        .filter((part, idx, list) => {
+          const text = part?.trim();
+          if (!text) return false;
+          if (
+            idx === 1 &&
+            list[0]?.toLocaleLowerCase("tr").includes(text.toLocaleLowerCase("tr"))
+          ) {
+            return false;
+          }
+          return true;
+        })
+        .join(" · ")
+    : "";
+
+  return (
+    <Dialog open={!!point} onClose={handleClose} fullWidth maxWidth="sm">
+      <DialogTitle>
+        <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
+          <Typography variant="h6" component="span">
+            {t("operations.points.sendToDriverTitle")}
+          </Typography>
+          <IconButton aria-label={t("common.close")} onClick={handleClose} size="small">
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </Stack>
+      </DialogTitle>
+      <DialogContent dividers>
+        {point && (
+          <Stack spacing={2}>
+            {send.error && <ErrorState error={send.error} />}
+            <Box
+              sx={{
+                p: 1.5,
+                borderRadius: 1.5,
+                border: `1px solid ${TOKENS.divider}`,
+                bgcolor: TOKENS.dialog.band,
+              }}
+            >
+              <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                {point.name}
+              </Typography>
+              {addressLine && (
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                  {addressLine}
+                </Typography>
+              )}
+              {point.latitude != null && point.longitude != null && (
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ display: "block", mt: 0.25, fontVariantNumeric: "tabular-nums" }}
+                >
+                  {point.latitude}, {point.longitude}
+                </Typography>
+              )}
+              {url && (
+                <Link
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  variant="body2"
+                  sx={{ display: "inline-flex", alignItems: "center", gap: 0.4, mt: 0.75 }}
+                >
+                  <PlaceOutlinedIcon sx={{ fontSize: 15 }} aria-hidden="true" />
+                  {t("operations.stops.openMap")}
+                </Link>
+              )}
+            </Box>
+            {driversQuery.error && <ErrorState error={driversQuery.error} />}
+            <Autocomplete
+              options={driverOptions}
+              loading={driversQuery.isPending}
+              value={selectedDriver}
+              onChange={(_, value) => setSelectedDriver(value)}
+              getOptionLabel={(driver) => `${driver.fullName} (${driver.code})`}
+              isOptionEqualToValue={(option, value) => option.id === value.id}
+              noOptionsText={t("operations.points.sendToDriverNoDrivers")}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  size="small"
+                  required
+                  label={t("operations.points.sendToDriverSelect")}
+                />
+              )}
+            />
+            <TextField
+              size="small"
+              multiline
+              minRows={2}
+              label={t("operations.points.sendToDriverNote")}
+              placeholder={t("operations.points.sendToDriverNotePlaceholder")}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              slotProps={{ htmlInput: { maxLength: 500 } }}
+            />
+          </Stack>
+        )}
+      </DialogContent>
+      <DialogActions sx={{ px: 3, py: 1.5 }}>
+        <Button onClick={handleClose} disabled={send.isPending}>
+          {t("common.cancel")}
+        </Button>
+        <Button
+          variant="contained"
+          startIcon={<SendOutlinedIcon sx={{ fontSize: "16px !important" }} />}
+          disabled={!point || !selectedDriver || send.isPending}
+          onClick={() => {
+            if (point && selectedDriver) {
+              send.mutate({ targetPoint: point, driver: selectedDriver });
+            }
+          }}
+        >
+          {t("operations.points.sendToDriverSubmit")}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
 /** Nokta kartı formu (çekmece içinde): yeni ya da mevcut nokta; sil (pasif kayıt, geri alınamaz). */
-function PointForm({ point, onDone }: { point: LocationPoint | null; onDone: () => void }) {
+function PointForm({
+  point,
+  onDone,
+  onSendToDriver,
+}: {
+  point: LocationPoint | null;
+  onDone: () => void;
+  onSendToDriver?: (point: LocationPoint) => void;
+}) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canEdit = useCan("SHIPMENT_DISPATCH");
@@ -211,7 +492,16 @@ function PointForm({ point, onDone }: { point: LocationPoint | null; onDone: () 
   if (point?.accountId && !customers.some((c) => c.id === point.accountId)) {
     customers.unshift({ id: point.accountId, label: point.accountName ?? point.accountId });
   }
-  const url = mapsUrl(point?.latitude ?? null, point?.longitude ?? null);
+  const lat = parseCoord(values.latitude);
+  const lng = parseCoord(values.longitude);
+  const url = pointMapsUrl({
+    latitude: lat != null && !Number.isNaN(lat) ? lat : null,
+    longitude: lng != null && !Number.isNaN(lng) ? lng : null,
+    address: values.address,
+    district: values.district,
+    city: values.city,
+    name: values.name,
+  });
 
   return (
     <Box component="form" noValidate onSubmit={submit}>
@@ -238,10 +528,36 @@ function PointForm({ point, onDone }: { point: LocationPoint | null; onDone: () 
             slotProps: { htmlInput: { inputMode: "decimal" } },
           })}
         </Stack>
-        {url && (
-          <Link href={url} target="_blank" rel="noopener noreferrer" variant="body2">
-            {t("operations.stops.openMap")}
-          </Link>
+        {(url || (point && onSendToDriver)) && (
+          <Stack
+            direction="row"
+            spacing={1.5}
+            useFlexGap
+            sx={{ alignItems: "center", flexWrap: "wrap" }}
+          >
+            {url && (
+              <Link
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                variant="body2"
+                sx={{ display: "inline-flex", alignItems: "center", gap: 0.4 }}
+              >
+                <PlaceOutlinedIcon sx={{ fontSize: 16 }} aria-hidden="true" />
+                {t("operations.stops.openMap")}
+              </Link>
+            )}
+            {point && onSendToDriver && (
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<SendOutlinedIcon sx={{ fontSize: "15px !important" }} />}
+                onClick={() => onSendToDriver(point)}
+              >
+                {t("operations.points.sendToDriver")}
+              </Button>
+            )}
+          </Stack>
         )}
         {field("accountId", {
           select: true,
@@ -313,7 +629,7 @@ function PointForm({ point, onDone }: { point: LocationPoint | null; onDone: () 
 }
 
 /** Nokta çekmecesi (kalıcı, modal değil): `?nokta=<id>` mevcut, `?nokta=yeni` yeni kayıt. */
-function PointDrawer() {
+function PointDrawer({ onSendToDriver }: { onSendToDriver?: (point: LocationPoint) => void }) {
   const { t } = useTranslation();
   const [search, setSearch] = useSearchParams();
   const id = search.get(POINT_PARAM);
@@ -367,6 +683,7 @@ function PointDrawer() {
               key={point.data.id + point.data.updatedAt}
               point={point.data}
               onDone={close}
+              onSendToDriver={onSendToDriver}
             />
           ) : (
             <QueryState isPending={point.isPending} error={point.error} />
@@ -384,8 +701,11 @@ function PointDrawer() {
 export function LocationPointsPage() {
   const { t } = useTranslation();
   const canEdit = useCan("SHIPMENT_DISPATCH");
+  const canSendToDriver = useCan("FLEET_VIEW");
   const config = useLocationPointFilters();
   const [search, setSearch] = useSearchParams();
+  const [sendingPoint, setSendingPoint] = useState<LocationPoint | null>(null);
+  const [sentNotice, setSentNotice] = useState<{ text: string; driverId: string } | null>(null);
   const page = Math.max(0, Number(search.get(PAGE_KEY) ?? 0) || 0);
   const size = Number(search.get(SIZE_KEY) ?? 20) || 20;
   const params = filterApiParams(search, config);
@@ -428,6 +748,25 @@ export function LocationPointsPage() {
         queryKey={["shipment", "location-points"]}
         fetchFacets={fetchFacets}
       />
+      {sentNotice && (
+        <Alert
+          severity="success"
+          onClose={() => setSentNotice(null)}
+          action={
+            <Button
+              size="small"
+              color="inherit"
+              component={RouterLink}
+              to={`/driver-desk?surucu=${sentNotice.driverId}`}
+            >
+              {t("operations.points.sendToDriverOpenDesk")}
+            </Button>
+          }
+          sx={{ mb: 1.5 }}
+        >
+          {sentNotice.text}
+        </Alert>
+      )}
       <QueryState isPending={points.isPending} error={points.error} />
       {points.data && (
         <DataTable
@@ -454,7 +793,12 @@ export function LocationPointsPage() {
               id: "name",
               header: t("operations.points.field.name"),
               render: (r) => (
-                <Link component="button" type="button" onClick={() => open(r.id)}>
+                <Link
+                  component="button"
+                  type="button"
+                  onClick={() => open(r.id)}
+                  sx={{ textAlign: "left" }}
+                >
                   {r.name}
                 </Link>
               ),
@@ -483,9 +827,25 @@ export function LocationPointsPage() {
               id: "map",
               header: t("operations.stops.coordinates"),
               render: (r) => {
-                const url = mapsUrl(r.latitude, r.longitude);
+                const url = pointMapsUrl(r);
                 return url ? (
-                  <Link href={url} target="_blank" rel="noopener noreferrer">
+                  <Link
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={
+                      r.latitude != null && r.longitude != null
+                        ? `${r.latitude}, ${r.longitude}`
+                        : undefined
+                    }
+                    sx={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 0.4,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    <PlaceOutlinedIcon sx={{ fontSize: 15 }} aria-hidden="true" />
                     {t("operations.stops.openMap")}
                   </Link>
                 ) : (
@@ -507,12 +867,50 @@ export function LocationPointsPage() {
             {
               id: "updatedAt",
               header: t("operations.points.updatedAt"),
-              render: (r) => formatDate(r.updatedAt),
+              render: (r) => (
+                <Box
+                  component="span"
+                  sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}
+                >
+                  {formatDateTime(r.updatedAt)}
+                </Box>
+              ),
             },
+            ...(canSendToDriver
+              ? [
+                  {
+                    id: "actions",
+                    header: t("common.actions"),
+                    align: "right" as const,
+                    render: (r: LocationPoint) => (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={<SendOutlinedIcon sx={{ fontSize: "14px !important" }} />}
+                        sx={{ whiteSpace: "nowrap", minWidth: 0, px: 1, py: 0.25 }}
+                        onClick={() => setSendingPoint(r)}
+                      >
+                        {t("operations.points.sendToDriver")}
+                      </Button>
+                    ),
+                  },
+                ]
+              : []),
           ]}
         />
       )}
-      <PointDrawer />
+      <PointDrawer onSendToDriver={canSendToDriver ? (p) => setSendingPoint(p) : undefined} />
+      <SendLocationDialog
+        point={sendingPoint}
+        onClose={() => setSendingPoint(null)}
+        onSent={({ pointName, driverId, driverName }) => {
+          setSendingPoint(null);
+          setSentNotice({
+            text: t("operations.points.sendToDriverSent", { point: pointName, driver: driverName }),
+            driverId,
+          });
+        }}
+      />
     </>
   );
 }

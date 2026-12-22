@@ -140,4 +140,21 @@ describe("sohbet akışı (sofor.md §15)", { timeout: 30_000 }, () => {
       }),
     );
   });
+
+  it("mesaj içindeki harita bağlantısını tıklanabilir yapar", async () => {
+    messages = [
+      {
+        ...BASE,
+        id: "m5",
+        body: "Konum: Gebze Depo\nHarita: https://www.google.com/maps?q=40.8,29.43",
+      },
+    ];
+    renderThread();
+    const link = await screen.findByRole("link", {
+      name: "https://www.google.com/maps?q=40.8,29.43",
+    });
+    expect(link.getAttribute("href")).toBe("https://www.google.com/maps?q=40.8,29.43");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+  });
 });
