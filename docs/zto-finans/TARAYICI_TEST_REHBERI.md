@@ -123,7 +123,7 @@
 - ZTO CSS'i MUI ekranlarına sızmamalı: ZTO'yu açtıktan sonra /finance veya /dashboard'a dönünce yazı tipi, düğmeler ve boşluklar değişmemeli (e2e assertNoZtoCssLeak).
 
 **Bilinen eksikler / sonraki faza kalanlar:**
-- Pasif öğeler ve gelecekleri faz: Finans Raporları (12.8), Personel Yönetimi (12.9), Çekler ve Senetler (12.3), Tüm Planlamalar ve Ödeme Onay Yönetimi (12.4), Hızlı Bakiye Özeti ve Finansal Varlıklar & Bilanço (12.8), Krediler (12.5), Vadeli Mevduatlar (12.6), Sevk İhracat Nakliye Hesapları ve Genel Masraf Hesapları (12.7), Müşteri Alacak Hesapları (12.5), Uyumsoft İşlem Takibi, Gelen e-Faturalar ve Uyumsoft Ayarları (12.10).
+- Pasif öğeler ve gelecekleri faz: Çekler ve Senetler (12.3), Tüm Planlamalar ve Ödeme Onay Yönetimi (12.4), Hızlı Bakiye Özeti ve Finansal Varlıklar & Bilanço (12.8), Krediler (12.5), Vadeli Mevduatlar (12.6), Sevk İhracat Nakliye Hesapları ve Genel Masraf Hesapları (12.7), Müşteri Alacak Hesapları (12.5).
 - 'Bileşen vitrini' yalnız `npm run dev`'de görünür; geliştirici vitrinidir ve test kapsamı dışındadır.
 
 ### Test verisi kurulumu, 1. adım: şirket, şube, iş yeri
@@ -206,7 +206,8 @@
 | 1 | Sol menüden 'ZTO Finans'a tıklayın ya da /zto-finans yazın. | Adres /zto-finans/cari-hareketler'e döner. ZTO görünümlü (Bootstrap 4, Open Sans 14px) üst panel açılır: başlık 'Finans Paneli', alt yazı 'Cari hesap işlemleri ve ödeme planlamalarını yönetin', sağda 'Tüm Şubeler' / 'Tüm İş Yerleri' ve 'Merhaba, <ad> (Finans)' / 'Tekrar hoş geldin!'. Altında 'Günlük Tüm Cari İşlemleri' başlıklı kart görünür. |
 | 2 | Sayfanın sol kenarındaki mavi ok şeridinin üzerine fareyle gelin. Sonra fareyi uzaklaştırın, ardından oka tıklayıp Escape'e basın. | 'FİNANS İŞLEMLERİ' yan menüsü açılır ve fare çıkınca yaklaşık 120 ms sonra kapanır. Bölümler sırasıyla: CARİ İŞLEMLERİ, BANKA & KASA İŞLEMLERİ, ÖDEME & TAHSİLAT, ÖDEME PLANLAMA İŞLEMLERİ, FİNANSAL İŞLEMLER, KREDİ & YATIRIM, NAKLİYE MASRAF İŞLEMLERİ, İŞÇİLİK & GENEL MASRAF İŞLEMLERİ, MÜŞTERİ ALACAK İŞLEMLERİ, E-DÖNÜŞÜM, TEMEL TANIMLAR ve (yalnız npm run dev'de) GELİŞTİRME. 'EK İŞLEMLERİ' listelenmez. Tıklayınca açılır, Escape ile kapanır. |
 | 3 | Menüde etkin öğeye bakın. | Vurgulu öğe 'Günlük Cari İşlemleri'dir. |
-| 4 | 'Finans Raporları', 'Personel Yönetimi', 'Çekler', 'Senetler', 'Tüm Planlamalar', 'Ödeme Onay Yönetimi', 'Hızlı Bakiye Özeti', 'Krediler', 'Vadeli Mevduatlar' ve E-DÖNÜŞÜM öğelerinin üzerine gelin. | Bu öğeler tıklanamaz (pasif). Yanlarında küçük 'Faz 12.x' etiketi vardır, ipucu 'Bu ekran Faz 12.x ile gelecek.' (Çekler için 'Bu ekran Faz 12.3 ile gelecek.'). |
+| 4 | 'Çekler', 'Senetler', 'Tüm Planlamalar', 'Ödeme Onay Yönetimi', 'Hızlı Bakiye Özeti', 'Krediler' ve 'Vadeli Mevduatlar' öğelerinin üzerine gelin. | Bu öğeler tıklanamaz (pasif). Yanlarında küçük 'Faz 12.x' etiketi vardır, ipucu 'Bu ekran Faz 12.x ile gelecek.' (Çekler için 'Bu ekran Faz 12.3 ile gelecek.'). |
+| 4a | `FINANCE_VIEW`, `PERSONNEL_VIEW`, `SHIPMENT_VIEW` ve `COMPANY_MANAGE` izinleri olan kullanıcıyla Personel Yönetimi ve E-DÖNÜŞÜM öğelerini açın. | Personel `/zto-finans/personel` rotasında açılır. Uyumsoft İşlem Takibi mevcut e-belge kayıtlarını gösterir; Gelen e-Faturalar mevcut alış faturası listesini açar; Uyumsoft Ayarları aktif/varsayılan şirketin kaydedilebilir ayarlarını açar. Bu menülerde Faz etiketi görünmez. |
 | 5 | Çalışan öğeleri tek tek tıklayın: Cari Kartlar, Yeni Cari Kart, Bankalar, Tüm Banka Hareketleri, Kasalar, Tüm Kasa Hareketleri, 'Banka & Kasa Transferi & Virman & Döviz Bozum', Ödemeler, Tahsilatlar, İş Yerleri, Şubeler, Şirketler. Ayrıca 'Hızlı Cari İşlemi'ne tıklayın. | Her biri /zto-finans altında kendi sayfasını açar; menü kapanır. 'Hızlı Cari İşlemi' sayfa değiştirmez, modal açar. Konsolda hata olmamalı (F12 → Console). |
 | 6 | Tarayıcı penceresini telefon genişliğine (390×844) daraltıp /zto-finans/tanimlar/sirketler'i açın. Aynısını 1280×800'de tekrarlayın. | Kısa sayfada dikey kaydırma çubuğu oluşmaz. Yan menü oku üst çubuğun hemen altından (390'da 56px, 1280'de 64px) pencerenin altına kadar uzanır. Bu davranış e2e testinde de sınanıyor. |
 | 7 | finans@acme.test ile girip menüyü açın. | 'Yeni Cari Kart' görünür (FINANCE_MANAGE var). TEMEL TANIMLAR bölümü ve üç öğesi görünür (BRANCH_VIEW var). |
@@ -218,8 +219,8 @@
 
 **Bilinen eksikler / sonraki faza kalanlar:**
 - 'Ödeme Planlama Haritası' ve zil düğmesi (Ödeme Planı Hatırlatıcısı) pasif; 12.4'te gelecek.
-- Personel Yönetimi (12.9) ve Uyumsoft öğeleri (12.10) pasif. Bunların süper kullanıcıya göre gizlenmesi ekranlar geldikçe yapılacak.
-- E-DÖNÜŞÜM öğeleri 12.10'a kadar pasif.
+- Personel Yönetimi `PERSONNEL_VIEW`, Uyumsoft İşlem Takibi `SHIPMENT_VIEW`, Gelen e-Faturalar `FINANCE_VIEW`, Uyumsoft Ayarları `COMPANY_MANAGE` izni ister.
+- Uyumsoft WSDL/test hesabı yoksa gerçek sağlayıcı bağlantısı kurulmaz. Gelen e-Faturalar menüsü mevcut alış faturalarını açar; otomatik Uyumsoft gelen kutusu, mükellef sorgusu ve bağlantı testi henüz çalışmaz.
 
 ### 12.0 — ZTO CSS'inin MUI ekranlarına sızmaması (görsel kontrol)
 
@@ -265,7 +266,7 @@
 | 5 | Aynı şekilde GAMA / Gama Depoculuk A.Ş. / Gama Depoculuk / VKN 4840847211 ile bir şirket açın. Sonra aynı VKN ile bir şirket daha açmayı deneyin (ör. Kod DELTA). | Gama oluşur. İkinci denemede formun üstünde kırmızı 'Bu vergi numarası zaten kayıtlı.' çıkar (COMPANY_TAX_TAKEN). Aynı kodla denenirse 'Bu şirket kodu zaten kayıtlı.' çıkar. |
 | 6 | Beta'da 'Düzenle'ye basıp 'Seriler' sekmesine geçin (adres ?sekme=seriler). | 4 satır görünür: Navlun Faturası, Depo Faturası, Banka/Kasa Transferi, Şirketler Arası Virman. Önekler BETA-NF, BETA-DF, BETA-VRM, BETA-SVR (kodun ilk 4 harfi). Varsayılan şirkette önekler NF, DF, VRM, SVR'dir. |
 | 7 | Bir satırdaki 'Seri Düzenle' (kalem) düğmesine basın. 'Sıradaki No'yu mevcut değerden küçük yapıp 'Kaydet'e basın; sonra büyütüp tekrar kaydedin. Önek alanına küçük harf ve Türkçe karakter yazın. | 'Seri Düzenle' başlıklı modal açılır ('Vazgeç' / 'Kaydet'); altında sürekli bir 'Sıradaki numara yalnız ileri alınabilir.' uyarısı vardır. Küçültmede alan altında aynı hata çıkar ve kaydedilmez. Büyütmede 'Seri güncellendi.' çıkar. Önek otomatik büyük harfe döner; yalnız A–Z, 0–9 ve - kalır, en çok 10 karakter. 'Örnek: BETA-NF-2026-000001' biçimli önizleme görünür. |
-| 8 | 'e-Belge' sekmesine geçin (?sekme=e-belge). | 'Uyumsoft e-Dönüşüm' başlığı görünür. 'Bağlantıyı Test Et' ve 'GİB Mükellef Sorgula' pasiftir (ipucu 'Faz 12.10'); yanlarında 'Faz 12.10 ile gelecek.' yazar. 'Fatura Seri (opsiyonel)' alanına e2e yazınca E2E olur (en çok 3 karakter). 'Kaydet' sonrası 'Uyumsoft ayarları kaydedildi.' çıkar. Gönderen VKN/TCKN ve Gönderen Ünvan salt okunurdur; not: 'Genel sekmesinden düzenlenir.' |
+| 8 | 'e-Belge' sekmesine geçin (?sekme=e-belge). | 'Uyumsoft e-Dönüşüm' başlığı görünür. 'Bağlantıyı Test Et' ve 'GİB Mükellef Sorgula' pasiftir; ipucu Uyumsoft sağlayıcı bağlantısının henüz etkin olmadığını açıklar. 'Fatura Seri (opsiyonel)' alanına e2e yazınca E2E olur (en çok 3 karakter). 'Kaydet' sonrası 'Uyumsoft ayarları kaydedildi.' çıkar. Gönderen VKN/TCKN ve Gönderen Ünvan salt okunurdur; not: 'Genel sekmesinden düzenlenir.' |
 | 9 | Beta'da 'Düzenle' → Genel sekmesinde Logo'ya önce GIF ya da 1 MB'tan büyük bir dosya, sonra küçük bir PNG yükleyin. Ardından 'Logoyu Kaldır'a basın. | Geçersiz dosyada 'Logo PNG veya JPEG ve en çok 1 MB olmalı.' çıkar. PNG'de 'Logo güncellendi.' çıkar ve önizleme görünür. Kaldırınca 'Logo kaldırıldı.' çıkar. |
 | 10 | Varsayılan şirket satırında 'Sil'e basın. | 'Silme Onayı' modalı açılır; metin 'Silmek istediğinize emin misiniz?', düğmeler 'İptal' / 'Sil'. 'Geri alınamaz' notu yoktur. Onaylayınca kırmızı bildirim çıkar: 'Varsayılan şirket pasifleştirilemez; önce başka bir şirketi varsayılan yapın.' |
 | 11 | (Gama'ya henüz iş yeri eklenmemişken) Gama satırında 'Sil' → 'Sil'e basın. Sonra 'Pasifleri göster'i işaretleyip Gama satırında 'Aktifleştir'e basın. | 'Şirket pasifleştirildi.' çıkar ve satır listeden kalkar. Pasifler gösterilince Gama soluk satır olarak görünür; aktifleştirince 'Şirket aktifleştirildi.' çıkar. Aktif iş yeri olan bir şirkette 'Sil' denerseniz: 'Önce iş yerlerini pasifleştirin veya taşıyın.' |
@@ -281,7 +282,7 @@
 - Vergi numarası kiracıda tekildir (silinmemiş şirketler arasında).
 
 **Bilinen eksikler / sonraki faza kalanlar:**
-- e-Belge'de mükellef sorgusu, bağlantı testi ve ayarın gönderimde kullanılması 12.10'da gelecek.
+- Uyumsoft menüleri etkin olsa da mükellef sorgusu, bağlantı testi, gerçek sağlayıcı gönderimi ve otomatik gelen e-Fatura aktarımı için Uyumsoft WSDL'i ile test hesabı gerekir; bu işlemler henüz çalışmaz.
 - 'Varsayılan Banka Hesabı' yalnız düzenlemede görünür ve şirketin kasa/banka hesabı varsa dolar (12.2 verisi gerekir). Yeni şirkete varsayılan hesap verilemez.
 - FUND_IS_COMPANY_DEFAULT hatasının ön yüz çevirisi yok; sunucunun Türkçe iletisi görünür.
 
@@ -457,7 +458,7 @@
 
 **Bilinen eksikler / sonraki faza kalanlar:**
 - Ödeme Planlaması Yap, Planlamayı Düzenle, Onaya Gönder, Planlamayı Sil, 'Tüm Planlamalar', 'Ödeme Onay Yönetimi', 'Ödeme Planlama Haritası' ve hatırlatıcı Faz 12.4 olarak pasif
-- 'Personel Yönetimi' düğmesi Faz 12.9 olarak pasif
+- 'Personel Yönetimi' düğmesi `PERSONNEL_VIEW` izni olan kullanıcıda `/zto-finans/personel` rotasına gider
 - Çekler, Senetler, Krediler, Vadeli Mevduatlar gibi menü öğeleri sonraki fazlara ait
 - 'Ödeme Ekle' yeni sekmede ZTO Ödemeler sayfasını Yeni Ödeme penceresiyle açar; bu pencere 12.2a'dadır ve şu an yapım aşamasında
 
