@@ -1,4 +1,4 @@
-import { Alert, MenuItem, Stack, TextField } from "@mui/material";
+import { Alert, Box, MenuItem, Stack, TextField } from "@mui/material";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { apiGet } from "../../api/client";
@@ -96,53 +96,63 @@ export function ProfitabilityReportPage() {
               title={t("reports.profitTable", { group: t(`reports.group.${group}`) })}
               disablePadding
             >
-              <DataTable
-                rows={report.data.rows}
-                rowKey={(row) => row.key}
-                totals={[
-                  t("reports.field.total"),
-                  "",
-                  amountOrDash(report.data.revenueTl),
-                  amountOrDash(report.data.costTl),
-                  amountOrDash(report.data.marginTl),
-                  formatPercent(report.data.marginPercent),
-                ]}
-                pagination={{
-                  count: report.data.totalElements,
-                  page: paging.page,
-                  size: paging.size,
-                  onPage: paging.setPage,
-                  onSize: paging.setSize,
+              <Box
+                sx={{
+                  "& .MuiTableCell-head": { fontSize: 11.5 },
+                  "& .MuiTableCell-body, & .MuiTableCell-footer": {
+                    fontSize: 12.5,
+                    fontVariantNumeric: "tabular-nums",
+                  },
                 }}
-                columns={[
-                  { header: t(`reports.group.${group}`), render: (row) => row.label },
-                  {
-                    header: t("reports.field.shipments"),
-                    align: "right",
-                    render: (row) => row.shipments,
-                  },
-                  {
-                    header: t("reports.field.revenue"),
-                    align: "right",
-                    render: (row) => formatAmount(row.revenueTl),
-                  },
-                  {
-                    header: t("reports.field.cost"),
-                    align: "right",
-                    render: (row) => formatAmount(row.costTl),
-                  },
-                  {
-                    header: t("reports.field.margin"),
-                    align: "right",
-                    render: (row) => formatAmount(row.marginTl),
-                  },
-                  {
-                    header: t("reports.field.marginPercent"),
-                    align: "right",
-                    render: (row) => formatPercent(row.marginPercent),
-                  },
-                ]}
-              />
+              >
+                <DataTable
+                  rows={report.data.rows}
+                  rowKey={(row) => row.key}
+                  totals={[
+                    t("reports.field.total"),
+                    "",
+                    amountOrDash(report.data.revenueTl),
+                    amountOrDash(report.data.costTl),
+                    amountOrDash(report.data.marginTl),
+                    formatPercent(report.data.marginPercent),
+                  ]}
+                  pagination={{
+                    count: report.data.totalElements,
+                    page: paging.page,
+                    size: paging.size,
+                    onPage: paging.setPage,
+                    onSize: paging.setSize,
+                  }}
+                  columns={[
+                    { header: t(`reports.group.${group}`), render: (row) => row.label },
+                    {
+                      header: t("reports.field.shipments"),
+                      align: "right",
+                      render: (row) => row.shipments,
+                    },
+                    {
+                      header: t("reports.field.revenue"),
+                      align: "right",
+                      render: (row) => formatAmount(row.revenueTl),
+                    },
+                    {
+                      header: t("reports.field.cost"),
+                      align: "right",
+                      render: (row) => formatAmount(row.costTl),
+                    },
+                    {
+                      header: t("reports.field.margin"),
+                      align: "right",
+                      render: (row) => formatAmount(row.marginTl),
+                    },
+                    {
+                      header: t("reports.field.marginPercent"),
+                      align: "right",
+                      render: (row) => formatPercent(row.marginPercent),
+                    },
+                  ]}
+                />
+              </Box>
             </SectionBox>
           </>
         )}
