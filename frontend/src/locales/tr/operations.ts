@@ -508,6 +508,12 @@ export default {
     legOption: "{{sequence}}. {{origin}} → {{destination}}",
     perDiemAccountHelp: "Harcırahta boş bırakılırsa etap sürücüsünün carisi seçilir.",
     breakdown: "Gider kırılımı",
+    totalCost: "Toplam gider",
+    autoShare: "Otomatik pay",
+    directCost: "Sefer gideri",
+    emptyTitle: "Bu sefere doğrudan eklenmiş gider yok.",
+    emptyWithBreakdown:
+      "Yakıt payı, sabit pay ve şoför hak edişi gibi otomatik gider kalemleri aşağıdaki Gider kırılımı bölümünde listelenmiştir.",
   },
   // P4-UI2b (1.17): sefer durakları ve rota özeti.
   stops: {
